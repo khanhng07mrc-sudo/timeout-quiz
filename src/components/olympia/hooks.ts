@@ -22,6 +22,23 @@ export function withOlympiaAudioVersion(url: string): string {
   return `${url}${sep}v=${OLYMPIA_AUDIO_ASSET_VERSION}`;
 }
 
+/**
+ * Safely release an HTMLAudioElement WITHOUT assigning src = "".
+ * Assigning src = "" re-runs the media load algorithm and fires an `error` event; if the element still has
+ * an onerror handler that resets src again this creates an infinite error loop (observed: 160k events / 1.5s)
+ * that starves the media pipeline and silences every cue. Handlers are detached first, then the src attribute is removed.
+ */
+export function disposeAudioElement(a: HTMLAudioElement | null | undefined): void {
+  if (!a) return;
+  try {
+    a.onerror = null;
+    a.onended = null;
+    a.pause();
+    a.removeAttribute("src");
+    a.load();
+  } catch {}
+}
+
 export function isPriorityInstantCue(sound?: string): boolean {
   if (!sound) return false;
   const clean = sound.split("?")[0];
@@ -787,7 +804,7 @@ export function useOlympiaAudio(
       try {
         a.pause();
         a.currentTime = 0;
-        a.src = "";
+        disposeAudioElement(a);
       } catch {}
     });
     activeBgmSet.current.clear();
@@ -798,7 +815,7 @@ export function useOlympiaAudio(
         try {
           a.pause();
           a.currentTime = 0;
-          a.src = "";
+          disposeAudioElement(a);
         } catch {}
         activeAudioSet.current.delete(a);
       }
@@ -808,7 +825,7 @@ export function useOlympiaAudio(
       try {
         bgm.current.pause();
         bgm.current.currentTime = 0;
-        bgm.current.src = "";
+        disposeAudioElement(bgm.current);
       } catch {}
       bgm.current = null;
     }
@@ -843,7 +860,7 @@ export function useOlympiaAudio(
           try {
             a.pause();
             a.currentTime = 0;
-            a.src = "";
+            disposeAudioElement(a);
           } catch {}
           activeBgmSet.current.delete(a);
           activeAudioSet.current.delete(a);
@@ -889,7 +906,7 @@ export function useOlympiaAudio(
           try {
             a.pause();
             a.currentTime = 0;
-            a.src = "";
+            disposeAudioElement(a);
           } catch {}
           activeBgmSet.current.delete(a);
         }
@@ -911,7 +928,7 @@ export function useOlympiaAudio(
           try {
             old.pause();
             old.currentTime = 0;
-            old.src = "";
+            disposeAudioElement(old);
           } catch {}
           activeBgmSet.current.delete(old);
         }
@@ -922,7 +939,7 @@ export function useOlympiaAudio(
               try {
                 a.pause();
                 a.currentTime = 0;
-                a.src = "";
+                disposeAudioElement(a);
               } catch {}
               activeBgmSet.current.delete(a);
             }
@@ -994,7 +1011,7 @@ export function useOlympiaAudio(
             try {
               old.pause();
               old.currentTime = 0;
-              old.src = "";
+              disposeAudioElement(old);
             } catch {}
             activeBgmSet.current.delete(old);
           }
@@ -1079,7 +1096,7 @@ export function useOlympiaAudio(
       try {
         a.pause();
         a.currentTime = 0;
-        a.src = "";
+        disposeAudioElement(a);
       } catch {}
       activeRoundLeadAudioSet.current.delete(a);
       activeAudioSet.current.delete(a);
@@ -1694,14 +1711,17 @@ export function useOlympiaAudio(
       }
 
       a.onerror = () => {
+        // Ignore benign `error` events caused by intentional teardown (src attribute already removed):
+        // only genuine load/decode failures may trigger the fallback chain below.
+        if (!a.getAttribute("src")) return;
         activeAudioSet.current.delete(a);
         activeBgmSet.current.delete(a);
         activeRoundLeadAudioSet.current.delete(a);
         if (bgm.current === a) bgm.current = null;
-        try {
-          a.pause();
-          a.src = "";
-        } catch {}
+        // Never keep a broken element in the pooled SFX cache (it would stay silent forever)
+        if (sfxAudioCache.get(soundUrl) === a) sfxAudioCache.delete(soundUrl);
+        // Detaches onerror first, so this can never re-enter (no error -> src reset -> error loop)
+        disposeAudioElement(a);
         // First try resolving closest valid timer track inside the same season (e.g., arrange/match duration in O22)
         const vdTickMatch = /^4_VeDich\/(\d+)s_tick$/.exec(cue.sound);
         const vdPracticeMatch = /^4_VeDich\/(\d+)s_practice$/.exec(cue.sound);
@@ -1826,7 +1846,7 @@ export function useOlympiaAudio(
         try {
           a.pause();
           a.currentTime = 0;
-          a.src = "";
+          disposeAudioElement(a);
         } catch {}
         activeBgmSet.current.delete(a);
       }
@@ -1835,7 +1855,7 @@ export function useOlympiaAudio(
       try {
         bgm.current.pause();
         bgm.current.currentTime = 0;
-        bgm.current.src = "";
+        disposeAudioElement(bgm.current);
       } catch {}
       bgm.current = null;
     }

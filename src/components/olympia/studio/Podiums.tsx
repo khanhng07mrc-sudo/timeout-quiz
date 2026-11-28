@@ -15,8 +15,8 @@ import {
   ENTRANCE_WING_OFFSET_RAD,
   STAGE_CENTER_Z,
   getContestantArcParams as getSharedArcParams,
-  getEntranceScheduleOffsetsMs,
   getEntranceSeatTiming,
+  resolveEntranceSeatStartMs,
 } from "@/lib/olympia/entrance-geometry";
 
 interface PodiumsProps {
@@ -4941,9 +4941,6 @@ export function ContestantEntranceWalkingFigures({
   const getNow = serverNow || (() => Date.now());
   const now = getNow();
   const totalSeats = contestantConfigs.length;
-  const currentSeat = entrance?.currentSeatIdx ?? 0;
-  const startTimes = entrance?.seatStartTimes || [];
-  const { seatStartOffsetsMs } = getEntranceScheduleOffsetsMs(totalSeats);
 
   // Render all active contestants: waiting behind doorway arch before their turn,
   // walking down stairs during their turn, or standing at their desk after arrival
@@ -4957,10 +4954,7 @@ export function ContestantEntranceWalkingFigures({
     const isWalkActive = Boolean(entrance && entrance.active);
     const seatStart = !isWalkActive
       ? now + 1000000000
-      : (startTimes[i] ??
-        (i === currentSeat
-          ? entrance?.seatStartedAt || entrance?.startedAt || now
-          : (entrance?.startedAt || now) + (seatStartOffsetsMs[i] ?? i * 6800)));
+      : (resolveEntranceSeatStartMs(entrance, i, totalSeats) ?? (now + 1000000000));
 
     allFigures.push({
       seatId: i,
@@ -6743,16 +6737,10 @@ export function PersistentContestantEntity({
 
     // ── 4. PRE-MATCH LOBBY & SEQUENTIAL ENTRANCE SPLINE TRAJECTORY ──
     const isEntranceActive = Boolean(state?.entranceState?.active);
-    const currentEntranceSeat = state?.entranceState?.currentSeatIdx ?? 0;
-    const currentEntranceSeatStartedAt = state?.entranceState?.seatStartedAt ?? state?.entranceState?.startedAt ?? null;
-    const { seatStartOffsetsMs } = getEntranceScheduleOffsetsMs(totalSeats);
 
     const seatStart = !isEntranceActive
       ? now + 1000000000 // Far future: t < 0 keeps contestant waiting behind portal arch
-      : (state?.entranceState?.seatStartTimes?.[seatId] ??
-        (seatId === currentEntranceSeat
-          ? currentEntranceSeatStartedAt || now
-          : (state?.entranceState?.startedAt || now) + (seatStartOffsetsMs[seatId] ?? seatId * 6800)));
+      : (resolveEntranceSeatStartMs(state?.entranceState, seatId, totalSeats) ?? (now + 1000000000));
 
     const t = (now - seatStart) / 1000;
     const firstPhi = Math.PI / 2 - targetCfg.rotY;
@@ -6982,16 +6970,10 @@ export function Podiums({
           state?.currentRound
         );
 
-        const { seatStartOffsetsMs } = getEntranceScheduleOffsetsMs(activeCount);
         const seatTiming = getEntranceSeatTiming(cfg.seatId, activeCount);
         const getSeatStart = (seatIdx: number) => {
           if (!state?.entranceState) return 0;
-          return (
-            state.entranceState.seatStartTimes?.[seatIdx] ??
-            (seatIdx === currentEntranceSeat
-              ? currentEntranceSeatStartedAt || 0
-              : (state.entranceState.startedAt || 0) + (seatStartOffsetsMs[seatIdx] ?? seatIdx * 6800))
-          );
+          return resolveEntranceSeatStartMs(state.entranceState, seatIdx, activeCount) ?? 0;
         };
         const now = serverNow ? serverNow() : Date.now();
         const thisSeatStart = getSeatStart(cfg.seatId);

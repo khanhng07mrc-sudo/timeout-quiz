@@ -7,6 +7,7 @@ import path from "node:path";
 import { OlympiaGame, computeFinalSeatRanks, isPostMatchSummaryContext, stripVcnvLetterCount, getVcnvUnit } from "./engine";
 import { exportOlympiaSetToSheets, parseJsonSet, parseSheets } from "./excel-import";
 import {
+  disposeAudioElement,
   getPrewarmBuzzerUrls,
   isPriorityInstantCue,
   isRoundLeadTrack,
@@ -19,7 +20,7 @@ import { SAMPLE_QUESTION_SET, BAC_AI_QUESTION_SET } from "./sample-questions";
 import { buildBalancedKhoiDongQueues } from "./ai-classifier";
 
 import { canStartScoreSummary, seatToStudioCamera, type OlympiaConfig, type RoundId, type RulesetId } from "./types";
-import { getEntranceScheduleOffsetsMs } from "./entrance-geometry";
+import { getEntranceScheduleOffsetsMs, getEntranceStepThresholdMs, resolveEntranceSeatStartMs } from "./entrance-geometry";
 import {
   buildArrowShell,
   buildHexClipKeyframes,
@@ -4583,6 +4584,99 @@ test("Round-start performance, Sandbox banner unlock, single-channel lead audio 
   );
   const wallSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/CentralLedWall.tsx"), "utf-8");
   assert.ok(wallSrc.includes("if (isPaused)") && wallSrc.includes("!isPaused && mathWallVideoTexture"), "CentralLedWall must pause math wall video when 3D scene is paused");
+});
+
+test("Audio disposal never triggers infinite src='' error loop & entrance seatStart stays monotonic", () => {
+  // 1. Structural: hooks.ts must NEVER assign `.src = ""`, must use disposeAudioElement, and a.onerror ignores stripped src
+  const hooksSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/hooks.ts"), "utf-8");
+  assert.equal(/\.src\s*=\s*""/.test(hooksSrc), false, "hooks.ts must never assign src = \"\" (causes 100k+ error event loop)");
+  assert.ok(hooksSrc.includes("export function disposeAudioElement"), "hooks.ts must define disposeAudioElement helper");
+  assert.ok(hooksSrc.includes('if (!a.getAttribute("src")) return;'), "a.onerror must ignore benign teardown events when src attribute was removed");
+
+  // 2. Behavioral: simulate HTMLMediaElement spec where setting `.src = ...` triggers `error` synchronously if handler present
+  let errorEventsFired = 0;
+  let paused = false;
+  let loadCalled = 0;
+  let attrSrc: string | null = "/olympia-audio/O22/1_KhoiDong/nonexistent.mp3";
+  const fakeAudio: any = {
+    onerror: null as (() => void) | null,
+    onended: () => {},
+    pause() {
+      paused = true;
+    },
+    load() {
+      loadCalled++;
+    },
+    getAttribute(name: string) {
+      return name === "src" ? attrSrc : null;
+    },
+    removeAttribute(name: string) {
+      if (name === "src") attrSrc = null;
+    },
+    set src(val: string) {
+      attrSrc = val;
+      if (typeof this.onerror === "function") {
+        this.onerror();
+      }
+    },
+    get src() {
+      return attrSrc || "";
+    },
+  };
+  fakeAudio.onerror = () => {
+    errorEventsFired++;
+    disposeAudioElement(fakeAudio);
+  };
+  fakeAudio.onerror();
+  assert.equal(errorEventsFired, 1, "Initial onerror firing disposeAudioElement must NOT recurse (<= 1 error event)");
+  assert.equal(paused, true);
+  assert.equal(loadCalled, 1);
+  assert.equal(attrSrc, null);
+  assert.equal(fakeAudio.onerror, null);
+
+  // 3. Entrance snapback regression: unstarted seats (> currentSeatIdx without seatStartTimes) must wait (null)
+  // so late server ticks never make a contestant start early and then snap backward to the waiting door.
+  for (const totalSeats of [2, 4, 6, 8]) {
+    const g = game("O26", ["khoiDong"], totalSeats);
+    const startMs = 10_000;
+    act(g, "game:start", {}, startMs);
+    act(g, "entrance:start", {}, startMs);
+
+    const lastElapsedBySeat: number[] = Array(totalSeats).fill(-1);
+    let simNow = startMs;
+    const stepLatencies = [0, 180, 520, 950, 310, 760, 420, 880];
+
+    for (let step = 0; step < 2500 && g.state.entranceState?.active; step++) {
+      // Sample client timeline every 50ms BEFORE server advances/updates seatStartTimes (with simulated tick jitter)
+      for (let s = 0; s < totalSeats; s++) {
+        const resolved = resolveEntranceSeatStartMs(g.state.entranceState, s, totalSeats);
+        if (s > g.state.entranceState.currentSeatIdx && g.state.entranceState.seatStartTimes?.[s] == null) {
+          assert.equal(resolved, null, `Seat ${s}/${totalSeats} must wait (null) until server actually starts its turn`);
+        }
+        if (resolved != null) {
+          const elapsedSec = (simNow - resolved) / 1000;
+          assert.ok(
+            elapsedSec + 1e-9 >= lastElapsedBySeat[s],
+            `Seat ${s}/${totalSeats} elapsed jumped backward (${lastElapsedBySeat[s].toFixed(3)}s -> ${elapsedSec.toFixed(3)}s)`
+          );
+          lastElapsedBySeat[s] = elapsedSec;
+        }
+      }
+      simNow += 50;
+      const curIdx = g.state.entranceState.currentSeatIdx;
+      const threshold = g.state.entranceState.seatStartedAt + getEntranceStepThresholdMs(curIdx, totalSeats);
+      const jitter = stepLatencies[curIdx % stepLatencies.length];
+      if (simNow >= threshold + jitter) {
+        g.tick(simNow);
+      }
+    }
+    assert.equal(g.state.entranceCompleted, true, `Entrance for ${totalSeats} seats should complete cleanly`);
+  }
+
+  // 4. Verify Podiums.tsx uses resolveEntranceSeatStartMs and does not extrapolate future seats via seatStartOffsetsMs
+  const podiumsSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/Podiums.tsx"), "utf-8");
+  assert.ok(podiumsSrc.includes("resolveEntranceSeatStartMs"), "Podiums.tsx must use resolveEntranceSeatStartMs");
+  assert.equal(podiumsSrc.includes("seatStartOffsetsMs"), false, "Podiums.tsx must not extrapolate not-yet-started seats with seatStartOffsetsMs");
 });
 
 // Import Smart TTS test suite

@@ -175,3 +175,44 @@ export function getEntranceStepThresholdMs(seatId: number, totalSeats: number = 
   const timing = getEntranceSeatTiming(seatId, totalSeats);
   return seatId >= timing.totalSeats - 1 ? timing.lastFinishMs : timing.advanceMs;
 }
+
+/**
+ * Resolves the server-confirmed entrance start timestamp of a contestant seat.
+ *
+ * Returns `null` while the seat has NOT started yet (contestant must keep waiting behind the portal door).
+ * The client must never extrapolate a not-yet-started seat from the ideal schedule: the server records the real
+ * start time (`seatStartTimes[seat] = now`) later than the ideal schedule (tick latency, accumulates per seat),
+ * so extrapolating makes the contestant start walking early and then snap back to the door when the real time arrives.
+ */
+export function resolveEntranceSeatStartMs(
+  entrance:
+    | {
+        startedAt?: number | null;
+        currentSeatIdx?: number | null;
+        seatStartedAt?: number | null;
+        seatStartTimes?: Array<number | null | undefined> | null;
+      }
+    | null
+    | undefined,
+  seatId: number,
+  totalSeats: number = 4
+): number | null {
+  if (!entrance) return null;
+  const recorded = entrance.seatStartTimes?.[seatId];
+  if (typeof recorded === "number" && Number.isFinite(recorded)) return recorded;
+
+  const currentSeat = entrance.currentSeatIdx ?? 0;
+  if (seatId === currentSeat) {
+    const started = entrance.seatStartedAt ?? entrance.startedAt;
+    return typeof started === "number" && Number.isFinite(started) ? started : null;
+  }
+  if (seatId < currentSeat) {
+    // Already stepped out earlier but no explicit record (legacy state): derive from ideal schedule
+    const base = entrance.startedAt;
+    if (typeof base !== "number" || !Number.isFinite(base)) return null;
+    const { seatStartOffsetsMs } = getEntranceScheduleOffsetsMs(totalSeats);
+    return base + (seatStartOffsetsMs[seatId] ?? seatId * 6800);
+  }
+  // seatId > currentSeat and not recorded by the server yet => still waiting
+  return null;
+}

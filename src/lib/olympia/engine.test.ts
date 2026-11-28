@@ -4737,7 +4737,7 @@ test("O22 globalTimer expiration locks buzzer, StudioLighting mounts pedestals &
   const ctrlSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/CameraController.tsx"), "utf-8");
   assert.ok(ctrlSrc.includes("durationMs: 2800") && ctrlSrc.includes("sweepProgress != null"), "CameraController must support continuous arc sweep and 2.8s smoothstep CAM 10 -> MORPH CAM 1");
   const displaySrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf-8");
-  assert.ok(displaySrc.includes("kd-segdone-readout-") && displaySrc.includes("kd-global-timeout-"), "DisplayScreen must separate globalTimer expiry from segmentDone score readout");
+  assert.ok(displaySrc.includes("kd-segdone-readout-") && displaySrc.includes("kd-o22-unbuzzed-timeout-") && displaySrc.includes("kd-turn-score-announced-"), "DisplayScreen must support post-verdict & O22 unbuzzed timeout answer+score readout without premature timeout");
 });
 
 // Import Smart TTS test suite

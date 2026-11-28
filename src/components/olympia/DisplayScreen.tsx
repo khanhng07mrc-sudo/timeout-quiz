@@ -1887,24 +1887,77 @@ export default function DisplayScreen({ code }: { code: string }) {
       const isSolo = curSeg?.kind === "solo";
       const isFinalKdTurn = segIdx + 1 >= (kd.segments?.length || 1);
 
-      // 1a. Global timer expired BEFORE host clicks Kết thúc lượt
-      if (kd.phase !== "segmentDone" && curSeg?.globalMs && kd.globalTimer && kd.globalTimer.remainingMs <= 0) {
-        timeoutKey = `kd-global-timeout-${segIdx}`;
-        if (!handledTimeoutsRef.current.has(timeoutKey)) {
-          speechRole = "ngoc_huy";
-          delayMs = 900;
-          speechText = "Thời gian dành cho lượt thi Khởi Động vừa rồi đã kết thúc!";
+      // 1a. O22 expired with NO buzzer on current question: wait for question TTS to finish, then announce answer + inter-turn scores
+      if (
+        kd.phase === "question" &&
+        state.rulesetId === "O22" &&
+        kd.questionRevealed &&
+        kd.buzzedSeat == null &&
+        kd.current?.a &&
+        curSeg?.globalMs &&
+        kd.globalTimer &&
+        kd.globalTimer.remainingMs <= 0
+      ) {
+        const unbuzzedKey = `kd-o22-unbuzzed-timeout-${segIdx}-${kd.qIdx}`;
+        if (!handledTimeoutsRef.current.has(unbuzzedKey)) {
+          handledTimeoutsRef.current.add(unbuzzedKey);
+          const ansText = formatFullOlympiaAnswer(kd.current.a);
+          const segs: Parameters<typeof speakDualMcScriptAsync>[0] = [
+            {
+              role: "ngoc_huy",
+              kind: "breather",
+              pauseAfterMs: 250,
+              text: ansText ? `Và đáp án là: ${ansText}.` : "Đã hết thời gian lượt thi!",
+            },
+          ];
+          if (!isFinalKdTurn) {
+            const scoreKey = `kd-turn-score-announced-${segIdx}`;
+            if (!handledTimeoutsRef.current.has(scoreKey)) {
+              handledTimeoutsRef.current.add(scoreKey);
+              const scoreReadout = buildKhoiDongInterTurnScoreReadout(
+                activeSeats(state).map((s) => ({
+                  seatId: s.id,
+                  name: s.name || `Thí sinh ${s.id + 1}`,
+                  score: s.score ?? 0,
+                }))
+              );
+              if (scoreReadout) {
+                segs.push({
+                  role: "khanh_vy",
+                  kind: "round_transition",
+                  pauseAfterMs: 0,
+                  text: scoreReadout,
+                });
+              }
+            }
+          } else {
+            segs.push(buildKhoiDongFinalScoreTransitionSegment());
+          }
+          void speakDualMcScriptAsync(segs, {
+            season: effectiveAudioSeason,
+            preferServer: true,
+            queueAfterActive: true,
+          });
         }
       } else if (kd.phase === "segmentDone") {
-        // 1b. Explicit segmentDone (always triggers inter-turn sweep readout on O22/O23 or final transition on last turn)
+        // 1b. Explicit segmentDone (speaks inter-turn/final readout if not already announced right after last question verdict)
         timeoutKey = `kd-segdone-readout-${segIdx}`;
-        if (!handledTimeoutsRef.current.has(timeoutKey)) {
+        const alreadyAnnounced = handledTimeoutsRef.current.has(`kd-turn-score-announced-${segIdx}`);
+        if (!handledTimeoutsRef.current.has(timeoutKey) && (!alreadyAnnounced || isFinalKdTurn)) {
           speechRole = "ngoc_huy";
           delayMs = 1050; // wait for finish_turn fanfare & kd:finishTurn ttsStop to settle
-          if (isSolo && curSeg?.seat != null) {
+          if (alreadyAnnounced && isFinalKdTurn) {
+            const finalSeg = buildKhoiDongFinalScoreTransitionSegment();
+            speechRole = finalSeg.role;
+            speechText = finalSeg.text;
+          } else if (isSolo && curSeg?.seat != null) {
             const contestantName = state.seats[curSeg.seat]?.name || `Thí sinh ${curSeg.seat + 1}`;
             const contestantScore = state.seats[curSeg.seat]?.score ?? 0;
             speechText = `Lượt Khởi Động của bạn ${contestantName} đã khép lại với ${contestantScore} điểm!`;
+            handledTimeoutsRef.current.add(`kd-turn-score-announced-${segIdx}`);
+            if (isFinalKdTurn) {
+              followUpSegments = [buildKhoiDongFinalScoreTransitionSegment()];
+            }
           } else if (!isFinalKdTurn && (state.rulesetId === "O22" || state.rulesetId === "O23")) {
             const scoreReadout = buildKhoiDongInterTurnScoreReadout(
               activeSeats(state).map((s) => ({
@@ -1914,11 +1967,12 @@ export default function DisplayScreen({ code }: { code: string }) {
               }))
             );
             speechText = scoreReadout || "Lượt thi Khởi Động vừa rồi đã kết thúc!";
+            handledTimeoutsRef.current.add(`kd-turn-score-announced-${segIdx}`);
           } else {
             speechText = "Thời gian dành cho lượt thi Khởi Động vừa rồi đã kết thúc!";
-          }
-          if (isFinalKdTurn) {
-            followUpSegments = [buildKhoiDongFinalScoreTransitionSegment()];
+            if (isFinalKdTurn) {
+              followUpSegments = [buildKhoiDongFinalScoreTransitionSegment()];
+            }
           }
         }
       }
@@ -2339,6 +2393,51 @@ export default function DisplayScreen({ code }: { code: string }) {
             round: "khoiDong",
             segIdx: state.khoiDong.segIdx,
           });
+        }
+        // Immediately announce score after last question's answer (for all non-final turns across all rulesets, without waiting for Kết thúc lượt)
+        const kdState = state.khoiDong;
+        const sIdx = kdState.segIdx ?? 0;
+        const cSeg = kdState.segments?.[sIdx];
+        const totalSegs = kdState.segments?.length ?? 1;
+        const isLastQ = Boolean(
+          cSeg &&
+          ((cSeg.globalMs && kdState.globalTimer && kdState.globalTimer.remainingMs <= 0) ||
+            (cSeg.questions > 0 && kdState.qIdx >= cSeg.questions - 1))
+        );
+        const scoreKey = `kd-turn-score-announced-${sIdx}`;
+        if (sIdx < totalSegs - 1 && isLastQ && !handledTimeoutsRef.current.has(scoreKey)) {
+          handledTimeoutsRef.current.add(scoreKey);
+          let postScoreText = "";
+          if (cSeg?.kind === "solo" && cSeg.seat != null) {
+            const cName = state.seats[cSeg.seat]?.name || `Thí sinh ${cSeg.seat + 1}`;
+            const cScore = state.seats[cSeg.seat]?.score ?? 0;
+            postScoreText = `Bạn ${cName} đã hoàn thành lượt Khởi Động với ${cScore} điểm!`;
+          } else {
+            postScoreText = buildKhoiDongInterTurnScoreReadout(
+              activeSeats(state).map((s) => ({
+                seatId: s.id,
+                name: s.name || `Thí sinh ${s.id + 1}`,
+                score: s.score ?? 0,
+              }))
+            );
+          }
+          if (postScoreText) {
+            void speakDualMcScriptAsync(
+              [
+                {
+                  role: "khanh_vy",
+                  kind: "round_transition",
+                  pauseAfterMs: 0,
+                  text: postScoreText,
+                },
+              ],
+              {
+                season: effectiveAudioSeason,
+                preferServer: true,
+                queueAfterActive: true,
+              }
+            );
+          }
         }
       }
     }

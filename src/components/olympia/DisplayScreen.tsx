@@ -1887,37 +1887,35 @@ export default function DisplayScreen({ code }: { code: string }) {
       const isSolo = curSeg?.kind === "solo";
       const isFinalKdTurn = segIdx + 1 >= (kd.segments?.length || 1);
 
-      // Segment finished or global timer expired
-      if (kd.phase === "segmentDone" || (curSeg?.globalMs && kd.globalTimer && kd.globalTimer.remainingMs <= 0)) {
-        timeoutKey = `kd-finish-seg-${segIdx}`;
+      // 1a. Global timer expired BEFORE host clicks Kết thúc lượt
+      if (kd.phase !== "segmentDone" && curSeg?.globalMs && kd.globalTimer && kd.globalTimer.remainingMs <= 0) {
+        timeoutKey = `kd-global-timeout-${segIdx}`;
         if (!handledTimeoutsRef.current.has(timeoutKey)) {
           speechRole = "ngoc_huy";
-          delayMs = 900; // wait for kd_finish_turn fanfare
+          delayMs = 900;
+          speechText = "Thời gian dành cho lượt thi Khởi Động vừa rồi đã kết thúc!";
+        }
+      } else if (kd.phase === "segmentDone") {
+        // 1b. Explicit segmentDone (always triggers inter-turn sweep readout on O22/O23 or final transition on last turn)
+        timeoutKey = `kd-segdone-readout-${segIdx}`;
+        if (!handledTimeoutsRef.current.has(timeoutKey)) {
+          speechRole = "ngoc_huy";
+          delayMs = 1050; // wait for finish_turn fanfare & kd:finishTurn ttsStop to settle
           if (isSolo && curSeg?.seat != null) {
             const contestantName = state.seats[curSeg.seat]?.name || `Thí sinh ${curSeg.seat + 1}`;
             const contestantScore = state.seats[curSeg.seat]?.score ?? 0;
-            speechText = `Thời gian dành cho lượt thi đã kết thúc. Bạn ${contestantName} đã hoàn thành lượt Khởi Động với ${contestantScore} điểm!`;
+            speechText = `Lượt Khởi Động của bạn ${contestantName} đã khép lại với ${contestantScore} điểm!`;
+          } else if (!isFinalKdTurn && (state.rulesetId === "O22" || state.rulesetId === "O23")) {
+            const scoreReadout = buildKhoiDongInterTurnScoreReadout(
+              activeSeats(state).map((s) => ({
+                seatId: s.id,
+                name: s.name || `Thí sinh ${s.id + 1}`,
+                score: s.score ?? 0,
+              }))
+            );
+            speechText = scoreReadout || "Lượt thi Khởi Động vừa rồi đã kết thúc!";
           } else {
             speechText = "Thời gian dành cho lượt thi Khởi Động vừa rồi đã kết thúc!";
-            if (!isFinalKdTurn && (state.rulesetId === "O22" || state.rulesetId === "O23")) {
-              const scoreReadout = buildKhoiDongInterTurnScoreReadout(
-                activeSeats(state).map((s) => ({
-                  seatId: s.id,
-                  name: s.name || `Thí sinh ${s.id + 1}`,
-                  score: s.score ?? 0,
-                }))
-              );
-              if (scoreReadout) {
-                followUpSegments = [
-                  {
-                    role: "khanh_vy",
-                    kind: "round_transition",
-                    pauseAfterMs: 0,
-                    text: scoreReadout,
-                  },
-                ];
-              }
-            }
           }
           if (isFinalKdTurn) {
             followUpSegments = [buildKhoiDongFinalScoreTransitionSegment()];
@@ -2699,6 +2697,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             serverNow={serverNow}
             activeCamera={cameraState.camAngle}
             activeSeat={cameraState.activeSeat}
+            sweepProgress={cameraState.sweepProgress}
             transitionMode={cameraState.transitionMode}
             pushInProgress={cameraState.pushInProgress}
             showDirectorBar={false}

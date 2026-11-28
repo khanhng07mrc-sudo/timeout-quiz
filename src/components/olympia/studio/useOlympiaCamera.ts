@@ -8,6 +8,7 @@ import { isRoundPostIntroStandby } from "./CameraController";
 export interface OlympiaCameraState {
   camAngle: number;
   activeSeat?: number;
+  sweepProgress?: number;
   transitionMode: "CUT" | "MORPH";
   isOverlayHidden: boolean;
   pushInProgress: number;
@@ -865,22 +866,21 @@ export function useOlympiaCameraState(
             pushInProgress: 0,
           };
         } else {
-          // O22 / O23 các lượt giữa (không phải lượt cuối): lia camera qua từng thí sinh (CAM 18 có đủ bục điểm, ẩn đồ hoạ) rồi CUT CAM 10 -> MORPH CAM 1
+          // O22 / O23 các lượt giữa (không phải lượt cuối): quay/lia camera vòng cung liên tục từ thí sinh 1 -> hết (CAM 18, ẩn đồ hoạ, không zoom từng người) rồi CAM 10 -> MORPH CAM 1
           const totalSegs = kd.segments?.length ?? 1;
           const isNonFinalMultiTurn = totalSegs > 1 && kd.segIdx < totalSegs - 1;
           if (isNonFinalMultiTurn) {
-            const perSeatDur = 1.0;
+            const perSeatDur = 0.85;
             const sweepTotal = activeCount * perSeatDur;
             if (segDoneElapsed < sweepTotal) {
-              const sweepSeat = Math.min(activeCount - 1, Math.floor(segDoneElapsed / perSeatDur));
-              const localFrac = Math.max(0, Math.min(1, (segDoneElapsed - sweepSeat * perSeatDur) / perSeatDur));
-              const smoothLocal = localFrac * localFrac * (3 - 2 * localFrac);
+              const sweepProg = Math.max(0, Math.min(1, segDoneElapsed / sweepTotal));
               return {
                 camAngle: 18,
-                activeSeat: sweepSeat,
-                transitionMode: "CUT",
+                activeSeat: 0,
+                sweepProgress: sweepProg,
+                transitionMode: "MORPH",
                 isOverlayHidden: true,
-                pushInProgress: 0.25 + smoothLocal * 0.55,
+                pushInProgress: 0,
               };
             }
             if (segDoneElapsed < sweepTotal + 0.35) {
@@ -898,8 +898,8 @@ export function useOlympiaCameraState(
               pushInProgress: 0,
             };
           }
-          // Lượt Chung cuối (hoặc 1 lượt O24+): giữ toàn cảnh bục thí sinh ngắn (< 1.0s) rồi CUT CAM 1
-          if (segDoneElapsed < 1.0) {
+          // Lượt Chung cuối (hoặc 1 lượt O24+): giữ toàn cảnh bục thí sinh ngắn (< 0.8s) rồi MORPH mượt về CAM 1
+          if (segDoneElapsed < 0.8) {
             return {
               camAngle: 10,
               transitionMode: "CUT",
@@ -907,10 +907,16 @@ export function useOlympiaCameraState(
               pushInProgress: 0,
             };
           }
+          return {
+            camAngle: 1,
+            transitionMode: "MORPH",
+            isOverlayHidden: false,
+            pushInProgress: 0,
+          };
         }
         return {
           camAngle: 1,
-          transitionMode: "CUT",
+          transitionMode: "MORPH",
           isOverlayHidden: false,
           pushInProgress: 0,
         };

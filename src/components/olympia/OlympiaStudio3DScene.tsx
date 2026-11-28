@@ -79,6 +79,7 @@ export interface OlympiaStudio3DSceneProps {
   state?: OlympiaState | null;
   activeCamera?: number;
   activeSeat?: number;
+  sweepProgress?: number;
   transitionMode?: "CUT" | "MORPH";
   pushInProgress?: number;
   onCameraChange?: (cam: number) => void;
@@ -98,6 +99,7 @@ export function OlympiaStudio3DScene({
   state,
   activeCamera = 1,
   activeSeat: propActiveSeat,
+  sweepProgress,
   transitionMode: propTransitionMode,
   pushInProgress = 0,
   onCameraChange,
@@ -478,6 +480,7 @@ export function OlympiaStudio3DScene({
               : (activeMainContestantSeat ?? (state?.khoiDong?.segments?.[state?.khoiDong?.segIdx ?? 0]?.seat ?? 0)))
           }
           transitionMode={transitionMode}
+          sweepProgress={sweepProgress}
           pushInProgress={pushInProgress}
           ptzYaw={ptzYaw}
           ptzPitch={ptzPitch}

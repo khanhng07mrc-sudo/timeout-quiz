@@ -430,6 +430,7 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
 interface CameraControllerProps {
   totalSeats?: number;
   activeSeat?: number;
+  sweepProgress?: number;
   camAngle: number;
   transitionMode?: "CUT" | "MORPH";
   pushInProgress?: number;
@@ -510,6 +511,7 @@ export function CameraController({
   camAngle = 1,
   totalSeats = 4,
   activeSeat = 0,
+  sweepProgress,
   transitionMode = "CUT",
   pushInProgress = 0,
   ptzYaw = 0,
@@ -585,13 +587,36 @@ export function CameraController({
   const prevRevealedRef = useRef<boolean>(questionRevealed ?? false);
   const questionZoomStartRef = useRef<number>(0);
   const kdZoomActiveRef = useRef<number | null>(null);
+  const morphAnimRef = useRef<{
+    active: boolean;
+    startPos: THREE.Vector3;
+    startTarget: THREE.Vector3;
+    startFov: number;
+    startedAtPerf: number;
+    durationMs: number;
+    toCam: number;
+  } | null>(null);
 
   // Handle instant cut synchronously before paint on camera or seat switch when mode is CUT,
   // and 0ms CAM 14 -> CAM 10 CUT at t = 3.5s (zero wrong-frame flicker)
   useLayoutEffect(() => {
     const isCamChanged = prevCamAngleRef.current !== camAngle;
     const isSeatChanged = prevActiveSeatRef.current !== activeSeat;
-    const isSummarySeatCut = camAngle === 18 && isSeatChanged;
+    const isSummarySeatCut = camAngle === 18 && sweepProgress == null && isSeatChanged;
+
+    if (transitionMode === "MORPH" && camAngle === 1 && isCamChanged) {
+      morphAnimRef.current = {
+        active: true,
+        startPos: currentPos.current.clone(),
+        startTarget: currentTarget.current.clone(),
+        startFov: camera instanceof THREE.PerspectiveCamera ? camera.fov : 40,
+        startedAtPerf: typeof performance !== "undefined" ? performance.now() : Date.now(),
+        durationMs: 2800,
+        toCam: 1,
+      };
+    } else if (transitionMode === "CUT" || camAngle !== 1) {
+      morphAnimRef.current = null;
+    }
 
     if (!isContestantCam || isManualCamera) {
       kdZoomActiveRef.current = null;
@@ -984,6 +1009,41 @@ export function CameraController({
       }
     }
 
+    // 0c. O22 / O23 Khởi Động non-final turn continuous arc pan from Seat 1 -> Seat N (no per-seat cut/zoom)
+    if (camAngle === 18 && sweepProgress != null && !isManualCamera) {
+      const maxSeatIdx = Math.max(0, effectiveTotalSeats - 1);
+      const exactSeat = Math.max(0, Math.min(maxSeatIdx, sweepProgress * maxSeatIdx));
+      const i0 = Math.floor(exactSeat);
+      const i1 = Math.min(maxSeatIdx, i0 + 1);
+      const frac = exactSeat - i0;
+      const p0 = getContestantCameraPreset(i0, effectiveTotalSeats, "wide_with_podium");
+      const p1 = getContestantCameraPreset(i1, effectiveTotalSeats, "wide_with_podium");
+      _curPos.set(
+        THREE.MathUtils.lerp(p0.pos[0], p1.pos[0], frac),
+        THREE.MathUtils.lerp(p0.pos[1], p1.pos[1], frac),
+        THREE.MathUtils.lerp(p0.pos[2], p1.pos[2], frac),
+      );
+      _curTarget.set(
+        THREE.MathUtils.lerp(p0.target[0], p1.target[0], frac),
+        THREE.MathUtils.lerp(p0.target[1], p1.target[1], frac),
+        THREE.MathUtils.lerp(p0.target[2], p1.target[2], frac),
+      );
+      currentPos.current.copy(_curPos);
+      currentTarget.current.copy(_curTarget);
+      camera.position.copy(_curPos);
+      camera.lookAt(_curTarget);
+      if (camera instanceof THREE.PerspectiveCamera) {
+        const baseFov = THREE.MathUtils.lerp(p0.fov ?? 40, p1.fov ?? 40, frac) / 0.75;
+        if (Math.abs(camera.fov - baseFov) > 1e-4) {
+          camera.fov = Math.min(85, Math.max(12, baseFov));
+          camera.updateProjectionMatrix();
+        }
+      }
+      prevCamAngleRef.current = camAngle;
+      prevActiveSeatRef.current = activeSeat;
+      return;
+    }
+
     // 1. Anti-Double-Zoom Guardrails: Keep camera position at target preset (no horizontal forward dolly translation)
     _effectivePos.copy(targetPos);
     const activePush = Math.max(0, Math.min(1.0, smoothPushRef.current));
@@ -1007,6 +1067,25 @@ export function CameraController({
     } else if (transitionMode === "CUT" || prevCamAngleRef.current === 3 || camAngle === 3) {
       currentPos.current.copy(_effectivePos);
       currentTarget.current.copy(effectiveLookAt);
+    } else if (morphAnimRef.current?.active && camAngle === 1 && transitionMode === "MORPH") {
+      // Smooth slow 2.8s cubic smoothstep for CAM 10 -> MORPH CAM 1 across all Khởi Động seasons
+      const anim = morphAnimRef.current;
+      const nowPerf = typeof performance !== "undefined" ? performance.now() : Date.now();
+      const rawT = Math.min(1.0, Math.max(0.0, (nowPerf - anim.startedAtPerf) / anim.durationMs));
+      const smoothT = rawT * rawT * (3 - 2 * rawT);
+      currentPos.current.lerpVectors(anim.startPos, _effectivePos, smoothT);
+      currentTarget.current.lerpVectors(anim.startTarget, effectiveLookAt, smoothT);
+      if (camera instanceof THREE.PerspectiveCamera) {
+        const cam1BaseFov = targetPreset.fov ?? (effectiveTotalSeats >= 7 ? 48 : effectiveTotalSeats >= 5 ? 44 : 40);
+        const nextFov = THREE.MathUtils.lerp(anim.startFov, cam1BaseFov, smoothT);
+        if (Math.abs(camera.fov - nextFov) > 1e-4) {
+          camera.fov = Math.min(85, Math.max(12, nextFov));
+          camera.updateProjectionMatrix();
+        }
+      }
+      if (rawT >= 1.0) {
+        anim.active = false;
+      }
     } else {
       // Morph transition or same-camera smooth push damping
       const lerpSpeed = Math.min(1.0, delta * 8.0);

@@ -4731,9 +4731,13 @@ test("O22 globalTimer expiration locks buzzer, StudioLighting mounts pedestals &
   ]);
   assert.ok(someZero.includes("An và Bình cùng 20 điểm") && someZero.includes("Chi và Dũng cùng chưa có điểm"), someZero);
 
-  // 6. useOlympiaCamera sweeps CAM 18 across contestants with isOverlayHidden=true on non-final multi-turn segmentDone
+  // 6. useOlympiaCamera sweeps continuously 1->N with sweepProgress & pushInProgress=0, CameraController morphs CAM 10->CAM 1 in 2800ms, DisplayScreen separates kd-segdone-readout
   const camSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/useOlympiaCamera.ts"), "utf-8");
-  assert.ok(camSrc.includes("isNonFinalMultiTurn") && camSrc.includes("activeSeat: sweepSeat"), "O22/O23 non-final segmentDone must sweep CAM 18 across contestants");
+  assert.ok(camSrc.includes("isNonFinalMultiTurn") && camSrc.includes("sweepProgress: sweepProg") && camSrc.includes("pushInProgress: 0"), "O22/O23 non-final segmentDone must sweep continuously across contestants without per-seat zoom");
+  const ctrlSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/CameraController.tsx"), "utf-8");
+  assert.ok(ctrlSrc.includes("durationMs: 2800") && ctrlSrc.includes("sweepProgress != null"), "CameraController must support continuous arc sweep and 2.8s smoothstep CAM 10 -> MORPH CAM 1");
+  const displaySrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf-8");
+  assert.ok(displaySrc.includes("kd-segdone-readout-") && displaySrc.includes("kd-global-timeout-"), "DisplayScreen must separate globalTimer expiry from segmentDone score readout");
 });
 
 // Import Smart TTS test suite

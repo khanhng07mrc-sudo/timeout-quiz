@@ -217,6 +217,13 @@ export default function PlayerPad({
         if (!kd || kd.phase !== "question") return false;
         const seg = kd.segments[kd.segIdx];
         if (!seg || seg.kind === "solo") return false;
+        const isGlobalTimeUp = Boolean(
+          seg.globalMs &&
+          kd.globalTimer &&
+          (kd.globalTimer.remainingMs <= 0 ||
+            (kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs))
+        );
+        if (isGlobalTimeUp) return false;
         if (kd.lockedSeats.includes(seatId) || kd.buzzedSeat != null) return false;
         if (kd.buzzUnlockAt && now < kd.buzzUnlockAt) return false;
         return kd.buzzOpen || Boolean(kd.buzzUnlockAt && now >= kd.buzzUnlockAt);
@@ -1470,17 +1477,27 @@ function InteractionZone({
         );
       }
 
+      const curSeg = kd.segments[kd.segIdx];
+      const isGlobalTimeUp = Boolean(
+        curSeg?.globalMs &&
+        kd.globalTimer &&
+        (kd.globalTimer.remainingMs <= 0 ||
+          (kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs))
+      );
       const locked = kd.lockedSeats.includes(seatId);
       const unlockRemainingMs = kd.buzzUnlockAt ? Math.max(0, kd.buzzUnlockAt - now) : 0;
       const canBuzz =
         kd.phase === "question" &&
+        !isGlobalTimeUp &&
         !locked &&
         kd.buzzedSeat == null &&
         (kd.buzzOpen || Boolean(kd.buzzUnlockAt && now >= kd.buzzUnlockAt));
-      const isCountingDownUnlock = kd.phase === "question" && unlockRemainingMs > 0 && !canBuzz;
+      const isCountingDownUnlock = kd.phase === "question" && !isGlobalTimeUp && unlockRemainingMs > 0 && !canBuzz;
 
       const label =
-        kd.buzzedSeat === seatId || (optimisticBuzzPending && kd.buzzedSeat == null)
+        isGlobalTimeUp
+          ? "HẾT GIỜ LƯỢT THI"
+          : kd.buzzedSeat === seatId || (optimisticBuzzPending && kd.buzzedSeat == null)
           ? "ĐÃ BẤM CHUÔNG"
           : locked
           ? "ĐÃ KHÓA CÂU NÀY"

@@ -62,6 +62,7 @@ import {
   buildContestantIntroStepSegment,
   buildPostIntroBreatherScript,
   buildKhoiDongTurnBridgeSegment,
+  buildKhoiDongInterTurnScoreReadout,
   buildKhoiDongFinalScoreTransitionSegment,
   buildVcnvGridRevealBridgeSegments,
   buildVcnvRowBridgeSegment,
@@ -1438,6 +1439,10 @@ export default function DisplayScreen({ code }: { code: string }) {
             seatId,
             name,
             seatCount: state.seats.length || 4,
+            rulesetId: state.rulesetId,
+            globalMs: curSeg.globalMs,
+            questions: curSeg.questions,
+            totalSegments: kd.segments?.length,
           }),
           { trackKdRecovery: true, expectedSegIdx: segIdx }
         );
@@ -1893,7 +1898,26 @@ export default function DisplayScreen({ code }: { code: string }) {
             const contestantScore = state.seats[curSeg.seat]?.score ?? 0;
             speechText = `Thời gian dành cho lượt thi đã kết thúc. Bạn ${contestantName} đã hoàn thành lượt Khởi Động với ${contestantScore} điểm!`;
           } else {
-            speechText = "Thời gian dành cho lượt thi Khởi Động chung đã kết thúc!";
+            speechText = "Thời gian dành cho lượt thi Khởi Động vừa rồi đã kết thúc!";
+            if (!isFinalKdTurn && (state.rulesetId === "O22" || state.rulesetId === "O23")) {
+              const scoreReadout = buildKhoiDongInterTurnScoreReadout(
+                activeSeats(state).map((s) => ({
+                  seatId: s.id,
+                  name: s.name || `Thí sinh ${s.id + 1}`,
+                  score: s.score ?? 0,
+                }))
+              );
+              if (scoreReadout) {
+                followUpSegments = [
+                  {
+                    role: "khanh_vy",
+                    kind: "round_transition",
+                    pauseAfterMs: 0,
+                    text: scoreReadout,
+                  },
+                ];
+              }
+            }
           }
           if (isFinalKdTurn) {
             followUpSegments = [buildKhoiDongFinalScoreTransitionSegment()];
@@ -2674,6 +2698,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             state={state}
             serverNow={serverNow}
             activeCamera={cameraState.camAngle}
+            activeSeat={cameraState.activeSeat}
             transitionMode={cameraState.transitionMode}
             pushInProgress={cameraState.pushInProgress}
             showDirectorBar={false}

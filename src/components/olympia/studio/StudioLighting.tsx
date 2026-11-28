@@ -2770,8 +2770,13 @@ export function AudienceAmphitheater({
     if (typeof document !== "undefined") {
       const canvas = createAudienceBackdropCanvas();
       const backdropTex = new THREE.CanvasTexture(canvas);
+      backdropTex.colorSpace = THREE.SRGBColorSpace;
       trackAndSet(backdropTex, setAiBackdropTex);
     }
+    loader.load("/brand/olympia_backdrop_v3.jpg", (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      trackAndSet(tex, setAiBackdropTex);
+    });
     loader.load("/brand/quizorra_logo.png", (tex) => trackAndSet(tex, setQuizorraLogoTex));
     loader.load("/brand/Olympia_logo_2020.webp", (tex) => trackAndSet(tex, setOlympia2020Tex));
 
@@ -3422,32 +3427,40 @@ export function AudienceAmphitheater({
           <pointLight position={[0, 0, -0.2]} intensity={14 * liveFactor} color="#ffffff" distance={4} decay={2} />
         )}
 
-        {/* TWO SOLID GROUNDED STRUCTURAL STEEL STANCHION LEGS ANCHORED INTO PLINTH DECK AT Y = 1.97m (R6) */}
-        {/* Inner Stanchion at X = 3.35m (local X = -0.75m) */}
-        <mesh position={[-0.75, -0.52, 0]}>
-          <boxGeometry args={[0.16, 0.04, 0.14]} />
+        {/* FULL-WIDTH MOUNTING CRADLE + TWO SOLID STRUCTURAL STEEL STANCHION LEGS ANCHORED INTO PLINTH DECK AT Y = 1.97m (R6) */}
+        <mesh position={[0, -0.54, 0]}>
+          <boxGeometry args={[2.24, 0.08, 0.14]} />
+          <primitive object={stanchionSteelMat} attach="material" />
+        </mesh>
+        <mesh position={[0, -1.06, 0]}>
+          <boxGeometry args={[1.50, 0.06, 0.08]} />
+          <primitive object={stanchionSteelMat} attach="material" />
+        </mesh>
+        {/* Inner Stanchion at local X = -0.75m */}
+        <mesh position={[-0.75, -0.54, 0]}>
+          <boxGeometry args={[0.18, 0.08, 0.16]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
         <mesh position={[-0.75, -1.00, 0]}>
-          <boxGeometry args={[0.10, 0.96, 0.10]} />
+          <boxGeometry args={[0.12, 0.94, 0.12]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
         <mesh position={[-0.75, -1.4625, 0]}>
-          <boxGeometry args={[0.22, 0.035, 0.22]} />
+          <boxGeometry args={[0.26, 0.04, 0.26]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
 
-        {/* Outer Stanchion at X = 4.85m (local X = +0.75m) */}
-        <mesh position={[0.75, -0.52, 0]}>
-          <boxGeometry args={[0.16, 0.04, 0.14]} />
+        {/* Outer Stanchion at local X = +0.75m */}
+        <mesh position={[0.75, -0.54, 0]}>
+          <boxGeometry args={[0.18, 0.08, 0.16]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
         <mesh position={[0.75, -1.00, 0]}>
-          <boxGeometry args={[0.10, 0.96, 0.10]} />
+          <boxGeometry args={[0.12, 0.94, 0.12]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
         <mesh position={[0.75, -1.4625, 0]}>
-          <boxGeometry args={[0.22, 0.035, 0.22]} />
+          <boxGeometry args={[0.26, 0.04, 0.26]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
       </group>
@@ -3470,32 +3483,36 @@ export function AudienceAmphitheater({
           <pointLight position={[0, 0, -0.2]} intensity={8 * liveFactor} color="#38bdf8" distance={4} decay={2} />
         )}
 
-        {/* TWO SOLID GROUNDED STRUCTURAL STEEL STANCHION LEGS ANCHORED INTO PLINTH DECK AT Y = 1.97m (R6) */}
-        {/* Outer Stanchion at X = -4.55m (local X = -0.45m) */}
-        <mesh position={[-0.45, -0.78, 0]}>
-          <boxGeometry args={[0.14, 0.04, 0.12]} />
+        {/* TWO SOLID GROUNDED STRUCTURAL STEEL STANCHION LEGS EXTENDING UP INTO CIRCLE RIM (y = -sqrt(0.78^2 - 0.45^2) = -0.637m) DOWN TO PLINTH Y = 1.97m */}
+        <mesh position={[0, -1.08, 0]}>
+          <boxGeometry args={[0.96, 0.06, 0.08]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
-        <mesh position={[-0.45, -1.13, 0]}>
-          <boxGeometry args={[0.09, 0.70, 0.09]} />
+        {/* Outer Stanchion at local X = -0.45m (top socket at y = -0.63m seats flush into medallion rim) */}
+        <mesh position={[-0.45, -0.63, 0]} rotation={[0, 0, -0.58]}>
+          <boxGeometry args={[0.18, 0.07, 0.12]} />
+          <primitive object={stanchionSteelMat} attach="material" />
+        </mesh>
+        <mesh position={[-0.45, -1.045, 0]}>
+          <boxGeometry args={[0.11, 0.85, 0.11]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
         <mesh position={[-0.45, -1.4625, 0]}>
-          <boxGeometry args={[0.20, 0.035, 0.20]} />
+          <boxGeometry args={[0.24, 0.04, 0.24]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
 
-        {/* Inner Stanchion at X = -3.65m (local X = +0.45m) */}
-        <mesh position={[0.45, -0.78, 0]}>
-          <boxGeometry args={[0.14, 0.04, 0.12]} />
+        {/* Inner Stanchion at local X = +0.45m (top socket at y = -0.63m seats flush into medallion rim) */}
+        <mesh position={[0.45, -0.63, 0]} rotation={[0, 0, 0.58]}>
+          <boxGeometry args={[0.18, 0.07, 0.12]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
-        <mesh position={[0.45, -1.13, 0]}>
-          <boxGeometry args={[0.09, 0.70, 0.09]} />
+        <mesh position={[0.45, -1.045, 0]}>
+          <boxGeometry args={[0.11, 0.85, 0.11]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
         <mesh position={[0.45, -1.4625, 0]}>
-          <boxGeometry args={[0.20, 0.035, 0.20]} />
+          <boxGeometry args={[0.24, 0.04, 0.24]} />
           <primitive object={stanchionSteelMat} attach="material" />
         </mesh>
       </group>

@@ -7,6 +7,7 @@ import { isRoundPostIntroStandby } from "./CameraController";
 
 export interface OlympiaCameraState {
   camAngle: number;
+  activeSeat?: number;
   transitionMode: "CUT" | "MORPH";
   isOverlayHidden: boolean;
   pushInProgress: number;
@@ -864,7 +865,40 @@ export function useOlympiaCameraState(
             pushInProgress: 0,
           };
         } else {
-          // Lượt Chung: giữ toàn cảnh bục thí sinh ngắn (< 1.0s) rồi CUT CAM 1
+          // O22 / O23 các lượt giữa (không phải lượt cuối): lia camera qua từng thí sinh (CAM 18 có đủ bục điểm, ẩn đồ hoạ) rồi CUT CAM 10 -> MORPH CAM 1
+          const totalSegs = kd.segments?.length ?? 1;
+          const isNonFinalMultiTurn = totalSegs > 1 && kd.segIdx < totalSegs - 1;
+          if (isNonFinalMultiTurn) {
+            const perSeatDur = 1.0;
+            const sweepTotal = activeCount * perSeatDur;
+            if (segDoneElapsed < sweepTotal) {
+              const sweepSeat = Math.min(activeCount - 1, Math.floor(segDoneElapsed / perSeatDur));
+              const localFrac = Math.max(0, Math.min(1, (segDoneElapsed - sweepSeat * perSeatDur) / perSeatDur));
+              const smoothLocal = localFrac * localFrac * (3 - 2 * localFrac);
+              return {
+                camAngle: 18,
+                activeSeat: sweepSeat,
+                transitionMode: "CUT",
+                isOverlayHidden: true,
+                pushInProgress: 0.25 + smoothLocal * 0.55,
+              };
+            }
+            if (segDoneElapsed < sweepTotal + 0.35) {
+              return {
+                camAngle: 10,
+                transitionMode: "CUT",
+                isOverlayHidden: true,
+                pushInProgress: 0,
+              };
+            }
+            return {
+              camAngle: 1,
+              transitionMode: "MORPH",
+              isOverlayHidden: false,
+              pushInProgress: 0,
+            };
+          }
+          // Lượt Chung cuối (hoặc 1 lượt O24+): giữ toàn cảnh bục thí sinh ngắn (< 1.0s) rồi CUT CAM 1
           if (segDoneElapsed < 1.0) {
             return {
               camAngle: 10,

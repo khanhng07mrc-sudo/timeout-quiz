@@ -4228,6 +4228,10 @@ export function buildKhoiDongTurnBridgeSegment(options: {
   seatId?: number;
   name?: string;
   seatCount?: number;
+  rulesetId?: string;
+  globalMs?: number | null;
+  questions?: number;
+  totalSegments?: number;
 }): DualMcScriptSegment {
   const role: DualMcRole = options.segIdx % 2 === 0 ? "ngoc_huy" : "khanh_vy";
   if (options.segKind === "solo") {
@@ -4247,18 +4251,80 @@ export function buildKhoiDongTurnBridgeSegment(options: {
     };
   }
   const countText = options.seatCount ? `${options.seatCount} ` : "";
-  const text =
+  const turnOrdinal = getVietnameseOrdinalLabel(options.segIdx + 1);
+  const isFinalMultiTurn = Boolean(options.totalSegments && options.totalSegments > 1 && options.segIdx === options.totalSegments - 1);
+  const leadPrefix =
     options.segIdx === 0
-      ? options.segKind === "shared"
-        ? `Và ngay bây giờ là lượt thi Khởi Động chung đầu tiên dành cho cả ${countText}nhà leo núi! Các bạn hãy tập trung lắng nghe và bấm chuông thật nhanh để giành quyền trả lời.`
-        : `Và ngay bây giờ là lượt thi Khởi Động đầu tiên dành cho cả ${countText}nhà leo núi! Các bạn hãy tập trung lắng nghe và bấm chuông thật nhanh để giành quyền trả lời.`
-      : `Ngay sau đây là phần thi Khởi Động chung dành cho cả ${countText}nhà leo núi! Các bạn hãy tập trung lắng nghe và bấm chuông thật nhanh để giành quyền trả lời.`;
+      ? `Và ngay bây giờ là lượt thi Khởi Động ${turnOrdinal}`
+      : isFinalMultiTurn
+        ? `Và lượt thi Khởi Động cuối cùng`
+        : `Tiếp theo sẽ là lượt thi Khởi Động ${turnOrdinal}`;
+
+  let text: string;
+  if (options.globalMs && options.globalMs > 0) {
+    const sec = Math.round(options.globalMs / 1000);
+    text = `${leadPrefix} với thời gian ${sec} giây dành cho cả ${countText}nhà leo núi! Các bạn hãy tập trung lắng nghe và bấm chuông thật nhanh để giành quyền trả lời.`;
+  } else if (options.questions && (options.rulesetId === "O23" || (options.totalSegments ?? 1) > 1)) {
+    text = `${leadPrefix} với ${options.questions} câu hỏi dành cho cả ${countText}nhà leo núi! Các bạn hãy tập trung lắng nghe và bấm chuông thật nhanh để giành quyền trả lời.`;
+  } else {
+    text =
+      options.segIdx === 0
+        ? options.segKind === "shared"
+          ? `Và ngay bây giờ là lượt thi Khởi Động chung đầu tiên dành cho cả ${countText}nhà leo núi! Các bạn hãy tập trung lắng nghe và bấm chuông thật nhanh để giành quyền trả lời.`
+          : `Và ngay bây giờ là lượt thi Khởi Động đầu tiên dành cho cả ${countText}nhà leo núi! Các bạn hãy tập trung lắng nghe và bấm chuông thật nhanh để giành quyền trả lời.`
+        : `Ngay sau đây là phần thi Khởi Động chung dành cho cả ${countText}nhà leo núi! Các bạn hãy tập trung lắng nghe và bấm chuông thật nhanh để giành quyền trả lời.`;
+  }
+
   return {
     role,
     kind: "round_transition",
     pauseAfterMs: 0,
     text,
   };
+}
+
+/**
+ * Rapid inter-turn score readout for O22 / O23 non-final Khởi Động turns while camera sweeps contestants 1..N:
+ * - If ALL contestants already have > 0 points: read scores sequentially in order ("20, 30, 10 và 40 điểm") very quickly.
+ * - If at least one contestant has 0 points: read concise name + score, grouping tied scores together.
+ */
+export function buildKhoiDongInterTurnScoreReadout(
+  entries: Array<{ seatId: number; name?: string; score: number }>
+): string {
+  if (!entries || entries.length === 0) return "";
+  const allHavePoints = entries.every((e) => (e.score ?? 0) > 0);
+  if (allHavePoints) {
+    const scores = entries.map((e) => `${Math.round(e.score ?? 0)}`);
+    const scoreChain =
+      scores.length === 1
+        ? `${scores[0]} điểm`
+        : `${scores.slice(0, -1).join(", ")} và ${scores[scores.length - 1]} điểm`;
+    return `Điểm số các thí sinh lần lượt là: ${scoreChain}.`;
+  }
+
+  const groups = new Map<number, string[]>();
+  for (const e of entries) {
+    const sc = Math.round(e.score ?? 0);
+    const cleanName = getContestantSpokenName(e.name || "") || `Thí sinh ${e.seatId + 1}`;
+    const list = groups.get(sc);
+    if (list) list.push(cleanName);
+    else groups.set(sc, [cleanName]);
+  }
+
+  const parts: string[] = [];
+  for (const [score, names] of groups.entries()) {
+    const joinedNames =
+      names.length === 1
+        ? names[0]
+        : `${names.slice(0, -1).join(", ")} và ${names[names.length - 1]}`;
+    const scorePhrase = score === 0 ? "chưa có điểm" : `${score} điểm`;
+    if (names.length >= 2) {
+      parts.push(`${joinedNames} cùng ${scorePhrase}`);
+    } else {
+      parts.push(`${joinedNames} ${scorePhrase}`);
+    }
+  }
+  return `Điểm số hiện tại: ${parts.join(", ")}.`;
 }
 
 function getVietnameseOrdinalLabel(turnCount?: number): string {

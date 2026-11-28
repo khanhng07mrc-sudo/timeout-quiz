@@ -78,6 +78,7 @@ import { StudioLighting } from "./studio/StudioLighting";
 export interface OlympiaStudio3DSceneProps {
   state?: OlympiaState | null;
   activeCamera?: number;
+  activeSeat?: number;
   transitionMode?: "CUT" | "MORPH";
   pushInProgress?: number;
   onCameraChange?: (cam: number) => void;
@@ -96,6 +97,7 @@ export interface OlympiaStudio3DSceneProps {
 export function OlympiaStudio3DScene({
   state,
   activeCamera = 1,
+  activeSeat: propActiveSeat,
   transitionMode: propTransitionMode,
   pushInProgress = 0,
   onCameraChange,
@@ -470,9 +472,10 @@ export function OlympiaStudio3DScene({
           camAngle={effectiveCam}
           totalSeats={state?.seats?.length || 4}
           activeSeat={
-            state?.summaryState?.active
+            propActiveSeat ??
+            (state?.summaryState?.active
               ? (state.summaryState.orderedSeats[state.summaryState.currentIndex] ?? 0)
-              : (activeMainContestantSeat ?? (state?.khoiDong?.segments?.[state?.khoiDong?.segIdx ?? 0]?.seat ?? 0))
+              : (activeMainContestantSeat ?? (state?.khoiDong?.segments?.[state?.khoiDong?.segIdx ?? 0]?.seat ?? 0)))
           }
           transitionMode={transitionMode}
           pushInProgress={pushInProgress}

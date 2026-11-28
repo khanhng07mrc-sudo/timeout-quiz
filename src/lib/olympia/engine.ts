@@ -901,6 +901,7 @@ export class OlympiaGame {
       if (kd.globalTimer && expired(kd.globalTimer)) {
         fin(kd.globalTimer);
         kd.buzzOpen = false;
+        kd.buzzUnlockAt = undefined;
         kd.currentBgmTrack = undefined;
         // Giữ nguyên câu hỏi hiện tại và trạng thái gần nhất; KHÔNG phát stop cue làm ngắt tiếng gong/chuông hết giờ.
         // Âm thanh đếm giờ 60s/30s/90s sẽ tự phát trọn vẹn đến tiếng chuông kết thúc tự nhiên.
@@ -4687,7 +4688,19 @@ export class OlympiaGame {
       case "khoiDong": {
         const kd = st.khoiDong;
         if (!kd || kd.phase !== "question") return fail("Chuông chưa mở");
-        if (kd.segments[kd.segIdx].kind === "solo") return fail("Khởi động riêng không có chuông");
+        const curSeg = kd.segments[kd.segIdx];
+        if (curSeg.kind === "solo") return fail("Khởi động riêng không có chuông");
+        const isGlobalTimeUp = Boolean(
+          curSeg.globalMs &&
+          kd.globalTimer &&
+          (kd.globalTimer.remainingMs <= 0 ||
+            (kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs))
+        );
+        if (isGlobalTimeUp) {
+          kd.buzzOpen = false;
+          kd.buzzUnlockAt = undefined;
+          return fail("Đã hết thời gian lượt thi");
+        }
         if (kd.lockedSeats.includes(seatId)) return fail("Bạn bị khóa chuông câu này");
         if (kd.buzzedSeat != null) return fail("Đã có người bấm");
         if (kd.buzzUnlockAt) {

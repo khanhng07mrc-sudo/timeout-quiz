@@ -19,6 +19,7 @@ import { RULESETS, cnvPointsFor, tangTocTierPoints } from "./rulesets";
 import { SAMPLE_QUESTION_SET, BAC_AI_QUESTION_SET } from "./sample-questions";
 import { buildBalancedKhoiDongQueues } from "./ai-classifier";
 
+import { buildKhoiDongInterTurnScoreReadout, buildKhoiDongTurnBridgeSegment } from "./tts";
 import { canStartScoreSummary, seatToStudioCamera, type OlympiaConfig, type RoundId, type RulesetId } from "./types";
 import { getEntranceScheduleOffsetsMs, getEntranceStepThresholdMs, resolveEntranceSeatStartMs } from "./entrance-geometry";
 import {
@@ -4568,8 +4569,8 @@ test("Round-start performance, Sandbox banner unlock, single-channel lead audio 
   // 4. Verify BroadcastRoundIntroOverlay puts cached/preferred WebM first and renders visible Title Card layer immediately
   const vtv3Src = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/Vtv3BroadcastGraphics.tsx"), "utf-8");
   assert.ok(vtv3Src.includes("preferWebmFirst"), "BroadcastRoundIntroOverlay must order cached/preferred WebM before MP4");
-  assert.ok(vtv3Src.includes("startWatchdog"), "BroadcastRoundIntroOverlay must include fast video-start watchdog fallback");
-  assert.ok(!vtv3Src.includes("handleDismiss();\n    }, 9500)") && !vtv3Src.includes("}, 9500);"), "Legacy 9.5s hang fallback must be tightened");
+  assert.ok(!vtv3Src.includes("startWatchdog"), "BroadcastRoundIntroOverlay must NOT abort <video> early before network buffering completes");
+  assert.ok(vtv3Src.includes("9500"), "Safety mount fallback timer should remain 9.5s");
 
   // 5. Verify hooks.ts wires single-channel activeRoundLeadAudioSet cutoff & skips decoder pooling for non-priority tracks
   const hooksSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/hooks.ts"), "utf-8");
@@ -4677,6 +4678,62 @@ test("Audio disposal never triggers infinite src='' error loop & entrance seatSt
   const podiumsSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/Podiums.tsx"), "utf-8");
   assert.ok(podiumsSrc.includes("resolveEntranceSeatStartMs"), "Podiums.tsx must use resolveEntranceSeatStartMs");
   assert.equal(podiumsSrc.includes("seatStartOffsetsMs"), false, "Podiums.tsx must not extrapolate not-yet-started seats with seatStartOffsetsMs");
+});
+
+test("O22 globalTimer expiration locks buzzer, StudioLighting mounts pedestals & v3 backdrop, and O22/O23 inter-turn TTS/camera", () => {
+  // 1. O22 Khởi Động globalTimer expiration strictly blocks playerBuzz even if buzzUnlockAt was still pending
+  const g = game("O22", ["khoiDong"], 4);
+  act(g, "game:start", {}, 1000);
+  act(g, "intro:skip", {}, 1500);
+  act(g, "banner:skip", {}, 2000);
+  act(g, "kd:start", {}, 3000);
+  act(g, "kd:next", {}, 7000); // opens Q1 + 30s globalTimer + 2s buzzUnlockAt (9000)
+
+  // Fast-forward past 30s globalTimer expiry (remainingMs -> 0) and even simulate stale buzzUnlockAt
+  g.tick(38000);
+  assert.equal(g.state.khoiDong!.globalTimer!.remainingMs, 0);
+  assert.equal(g.state.khoiDong!.buzzOpen, false);
+  g.state.khoiDong!.buzzUnlockAt = 37500;
+  const lateBuzz = g.playerBuzz(0, 38100);
+  assert.equal(lateBuzz.ok, false, "O22 playerBuzz must be rejected after globalTimer expires");
+
+  // 2. PlayerPad disables buzzer when globalTimer expires
+  const padSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/PlayerPad.tsx"), "utf-8");
+  assert.ok(padSrc.includes("HẾT GIỜ LƯỢT THI"), "PlayerPad must lock and show HẾT GIỜ LƯỢT THI when O22 globalTimer expires");
+
+  // 3. StudioLighting loads /brand/olympia_backdrop_v3.jpg and mounts Olympia medallion flush at y = -0.63m
+  const slSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/StudioLighting.tsx"), "utf-8");
+  assert.ok(slSrc.includes("/brand/olympia_backdrop_v3.jpg"), "StudioLighting must load olympia_backdrop_v3.jpg");
+  assert.ok(slSrc.includes("[-0.45, -0.63, 0]") && slSrc.includes("[0.45, -0.63, 0]"), "Olympia medallion stanchions must extend up into circular rim (-0.63m)");
+  assert.ok(fs.existsSync(path.resolve(process.cwd(), "public/brand/olympia_backdrop_v3.jpg")), "public/brand/olympia_backdrop_v3.jpg must exist");
+
+  // 4. O22 & O23 Khởi Động turn bridge announces turn ordinal + duration (O22) or question count (O23)
+  const o22Seg0 = buildKhoiDongTurnBridgeSegment({ segKind: "turn", segIdx: 0, seatCount: 4, rulesetId: "O22", globalMs: 30000, totalSegments: 3 });
+  assert.ok(o22Seg0.text.includes("đầu tiên") && o22Seg0.text.includes("30 giây"), o22Seg0.text);
+  const o22Seg1 = buildKhoiDongTurnBridgeSegment({ segKind: "turn", segIdx: 1, seatCount: 4, rulesetId: "O22", globalMs: 60000, totalSegments: 3 });
+  assert.ok(o22Seg1.text.includes("thứ hai") && o22Seg1.text.includes("60 giây"), o22Seg1.text);
+  const o23Seg0 = buildKhoiDongTurnBridgeSegment({ segKind: "shared", segIdx: 0, seatCount: 4, rulesetId: "O23", questions: 8, totalSegments: 3 });
+  assert.ok(o23Seg0.text.includes("đầu tiên") && o23Seg0.text.includes("8 câu hỏi"), o23Seg0.text);
+
+  // 5. Fast inter-turn score readout: scores-only when all > 0; grouped name+score when any == 0
+  const allScored = buildKhoiDongInterTurnScoreReadout([
+    { seatId: 0, name: "An", score: 20 },
+    { seatId: 1, name: "Bình", score: 30 },
+    { seatId: 2, name: "Chi", score: 10 },
+  ]);
+  assert.ok(allScored.includes("20, 30 và 10 điểm") && !allScored.includes("An"), allScored);
+
+  const someZero = buildKhoiDongInterTurnScoreReadout([
+    { seatId: 0, name: "An", score: 20 },
+    { seatId: 1, name: "Bình", score: 20 },
+    { seatId: 2, name: "Chi", score: 0 },
+    { seatId: 3, name: "Dũng", score: 0 },
+  ]);
+  assert.ok(someZero.includes("An và Bình cùng 20 điểm") && someZero.includes("Chi và Dũng cùng chưa có điểm"), someZero);
+
+  // 6. useOlympiaCamera sweeps CAM 18 across contestants with isOverlayHidden=true on non-final multi-turn segmentDone
+  const camSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/useOlympiaCamera.ts"), "utf-8");
+  assert.ok(camSrc.includes("isNonFinalMultiTurn") && camSrc.includes("activeSeat: sweepSeat"), "O22/O23 non-final segmentDone must sweep CAM 18 across contestants");
 });
 
 // Import Smart TTS test suite

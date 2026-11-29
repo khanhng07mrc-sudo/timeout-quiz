@@ -5,7 +5,7 @@
  * network streaming latency / buffering across VPS DDNS links.
  */
 
-const CACHE_NAME = "olympia-assets-v1";
+const CACHE_NAME = "olympia-assets-v2";
 
 export const INTRO_WEBM_PATHS: Record<string, string> = {
   khoiDong: "/olympia-intro/khoi_dong.webm",
@@ -115,17 +115,21 @@ async function cacheAndCreateBlobUrl(path: string, signal?: AbortSignal): Promis
       // 1. Check browser CacheStorage first
       if ("caches" in window) {
         try {
+          void caches.delete("olympia-assets-v1").catch(() => {});
           const cache = await caches.open(CACHE_NAME);
           const matched = await cache.match(path);
-          if (matched) {
+          if (matched && matched.ok) {
             response = matched;
           } else {
             if (signal?.aborted) return null;
             // Fetch and store in CacheStorage
             const netRes = await fetch(path, { cache: "force-cache", signal });
             if (netRes.ok) {
-              await cache.put(path, netRes.clone());
-              response = netRes;
+              const contentType = netRes.headers.get("content-type") || "";
+              if (!contentType.includes("text/html")) {
+                await cache.put(path, netRes.clone());
+                response = netRes;
+              }
             }
           }
         } catch (err) {
@@ -138,13 +142,15 @@ async function cacheAndCreateBlobUrl(path: string, signal?: AbortSignal): Promis
       if (!response) {
         if (signal?.aborted) return null;
         const netRes = await fetch(path, { cache: "force-cache", signal });
-        if (netRes.ok) response = netRes;
+        if (netRes.ok && !(netRes.headers.get("content-type") || "").includes("text/html")) {
+          response = netRes;
+        }
       }
 
       if (!response || signal?.aborted) return null;
 
       const blob = await response.blob();
-      if (signal?.aborted) return null;
+      if (signal?.aborted || blob.size < 10000) return null;
       const blobUrl = URL.createObjectURL(blob);
       memoryBlobUrls.set(path, blobUrl);
       return blobUrl;

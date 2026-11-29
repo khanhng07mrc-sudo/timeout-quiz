@@ -779,10 +779,10 @@ function getNarrationBaseTempo(segment?: TTSSegment): number {
     case "buzzer":
     case "hype_filler":
     case "steal_callout":
-      return 1.26;
+      return 1.3;
     case "score_summary":
     case "post_match_summary":
-      return 1.24;
+      return 1.28;
     case "intro_greeting":
     case "lobby_greeting":
     case "opening_duo":
@@ -792,9 +792,9 @@ function getNarrationBaseTempo(segment?: TTSSegment): number {
     case "round_transition":
     case "final_awards":
     case "closing_farewell":
-      return 1.24;
+      return 1.28;
     default:
-      return 1.24;
+      return 1.28;
   }
 }
 

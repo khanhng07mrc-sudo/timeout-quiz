@@ -860,7 +860,10 @@ export default function DisplayScreen({ code }: { code: string }) {
         roundIntroInFlightRef.current = false;
         kdBridgeNeedsRecoveryRef.current = false;
         kdBridgeInFlightKeyRef.current = null;
-        if (cmd.meta?.immediate) {
+        if (cmd.meta?.reason === "kd:finishTurn") {
+          // Maintain active score-summary / result TTS when Host clicks Kết thúc lượt
+          cancelQuestionTTS();
+        } else if (cmd.meta?.immediate) {
           cancelTTS();
         } else {
           skipOlympiaTTS();
@@ -1143,7 +1146,8 @@ export default function DisplayScreen({ code }: { code: string }) {
       kdBridgeNeedsRecoveryRef.current = false;
       kdBridgeInFlightKeyRef.current = null;
       lastQuestionRef.current = "";
-      cancelTTS();
+      // Preserve active result / inter-turn score readout when entering segmentDone; only interrupt unfinished question speech
+      cancelQuestionTTS();
       return;
     }
 

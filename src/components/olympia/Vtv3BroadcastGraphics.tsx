@@ -6,7 +6,7 @@ import { ROUND_LABELS, type HostAction, type OlympiaState, type Seat, type Timer
 import { parseVcnvAnswer, cleanVcnvWord, stripVcnvLetterCount, getVcnvUnit } from "@/lib/olympia/engine";
 import { activeSeats, seatName, SEAT_COLORS } from "./ui";
 import { OlympiaBroadcastVideo } from "./OlympiaBroadcastVideo";
-import { getPreferredIntroFormat, getPreloadedVideoUrl, isPreloadedVideoReady } from "@/lib/olympia/assetCache";
+import { getPreloadedVideoUrl } from "@/lib/olympia/assetCache";
 import { HopeStarBadge } from "./HopeStarBadge";
 
 /**
@@ -396,20 +396,19 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
   const isChp = round === "cauHoiPhu";
   const isValidRound = Boolean(round && !isChp);
 
-  const preferredFormat = getPreferredIntroFormat();
-  const webmCached = isValidRound && round ? isPreloadedVideoReady(round, "webm") : false;
-  const mp4Cached = isValidRound && round ? isPreloadedVideoReady(round, "mp4") : false;
-  const webmSrc = isValidRound && round ? (getPreloadedVideoUrl(round, "webm") || ROUND_VIDEOS[round] || null) : null;
-  const mp4Src = isValidRound && round ? (getPreloadedVideoUrl(round, "mp4") || ROUND_MP4_VIDEOS[round] || null) : null;
-
-  // Order cached / browser-preferred format first so Chrome decodes cached WebM instead of stalling on uncached MP4
-  const preferWebmFirst = webmCached || (!mp4Cached && preferredFormat === "webm");
-  const primaryVideoSource = preferWebmFirst
-    ? (webmSrc ? { src: webmSrc, type: "video/webm" } : mp4Src ? { src: mp4Src, type: "video/mp4" } : null)
-    : (mp4Src ? { src: mp4Src, type: "video/mp4" } : webmSrc ? { src: webmSrc, type: "video/webm" } : null);
-  const secondaryVideoSource = preferWebmFirst
-    ? (mp4Src && mp4Src !== primaryVideoSource?.src ? { src: mp4Src, type: "video/mp4" } : null)
-    : (webmSrc && webmSrc !== primaryVideoSource?.src ? { src: webmSrc, type: "video/webm" } : null);
+  const [forceDirectUrl, setForceDirectUrl] = useState(false);
+  const directMp4 = isValidRound && round ? ROUND_MP4_VIDEOS[round] || null : null;
+  const directWebm = isValidRound && round ? ROUND_VIDEOS[round] || null : null;
+  const mp4Src = forceDirectUrl
+    ? directMp4
+    : isValidRound && round
+      ? getPreloadedVideoUrl(round, "mp4") || directMp4
+      : null;
+  const webmSrc = forceDirectUrl
+    ? directWebm
+    : isValidRound && round
+      ? getPreloadedVideoUrl(round, "webm") || directWebm
+      : null;
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasError, setHasError] = useState(false);
@@ -423,6 +422,7 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
     setIsPlaying(false);
     isPlayingRef.current = false;
     setHasError(false);
+    setForceDirectUrl(false);
     dismissedRef.current = false;
   }, [round, state.bannerSeq]);
 
@@ -472,7 +472,7 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
     return () => clearTimeout(fallbackTimer);
   }, [state.bannerSeq, state.banner, state.stage, handleDismiss]);
 
-  if (state.stage !== "playing" || !state.banner || isChp || !primaryVideoSource) {
+  if (state.stage !== "playing" || !state.banner || isChp || (!mp4Src && !webmSrc)) {
     return null;
   }
 
@@ -480,11 +480,10 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black overflow-hidden select-none pointer-events-none">
       {!hasError ? (
         <video
-          key={`round-intro-video-${state.bannerSeq ?? 0}`}
+          key={`round-intro-video-${state.bannerSeq ?? 0}-${forceDirectUrl ? "direct" : "cached"}`}
           autoPlay
           playsInline
           muted
-          preload="auto"
           loop={false}
           className={`relative z-20 w-full h-full object-cover pointer-events-none transition-opacity duration-300 ${
             isPlaying ? "opacity-100" : "opacity-0"
@@ -495,12 +494,18 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
           }}
           onEnded={() => handleDismiss()}
           onError={() => {
+            const usingBlob = (mp4Src && mp4Src.startsWith("blob:")) || (webmSrc && webmSrc.startsWith("blob:"));
+            if (!forceDirectUrl && usingBlob) {
+              console.warn("[BroadcastRoundIntroOverlay] Blob video decode failed, retrying direct server URL");
+              setForceDirectUrl(true);
+              return;
+            }
             console.warn("[BroadcastRoundIntroOverlay] Video decode error detected, engaging broadcast title card fallback");
             setHasError(true);
           }}
         >
-          <source src={primaryVideoSource.src} type={primaryVideoSource.type} />
-          {secondaryVideoSource && <source src={secondaryVideoSource.src} type={secondaryVideoSource.type} />}
+          {mp4Src && <source src={mp4Src} type="video/mp4" />}
+          {webmSrc && <source src={webmSrc} type="video/webm" />}
         </video>
       ) : (
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-[#020b22] via-[#010410] to-[#000000] z-10 text-center px-4 overflow-hidden pointer-events-none">
@@ -531,7 +536,7 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
           <h1
             className="text-4xl sm:text-6xl md:text-7xl font-black text-transparent bg-clip-text bg-gradient-to-b from-white via-amber-100 to-amber-300 tracking-wider uppercase drop-shadow-[0_5px_25px_rgba(245,158,11,0.4)]"
             style={{
-              fontFamily: "var(--font-heading, Arial, sans-serif)",
+              fontFamily: "'UTM Avo', Arial, sans-serif",
               letterSpacing: "0.06em",
             }}
           >

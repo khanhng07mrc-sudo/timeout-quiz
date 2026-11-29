@@ -4568,7 +4568,7 @@ test("Round-start performance, Sandbox banner unlock, single-channel lead audio 
 
   // 4. Verify BroadcastRoundIntroOverlay puts cached/preferred WebM first and renders visible Title Card layer immediately
   const vtv3Src = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/Vtv3BroadcastGraphics.tsx"), "utf-8");
-  assert.ok(vtv3Src.includes("preferWebmFirst"), "BroadcastRoundIntroOverlay must order cached/preferred WebM before MP4");
+  assert.ok(vtv3Src.includes("mp4Src") && vtv3Src.includes("webmSrc") && vtv3Src.includes("forceDirectUrl"), "BroadcastRoundIntroOverlay must support MP4/WebM fallback with direct-URL retry on broken blob");
   assert.ok(!vtv3Src.includes("startWatchdog"), "BroadcastRoundIntroOverlay must NOT abort <video> early before network buffering completes");
   assert.ok(vtv3Src.includes("9500"), "Safety mount fallback timer should remain 9.5s");
 
@@ -4738,6 +4738,9 @@ test("O22 globalTimer expiration locks buzzer, StudioLighting mounts pedestals &
   assert.ok(ctrlSrc.includes("durationMs: 2800") && ctrlSrc.includes("sweepProgress != null"), "CameraController must support continuous arc sweep and 2.8s smoothstep CAM 10 -> MORPH CAM 1");
   const displaySrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf-8");
   assert.ok(displaySrc.includes("kd-segdone-readout-") && displaySrc.includes("kd-o22-unbuzzed-timeout-") && displaySrc.includes("kd-turn-score-announced-"), "DisplayScreen must support post-verdict & O22 unbuzzed timeout answer+score readout without premature timeout");
+  assert.ok(displaySrc.includes('cmd.meta?.reason === "kd:finishTurn"'), "DisplayScreen must preserve active score summary TTS on kd:finishTurn");
+  const serverTtsSrc = fs.readFileSync(path.resolve(process.cwd(), "src/lib/olympia/server-tts.ts"), "utf-8");
+  assert.ok(serverTtsSrc.includes("WS_TIMEOUT_MS = 1100") && serverTtsSrc.includes("EDGE_DEGRADED_COOLDOWN_MS = 5 * 60 * 1000"), "server-tts must use fast 1100ms Edge timeout and 5m cooldown");
 });
 
 // Import Smart TTS test suite

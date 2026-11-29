@@ -440,12 +440,12 @@ test("TTS: getSeasonReadingRate separates question vs narration speed and scales
   assert.ok(boostedRate > normalRate);
   assert.equal(boostedRate, +(1.18 * 1.12).toFixed(2));
 
-  // Speed separation: narration in O20 stays crisp (~1.16-1.20), faster than old 1.04-1.06, NOT 1.42 sprint
+  // Speed separation: narration in O20 stays crisp (~1.28-1.30), NOT 1.60 sprint
   assert.equal(getTtsSpeedCategory("question"), "question");
   assert.equal(getTtsSpeedCategory("result"), "narration");
   assert.equal(getTtsSpeedCategory("opening_duo"), "narration");
   const o20Narration = getSeasonReadingRate("O20", 12, "opening_duo");
-  assert.ok(o20Narration >= 1.14 && o20Narration <= 1.24, `Expected crisp narration speed, got ${o20Narration}`);
+  assert.ok(o20Narration >= 1.24 && o20Narration <= 1.32, `Expected crisp narration speed, got ${o20Narration}`);
 
   // Host baseRate slider scaling & clamping [0.5, 2.0]
   try {

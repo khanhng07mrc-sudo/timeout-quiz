@@ -4763,6 +4763,64 @@ test("O22 competition-wide quarter switcher, Fandom Về Đích start audio & sl
   assert.ok(!podiumsSrc.includes("<sphereGeometry args={[0.046, 16, 16]}"), "Ngoc Huy must have zero 0.046m protruding shoulder spheres");
 });
 
+
+test("kd:blank preserves active buzzer, Graphic summary syncs overlayMode & per-seat camera CUT, and O22 Q2/Q3 package rules", () => {
+  // 1. kd:blank must preserve buzzedSeat and not clear buzzer
+  const gKd = game("O22", ["khoiDong"], 4);
+  act(gKd, "game:start", {}, 1000);
+  act(gKd, "intro:skip", {}, 1500);
+  act(gKd, "banner:skip", {}, 2000);
+  act(gKd, "kd:start", {}, 3000);
+  act(gKd, "kd:next", {}, 7000);
+  assert.equal(gKd.playerBuzz(2, 9500).ok, true);
+  assert.equal(gKd.state.khoiDong!.buzzedSeat, 2);
+  act(gKd, "kd:blank", {}, 9600);
+  assert.equal(gKd.state.khoiDong!.buzzedSeat, 2, "kd:blank must NOT cancel active contestant buzzer");
+
+  // 2. Graphic summary respects LOWER_THIRD setting & updates camera per seat (not stuck at CAM 10)
+  const gSum = game("O26", ["khoiDong", "vcnv"], 4);
+  act(gSum, "game:start", {}, 1000);
+  act(gSum, "intro:skip", {}, 1500);
+  act(gSum, "round:force", { round: "vcnv" }, 2000);
+  act(gSum, "vcnv:revealAll", {}, 2500);
+  gSum.state.overlayMode = "LOWER_THIRD";
+  act(gSum, "summary:start", { mode: "graphic" }, 3000);
+  assert.equal(gSum.state.summaryState!.mode, "graphic");
+  assert.equal(gSum.state.summaryState!.isFullscreen, false, "Graphic summary must stay LOWER_THIRD when web overlayMode is LOWER_THIRD");
+  assert.equal(gSum.state.overlayMode, "LOWER_THIRD");
+  const expectedCam0 = 5 + gSum.state.summaryState!.orderedSeats[0];
+  assert.equal(gSum.state.studioCamera, expectedCam0, "Graphic summary must point camera to first seat instead of CAM 10");
+  act(gSum, "summary:next", {}, 3500);
+  const expectedCam1 = 5 + gSum.state.summaryState!.orderedSeats[1];
+  assert.equal(gSum.state.studioCamera, expectedCam1, "Graphic summary must cut to next seat camera");
+  act(gSum, "display:overlayMode", { mode: "FULLSCREEN" }, 3600);
+  assert.equal(gSum.state.summaryState!.isFullscreen, true, "overlayMode toggle must sync summaryState.isFullscreen");
+
+  // 3. O22 Q1 vs Q2/Q3–CKN VeDich effective rules & UI components parity
+  const gO22 = game("O22", ["veDich"], 4);
+  act(gO22, "game:start", {}, 1000);
+  act(gO22, "intro:skip", {}, 1500);
+  act(gO22, "banner:skip", {}, 2000);
+  act(gO22, "system:setO22Quarter", { quarter: 2 }, 2500);
+  act(gO22, "vd:onStage", {}, 2600);
+  act(gO22, "vd:showPackageGraphic", {}, 2700);
+  act(gO22, "vd:confirmPackage", { points: [20, 30, 20] }, 3000);
+  assert.equal(gO22.state.veDich!.packages[gO22.state.veDich!.order[0]]?.length, 3);
+  act(gO22, "system:setO22Quarter", { quarter: 3 }, 3500);
+  act(gO22, "vd:showPackageGraphic", {}, 3600);
+  act(gO22, "vd:confirmPackage", { points: [30, 30, 20] }, 4000);
+
+  const hostSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/HostConsole.tsx"), "utf-8");
+  assert.ok(!hostSrc.includes("BẢNG ÁN / CÂU HỎI"), "HostConsole must not contain typo BẢNG ÁN / CÂU HỎI");
+  assert.ok(hostSrc.includes("CHỌN CÂU HỎI") && hostSrc.includes("Bảng Thoại Về Đích"), "HostConsole must include clean Tăng Tốc 1/2/3/4 & Bảng Thoại Về Đích");
+  assert.ok(hostSrc.includes("resolveEffectiveVeDichRules"), "HostConsole VeDichDeck must use resolveEffectiveVeDichRules for O22 Q2/Q3 [20, 30]");
+
+  const v3Src = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/Vtv3BroadcastGraphics.tsx"), "utf-8");
+  const dsSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf-8");
+  assert.ok(v3Src.includes("H = 216;") && !v3Src.includes("const H = 280;"), "VeDichSlantedGridGraphic must share exact H=216 lower-third size with EconovaLowerThirdV3");
+  assert.ok(dsSrc.includes("hadPackageGridThisTurnRef"), "VeDich must reuse single V3 outer arrow shell without firing a second arrow pair");
+});
+
 // Import Smart TTS test suite
 import "./tts.test";
 

@@ -58,6 +58,12 @@ const VALID_TTS_ACTIONS = new Set<TtsCommandAction>([
   "stop",
 ]);
 
+function summaryCameraForState(sm: NonNullable<OlympiaState["summaryState"]>, seatId: number | undefined): number {
+  if (sm.focusTarget === "mc" || seatId == null) return 3;
+  if (sm.mode === "graphic") return seatToStudioCamera(seatId);
+  return sm.isFullscreen ? 10 : seatToStudioCamera(seatId);
+}
+
 function hasTopTieForSummary(st: OlympiaState): boolean {
   const active = st.seats.filter((s) => s.name && s.approved !== false);
   if (active.length < 2) return false;
@@ -851,7 +857,7 @@ export class OlympiaGame {
           st.summaryState.lastAdvanceAt = now;
           st.summaryState.seatEnteredAt = now;
           const nextSeat = st.summaryState.orderedSeats[nextIdx];
-          st.studioCamera = st.summaryState.isFullscreen ? 10 : seatToStudioCamera(nextSeat);
+          st.studioCamera = summaryCameraForState(st.summaryState, nextSeat);
           this.touch(now);
           return true;
         } else {
@@ -1543,6 +1549,11 @@ export class OlympiaGame {
         st.overlayMode = (a.mode as "LOWER_THIRD" | "FULLSCREEN") || (st.overlayMode === "FULLSCREEN" ? "LOWER_THIRD" : "FULLSCREEN");
         if (st.summaryState) {
           st.summaryState.isFullscreen = st.overlayMode === "FULLSCREEN";
+          if (st.summaryState.active) {
+            const curSeat = st.summaryState.orderedSeats[st.summaryState.currentIndex];
+            st.studioCamera = summaryCameraForState(st.summaryState, curSeat);
+            st.studioCameraManual = false;
+          }
         }
         return OK;
       }
@@ -2073,7 +2084,8 @@ export class OlympiaGame {
           const seatRanks = computeFinalSeatRanks(st);
           const nSeats = orderedSeats.length;
           const holdDurationMs = nSeats <= 4 ? 1500 : (nSeats <= 6 ? 1000 : 500);
-          const isFullscreen = effectiveMode === "graphic" ? true : (a.isFullscreen != null ? Boolean(a.isFullscreen) : false);
+          const isFullscreen = a.isFullscreen != null ? Boolean(a.isFullscreen) : st.overlayMode === "FULLSCREEN";
+          st.overlayMode = isFullscreen ? "FULLSCREEN" : "LOWER_THIRD";
           st.summaryState = {
             active: true,
             isPostMatch: true,
@@ -2124,7 +2136,8 @@ export class OlympiaGame {
         const nSeats = orderedSeats.length;
         const holdDurationMs = nSeats <= 4 ? 1500 : (nSeats <= 6 ? 1000 : 500);
 
-        const isFullscreen = effectiveMode === "graphic" ? true : (a.isFullscreen != null ? Boolean(a.isFullscreen) : false);
+        const isFullscreen = a.isFullscreen != null ? Boolean(a.isFullscreen) : st.overlayMode === "FULLSCREEN";
+        st.overlayMode = isFullscreen ? "FULLSCREEN" : "LOWER_THIRD";
         st.summaryState = {
           active: true,
           isPostMatch: false,
@@ -2141,7 +2154,7 @@ export class OlympiaGame {
         };
         this.cue("6_NhacKhac/summary", "bgm");
         const firstSeat = orderedSeats[0];
-        st.studioCamera = isFullscreen ? 10 : seatToStudioCamera(firstSeat);
+        st.studioCamera = summaryCameraForState(st.summaryState, firstSeat);
         return OK;
       }
       case "summary:focusMc": {
@@ -2172,7 +2185,7 @@ export class OlympiaGame {
           sm.lastAdvanceAt = now;
           sm.seatEnteredAt = now;
           const targetSeat = sm.orderedSeats[idx];
-          st.studioCamera = sm.isFullscreen ? 10 : seatToStudioCamera(targetSeat);
+          st.studioCamera = summaryCameraForState(sm, targetSeat);
           st.studioCameraManual = false;
         }
         return OK;
@@ -2182,15 +2195,10 @@ export class OlympiaGame {
         st.summaryMode = mode;
         if (st.summaryState && st.summaryState.active) {
           st.summaryState.mode = mode;
-          st.summaryState.isFullscreen = mode === "graphic";
-          st.overlayMode = mode === "graphic" ? "FULLSCREEN" : "LOWER_THIRD";
+          st.summaryState.isFullscreen = st.overlayMode === "FULLSCREEN";
           const curSeat = st.summaryState.orderedSeats[st.summaryState.currentIndex];
-          st.studioCamera =
-            mode === "graphic"
-              ? 10
-              : st.summaryState.focusTarget === "mc" || curSeat == null
-              ? 3
-              : seatToStudioCamera(curSeat);
+          st.studioCamera = summaryCameraForState(st.summaryState, curSeat);
+          st.studioCameraManual = false;
         }
         return OK;
       }
@@ -2215,7 +2223,7 @@ export class OlympiaGame {
           sm.lastAdvanceAt = now;
           sm.seatEnteredAt = now;
           const nextSeat = sm.orderedSeats[nextIdx];
-          st.studioCamera = sm.isFullscreen ? 10 : seatToStudioCamera(nextSeat);
+          st.studioCamera = summaryCameraForState(sm, nextSeat);
         } else {
           sm.active = false;
           st.studioCameraManual = false;
@@ -2245,7 +2253,7 @@ export class OlympiaGame {
         sm.lastAdvanceAt = now;
         sm.seatEnteredAt = now;
         const prevSeat = sm.orderedSeats[prevIdx];
-        st.studioCamera = sm.isFullscreen ? 10 : seatToStudioCamera(prevSeat);
+        st.studioCamera = summaryCameraForState(sm, prevSeat);
         return OK;
       }
       case "summary:toggleAuto": {
@@ -2263,11 +2271,8 @@ export class OlympiaGame {
         st.summaryState.isFullscreen = !st.summaryState.isFullscreen;
         st.overlayMode = st.summaryState.isFullscreen ? "FULLSCREEN" : "LOWER_THIRD";
         const curSeat = st.summaryState.orderedSeats[st.summaryState.currentIndex];
-        st.studioCamera = st.summaryState.isFullscreen
-          ? 10
-          : st.summaryState.focusTarget === "mc" || curSeat == null
-          ? 3
-          : seatToStudioCamera(curSeat);
+        st.studioCamera = summaryCameraForState(st.summaryState, curSeat);
+        st.studioCameraManual = false;
         return OK;
       }
       case "summary:stop": {
@@ -2852,8 +2857,6 @@ export class OlympiaGame {
         return OK;
       }
       case "kd:blank": {
-        kd.buzzedSeat = null;
-        kd.lastVerdict = null;
         this.cue("6_NhacKhac/blank_space");
         return OK;
       }
@@ -3537,25 +3540,26 @@ export class OlympiaGame {
         const judgeTime = now;
         (v as any).lastJudgedWrongAt = judgeTime;
 
-        if (!v.bells || v.bells.length === 0) {
-          return fail("Không có thí sinh nào có tín hiệu chuông!");
+        const pendingBells = (v.bells || []).filter((b) => !(b as any).judgedWrong);
+        if (pendingBells.length === 0) {
+          return fail("Không có thí sinh mới đang có tín hiệu chuông chưa chấm!");
         }
 
-        const seat = a.seat != null ? Number(a.seat) : (v.bells[0]?.seat ?? -1);
+        const seat = a.seat != null ? Number(a.seat) : (pendingBells[0]?.seat ?? -1);
         if (!this.seat(seat)) return fail("Chọn thí sinh");
-        if (!v.bells.some((b) => b.seat === seat)) {
-          return fail("Chỉ được chấm CNV cho thí sinh đang có tín hiệu chuông!");
+        if (!pendingBells.some((b) => b.seat === seat)) {
+          return fail("Thí sinh này không có tín hiệu chuông CNV mới cần chấm!");
         }
 
-        // Chấm sai áp dụng cho TẤT CẢ thí sinh đang có chuông: khóa quyền chơi, nhưng GIỮ tín hiệu chuông
-        v.bells.forEach((b) => {
+        // Chấm sai áp dụng cho TẤT CẢ thí sinh đang có chuông mới: khóa quyền chơi, nhưng GIỮ tín hiệu chuông
+        pendingBells.forEach((b) => {
           (b as any).judgedWrong = true;
           (b as any).judgedAt = judgeTime;
           if (!v.eliminatedSeats.includes(b.seat)) v.eliminatedSeats.push(b.seat);
         });
         this.rotateVcnvSelectorSeat(v, false);
 
-        const buzzers: TranscriptBuzzerItem[] = v.bells.map((b, idx) => ({
+        const buzzers: TranscriptBuzzerItem[] = pendingBells.map((b, idx) => ({
           order: idx + 1,
           seat: b.seat,
           name: this.seatName(b.seat),
@@ -3564,7 +3568,7 @@ export class OlympiaGame {
         if (!buzzers.some((b) => b.seat === seat)) {
           buzzers.push({ order: buzzers.length + 1, seat, name: this.seatName(seat), verdict: "wrong" });
         }
-        const allNames = v.bells.map((b) => this.seatName(b.seat)).join(", ") || this.seatName(seat);
+        const allNames = pendingBells.map((b) => this.seatName(b.seat)).join(", ") || this.seatName(seat);
 
         this.pushTranscript({
           at: now,
@@ -3583,6 +3587,12 @@ export class OlympiaGame {
         this.cue("2_VuotChuongNgaiVat/cnv_wrong");
         if (st.ttsSettings?.enabled !== false) {
           const seq = this.nextTtsSeq();
+          const currentQuestionPrompt =
+            v.currentRow === 4
+              ? v.centerQuestion?.q ?? ""
+              : v.currentRow >= 0 && v.currentRow < 4
+              ? v.rows[v.currentRow]?.hint ?? ""
+              : "";
           st.ttsCommand = {
             seq,
             action: "cnv_result",
@@ -3592,8 +3602,11 @@ export class OlympiaGame {
               isCorrect: false,
               seatId: seat,
               seatName: this.seatName(seat),
-              seatIds: v.bells.map((b) => b.seat),
-              seatNames: v.bells.map((b) => this.seatName(b.seat)),
+              seatIds: pendingBells.map((b) => b.seat),
+              seatNames: pendingBells.map((b) => this.seatName(b.seat)),
+              rowIdx: v.currentRow,
+              vcnvPhase: v.phase,
+              rowQuestion: currentQuestionPrompt,
             },
           };
         }

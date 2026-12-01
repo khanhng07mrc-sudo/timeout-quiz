@@ -407,3 +407,19 @@ export function tangTocTierPoints(contestants: number): number[] {
   const n = Math.min(8, Math.max(1, Math.floor(contestants) || 1));
   return TANG_TOC_TABLE[n];
 }
+
+/**
+ * Resolves effective Về Đích rules taking Olympia 22 quarter switches into account:
+ * - O22 Q1: 2 questions per seat, point options [20, 40]
+ * - O22 Q2 / Q3–CKN: 3 questions per seat, point options [20, 30]
+ * - Other seasons: verbatim from RULESETS[rulesetId].veDich
+ */
+export function resolveEffectiveVeDichRules(
+  rulesetId?: RulesetId,
+  o22Quarter?: O22Quarter
+): OlympiaRuleset["veDich"] {
+  if (rulesetId === "O22") {
+    return getO22Rules(o22Quarter ?? 1).veDich;
+  }
+  return (rulesetId ? RULESETS[rulesetId]?.veDich : undefined) ?? RULESETS.O26.veDich;
+}

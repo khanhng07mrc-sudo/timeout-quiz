@@ -5857,17 +5857,17 @@ export function ClassicVeDichGoldenTabletsGraphic({
 }) {
   const vd = state.veDich;
   const resolvedOwnerId = ownerSeatId ?? (vd ? vd.order[vd.turnIdx] : 0);
-  const owner = state.seats[resolvedOwnerId];
+  const seats = activeSeats(state);
   const resolvedSelected =
     selectedPoints ?? (vd?.packages[resolvedOwnerId] ? vd.packages[resolvedOwnerId].map((p) => p.points) : undefined);
   const spec = resolveVeDichGridSpec(state.rulesetId, state.o22Quarter);
+  const chosenSum = resolvedSelected ? resolvedSelected.reduce((acc, v) => acc + v, 0) : 0;
 
-  // Trigger procedural audio clacks when each tablet flips down into place
   useEffect(() => {
     if (closing) return;
-    const t0 = setTimeout(() => playClassicTabletFlipSFX(0), 120);
-    const t1 = setTimeout(() => playClassicTabletFlipSFX(1), 270);
-    const t2 = setTimeout(() => playClassicTabletFlipSFX(2), 420);
+    const t0 = setTimeout(() => playClassicTabletFlipSFX(0), 100);
+    const t1 = setTimeout(() => playClassicTabletFlipSFX(1), 220);
+    const t2 = setTimeout(() => playClassicTabletFlipSFX(2), 340);
     return () => {
       clearTimeout(t0);
       clearTimeout(t1);
@@ -5875,115 +5875,127 @@ export function ClassicVeDichGoldenTabletsGraphic({
     };
   }, [closing]);
 
+  // Exact spatial, width, height & Y-coordinate parity with ClassicUnifiedLowerThird
   return (
-    <div
-      className={`relative w-full max-w-4xl mx-auto px-2 py-1.5 z-20 pointer-events-auto flex flex-col items-center gap-2 select-none transition-all duration-400 ease-in-out ${
-        closing ? "transform scale-90 opacity-0" : "animate-fade-in transform scale-100 opacity-100"
-      }`}
+    <motion.div
+      initial={{ opacity: 0, rotateX: 45 }}
+      animate={{ opacity: closing ? 0 : 1, rotateX: 0 }}
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      className="relative w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto flex items-center justify-center pointer-events-auto select-none py-1 overflow-visible font-classic-arial"
+      style={{ perspective: 1600, fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif" }}
     >
       <HorizontalBrassRod />
 
-      {/* Mun-wood & Brass Inlay Header Plaque */}
-      <motion.div
-        initial={{ opacity: 0, y: -16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.38, ease: "easeOut" }}
-        className="relative z-10 px-6 sm:px-8 py-2 rounded-xl flex items-center justify-center gap-3 overflow-hidden shadow-2xl"
+      <div
+        className="relative z-10 w-full rounded-2xl overflow-hidden shadow-[0_24px_65px_rgba(0,0,0,0.95)] flex flex-col"
         style={{
-          background: "linear-gradient(180deg, #1f242d 0%, #15181f 50%, #0d0f14 100%)",
-          border: "2.5px solid #d4af37",
+          background: "linear-gradient(180deg, #1b2029 0%, #11151d 55%, #090b10 100%)",
+          border: "3px solid #d4af37",
           outline: "1.5px solid #78350f",
-          outlineOffset: "-4px",
-          boxShadow: "0 10px 30px rgba(0,0,0,0.9), 0 0 20px rgba(212,175,55,0.25)",
+          outlineOffset: "-5px",
         }}
       >
-        <div className="w-2.5 h-2.5 rounded-full classic-rivet-bronze" />
-        <span className="text-amber-200 font-black text-xs sm:text-sm md:text-base uppercase tracking-widest drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
-          LỰA CHỌN GÓI CÂU HỎI VỀ ĐÍCH — {owner?.name || `THÍ SINH ${resolvedOwnerId + 1}`}
-        </span>
-        <div className="w-2.5 h-2.5 rounded-full classic-rivet-bronze" />
-      </motion.div>
+        {/* Top Brass Shelf (Exact 46px / 50px height matching ClassicUnifiedLowerThird) */}
+        <div className="relative z-20 w-full h-[46px] sm:h-[50px] min-h-[46px] sm:min-h-[50px] max-h-[50px] bg-black/60 border-b border-amber-500/35 px-2 sm:px-3 py-1 flex items-center justify-between gap-1 sm:gap-1.5 flex-nowrap">
+          <div className="w-[100px] sm:w-[115px] shrink-0 flex items-center justify-start gap-1 overflow-hidden">
+            <div className="w-3.5 h-3.5 rounded-full classic-rivet-red shrink-0" />
+            <div className="px-1.5 sm:px-2 py-0.5 rounded-md bg-amber-950/90 border border-amber-400/80 text-amber-300 font-black text-xs sm:text-sm tracking-wider uppercase drop-shadow shadow-sm max-w-[85px] sm:max-w-[100px] overflow-hidden">
+              <BoundedText text="CHỌN GÓI" align="center" />
+            </div>
+          </div>
 
-      {/* 3 Staggered 3D Brass/Gold Tablets */}
-      <div
-        className="relative z-10 w-full flex items-center justify-center gap-4 sm:gap-7 pt-1"
-        style={{ perspective: "1200px" }}
-      >
-        {Array.from({ length: spec.cols }).map((_, cIdx) => {
-          const pt = resolvedSelected?.[cIdx];
-          const isChosen = pt != null;
-          return (
-            <motion.div
-              key={cIdx}
-              initial={{ rotateX: -90, opacity: 0, y: -30 }}
-              animate={{ rotateX: 0, opacity: 1, y: 0 }}
-              exit={{ rotateX: 90, opacity: 0, scale: 0.95 }}
-              transition={{
-                type: "spring",
-                stiffness: 280,
-                damping: 22,
-                delay: 0.12 + cIdx * 0.15,
-              }}
-              style={{
-                transformOrigin: "top center",
-                background: "linear-gradient(180deg, #222834 0%, #171b23 50%, #0b0d12 100%)",
-                border: "3.5px solid #d4af37",
-                outline: "1.5px solid #78350f",
-                outlineOffset: "-5px",
-                boxShadow: isChosen
-                  ? "0 16px 45px rgba(0,0,0,0.92), 0 0 32px rgba(212,175,55,0.6), inset 0 2px 4px rgba(255,255,255,0.4)"
-                  : "0 12px 35px rgba(0,0,0,0.85), inset 0 1px 3px rgba(255,255,255,0.25)",
-              }}
-              className="relative w-28 sm:w-36 md:w-44 h-32 sm:h-40 md:h-44 rounded-2xl flex flex-col items-center justify-between p-2 sm:p-3 overflow-hidden shadow-2xl select-none"
-            >
-              {/* Subtle chalkboard SVG background inside tablet */}
-              <div className="absolute inset-0 opacity-20 pointer-events-none overflow-hidden rounded-2xl">
-                <Vtv3ChalkboardBackdrop />
-              </div>
-
-              {/* Specular metallic sheen sweep on confirmed tablet */}
-              {isChosen && (
-                <div className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none">
-                  <div className="sheen-sweep-beam" />
+          <div
+            className="flex-1 min-w-0 h-full grid gap-1 sm:gap-1.5 px-0.5 items-center"
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(1, seats.length)}, minmax(0, 1fr))`,
+            }}
+          >
+            {seats.map((seat) => {
+              const isTurn = resolvedOwnerId === seat.id;
+              return (
+                <div
+                  key={seat.id}
+                  className={`h-[36px] sm:h-[40px] flex items-center justify-between gap-1 px-2 py-0.5 rounded-md transition-colors duration-200 min-w-0 overflow-hidden ${
+                    isTurn
+                      ? "ring-2 ring-yellow-400 bg-amber-500/30 border border-yellow-400 text-yellow-100 shadow-[0_0_14px_rgba(250,204,21,0.9)]"
+                      : "bg-[#181c24]/90 border border-amber-500/40 text-slate-100 shadow-inner"
+                  }`}
+                >
+                  <span className="font-black truncate uppercase text-xs sm:text-sm md:text-base tracking-tight">
+                    {seat.name || `TS ${seat.id + 1}`}
+                  </span>
+                  <span className={`font-black shrink-0 text-xs sm:text-sm md:text-base font-mono ${isTurn ? "text-yellow-300" : "text-amber-300"}`}>
+                    {seat.score}
+                  </span>
                 </div>
-              )}
+              );
+            })}
+          </div>
 
-              {/* Bronze Corner Rivets */}
-              <div className="absolute top-1.5 left-1.5 w-2 h-2 rounded-full classic-rivet-bronze" />
-              <div className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full classic-rivet-bronze" />
-              <div className="absolute bottom-1.5 left-1.5 w-2 h-2 rounded-full classic-rivet-bronze" />
-              <div className="absolute bottom-1.5 right-1.5 w-2 h-2 rounded-full classic-rivet-bronze" />
-
-              {/* Tablet Top Brass Header */}
-              <div className="relative z-10 w-full py-0.5 rounded-lg bg-gradient-to-r from-amber-950/80 via-amber-900/90 to-amber-950/80 border border-amber-500/40 text-center">
-                <span className="text-[10px] sm:text-xs font-black text-amber-300 uppercase tracking-widest drop-shadow-[0_1px_4px_rgba(0,0,0,0.9)]">
-                  CÂU {cIdx + 1}
-                </span>
+          <div className="w-[100px] sm:w-[115px] shrink-0 flex items-center justify-end gap-1">
+            {resolvedSelected && resolvedSelected.length > 0 && (
+              <div className="px-2 py-0.5 rounded-md bg-red-900/90 border border-amber-400/80 text-amber-200 font-black text-xs sm:text-sm font-mono shadow">
+                {chosenSum}Đ
               </div>
+            )}
+          </div>
+        </div>
 
-              {/* Tablet Center Points Display */}
-              <div className="relative z-10 flex flex-col items-center justify-center my-auto">
-                <span className="text-3xl sm:text-4xl md:text-5xl font-black text-amber-300 font-mono tracking-tight drop-shadow-[0_2px_14px_rgba(251,191,36,0.85)]">
-                  {pt ?? "?"}
-                </span>
-                <span className="text-[9px] sm:text-[11px] font-bold text-amber-400 uppercase tracking-wider mt-0.5 opacity-90">
-                  {pt != null ? "ĐIỂM" : "LỰA CHỌN"}
-                </span>
-              </div>
-
-              {/* Tablet Bottom Brass Medallion Accent */}
-              <div className="relative z-10 flex items-center justify-center">
-                <div className="px-2 py-0.5 rounded-full bg-amber-950/60 border border-amber-500/30 text-[9px] sm:text-[10px] text-amber-300 font-bold tracking-widest flex items-center gap-1">
-                  <span>★</span>
-                  <span>O26</span>
-                  <span>★</span>
-                </div>
-              </div>
-            </motion.div>
-          );
-        })}
+        {/* Bottom Chalkboard Package Matrix Chamber (Exact height parity with ClassicUnifiedLowerThird) */}
+        <div className="relative z-10 w-full flex-1 px-4 sm:px-6 md:px-7 py-2 sm:py-2.5 flex flex-col justify-center min-h-[140px] sm:min-h-[155px] md:min-h-[175px] max-h-[210px] overflow-hidden">
+          <div className="absolute inset-0 opacity-20 pointer-events-none">
+            <Vtv3ChalkboardBackdrop />
+          </div>
+          <div
+            className="relative z-10 w-full h-full grid gap-2 sm:gap-2.5"
+            style={{
+              gridTemplateRows: `repeat(${spec.rows}, minmax(0, 1fr))`,
+              gridTemplateColumns: `repeat(${spec.cols}, minmax(0, 1fr))`,
+            }}
+          >
+            {Array.from({ length: spec.rows }).map((_, rIdx) =>
+              Array.from({ length: spec.cols }).map((__, cIdx) => {
+                const ptsVal = spec.values[spec.mode === "columns" ? rIdx : cIdx] ?? spec.values[0];
+                const isSelected =
+                  spec.mode === "columns"
+                    ? resolvedSelected?.[cIdx] === ptsVal
+                    : resolvedSelected?.includes(ptsVal) ?? false;
+                return (
+                  <div
+                    key={`${rIdx}-${cIdx}`}
+                    className={`relative rounded-xl flex items-center justify-center overflow-hidden transition-all duration-300 ${
+                      spec.rows === 1 ? "min-h-[96px] sm:min-h-[112px]" : "min-h-[54px] sm:min-h-[64px]"
+                    }`}
+                    style={{
+                      background: isSelected
+                        ? "linear-gradient(180deg, #b91c1c 0%, #991b1b 55%, #5c0a0a 100%)"
+                        : "linear-gradient(180deg, #252b38 0%, #191e28 55%, #0f131a 100%)",
+                      border: isSelected ? "2.5px solid #fbbf24" : "1.5px solid rgba(212,175,55,0.45)",
+                      boxShadow: isSelected
+                        ? "0 0 22px rgba(251,191,36,0.55), inset 0 1px 4px rgba(255,255,255,0.35)"
+                        : "inset 0 1px 3px rgba(255,255,255,0.12), 0 4px 12px rgba(0,0,0,0.65)",
+                    }}
+                  >
+                    {isSelected && (
+                      <div className="absolute inset-0 overflow-hidden pointer-events-none">
+                        <div className="sheen-sweep-beam" />
+                      </div>
+                    )}
+                    <span
+                      className={`relative z-10 font-black font-mono tracking-tight ${
+                        spec.rows === 1 ? "text-3xl sm:text-4xl md:text-5xl" : "text-2xl sm:text-3xl md:text-4xl"
+                      } ${isSelected ? "text-amber-200 drop-shadow-[0_2px_10px_rgba(251,191,36,0.8)]" : "text-amber-100/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"}`}
+                    >
+                      {ptsVal}
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        </div>
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -6004,7 +6016,8 @@ export function VeDichSlantedGridGraphic({
 }) {
   const vd = state.veDich;
   const resolvedOwnerId = ownerSeatId ?? (vd ? vd.order[vd.turnIdx] : 0);
-  const owner = state.seats[resolvedOwnerId];
+  const seats = activeSeats(state);
+  const n = seats.length;
   const resolvedSelected =
     selectedPoints ?? (vd?.packages[resolvedOwnerId] ? vd.packages[resolvedOwnerId].map((p) => p.points) : undefined);
 
@@ -6015,13 +6028,6 @@ export function VeDichSlantedGridGraphic({
   }
 
   const isV3Arrow = state.themeMode !== "o26_classic";
-  const W = 1000;
-  const H = 280;
-  const cThick = Math.round(200 * 0.16);
-  const pad = Math.round(cThick * 1.5);
-  const shell = buildArrowShell({ W, H, slantRatio: 0.3571, thick: 32, cThick: 32, pad });
-  const cells = buildVeDichGrid(shell, spec);
-
   if (!isV3Arrow) {
     return (
       <ClassicVeDichGoldenTabletsGraphic
@@ -6033,29 +6039,141 @@ export function VeDichSlantedGridGraphic({
     );
   }
 
+  // Exact parity geometry with EconovaLowerThirdV3 (Về Đích): W=1000, H=216, identical wing widths, thickness & Y slot
+  const W = 1000;
+  const H = 216;
+  const cThick = Math.round(H * 0.16);
+  const pad = Math.round(cThick * 1.5);
+  const shell = buildArrowShell({ W, H, slantRatio: 0.3571, cThick, pad });
+  const lt = buildLowerThirdLayout(shell, n, "KHOI_DONG", { tabH: 42 });
+
+  const shelfH = 42;
+  const gridTop = shelfH;
+  const gridH = H - shelfH;
   const colW = W / spec.cols;
-  const slope = shell.slope;
-  const midY = shell.midY;
   const L = shell.startX;
-  const xDiv = (k: number, y: number) => L + k * colW + slope * (midY - y);
+  const xDiv = (k: number, y: number) => L + k * colW + shell.slope * (shell.midY - y);
+
+  // Build slanted cells inside the lower band [y = shelfH .. H] under the exact same top contestant tab shelf
+  const lowerCells: Array<{ pts: Pt[]; ptsValue: number; cx: number; cy: number; selected: boolean }> = [];
+  const rowH = gridH / spec.rows;
+  for (let r = 0; r < spec.rows; r++) {
+    const y1 = gridTop + r * rowH;
+    const y2 = gridTop + (r + 1) * rowH;
+    const bendsAtMid = y1 < shell.midY && y2 > shell.midY;
+    for (let col = 0; col < spec.cols; col++) {
+      const getL = (y: number) => (col === 0 ? shell.edgeL(y) : xDiv(col, y));
+      const getR = (y: number) => (col === spec.cols - 1 ? shell.edgeR(y) : xDiv(col + 1, y));
+      const pts: Pt[] = bendsAtMid
+        ? [[getL(y1), y1], [getR(y1), y1], [getR(shell.midY), shell.midY], [getR(y2), y2], [getL(y2), y2], [getL(shell.midY), shell.midY]]
+        : [[getL(y1), y1], [getR(y1), y1], [getR(y2), y2], [getL(y2), y2]];
+      const cy = (y1 + y2) / 2;
+      const cx = (getL(cy) + getR(cy)) / 2;
+      const ptsValue = spec.values[spec.mode === "columns" ? r : col] ?? spec.values[0];
+      const dummyCell: GridCell = { pts, r, col, ptsValue, cx, cy };
+      lowerCells.push({
+        pts,
+        ptsValue,
+        cx,
+        cy,
+        selected: isGridCellSelected(spec, dummyCell, resolvedSelected),
+      });
+    }
+  }
+
+  const dc = shell.W / 2;
+  const travelDist = Math.max(shell.canvasW, 1400);
+  const latchedRunRef = useRef(animate);
+  const runEnt = latchedRunRef.current;
+  const gridHexCss = buildHexClipKeyframes(shell, {
+    name: "v3-vdgrid-hex-body",
+    closeEndPercent: 44.9,
+    openStartPercent: 45,
+    openEndPercent: 80,
+    timingFunction: "cubic-bezier(0.25, 1, 0.5, 1)",
+  });
 
   return (
-    <div className="w-full max-w-4xl mx-auto px-2 py-1 z-20 pointer-events-auto flex flex-col items-center gap-1.5 select-none">
-      {/* Contestant Header Pill */}
-      <div className={`px-5 py-1 rounded-full bg-[#08203f]/95 border border-cyan-400/80 text-cyan-200 font-black text-[11px] sm:text-xs uppercase tracking-widest shadow-lg transition-opacity duration-300 ${
-        closing ? "opacity-0" : "opacity-100 animate-fade-in"
-      }`}>
-        LỰA CHỌN GÓI CÂU HỎI — {owner?.name || `THÍ SINH ${resolvedOwnerId + 1}`}
-      </div>
+    <div
+      className="w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto px-1 sm:px-2 pb-2 pt-1 z-20 pointer-events-auto relative font-v3-avo select-none"
+      style={{ fontFamily: "'UTM Avo', 'Montserrat', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif" }}
+    >
+      <div
+        className="relative w-full flex items-center justify-center"
+        style={{
+          ["--dc" as string]: `${dc}px`,
+          ["--v3-travel" as string]: `${travelDist}px`,
+        }}
+      >
+        <style>{`
+          .vdg-l, .vdg-r { transform-box: fill-box; transform-origin: center; }
+          @keyframes vdg-in-l {
+            0%   { transform: translateX(calc(var(--dc) + var(--v3-travel))) scale(0.15); opacity: 0; }
+            8%   { opacity: 1; }
+            38%  { transform: translateX(var(--dc)) scale(1.08); opacity: 1; }
+            45%  { transform: translateX(var(--dc)) scale(1.03); opacity: 1; }
+            80%  { transform: translateX(0) scale(1); opacity: 1; }
+            100% { transform: translateX(0) scale(1); opacity: 1; }
+          }
+          @keyframes vdg-in-r {
+            0%   { transform: translateX(calc(var(--dc) * -1 - var(--v3-travel))) scale(0.15); opacity: 0; }
+            8%   { opacity: 1; }
+            38%  { transform: translateX(calc(var(--dc) * -1)) scale(1.08); opacity: 1; }
+            45%  { transform: translateX(calc(var(--dc) * -1)) scale(1.03); opacity: 1; }
+            80%  { transform: translateX(0) scale(1); opacity: 1; }
+            100% { transform: translateX(0) scale(1); opacity: 1; }
+          }
+          ${gridHexCss}
+          .vdg-anim-l { animation: vdg-in-l 1.8s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-r { animation: vdg-in-r 1.8s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-body { animation: v3-vdgrid-hex-body 1.8s both; }
+        `}</style>
+        <V3ScaledStage designW={shell.canvasW} designH={H}>
+          {/* Tier 1: Exact matching Cyan trailing chevron wings */}
+          <svg
+            width={shell.canvasW}
+            height={H}
+            viewBox={`0 0 ${shell.canvasW} ${H}`}
+            className="absolute inset-0 overflow-visible pointer-events-none"
+            style={{ zIndex: 0 }}
+          >
+            <defs>
+              <linearGradient id="vdGridCyanWing" x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor="#1fd1ff" />
+                <stop offset="100%" stopColor="#2ee6ff" />
+              </linearGradient>
+            </defs>
+            <g className={runEnt ? "vdg-l vdg-anim-l" : ""} opacity={0.35}>
+              <path d={toSvgPath(shell.alcPts)} fill="url(#vdGridCyanWing)" />
+            </g>
+            <g className={runEnt ? "vdg-l vdg-anim-l" : ""} opacity={0.65}>
+              <path d={toSvgPath(shell.alcPts)} fill="url(#vdGridCyanWing)" />
+            </g>
+            <g className={runEnt ? "vdg-l vdg-anim-l" : ""}>
+              <path d={toSvgPath(shell.alcPts)} fill="url(#vdGridCyanWing)" />
+            </g>
+            <g className={runEnt ? "vdg-r vdg-anim-r" : ""}>
+              <path d={toSvgPath(shell.arcPts)} fill="url(#vdGridCyanWing)" />
+            </g>
+            <g className={runEnt ? "vdg-r vdg-anim-r" : ""} opacity={0.65}>
+              <path d={toSvgPath(shell.arcPts)} fill="url(#vdGridCyanWing)" />
+            </g>
+            <g className={runEnt ? "vdg-r vdg-anim-r" : ""} opacity={0.35}>
+              <path d={toSvgPath(shell.arcPts)} fill="url(#vdGridCyanWing)" />
+            </g>
+          </svg>
 
-      {/* Main Hexagonal Grid Chamber: 100% Geometry Parity with Olympia 26 Wiki */}
-      <div className="relative w-full max-w-4xl flex items-center justify-center">
-        <V3ArrowShell
-          shell={shell}
-          animate={animate}
-          closing={closing}
-          bodySvg={
-            <>
+          {/* Tier 2: Hexagonal Body with Integrated Contestant Shelf (42px) + Package Grid (174px) */}
+          <div
+            className={runEnt ? "vdg-anim-body absolute inset-0" : "absolute inset-0"}
+            style={{ zIndex: 10, clipPath: `polygon(${toPoly(shell.bgPts)})` }}
+          >
+            <svg
+              width={shell.canvasW}
+              height={H}
+              viewBox={`0 0 ${shell.canvasW} ${H}`}
+              className="w-full h-full overflow-visible pointer-events-none"
+            >
               <defs>
                 <linearGradient id="vdGridNavyCell" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor="#1a385c" />
@@ -6067,80 +6185,112 @@ export function VeDichSlantedGridGraphic({
                   <stop offset="50%" stopColor="#a30d36" />
                   <stop offset="100%" stopColor="#7a0624" />
                 </linearGradient>
+                <linearGradient id="vdGridTabActive" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#f59e0b" />
+                  <stop offset="100%" stopColor="#eab308" />
+                </linearGradient>
               </defs>
 
-              {/* Grid Cells (Parallelograms and boundary trapezoids) */}
-              {cells.map((cell, idx) => {
-                const isSelected = isGridCellSelected(spec, cell, resolvedSelected);
+              <path d={toSvgPath(shell.bgPts)} fill="#05164d" stroke="#d1d5db" strokeWidth={2.5} />
+
+              {/* Top Contestant Score Tabs (Exact 42px height match with EconovaLowerThirdV3) */}
+              {lt.tabs.cells.map((tab) => {
+                const seat = seats[tab.i];
+                if (!seat) return null;
+                const isActive = resolvedOwnerId === seat.id;
+                const fillUrl = isActive ? "url(#vdGridTabActive)" : "rgba(5, 20, 51, 0.80)";
+                const tabSafeW = tab.width;
+                const maxLabelW = Math.max(16, tabSafeW - (n <= 4 ? 14 : 10));
+                const baseTabFontSize = n <= 4 ? 24 : 21;
                 return (
-                  <path
-                    key={idx}
-                    d={toSvgPath(cell.pts)}
-                    fill={isSelected ? "url(#vdGridRedCell)" : "url(#vdGridNavyCell)"}
-                    stroke="none"
-                  />
+                  <g key={seat.id}>
+                    <path d={toSvgPath(tab.pts)} fill={fillUrl} stroke="rgba(0, 207, 255, 0.35)" strokeWidth="1" />
+                    <SlantedTabLabel
+                      text={`${seat.name} (${seat.score})`}
+                      cx={tab.cx}
+                      cy={tab.cy}
+                      maxWidth={maxLabelW}
+                      fontSize={baseTabFontSize}
+                      fill="#ffffff"
+                      textShadow={isActive ? "drop-shadow(0 2px 6px rgba(0,0,0,0.9))" : undefined}
+                    />
+                  </g>
                 );
               })}
 
-              {/* Center Horizontal Divider Line(s) */}
+              {/* Shelf Bottom Border & Tab Seams */}
+              <line x1={shell.edgeL(shelfH)} y1={shelfH} x2={shell.edgeR(shelfH)} y2={shelfH} stroke="#d1d5db" strokeWidth="2.5" />
+              {lt.tabs.seams.map((s, idx) => (
+                <line key={`vdg-seam-${idx}`} x1={s.x0} y1={s.y0} x2={s.x1} y2={s.y1} stroke="#ffffff" strokeWidth="2.5" />
+              ))}
+
+              {/* Slanted Point Grid Cells */}
+              {lowerCells.map((cell, idx) => (
+                <path
+                  key={`vd-cell-${idx}`}
+                  d={toSvgPath(cell.pts)}
+                  fill={cell.selected ? "url(#vdGridRedCell)" : "url(#vdGridNavyCell)"}
+                />
+              ))}
+
+              {/* Internal Horizontal & Slanted Column Dividers */}
               {Array.from({ length: spec.rows - 1 }).map((_, rIdx) => {
-                const y = ((rIdx + 1) * H) / spec.rows;
+                const y = gridTop + (rIdx + 1) * rowH;
                 return (
-                  <line
-                    key={`h-div-${rIdx}`}
-                    x1={shell.edgeL(y)}
-                    y1={y}
-                    x2={shell.edgeR(y)}
-                    y2={y}
-                    stroke="#c5d0db"
-                    strokeWidth="3.5"
-                  />
+                  <line key={`vd-h-${rIdx}`} x1={shell.edgeL(y)} y1={y} x2={shell.edgeR(y)} y2={y} stroke="#c5d0db" strokeWidth="3" />
                 );
               })}
-
-              {/* Slanted Column Divider Lines (Continuous straight lines from top to bottom) */}
               {Array.from({ length: spec.cols - 1 }).map((_, cIdx) => {
                 const col = cIdx + 1;
                 return (
-                  <line
-                    key={`v-div-${cIdx}`}
-                    x1={xDiv(col, 0)}
-                    y1={0}
-                    x2={xDiv(col, H)}
-                    y2={H}
-                    stroke="#c5d0db"
-                    strokeWidth="3.5"
-                  />
+                  <line key={`vd-v-${cIdx}`} x1={xDiv(col, gridTop)} y1={gridTop} x2={xDiv(col, H)} y2={H} stroke="#c5d0db" strokeWidth="3" />
                 );
               })}
 
-              {/* Outer Hexagon Chamber Stroke */}
-              <path d={toSvgPath(shell.bgPts)} fill="none" stroke="#c5d0db" strokeWidth="3" />
+              {/* Crisp Outer Hexagon Outline */}
+              <path d={toSvgPath(shell.bgPts)} fill="none" stroke="#d1d5db" strokeWidth="2.5" />
 
-              {/* Text Numbers at Centroids (Clean, bold white, exactly like Image 2) */}
-              {cells.map((cell, idx) => {
-                const fontSize = spec.rows === 1 ? 58 : 52;
+              {/* Bold White Point Labels */}
+              {lowerCells.map((cell, idx) => {
+                const fontSize = spec.rows === 1 ? 52 : 44;
                 return (
                   <text
-                    key={`txt-${idx}`}
+                    key={`vd-txt-${idx}`}
                     x={cell.cx}
-                    y={cell.cy + (spec.rows === 1 ? 20 : 18)}
+                    y={cell.cy}
                     textAnchor="middle"
+                    dominantBaseline="central"
                     fill="#ffffff"
                     fontWeight="900"
                     fontSize={fontSize}
-                    fontFamily="sans-serif"
-                    style={{
-                      filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.85))",
-                    }}
+                    fontFamily="'UTM Avo', 'Montserrat', sans-serif"
+                    style={{ filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.85))" }}
                   >
                     {cell.ptsValue}
                   </text>
                 );
               })}
-            </>
-          }
-        />
+            </svg>
+          </div>
+
+          {/* Tier 3: Exact matching Navy Chevrons */}
+          <svg
+            width={shell.canvasW}
+            height={H}
+            viewBox={`0 0 ${shell.canvasW} ${H}`}
+            className="absolute inset-0 overflow-visible pointer-events-none"
+            style={{ zIndex: 30 }}
+          >
+            <g className={runEnt ? "vdg-l vdg-anim-l" : ""}>
+              <path d={toSvgPath(shell.alnPts)} fill="#0d2c54" stroke="#d1d5db" strokeWidth={2} />
+              <path d={toSvgPath(shell.alnPts)} fill="none" stroke="#ffffff" strokeWidth={1.2} opacity={0.9} />
+            </g>
+            <g className={runEnt ? "vdg-r vdg-anim-r" : ""}>
+              <path d={toSvgPath(shell.arnPts)} fill="#0d2c54" stroke="#d1d5db" strokeWidth={2} />
+              <path d={toSvgPath(shell.arnPts)} fill="none" stroke="#ffffff" strokeWidth={1.2} opacity={0.9} />
+            </g>
+          </svg>
+        </V3ScaledStage>
       </div>
     </div>
   );

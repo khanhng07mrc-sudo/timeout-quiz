@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as XLSX from "xlsx";
 import { OlympiaGame } from "@/lib/olympia/engine";
-import { RULESETS, RULESET_LIST, RULESET_YEAR_BUTTONS, cnvPointsFor } from "@/lib/olympia/rulesets";
+import { RULESETS, RULESET_LIST, RULESET_YEAR_BUTTONS, cnvPointsFor, resolveEffectiveVeDichRules } from "@/lib/olympia/rulesets";
 import { SAMPLE_QUESTION_SET } from "@/lib/olympia/sample-questions";
 import { parseJsonSet, parseSheets } from "@/lib/olympia/excel-import";
 import {
@@ -1086,7 +1086,7 @@ function SandboxVeDich({
   setPts: (v: number[]) => void;
 }) {
   const vd = state.veDich!;
-  const rs = RULESETS[state.rulesetId].veDich;
+  const rs = resolveEffectiveVeDichRules(state.rulesetId, state.o22Quarter);
   const owner = vd.order[vd.turnIdx];
   const cur = vd.current;
 

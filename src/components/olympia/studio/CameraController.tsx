@@ -377,18 +377,18 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
     id: 15,
     label: "Về Đích - OTS Quay Về Màn LED 16:9",
     // Over-The-Shoulder behind active candidate [-0.20, 0.188, -0.25] framing the Stage Right 16:9 LED screen [6.65, 3.25, -2.10] cleanly
-    pos: [-1.62, 1.54, -0.45],
-    target: [5.40, 2.72, -1.55],
+    pos: [-1.56, 1.56, -0.40],
+    target: [5.40, 2.68, -1.55],
     fov: 40,
   },
   16: getContestantScreenCameraPreset(0, 4),
   17: {
     id: 17,
     label: "Về Đích - Chính Diện / 3/4 Mặt Thí Sinh",
-    // Front 3/4 broadcast shot from LED screen side looking back at active contestant's face & Về Đích podium
-    pos: [1.68, 1.50, 0.45],
-    target: [-0.25, 1.38, -0.25],
-    fov: 36,
+    // Upper chest & portrait bust-up shot tilted slightly down so face sits safely above the 1/3 bottom overlay
+    pos: [1.38, 1.58, 0.34],
+    target: [-0.20, 1.24, -0.22],
+    fov: 34,
   },
   19: {
     id: 19,
@@ -449,6 +449,14 @@ interface CameraControllerProps {
   serverNow?: () => number;
   qIdx?: number;
   questionRevealed?: boolean;
+  veDichChoreo?: {
+    active: boolean;
+    phase: string;
+    onStage: boolean;
+    onStageAt?: number | null;
+    packageReadyAt?: number;
+    hopeStarActive?: boolean;
+  };
 }
 
 // Reusable scratch vectors hoisted outside useFrame to eliminate garbage collection sweeps in 60fps frame loop
@@ -529,6 +537,7 @@ export function CameraController({
   serverNow,
   qIdx,
   questionRevealed,
+  veDichChoreo,
 }: CameraControllerProps) {
   const { camera, size } = useThree();
 
@@ -1042,6 +1051,74 @@ export function CameraController({
       prevCamAngleRef.current = camAngle;
       prevActiveSeatRef.current = activeSeat;
       return;
+    }
+
+    // 0d. Về Đích Creative 60fps Broadcast Choreography (tracking walk-up, OTS jib drift, and Hero Hope-Star orbit)
+    if (veDichChoreo?.active && !isManualCamera && transitionMode === "CUT") {
+      const nowVd = serverNow ? serverNow() : Date.now();
+      if (veDichChoreo.onStage && (veDichChoreo.phase === "idle" || veDichChoreo.phase === "choosing") && camAngle === 1 && veDichChoreo.onStageAt) {
+        const elSec = Math.max(0, (nowVd - veDichChoreo.onStageAt) / 1000);
+        if (elSec < 3.8) {
+          const u = Math.min(1, elSec / 3.8);
+          const sm = u * u * (3 - 2 * u);
+          // Graceful sweeping dolly arc gliding down from stage left aisle following contestant to lectern
+          _curPos.set(
+            THREE.MathUtils.lerp(-1.45, 0.95, sm) + 0.35 * Math.sin(Math.PI * sm),
+            THREE.MathUtils.lerp(2.45, 1.72, sm),
+            THREE.MathUtils.lerp(5.20, 1.65, sm)
+          );
+          _curTarget.set(
+            THREE.MathUtils.lerp(0.10, -0.20, sm),
+            THREE.MathUtils.lerp(1.45, 1.24, sm),
+            THREE.MathUtils.lerp(1.80, -0.22, sm)
+          );
+          currentPos.current.copy(_curPos);
+          currentTarget.current.copy(_curTarget);
+          camera.position.copy(_curPos);
+          camera.lookAt(_curTarget);
+          if (camera instanceof THREE.PerspectiveCamera) {
+            const nextFov = THREE.MathUtils.lerp(45, 36, sm);
+            if (Math.abs(camera.fov - nextFov) > 1e-4) {
+              camera.fov = nextFov;
+              camera.updateProjectionMatrix();
+            }
+          }
+          prevCamAngleRef.current = camAngle;
+          prevActiveSeatRef.current = activeSeat;
+          return;
+        }
+      }
+      if (camAngle === 15) {
+        const drift = Math.sin(nowVd * 0.00055);
+        _effectivePos.copy(targetPos);
+        _effectivePos.x += drift * 0.14;
+        _effectivePos.z += drift * 0.22;
+        _effectivePos.y += Math.cos(nowVd * 0.0004) * 0.05;
+        currentPos.current.copy(_effectivePos);
+        currentTarget.current.copy(targetLookAt);
+        camera.position.copy(_effectivePos);
+        camera.lookAt(targetLookAt);
+        prevCamAngleRef.current = camAngle;
+        prevActiveSeatRef.current = activeSeat;
+        return;
+      }
+      if (camAngle === 17) {
+        const orbitTheta = Math.sin(nowVd * 0.00048) * 0.11;
+        _offset.copy(targetPos).sub(targetLookAt);
+        _offset.applyAxisAngle(_axisY, orbitTheta);
+        if (veDichChoreo.hopeStarActive) {
+          _offset.multiplyScalar(0.92);
+          _offset.y -= 0.06;
+        }
+        _effectivePos.copy(targetLookAt).add(_offset);
+        currentPos.current.copy(_effectivePos);
+        currentTarget.current.copy(targetLookAt);
+        camera.position.copy(_effectivePos);
+        camera.lookAt(targetLookAt);
+        prevCamAngleRef.current = camAngle;
+        prevActiveSeatRef.current = activeSeat;
+        return;
+      }
     }
 
     // 1. Anti-Double-Zoom Guardrails: Keep camera position at target preset (no horizontal forward dolly translation)

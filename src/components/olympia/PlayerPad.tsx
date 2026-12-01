@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef } from "react";
-import { RULESETS } from "@/lib/olympia/rulesets";
+import { resolveEffectiveVeDichRules } from "@/lib/olympia/rulesets";
 import { ROUND_LABELS, type OlympiaState, type TimerState } from "@/lib/olympia/types";
 import { getVcnvUnit } from "@/lib/olympia/engine";
 import { useOlympiaSocket, useStableToken, prewarmBuzzerSounds } from "./hooks";
@@ -1238,10 +1238,9 @@ function QuestionBoxContent({
       const vd = state.veDich;
       if (!vd) return null;
       const owner = vd.order[vd.turnIdx];
-      const rs = RULESETS[state.rulesetId]?.veDich || RULESETS.O26.veDich;
-      const isO22Q1 = state.rulesetId === "O22" && (state.o22Quarter ?? 1) === 1;
-      const allowedPointOptions = isO22Q1 ? [20, 40] : rs.pointOptions;
-      const questionCount = isO22Q1 ? 2 : rs.questionsPerSeat;
+      const rs = resolveEffectiveVeDichRules(state.rulesetId, state.o22Quarter);
+      const allowedPointOptions = rs.pointOptions;
+      const questionCount = rs.questionsPerSeat;
 
       if (vd.phase === "choosing" || (vd.phase === "idle" && vd.onStage)) {
         if (owner === seatId) {

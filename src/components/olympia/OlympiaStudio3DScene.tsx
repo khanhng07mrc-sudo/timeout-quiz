@@ -497,6 +497,18 @@ export function OlympiaStudio3DScene({
           serverNow={serverNow}
           qIdx={qIdx ?? state?.khoiDong?.qIdx ?? -1}
           questionRevealed={questionRevealed ?? Boolean(state?.khoiDong?.questionRevealed)}
+          veDichChoreo={
+            state?.currentRound === "veDich" && state?.veDich
+              ? {
+                  active: true,
+                  phase: state.veDich.phase,
+                  onStage: Boolean(state.veDich.onStage),
+                  onStageAt: state.veDich.onStageAt ?? null,
+                  packageReadyAt: state.veDich.packageReadyAt,
+                  hopeStarActive: Boolean(state.veDich.hopeStarActive),
+                }
+              : undefined
+          }
         />
 
         <StudioLighting

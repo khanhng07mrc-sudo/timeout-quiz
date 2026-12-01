@@ -3493,3 +3493,116 @@ test("TTS VCNV/KhoiDong/TangToc bridges, grouped score callouts & external TTS p
     resetTtsCacheForTesting();
   }
 });
+
+test("TTS VCNV question progress >=75% vs <75%, Về Đích detailed verdict/Hope Star, and Tăng Tốc ruleset accuracy", async () => {
+  const {
+    evaluateVcnvQuestionReadState,
+    handleVcnvBellInterrupt,
+    cancelVcnvBellInterrupt,
+    buildVeDichDetailedVerdict,
+    buildVeDichHopeStarPrompt,
+    buildVeDichNoHopeStarPreQuestion,
+    speakRoundIntroTTS,
+    speakSmartQuestion,
+    resetOlympiaTtsSession,
+    setTtsEnabled,
+  } = await import("./tts");
+
+  const origWindow = (globalThis as any).window;
+  const origUtterance = (globalThis as any).SpeechSynthesisUtterance;
+  const spoken: Array<{ text: string; pitch: number; rate: number }> = [];
+
+  class FakeUtterance {
+    text: string;
+    lang = "vi-VN";
+    pitch = 1;
+    rate = 1;
+    voice: any = null;
+    onend: (() => void) | null = null;
+    onerror: (() => void) | null = null;
+    onboundary: (() => void) | null = null;
+    constructor(t: string) {
+      this.text = t;
+    }
+  }
+
+  (globalThis as any).SpeechSynthesisUtterance = FakeUtterance;
+  (globalThis as any).window = {
+    location: { origin: "" },
+    speechSynthesis: {
+      paused: false,
+      getVoices: () => [],
+      cancel: () => {},
+      resume: () => {},
+      speak: (u: any) => {
+        spoken.push({ text: u.text, pitch: u.pitch, rate: u.rate });
+      },
+    },
+  };
+  setTtsEnabled(true);
+  resetOlympiaTtsSession();
+
+  try {
+    // 1. VCNV progress < 75% vs >= 75% (completed)
+    speakSmartQuestion("Đây là một câu hỏi hàng ngang Vượt chướng ngại vật khá dài để kiểm tra tiến độ.", {
+      round: "vcnv",
+      rowIdx: 1,
+      season: "O26",
+    });
+    const immediateState = evaluateVcnvQuestionReadState(1, Date.now(), 0.75);
+    assert.equal(immediateState.hasRecord, true);
+    assert.equal(immediateState.finishedOrNearlyDone, false, "Immediately after start, VCNV read progress must be < 75%");
+    const lateState = evaluateVcnvQuestionReadState(1, Date.now() + 20000, 0.75);
+    assert.equal(lateState.finishedOrNearlyDone, true, "After >= 75% elapsed, finishedOrNearlyDone must be true");
+
+    // 2. handleVcnvBellInterrupt waits softly (~450ms) and cancels cleanly on reset
+    handleVcnvBellInterrupt(["Minh Anh"], { round: "vcnv", rowIdx: 1, interruptDelayMs: 450 });
+    await new Promise((r) => setTimeout(r, 520));
+    assert.ok(spoken.some((s) => s.text.includes("Minh Anh")), "Delayed CNV bell announcement should fire once");
+    cancelVcnvBellInterrupt();
+
+    // 3. Về Đích detailed verdict with explanation on BOTH correct & wrong + Hope Star lines
+    const okVd = buildVeDichDetailedVerdict({
+      verdict: "correct",
+      ownerName: "Gia Khánh",
+      points: 30,
+      hopeStarActive: true,
+      answer: "Nguyễn Trãi",
+      explanation: "Bình Ngô đại cáo được Nguyễn Trãi soạn thảo năm 1428.",
+      ownerScoreAfter: 210,
+      hasMoreQuestions: true,
+      qIdx: 0,
+    });
+    assert.ok(okVd.text.includes("60 điểm") && okVd.text.includes("Nguyễn Trãi") && okVd.text.includes("Bình Ngô đại cáo"), okVd.text);
+
+    const wrongVd = buildVeDichDetailedVerdict({
+      verdict: "noSteal",
+      ownerName: "Gia Khánh",
+      points: 20,
+      hopeStarActive: true,
+      answer: "Quang Trung",
+      explanation: "Vua Quang Trung lãnh đạo chiến thắng Ngọc Hồi Đống Đa năm 1789.",
+      hasMoreQuestions: true,
+      qIdx: 1,
+    });
+    assert.ok(wrongVd.text.includes("Quang Trung") && wrongVd.text.includes("1789"), wrongVd.text);
+
+    const starPrompt = buildVeDichHopeStarPrompt({ ownerName: "An", points: 30, qIdx: 0 });
+    assert.ok(starPrompt.text.includes("Ngôi sao hy vọng") && starPrompt.text.includes("30 điểm"));
+    const noStarPre = buildVeDichNoHopeStarPreQuestion({ ownerName: "An", points: 30 });
+    assert.ok(noStarPre.includes("Không chọn Ngôi sao hy vọng"));
+
+    // 4. Tăng Tốc round intro adapts to season timers (O21 30s x 4 vs O22 10/20/30/40s vs O26 20/20/30/30s)
+    spoken.length = 0;
+    void speakRoundIntroTTS("tangToc", { rulesetId: "O21", seatCount: 4, tangTocTimers: [30000, 30000, 30000, 30000] });
+    assert.ok(spoken.some((s) => s.text.includes("30 giây suy nghĩ")), "O21 Tăng Tốc intro must state 30s");
+
+    spoken.length = 0;
+    void speakRoundIntroTTS("tangToc", { rulesetId: "O26", seatCount: 4, tangTocTimers: [20000, 20000, 30000, 30000] });
+    assert.ok(spoken.some((s) => s.text.includes("20, 20, 30 và 30 giây")), "O26 Tăng Tốc intro must state 20, 20, 30 và 30 giây");
+  } finally {
+    resetOlympiaTtsSession();
+    (globalThis as any).window = origWindow;
+    (globalThis as any).SpeechSynthesisUtterance = origUtterance;
+  }
+});

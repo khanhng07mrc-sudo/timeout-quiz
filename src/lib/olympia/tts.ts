@@ -16,7 +16,8 @@
  * - Strict 6-mode per-turn MC alternation, hype fillers, data-grounded explanations, VCNV/TT grouping & typo checks
  */
 
-import type { CustomTtsScriptConfig, McVoiceCloneConfig, McVoiceCustomization } from "./types";
+import type { CustomTtsScriptConfig, McVoiceCloneConfig, McVoiceCustomization, RulesetId } from "./types";
+import { RULESETS, tangTocTierPoints } from "./rulesets";
 import {
   applyChannelRoutingGraph,
   createChannelRoutingGraph,
@@ -86,6 +87,9 @@ export interface SpeakTTSOptions {
   voiceConfig?: McVoiceCustomization;
   noCancel?: boolean;
   queueAfterActive?: boolean;
+  rulesetId?: RulesetId;
+  seatCount?: number;
+  tangTocTimers?: number[];
   vars?: Record<string, string | number | undefined | null>;
   deterministic?: boolean;
   onEnd?: () => void;
@@ -1914,6 +1918,56 @@ let stopRequested = false;
 let boundaryCleanupTimer: any = null;
 let buzzerPauseTimer: any = null;
 let dramaticStealTimer: any = null;
+let vcnvBellInterruptTimer: any = null;
+
+export interface ActiveQuestionReadProgress {
+  round?: string;
+  rowIdx?: number;
+  text: string;
+  startedAt: number;
+  estimatedDurationMs: number;
+  actualDurationMs?: number;
+  completed: boolean;
+}
+
+let activeQuestionProgress: ActiveQuestionReadProgress | null = null;
+let activeProgressTrackId: number = 0;
+
+export function resetQuestionReadProgress(): void {
+  activeQuestionProgress = null;
+  activeProgressTrackId += 1;
+}
+
+export function evaluateVcnvQuestionReadState(
+  rowIdx?: number,
+  now: number = Date.now(),
+  threshold: number = 0.75
+): {
+  hasRecord: boolean;
+  completed: boolean;
+  fraction: number;
+  finishedOrNearlyDone: boolean;
+} {
+  const prog = activeQuestionProgress;
+  if (!prog || prog.round !== "vcnv") {
+    return { hasRecord: false, completed: false, fraction: 0, finishedOrNearlyDone: false };
+  }
+  if (rowIdx != null && prog.rowIdx != null && prog.rowIdx !== rowIdx) {
+    return { hasRecord: false, completed: false, fraction: 0, finishedOrNearlyDone: false };
+  }
+  if (prog.completed) {
+    return { hasRecord: true, completed: true, fraction: 1.0, finishedOrNearlyDone: true };
+  }
+  const dur = Math.max(400, prog.actualDurationMs || prog.estimatedDurationMs);
+  const elapsed = Math.max(0, now - prog.startedAt);
+  const fraction = Math.min(1.0, elapsed / dur);
+  return {
+    hasRecord: true,
+    completed: false,
+    fraction,
+    finishedOrNearlyDone: fraction >= threshold,
+  };
+}
 let olympiaTtsVolume = 1.0;
 let isOlympiaTtsPausedState = false;
 let activeGainNodeRef: GainNode | null = null;
@@ -2105,6 +2159,8 @@ export function resetOlympiaTtsSession(): void {
     sharedAudioContext = null;
   }
   resetTtsServerFallback();
+  cancelVcnvBellInterrupt();
+  resetQuestionReadProgress();
   resetBuzzerTurnState();
   clientTtsPrefetchCache.clear();
   clientTtsPrefetchInFlight.clear();
@@ -2878,6 +2934,12 @@ async function playAudioBufferWithWebAudio(
 
     const startedAtCtx = ctx.currentTime;
     const durationMs = (audioBuffer.duration || 0) * 1000;
+    if (activeQuestionProgress && durationMs > 0) {
+      activeQuestionProgress.actualDurationMs = Math.max(
+        activeQuestionProgress.actualDurationMs ?? 0,
+        durationMs
+      );
+    }
     let settled = false;
     let speakerSessionId = 0;
 
@@ -3025,6 +3087,14 @@ async function playAudioBufferWithHtmlAudio(
       }
     };
 
+    audio.onloadedmetadata = () => {
+      if (activeQuestionProgress && Number.isFinite(audio.duration) && audio.duration > 0) {
+        activeQuestionProgress.actualDurationMs = Math.max(
+          activeQuestionProgress.actualDurationMs ?? 0,
+          audio.duration * 1000
+        );
+      }
+    };
     speakerSessionId = beginTtsSpeakerSession(role);
     try {
       const playRet = audio.play();
@@ -3201,13 +3271,36 @@ function speakOlympiaTTSNow(
 
   activePlaybackSegment = options?.segment ?? null;
 
+  let qTrackId = 0;
+  if (options?.segment === "question") {
+    const estDurationMs = Math.max(800, (totalWordCount / Math.max(0.5, rate * 2.4)) * 1000);
+    qTrackId = ++activeProgressTrackId;
+    activeQuestionProgress = {
+      round: options.round,
+      rowIdx: options.rowIdx,
+      text,
+      startedAt: Date.now(),
+      estimatedDurationMs: estDurationMs,
+      completed: false,
+    };
+  }
+
+  const markQuestionDoneIfCompleted = (ok: boolean): boolean => {
+    if (ok && qTrackId > 0 && qTrackId === activeProgressTrackId && activeQuestionProgress) {
+      activeQuestionProgress.completed = true;
+    }
+    return ok;
+  };
+
   if (shouldAttemptServerTts(options)) {
-    return runServerTtsPipeline(segments, role, rate, options, epoch);
+    return runServerTtsPipeline(segments, role, rate, options, epoch).then(markQuestionDoneIfCompleted);
   }
 
   // Synchronous Web Speech path (guarantees zero microtask race in Node unit tests)
   return new Promise<boolean>((resolve) => {
-    speakWebSpeechSegmentsSync(segments, role, rate, epoch, options, resolve);
+    speakWebSpeechSegmentsSync(segments, role, rate, epoch, options, (ok) => {
+      resolve(markQuestionDoneIfCompleted(ok));
+    });
   });
 }
 
@@ -3751,7 +3844,35 @@ export function speakRoundIntroTTS(round: string, options?: SpeakTTSOptions): Pr
       ? "Chào mừng quý vị và các bạn đến với phần thi thứ hai: Vượt chướng ngại vật! Hôm nay, các thí sinh phải vượt qua một Chướng ngại vật với độ dài {soChuCai} {donViTuKhoa}. Chúc các bạn thi đấu thật tập trung và bản lĩnh!"
       : undefined;
 
-  let text = customIntro || vcnvDefaultWithKeyword || intro.text;
+  let tangTocRuleAwareIntro: string | undefined;
+  if (round === "tangToc" && !customIntro) {
+    const timersMs =
+      options?.tangTocTimers && options.tangTocTimers.length > 0
+        ? options.tangTocTimers
+        : options?.rulesetId && RULESETS[options.rulesetId]
+        ? RULESETS[options.rulesetId].tangToc.timers
+        : undefined;
+    const nSeats = Math.max(2, Math.min(8, options?.seatCount ?? 4));
+    const tiers = tangTocTierPoints(nSeats);
+    const maxPtsStr = tiers.length > 1
+      ? `${tiers.slice(0, -1).join(", ")} và ${tiers[tiers.length - 1]}`
+      : String(tiers[0] ?? 40);
+    if (timersMs && timersMs.length > 0) {
+      const secs = timersMs.map((ms) => Math.round(ms / 1000));
+      const allEqual = secs.every((s) => s === secs[0]);
+      if (allEqual) {
+        tangTocRuleAwareIntro = `Cơ hội nâng cao điểm số và tạo ra bước ngoặt đang chờ đón ${nSeats} thí sinh ở phần thi thứ ba: Tăng tốc! Có ${secs.length} câu hỏi, mỗi câu hỏi các bạn có ${secs[0]} giây suy nghĩ để giành lấy số điểm ${maxPtsStr} điểm theo thứ tự trả lời đúng nhanh nhất!`;
+      } else {
+        const timerStr =
+          secs.length > 1
+            ? `${secs.slice(0, -1).join(", ")} và ${secs[secs.length - 1]}`
+            : String(secs[0]);
+        tangTocRuleAwareIntro = `Cơ hội nâng cao điểm số và tạo ra bước ngoặt đang chờ đón ${nSeats} thí sinh ở phần thi thứ ba: Tăng tốc! Có ${secs.length} câu hỏi với thời gian suy nghĩ lần lượt là ${timerStr} giây. Hãy tận dụng tối đa từng phần trăm giây để giành lấy số điểm tối đa ${maxPtsStr} điểm!`;
+      }
+    }
+  }
+
+  let text = customIntro || vcnvDefaultWithKeyword || tangTocRuleAwareIntro || intro.text;
   const mergedVars =
     round === "vcnv"
       ? {
@@ -4525,15 +4646,25 @@ export function buildTangTocBridgeSegment(options: {
   qIdx: number;
   totalQuestions: number;
   timeSec?: number;
+  questionType?: string;
 }): DualMcScriptSegment {
   const role: DualMcRole = options.qIdx % 2 === 0 ? "ngoc_huy" : "khanh_vy";
   const sec = Math.max(10, Math.round(options.timeSec || 30));
+  const qt = (options.questionType || "").toLowerCase();
+  const typeHint =
+    qt === "video"
+      ? " dạng video dữ kiện"
+      : qt === "arrange"
+      ? " dạng sắp xếp hình ảnh"
+      : qt === "iq" || qt === "logic"
+      ? " dạng tư duy logic"
+      : "";
   if (options.qIdx <= 0) {
     return {
       role,
       kind: "round_transition",
       pauseAfterMs: 0,
-      text: `Và ngay bây giờ, chúng ta sẽ đến với câu hỏi Tăng Tốc đầu tiên với ${sec} giây suy nghĩ. Chúc các bạn ghi điểm thật cao!`,
+      text: `Và ngay bây giờ, chúng ta sẽ đến với câu hỏi Tăng Tốc số 1${typeHint} với thời gian ${sec} giây suy nghĩ. Chúc các bạn nhập đáp án thật nhanh và chính xác!`,
     };
   }
   if (options.totalQuestions > 1 && options.qIdx >= options.totalQuestions - 1) {
@@ -4541,14 +4672,14 @@ export function buildTangTocBridgeSegment(options: {
       role,
       kind: "hype",
       pauseAfterMs: 0,
-      text: `Chúng ta chuẩn bị bước vào câu hỏi Tăng Tốc cuối cùng với ${sec} giây suy nghĩ. Hãy bứt phá tốc độ tối đa nhé!`,
+      text: `Chúng ta chuẩn bị bước vào câu hỏi Tăng Tốc số ${options.qIdx + 1}, cũng là câu hỏi cuối cùng${typeHint} với quỹ thời gian ${sec} giây. Hãy bứt phá tốc độ tối đa nhé!`,
     };
   }
   return {
     role,
     kind: "round_transition",
     pauseAfterMs: 0,
-    text: `Tiếp theo là câu hỏi Tăng Tốc số ${options.qIdx + 1} với quỹ thời gian ${sec} giây. Các thí sinh hãy tập trung quan sát màn hình!`,
+    text: `Tiếp theo là câu hỏi Tăng Tốc số ${options.qIdx + 1}${typeHint} với thời gian ${sec} giây suy nghĩ. Các thí sinh hãy tập trung quan sát màn hình!`,
   };
 }
 
@@ -6651,4 +6782,183 @@ export function playTestMCVoices(onEnd?: () => void): void {
       }, 300);
     },
   });
+}
+
+
+// ============================================================================
+// 10. Về Đích Deep Verdict/Explanation, Hope Star & Flexible Dialogue + VCNV Bell Delay
+// ============================================================================
+
+export function buildVeDichHopeStarPrompt(options: {
+  ownerName: string;
+  points: number;
+  qIdx?: number;
+  role?: DualMcRole;
+}): { role: DualMcRole; text: string } {
+  const cleanName = getContestantSpokenName(options.ownerName || "") || "bạn";
+  const pts = Math.max(10, Math.round(options.points || 20));
+  const role = options.role ?? "khanh_vy";
+  const prefix =
+    options.qIdx === 0
+      ? `Câu hỏi đầu tiên của bạn ${cleanName} có mức điểm ${pts} điểm.`
+      : `Câu hỏi tiếp theo dành cho bạn ${cleanName} trị giá ${pts} điểm.`;
+  return {
+    role,
+    text: `${prefix} Bạn có muốn lựa chọn Ngôi sao hy vọng cho câu hỏi này không?`,
+  };
+}
+
+export function buildVeDichHopeStarActivatedCallout(options: {
+  ownerName: string;
+  points: number;
+}): string {
+  const cleanName = getContestantSpokenName(options.ownerName || "") || "bạn";
+  const pts = Math.max(10, Math.round(options.points || 20));
+  return `Bạn ${cleanName} đã quyết định đặt Ngôi sao hy vọng cho câu hỏi ${pts} điểm! Nếu trả lời chính xác bạn sẽ được nhân đôi thành ${pts * 2} điểm.`;
+}
+
+export function buildVeDichNoHopeStarPreQuestion(options: {
+  ownerName: string;
+  points: number;
+}): string {
+  const cleanName = getContestantSpokenName(options.ownerName || "") || "bạn";
+  const pts = Math.max(10, Math.round(options.points || 20));
+  return `Không chọn Ngôi sao hy vọng. Mời bạn ${cleanName} lắng nghe câu hỏi trị giá ${pts} điểm ngay sau đây:`;
+}
+
+export function buildVeDichDetailedVerdict(options: {
+  verdict: "correct" | "wrong" | "stealCorrect" | "stealWrong" | "noSteal";
+  ownerName: string;
+  stealerName?: string;
+  points: number;
+  hopeStarActive?: boolean;
+  answer?: string;
+  explanation?: string;
+  hint?: string;
+  questionText?: string;
+  ownerScoreAfter?: number;
+  stealerScoreAfter?: number;
+  hasMoreQuestions?: boolean;
+  qIdx?: number;
+}): { role: DualMcRole; text: string } {
+  const role: DualMcRole = (options.qIdx ?? 0) % 2 === 0 ? "ngoc_huy" : "khanh_vy";
+  const owner = getContestantSpokenName(options.ownerName || "") || "bạn";
+  const stealer = options.stealerName ? getContestantSpokenName(options.stealerName) : "";
+  const pts = Math.max(10, Math.round(options.points || 20));
+  const cleanAns = options.answer ? summarizeOlympiaAnswer(options.answer) || options.answer.trim() : "";
+  const exp = buildAnswerExplanation({
+    answer: options.answer,
+    explanation: options.explanation,
+    hint: options.hint,
+    questionText: options.questionText,
+    round: "veDich",
+    allowSafeFallback: false,
+  });
+
+  if (options.verdict === "correct") {
+    const gained = options.hopeStarActive ? pts * 2 : pts;
+    const scorePart =
+      typeof options.ownerScoreAfter === "number"
+        ? `, nâng tổng số điểm lên ${options.ownerScoreAfter} điểm`
+        : "";
+    const starPart = options.hopeStarActive ? " với Ngôi sao hy vọng" : "";
+    const lead = `Chúc mừng bạn ${owner}! Câu trả lời hoàn toàn chính xác${
+      cleanAns ? ` với đáp án ${cleanAns}` : ""
+    }! Bạn xuất sắc ghi thêm ${gained} điểm${starPart}${scorePart}.`;
+    const expPart = exp ? ` ${exp.replace(/[.!?]+$/, "")}.` : "";
+    const bridgePart = options.hasMoreQuestions
+      ? " Chúng ta hãy giữ vững tâm lý tốt cho câu hỏi tiếp theo nhé."
+      : " Phần trả lời quá ấn tượng để khép lại lượt thi của mình!";
+    return { role, text: `${lead}${expPart}${bridgePart}`.trim() };
+  }
+
+  if (options.verdict === "stealCorrect") {
+    const lead = `Chúc mừng bạn ${stealer || "cướp điểm"}! Câu trả lời hoàn toàn chính xác${
+      cleanAns ? `: ${cleanAns}` : ""
+    }! Bạn ${stealer || "bạn"} giành được ${pts} điểm ở tình huống cướp điểm này${
+      typeof options.stealerScoreAfter === "number" ? `, đạt tổng ${options.stealerScoreAfter} điểm` : ""
+    }.`;
+    const expPart = exp ? ` Giải thích thêm: ${exp.replace(/[.!?]+$/, "")}.` : "";
+    const bridgePart = options.hasMoreQuestions
+      ? ` Bạn ${owner} hãy thật bình tĩnh tập trung cho phần thi còn lại.`
+      : "";
+    return { role, text: `${lead}${expPart}${bridgePart}`.trim() };
+  }
+
+  if (options.verdict === "stealWrong") {
+    const lost = Math.floor(pts / 2);
+    const ansClause = cleanAns
+      ? ` Đáp án chính xác của câu hỏi này phải là ${cleanAns}.`
+      : " Đáp án chưa trùng khớp với chương trình.";
+    const expPart = exp ? ` Cụ thể: ${exp.replace(/[.!?]+$/, "")}.` : "";
+    const bridgePart = options.hasMoreQuestions
+      ? ` Chúng ta hãy cùng tiếp tục cổ vũ cho bạn ${owner} ở câu hỏi kế tiếp.`
+      : "";
+    return {
+      role,
+      text: `Rất tiếc câu trả lời của bạn ${stealer || "cướp điểm"} chưa chính xác và bị trừ ${lost} điểm.${ansClause}${expPart}${bridgePart}`.trim(),
+    };
+  }
+
+  if (options.verdict === "noSteal") {
+    const ansClause = cleanAns
+      ? ` Đáp án chính xác của chương trình là: ${cleanAns}.`
+      : "";
+    const starPenalty = options.hopeStarActive
+      ? ` Do có Ngôi sao hy vọng nên bạn ${owner} bị trừ ${pts} điểm.`
+      : "";
+    const expPart = exp ? ` Theo kiến thức chuyên môn: ${exp.replace(/[.!?]+$/, "")}.` : "";
+    const bridgePart = options.hasMoreQuestions
+      ? ` Đừng nản lòng nhé ${owner}, phía trước vẫn còn cơ hội ghi điểm!`
+      : "";
+    return {
+      role,
+      text: `Không có thí sinh nào giành quyền trả lời trong 5 giây vừa qua.${starPenalty}${ansClause}${expPart}${bridgePart}`.trim(),
+    };
+  }
+
+  // Wrong before steal window
+  const starNote = options.hopeStarActive
+    ? ` Chưa chính xác rồi! Do đặt Ngôi sao hy vọng, bạn ${owner} đã bị trừ ${pts} điểm.`
+    : ` Rất tiếc, câu trả lời của bạn ${owner} chưa chính xác.`;
+  return {
+    role,
+    text: `${starNote} Các bạn thí sinh còn lại hãy nhanh tay bấm chuông giành quyền trả lời!`.trim(),
+  };
+}
+
+export function cancelVcnvBellInterrupt(): void {
+  if (vcnvBellInterruptTimer) {
+    clearTimeout(vcnvBellInterruptTimer);
+    vcnvBellInterruptTimer = null;
+  }
+}
+
+/**
+ * Natural VCNV bell interruption:
+ * - Waits ~450ms (nearest word/phrase boundary via `smoothStopOlympiaTTS`) instead of abruptly clipping TTS
+ * - Speaks strictly once by the single MC handling the active VCNV turn
+ */
+export function handleVcnvBellInterrupt(
+  contestantNames: string[],
+  options?: SpeakTTSOptions & { interruptDelayMs?: number }
+): void {
+  cancelVcnvBellInterrupt();
+  const stopDelayMs = smoothStopOlympiaTTS(45, options?.interruptDelayMs ?? 450);
+  const delayMs = Math.max(380, stopDelayMs > 0 ? stopDelayMs + 50 : 420);
+  const text = generateCnvBellsAnnouncement(contestantNames);
+  if (!text) return;
+
+  vcnvBellInterruptTimer = setTimeout(() => {
+    vcnvBellInterruptTimer = null;
+    const singleRole =
+      options?.role && options.role !== "auto" && options.role !== "random"
+        ? normalizeDualRole(options.role) ?? resolveTurnHosts("vcnv", options?.rowIdx ?? 0).readingHost
+        : resolveTurnHosts("vcnv", options?.rowIdx ?? 0).readingHost;
+    speakOlympiaTTS(text, {
+      ...options,
+      segment: "cnv_bell",
+      role: singleRole,
+    });
+  }, delayMs);
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef, useMemo, useLayoutEffect, useCallback } from "react";
-import { RULESETS, RULESET_YEAR_BUTTONS, cnvPointsFor } from "@/lib/olympia/rulesets";
+import { RULESETS, RULESET_YEAR_BUTTONS, cnvPointsFor, resolveEffectiveVeDichRules } from "@/lib/olympia/rulesets";
 import { ROUND_LABELS, ROUND_ORDER, canStartScoreSummary, seatToStudioCamera, type OlympiaState, type RoundId, type Seat, type O22Quarter, type TimerState } from "@/lib/olympia/types";
 import { normalizeAnswer, cleanVcnvWord, getVcnvUnit, parseVcnvAnswer, isPostMatchSummaryContext } from "@/lib/olympia/engine";
 import { useOlympiaAudio, useOlympiaSocket, useCountdown } from "./hooks";
@@ -4355,27 +4355,28 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
-        {/* Left: Danh Sách Câu 1..4 (BẢNG ÁN) */}
+        {/* Left: Chọn Câu Tăng Tốc (1 / 2 / 3 / 4) */}
         <div className="space-y-1.5">
-          <div className="text-xs font-bold text-slate-400 uppercase">BẢNG ÁN / CÂU HỎI</div>
-          {[0, 1, 2, 3].map((idx) => {
-            const isCur = tt.qIdx === idx;
-            const label = idx === 3 ? "Câu 4 (Video/Ảnh)" : `Câu ${idx + 1}`;
-            return (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => call("tt:selectQuestion", { qIdx: idx })}
-                className={`w-full text-left px-3 py-1.5 rounded-lg text-xs font-bold border transition cursor-pointer ${
-                  isCur
-                    ? "bg-cyan-600/30 border-cyan-400 text-cyan-200"
-                    : "bg-white/5 border-white/10 text-slate-400 hover:bg-white/10"
-                }`}
-              >
-                {label}
-              </button>
-            );
-          })}
+          <div className="text-xs font-bold text-slate-400 uppercase">CHỌN CÂU HỎI</div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {[0, 1, 2, 3].map((idx) => {
+              const isCur = tt.qIdx === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => call("tt:selectQuestion", { qIdx: idx })}
+                  className={`py-2.5 rounded-lg text-sm font-black border transition cursor-pointer flex items-center justify-center ${
+                    isCur
+                      ? "bg-cyan-600/35 border-cyan-400 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.3)]"
+                      : "bg-white/5 border-white/10 text-slate-300 hover:bg-white/10"
+                  }`}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
         {/* Center: Controls */}
@@ -4567,17 +4568,22 @@ function VeDichDeck({
   const effectiveShowSubject = Boolean(state?.showSubject ?? state?.khoiDong?.showSubject);
   const isO22 = state.rulesetId === "O22";
   const o22Quarter = (state.o22Quarter ?? 1) as O22Quarter;
-  const isO22Q1 = isO22 && o22Quarter === 1;
-  const rs = RULESETS[state.rulesetId]?.veDich || RULESETS.O26.veDich;
-  const allowedPointOptions = isO22Q1 ? [20, 40] : rs.pointOptions;
+  const rs = resolveEffectiveVeDichRules(state.rulesetId, o22Quarter);
+  const isTwoQuestionTurn = rs.questionsPerSeat === 2;
+  const allowedPointOptions = rs.pointOptions;
 
   const [pkgQ1, setPkgQ1] = useState<number>(allowedPointOptions[0] ?? 20);
-  const [pkgQ2, setPkgQ2] = useState<number>(isO22Q1 ? 40 : allowedPointOptions[0] ?? 20);
+  const [pkgQ2, setPkgQ2] = useState<number>(isTwoQuestionTurn ? (allowedPointOptions[1] ?? 40) : allowedPointOptions[0] ?? 20);
   const [pkgQ3, setPkgQ3] = useState<number>(allowedPointOptions[0] ?? 20);
+  const [customThoaiText, setCustomThoaiText] = useState<string>("");
+  const [thoaiRole, setThoaiRole] = useState<"auto" | "ngoc_huy" | "khanh_vy">("auto");
   const [dramaticCountdown, setDramaticCountdown] = useState<number | null>(null);
   const lastStealBuzzedRef = useRef<number | null>(null);
   const stealerSeat = vd.steal?.buzzedSeat ?? null;
   const stealerName = stealerSeat != null ? seatName(state, stealerSeat) : "";
+  const ownerSeat = vd.order[vd.turnIdx];
+  const ownerName = seatName(state, ownerSeat);
+  const ownerScore = state.seats[ownerSeat]?.score ?? 0;
 
   useEffect(() => {
     if (vd.phase !== "stealing" || stealerSeat == null) {
@@ -4607,11 +4613,11 @@ function VeDichDeck({
   }, [stealerSeat, vd.phase, stealerName]);
 
   useEffect(() => {
-    const opts = isO22Q1 ? [20, 40] : rs.pointOptions;
+    const opts = rs.pointOptions;
     if (!opts.includes(pkgQ1)) setPkgQ1(opts[0] ?? 20);
-    if (!opts.includes(pkgQ2)) setPkgQ2(isO22Q1 ? 40 : opts[0] ?? 20);
-    if (!opts.includes(pkgQ3)) setPkgQ3(opts[opts.length - 1] ?? 30);
-  }, [isO22Q1, state.rulesetId, rs.pointOptions, pkgQ1, pkgQ2, pkgQ3]);
+    if (!opts.includes(pkgQ2)) setPkgQ2(isTwoQuestionTurn ? (opts[1] ?? 40) : opts[0] ?? 20);
+    if (!opts.includes(pkgQ3)) setPkgQ3(opts[opts.length - 1] ?? opts[0] ?? 30);
+  }, [isTwoQuestionTurn, state.rulesetId, state.o22Quarter, rs.pointOptions, pkgQ1, pkgQ2, pkgQ3]);
 
   return (
     <div className="space-y-2.5">
@@ -4701,7 +4707,7 @@ function VeDichDeck({
                 Mức điểm: {allowedPointOptions.map((p) => `${p}đ`).join(" / ")}
               </span>
             </div>
-            {isO22Q1 ? (
+            {isTwoQuestionTurn ? (
               <div className="grid grid-cols-2 gap-1.5">
                 <div>
                   <span className="text-[10px] text-slate-400">Câu 1</span>
@@ -4784,12 +4790,12 @@ function VeDichDeck({
               type="button"
               onClick={() =>
                 call("vd:confirmPackage", {
-                  points: isO22Q1 ? [pkgQ1, pkgQ2] : [pkgQ1, pkgQ2, pkgQ3],
+                  points: isTwoQuestionTurn ? [pkgQ1, pkgQ2] : [pkgQ1, pkgQ2, pkgQ3],
                 })
               }
               className="w-full mt-1.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-black shadow cursor-pointer"
             >
-              ✔ Xác nhận gói ({isO22Q1 ? `${pkgQ1 + pkgQ2}đ` : `${pkgQ1 + pkgQ2 + pkgQ3}đ`})
+              ✔ Xác nhận gói ({isTwoQuestionTurn ? `${pkgQ1 + pkgQ2}đ` : `${pkgQ1 + pkgQ2 + pkgQ3}đ`})
             </button>
           </div>
         </div>
@@ -4846,15 +4852,137 @@ function VeDichDeck({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => speakHostStealCall({ round: "veDich" })}
-            className="w-full py-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-xs font-black shadow cursor-pointer uppercase tracking-wider flex items-center justify-center gap-1.5 border border-fuchsia-400/30"
-            title="Phát khẩu lệnh MC: Mời các bạn còn lại giành quyền trả lời!"
-          >
-            <span>📢</span>
-            <span>Thoại: Mời các bạn còn lại</span>
-          </button>
+          {/* Bảng Thoại MC Về Đích Linh Hoạt */}
+          <div className="w-full rounded-xl bg-violet-950/35 border border-fuchsia-400/30 p-2 space-y-1.5">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[10px] font-black text-fuchsia-300 uppercase tracking-wider">📢 Bảng Thoại Về Đích</span>
+              <select
+                value={thoaiRole}
+                onChange={(e) => setThoaiRole(e.target.value as any)}
+                className="bg-black/50 border border-fuchsia-500/30 rounded px-1.5 py-0.5 text-[10px] text-fuchsia-200 font-bold"
+                title="Chọn giọng MC phát thoại"
+              >
+                <option value="auto">MC Tự động</option>
+                <option value="ngoc_huy">Ngọc Huy</option>
+                <option value="khanh_vy">Khánh Vy</option>
+              </select>
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const nextPts = vd.current?.points ?? vd.packages[ownerSeat]?.[Math.max(0, vd.qIdx + 1)]?.points ?? 20;
+                  call("tts:command", {
+                    action: "custom",
+                    round: "veDich",
+                    ...(thoaiRole !== "auto" ? { role: thoaiRole } : { role: "khanh_vy" }),
+                    text: `Với câu hỏi ${nextPts} điểm này, bạn ${ownerName} có muốn lựa chọn Ngôi sao hy vọng không?`,
+                  });
+                }}
+                className="py-1.5 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 text-[11px] font-bold cursor-pointer truncate"
+                title="MC hỏi thí sinh có muốn đặt Ngôi sao hy vọng không"
+              >
+                ⭐ Hỏi chọn Sao?
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const nextPts = vd.current?.points ?? vd.packages[ownerSeat]?.[Math.max(0, vd.qIdx + 1)]?.points ?? 20;
+                  call("tts:command", {
+                    action: "custom",
+                    round: "veDich",
+                    ...(thoaiRole !== "auto" ? { role: thoaiRole } : { role: "ngoc_huy" }),
+                    text: `Không chọn Ngôi sao hy vọng. Mời bạn ${ownerName} lắng nghe câu hỏi ${nextPts} điểm!`,
+                  });
+                }}
+                className="py-1.5 px-2 rounded-lg bg-slate-700/60 hover:bg-slate-600/80 border border-white/15 text-slate-200 text-[11px] font-bold cursor-pointer truncate"
+                title="Báo không chọn Ngôi sao hy vọng và dẫn vào câu hỏi"
+              >
+                🚫 Không chọn Sao
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  call("tts:command", {
+                    action: "ve_dich_steal_call",
+                    round: "veDich",
+                    ...(thoaiRole !== "auto" ? { role: thoaiRole } : {}),
+                  });
+                }}
+                className="py-1.5 px-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-[11px] font-black cursor-pointer truncate"
+                title="Phát khẩu lệnh MC: Mời các bạn còn lại giành quyền trả lời!"
+              >
+                📢 Mời cướp điểm
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  call("tts:command", {
+                    action: "custom",
+                    round: "veDich",
+                    ...(thoaiRole !== "auto" ? { role: thoaiRole } : { role: "khanh_vy" }),
+                    text: `Bạn ${ownerName} hiện đang có ${ownerScore} điểm, hãy giữ sự bình tĩnh và tự tin nhất nhé!`,
+                  })
+                }
+                className="py-1.5 px-2 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/45 border border-cyan-400/40 text-cyan-200 text-[11px] font-bold cursor-pointer truncate"
+                title="Lời dẫn đệm / cổ vũ tinh thần thí sinh đang thi"
+              >
+                💬 Cổ vũ / Đệm
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  call("tts:command", {
+                    action: "custom",
+                    round: "veDich",
+                    ...(thoaiRole !== "auto" ? { role: thoaiRole } : { role: "ngoc_huy" }),
+                    text: `Bạn ${ownerName} đã hoàn thành phần thi Về Đích với số điểm ${ownerScore} điểm. Xin mời bạn trở về vị trí!`,
+                  })
+                }
+                className="col-span-2 py-1.5 px-2 rounded-lg bg-emerald-700/35 hover:bg-emerald-700/55 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold cursor-pointer truncate"
+                title="MC tổng kết điểm lượt Về Đích của thí sinh và mời về vị trí"
+              >
+                🏁 Chốt lượt & Mời về vị trí ({ownerScore}đ)
+              </button>
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                type="text"
+                value={customThoaiText}
+                onChange={(e) => setCustomThoaiText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && customThoaiText.trim()) {
+                    e.preventDefault();
+                    call("tts:command", {
+                      action: "custom",
+                      round: "veDich",
+                      ...(thoaiRole !== "auto" ? { role: thoaiRole } : {}),
+                      text: customThoaiText.trim(),
+                    });
+                    setCustomThoaiText("");
+                  }
+                }}
+                placeholder="Nhập câu thoại tuỳ chỉnh cho MC..."
+                className="flex-1 min-w-0 bg-black/50 border border-white/15 rounded-lg px-2 py-1 text-[11px] text-white placeholder-slate-500"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  if (!customThoaiText.trim()) return;
+                  call("tts:command", {
+                    action: "custom",
+                    round: "veDich",
+                    ...(thoaiRole !== "auto" ? { role: thoaiRole } : {}),
+                    text: customThoaiText.trim(),
+                  });
+                  setCustomThoaiText("");
+                }}
+                className="px-2.5 py-1 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white text-[11px] font-black cursor-pointer shrink-0"
+              >
+                Phát
+              </button>
+            </div>
+          </div>
 
           {vd.phase === "seatDone" ? (
             <button

@@ -165,7 +165,7 @@ export function evaluateVeDichCameraState(
         camAngle: reactionCam,
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0.12,
+        pushInProgress: 0.25,
       };
     }
     return {
@@ -184,7 +184,7 @@ export function evaluateVeDichCameraState(
           vdBuzzedAtRef.current = now;
         }
         const elapsedSinceBuzz = (now - vdBuzzedAtRef.current) / 1000;
-        if (elapsedSinceBuzz < 1.0) {
+        if (elapsedSinceBuzz < 0.7) {
           return {
             camAngle: 10,
             transitionMode: "CUT",
@@ -197,7 +197,7 @@ export function evaluateVeDichCameraState(
         camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0,
+        pushInProgress: 0.28,
       };
     }
     if (lastVdBuzzedSeatRef) lastVdBuzzedSeatRef.current = null;
@@ -206,13 +206,13 @@ export function evaluateVeDichCameraState(
       camAngle: 10,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: 0,
+      pushInProgress: 0.15,
     };
   }
 
   if (vd.phase === "idle") {
     if (vd.onStage) {
-      const onStageElapsed = Math.max(0, (now - onStageEnteredAt) / 1000);
+      const onStageElapsed = Math.max(0, (now - (vd.onStageAt ?? onStageEnteredAt)) / 1000);
       if (onStageElapsed < 3.8) {
         return {
           camAngle: 1,
@@ -225,7 +225,7 @@ export function evaluateVeDichCameraState(
         camAngle: 17,
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0,
+        pushInProgress: 0.1,
       };
     }
     return {
@@ -237,8 +237,8 @@ export function evaluateVeDichCameraState(
   }
 
   if (vd.phase === "choosing") {
-    const onStageElapsed = Math.max(0, (now - onStageEnteredAt) / 1000);
-    if (onStageElapsed < 3.8) {
+    const onStageElapsed = Math.max(0, (now - (vd.onStageAt ?? onStageEnteredAt)) / 1000);
+    if (onStageElapsed < 3.0) {
       return {
         camAngle: 1,
         transitionMode: "CUT",
@@ -250,16 +250,25 @@ export function evaluateVeDichCameraState(
       camAngle: 17,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: 0,
+      pushInProgress: 0.08,
     };
   }
 
   if (vd.phase === "packageReady") {
+    const readyElapsed = vd.packageReadyAt ? Math.max(0, (now - vd.packageReadyAt) / 1000) : 0;
+    if (readyElapsed >= 3.2) {
+      return {
+        camAngle: 17,
+        transitionMode: "CUT",
+        isOverlayHidden: false,
+        pushInProgress: 0.14,
+      };
+    }
     return {
       camAngle: 15,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: 0,
+      pushInProgress: Math.min(0.45, readyElapsed / 6.0),
     };
   }
 
@@ -278,34 +287,43 @@ export function evaluateVeDichCameraState(
         camAngle: 17,
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0,
+        pushInProgress: 0.12,
       };
     }
 
     let push = 0;
     const duration = vd.timer?.totalMs || 20000;
-    const elapsedSec = vd.timer?.startedAt ? Math.max(0, (now - vd.timer.startedAt) / 1000) : 0;
+    const elapsedSec = vd.timer?.startedAt
+      ? Math.max(0, (now - vd.timer.startedAt) / 1000)
+      : Math.max(0, (now - phaseEnteredAt) / 1000);
     if (vd.timer?.startedAt) {
       push = Math.min(1.0, (now - vd.timer.startedAt) / duration);
+    } else if (vd.hopeStarActive) {
+      push = 0.25;
     }
-    // Dynamic Broadcast Pacing during Về Đích thinking countdown:
-    // 0.0s -> 4.5s: OTS shot over contestant toward 16:9 LED question screen (CAM 15)
-    // 4.5s -> 11.0s: Front 3/4 contestant face shot (CAM 17) as contestant thinks/answers
-    // 11.0s -> 14.0s (for >= 14s questions): MC observation cut (CAM 3)
-    // >= 14.0s: Back to CAM 17 contestant face for final answer tension
+
+    // Creative TV Broadcast Choreography during Về Đích:
+    // - 0.0s -> 3.8s: Sweeping OTS behind contestant looking up at 16:9 LED screen (CAM 15)
+    // - 3.8s -> 8.5s: Hero front 3/4 contestant shot with gentle studio arc & push-in (CAM 17, closer if Hope Star active)
+    // - 8.5s -> 11.5s (for >= 14s questions): Tense cutaway to seated rivals watching buzzers (CAM 10)
+    // - 11.5s -> 14.0s (for >= 16s questions): Brief MC observation reaction (CAM 3)
+    // - Remainder / final countdown: Dramatic tight push on contestant (CAM 17)
     let cam = 15;
-    if (elapsedSec >= 4.5 && elapsedSec < 11.0) {
+    if (elapsedSec >= 3.8 && elapsedSec < 8.5) {
       cam = 17;
-    } else if (duration >= 14000 && elapsedSec >= 11.0 && elapsedSec < 14.0) {
+    } else if (duration >= 14000 && elapsedSec >= 8.5 && elapsedSec < 11.5) {
+      cam = 10;
+    } else if (duration >= 16000 && elapsedSec >= 11.5 && elapsedSec < 14.0) {
       cam = 3;
-    } else if (elapsedSec >= 14.0) {
+    } else if (elapsedSec >= 8.5) {
       cam = 17;
     }
+
     return {
       camAngle: cam,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: push,
+      pushInProgress: vd.hopeStarActive ? Math.max(0.32, push) : push,
     };
   }
 
@@ -445,7 +463,9 @@ export function useOlympiaCameraState(
         state?.veDich &&
         ((state.veDich.phase === "idle" && state.veDich.onStage) ||
           state.veDich.phase === "choosing" ||
-          state.veDich.phase === "packageReady"))
+          state.veDich.phase === "packageReady" ||
+          state.veDich.phase === "thinking" ||
+          (state.veDich.phase === "result" && getNow() < phaseEnteredAtRef.current + 2500)))
   );
 
   // Only run 30fps React ticker during brief segmentDone CAM 18 optical push (1.5s at end of turn).
@@ -522,10 +542,9 @@ export function useOlympiaCameraState(
         };
       }
 
-      const isGraphic = sm.mode === "graphic" || sm.isFullscreen;
-      if (isGraphic) {
+      if (sm.focusTarget === "mc" || sm.currentIndex === -1) {
         return {
-          camAngle: 10,
+          camAngle: 3,
           transitionMode: "CUT",
           isOverlayHidden: false,
           pushInProgress: 0,
@@ -534,6 +553,24 @@ export function useOlympiaCameraState(
       const idx = sm.currentIndex ?? 0;
       const ordered = sm.orderedSeats ?? [];
       const currentSeat = ordered[idx] ?? idx;
+      if (sm.mode === "graphic") {
+        // Graphic mode (non-O27): CUT straight to each contestant's position (no morph/zoom, never stuck on CAM 10)
+        return {
+          camAngle: getCameraForSeat(currentSeat, activeCount),
+          activeSeat: currentSeat,
+          transitionMode: "CUT",
+          isOverlayHidden: false,
+          pushInProgress: 0,
+        };
+      }
+      if (sm.isFullscreen) {
+        return {
+          camAngle: 10,
+          transitionMode: "CUT",
+          isOverlayHidden: false,
+          pushInProgress: 0,
+        };
+      }
       const seatStart = sm.seatEnteredAt || sm.lastAdvanceAt || now;
       const elapsedOnSeat = Math.max(0, (now - seatStart) / 1000);
 
@@ -548,6 +585,7 @@ export function useOlympiaCameraState(
       const isO27 = sm.mode === "cinematic_o27" || state.summaryMode === "cinematic_o27";
       return {
         camAngle: 18, // Preset 18: wide_with_podium for activeSeat (zooms 0.75x -> 1.50x aimed at torso)
+        activeSeat: currentSeat,
         transitionMode: "CUT",
         isOverlayHidden: isO27,
         pushInProgress: push,
@@ -1087,6 +1125,9 @@ export function useOlympiaCameraState(
     state?.summaryState?.active,
     state?.summaryState?.currentIndex,
     state?.summaryState?.isFullscreen,
+    state?.summaryState?.mode,
+    state?.summaryMode,
+    state?.overlayMode,
     state?.summaryState?.focusTarget,
     state?.awardsState?.active,
     state?.awardsState?.cameraMode,
@@ -1107,6 +1148,9 @@ export function useOlympiaCameraState(
     state?.veDich?.phase,
     state?.veDich?.turnIdx,
     state?.veDich?.onStage,
+    state?.veDich?.onStageAt,
+    state?.veDich?.packageReadyAt,
+    state?.veDich?.hopeStarActive,
     state?.veDich?.timer?.startedAt,
     state?.veDich?.steal?.buzzedSeat,
     state?.cauHoiPhu?.buzzedSeat,

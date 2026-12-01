@@ -105920,6 +105920,11 @@ var VALID_TTS_ACTIONS = /* @__PURE__ */ new Set([
   "custom",
   "stop"
 ]);
+function summaryCameraForState(sm, seatId) {
+  if (sm.focusTarget === "mc" || seatId == null) return 3;
+  if (sm.mode === "graphic") return seatToStudioCamera(seatId);
+  return sm.isFullscreen ? 10 : seatToStudioCamera(seatId);
+}
 function hasTopTieForSummary(st) {
   const active = st.seats.filter((s) => s.name && s.approved !== false);
   if (active.length < 2) return false;
@@ -106564,7 +106569,7 @@ var OlympiaGame = class _OlympiaGame {
           st.summaryState.lastAdvanceAt = now;
           st.summaryState.seatEnteredAt = now;
           const nextSeat = st.summaryState.orderedSeats[nextIdx];
-          st.studioCamera = st.summaryState.isFullscreen ? 10 : seatToStudioCamera(nextSeat);
+          st.studioCamera = summaryCameraForState(st.summaryState, nextSeat);
           this.touch(now);
           return true;
         } else {
@@ -107194,6 +107199,11 @@ var OlympiaGame = class _OlympiaGame {
         st.overlayMode = a.mode || (st.overlayMode === "FULLSCREEN" ? "LOWER_THIRD" : "FULLSCREEN");
         if (st.summaryState) {
           st.summaryState.isFullscreen = st.overlayMode === "FULLSCREEN";
+          if (st.summaryState.active) {
+            const curSeat = st.summaryState.orderedSeats[st.summaryState.currentIndex];
+            st.studioCamera = summaryCameraForState(st.summaryState, curSeat);
+            st.studioCameraManual = false;
+          }
         }
         return OK;
       }
@@ -107699,7 +107709,8 @@ var OlympiaGame = class _OlympiaGame {
           const seatRanks = computeFinalSeatRanks(st);
           const nSeats2 = orderedSeats2.length;
           const holdDurationMs2 = nSeats2 <= 4 ? 1500 : nSeats2 <= 6 ? 1e3 : 500;
-          const isFullscreen2 = effectiveMode === "graphic" ? true : a.isFullscreen != null ? Boolean(a.isFullscreen) : false;
+          const isFullscreen2 = a.isFullscreen != null ? Boolean(a.isFullscreen) : st.overlayMode === "FULLSCREEN";
+          st.overlayMode = isFullscreen2 ? "FULLSCREEN" : "LOWER_THIRD";
           st.summaryState = {
             active: true,
             isPostMatch: true,
@@ -107742,7 +107753,8 @@ var OlympiaGame = class _OlympiaGame {
         if (orderedSeats.length === 0) return fail("Kh\xF4ng c\xF3 th\xED sinh");
         const nSeats = orderedSeats.length;
         const holdDurationMs = nSeats <= 4 ? 1500 : nSeats <= 6 ? 1e3 : 500;
-        const isFullscreen = effectiveMode === "graphic" ? true : a.isFullscreen != null ? Boolean(a.isFullscreen) : false;
+        const isFullscreen = a.isFullscreen != null ? Boolean(a.isFullscreen) : st.overlayMode === "FULLSCREEN";
+        st.overlayMode = isFullscreen ? "FULLSCREEN" : "LOWER_THIRD";
         st.summaryState = {
           active: true,
           isPostMatch: false,
@@ -107759,7 +107771,7 @@ var OlympiaGame = class _OlympiaGame {
         };
         this.cue("6_NhacKhac/summary", "bgm");
         const firstSeat = orderedSeats[0];
-        st.studioCamera = isFullscreen ? 10 : seatToStudioCamera(firstSeat);
+        st.studioCamera = summaryCameraForState(st.summaryState, firstSeat);
         return OK;
       }
       case "summary:focusMc": {
@@ -107790,7 +107802,7 @@ var OlympiaGame = class _OlympiaGame {
           sm.lastAdvanceAt = now;
           sm.seatEnteredAt = now;
           const targetSeat = sm.orderedSeats[idx];
-          st.studioCamera = sm.isFullscreen ? 10 : seatToStudioCamera(targetSeat);
+          st.studioCamera = summaryCameraForState(sm, targetSeat);
           st.studioCameraManual = false;
         }
         return OK;
@@ -107800,10 +107812,10 @@ var OlympiaGame = class _OlympiaGame {
         st.summaryMode = mode;
         if (st.summaryState && st.summaryState.active) {
           st.summaryState.mode = mode;
-          st.summaryState.isFullscreen = mode === "graphic";
-          st.overlayMode = mode === "graphic" ? "FULLSCREEN" : "LOWER_THIRD";
+          st.summaryState.isFullscreen = st.overlayMode === "FULLSCREEN";
           const curSeat = st.summaryState.orderedSeats[st.summaryState.currentIndex];
-          st.studioCamera = mode === "graphic" ? 10 : st.summaryState.focusTarget === "mc" || curSeat == null ? 3 : seatToStudioCamera(curSeat);
+          st.studioCamera = summaryCameraForState(st.summaryState, curSeat);
+          st.studioCameraManual = false;
         }
         return OK;
       }
@@ -107828,7 +107840,7 @@ var OlympiaGame = class _OlympiaGame {
           sm.lastAdvanceAt = now;
           sm.seatEnteredAt = now;
           const nextSeat = sm.orderedSeats[nextIdx];
-          st.studioCamera = sm.isFullscreen ? 10 : seatToStudioCamera(nextSeat);
+          st.studioCamera = summaryCameraForState(sm, nextSeat);
         } else {
           sm.active = false;
           st.studioCameraManual = false;
@@ -107858,7 +107870,7 @@ var OlympiaGame = class _OlympiaGame {
         sm.lastAdvanceAt = now;
         sm.seatEnteredAt = now;
         const prevSeat = sm.orderedSeats[prevIdx];
-        st.studioCamera = sm.isFullscreen ? 10 : seatToStudioCamera(prevSeat);
+        st.studioCamera = summaryCameraForState(sm, prevSeat);
         return OK;
       }
       case "summary:toggleAuto": {
@@ -107876,7 +107888,8 @@ var OlympiaGame = class _OlympiaGame {
         st.summaryState.isFullscreen = !st.summaryState.isFullscreen;
         st.overlayMode = st.summaryState.isFullscreen ? "FULLSCREEN" : "LOWER_THIRD";
         const curSeat = st.summaryState.orderedSeats[st.summaryState.currentIndex];
-        st.studioCamera = st.summaryState.isFullscreen ? 10 : st.summaryState.focusTarget === "mc" || curSeat == null ? 3 : seatToStudioCamera(curSeat);
+        st.studioCamera = summaryCameraForState(st.summaryState, curSeat);
+        st.studioCameraManual = false;
         return OK;
       }
       case "summary:stop": {
@@ -108403,8 +108416,6 @@ var OlympiaGame = class _OlympiaGame {
         return OK;
       }
       case "kd:blank": {
-        kd.buzzedSeat = null;
-        kd.lastVerdict = null;
         this.cue("6_NhacKhac/blank_space");
         return OK;
       }
@@ -109071,21 +109082,22 @@ var OlympiaGame = class _OlympiaGame {
       case "vcnv:wrongCNV": {
         const judgeTime = now;
         v.lastJudgedWrongAt = judgeTime;
-        if (!v.bells || v.bells.length === 0) {
-          return fail("Kh\xF4ng c\xF3 th\xED sinh n\xE0o c\xF3 t\xEDn hi\u1EC7u chu\xF4ng!");
+        const pendingBells = (v.bells || []).filter((b) => !b.judgedWrong);
+        if (pendingBells.length === 0) {
+          return fail("Kh\xF4ng c\xF3 th\xED sinh m\u1EDBi \u0111ang c\xF3 t\xEDn hi\u1EC7u chu\xF4ng ch\u01B0a ch\u1EA5m!");
         }
-        const seat = a.seat != null ? Number(a.seat) : v.bells[0]?.seat ?? -1;
+        const seat = a.seat != null ? Number(a.seat) : pendingBells[0]?.seat ?? -1;
         if (!this.seat(seat)) return fail("Ch\u1ECDn th\xED sinh");
-        if (!v.bells.some((b) => b.seat === seat)) {
-          return fail("Ch\u1EC9 \u0111\u01B0\u1EE3c ch\u1EA5m CNV cho th\xED sinh \u0111ang c\xF3 t\xEDn hi\u1EC7u chu\xF4ng!");
+        if (!pendingBells.some((b) => b.seat === seat)) {
+          return fail("Th\xED sinh n\xE0y kh\xF4ng c\xF3 t\xEDn hi\u1EC7u chu\xF4ng CNV m\u1EDBi c\u1EA7n ch\u1EA5m!");
         }
-        v.bells.forEach((b) => {
+        pendingBells.forEach((b) => {
           b.judgedWrong = true;
           b.judgedAt = judgeTime;
           if (!v.eliminatedSeats.includes(b.seat)) v.eliminatedSeats.push(b.seat);
         });
         this.rotateVcnvSelectorSeat(v, false);
-        const buzzers = v.bells.map((b, idx) => ({
+        const buzzers = pendingBells.map((b, idx) => ({
           order: idx + 1,
           seat: b.seat,
           name: this.seatName(b.seat),
@@ -109094,7 +109106,7 @@ var OlympiaGame = class _OlympiaGame {
         if (!buzzers.some((b) => b.seat === seat)) {
           buzzers.push({ order: buzzers.length + 1, seat, name: this.seatName(seat), verdict: "wrong" });
         }
-        const allNames = v.bells.map((b) => this.seatName(b.seat)).join(", ") || this.seatName(seat);
+        const allNames = pendingBells.map((b) => this.seatName(b.seat)).join(", ") || this.seatName(seat);
         this.pushTranscript({
           at: now,
           round: "vcnv",
@@ -109112,6 +109124,7 @@ var OlympiaGame = class _OlympiaGame {
         this.cue("2_VuotChuongNgaiVat/cnv_wrong");
         if (st.ttsSettings?.enabled !== false) {
           const seq = this.nextTtsSeq();
+          const currentQuestionPrompt = v.currentRow === 4 ? v.centerQuestion?.q ?? "" : v.currentRow >= 0 && v.currentRow < 4 ? v.rows[v.currentRow]?.hint ?? "" : "";
           st.ttsCommand = {
             seq,
             action: "cnv_result",
@@ -109121,8 +109134,11 @@ var OlympiaGame = class _OlympiaGame {
               isCorrect: false,
               seatId: seat,
               seatName: this.seatName(seat),
-              seatIds: v.bells.map((b) => b.seat),
-              seatNames: v.bells.map((b) => this.seatName(b.seat))
+              seatIds: pendingBells.map((b) => b.seat),
+              seatNames: pendingBells.map((b) => this.seatName(b.seat)),
+              rowIdx: v.currentRow,
+              vcnvPhase: v.phase,
+              rowQuestion: currentQuestionPrompt
             }
           };
         }

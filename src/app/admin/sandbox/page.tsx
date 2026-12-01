@@ -276,6 +276,7 @@ export default function AdminSandboxPage() {
   const [selectedMode, setSelectedMode] = useState<GameMode>("GRID_CARO");
   const [selectedBankId, setSelectedBankId] = useState<string>("");
 const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
+  const [olympiaO22Quarter, setOlympiaO22Quarter] = useState<1 | 2 | 3>(1);
   const [olympiaChpLimit, setOlympiaChpLimit] = useState<ChpQuestionLimit>(3);
   const [sandboxPlayIntroOnCreate, setSandboxPlayIntroOnCreate] = useState<boolean>(true);
   const [quizBanks, setQuizBanks] = useState<{ id: string; title: string; isWordPuzzle?: boolean; _count?: { questions: number } }[]>([]);
@@ -631,6 +632,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
           prev.stage === s.stage &&
           prev.currentRound === s.currentRound &&
           prev.rulesetId === s.rulesetId &&
+          prev.o22Quarter === s.o22Quarter &&
           Boolean(prev.introTimer) === Boolean(s.introTimer) &&
           prev.banner === s.banner &&
           prev.bannerSeq === s.bannerSeq &&
@@ -684,7 +686,17 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
   const handleSelectOlympiaRuleset = useCallback((newRulesetId: string) => {
     setOlympiaRulesetId(newRulesetId);
     sendOlympiaAction("system:setRuleset", { ruleset: newRulesetId, rulesetId: newRulesetId });
-    setShowOlympiaSeasonModal(false);
+    if (newRulesetId === "O22") {
+      sendOlympiaAction("system:setO22Quarter", { quarter: olympiaO22Quarter });
+    } else {
+      setShowOlympiaSeasonModal(false);
+    }
+  }, [olympiaO22Quarter, sendOlympiaAction]);
+
+  const handleSelectOlympiaO22Quarter = useCallback((q: 1 | 2 | 3, closeModal = false) => {
+    setOlympiaO22Quarter(q);
+    sendOlympiaAction("system:setO22Quarter", { quarter: q });
+    if (closeModal) setShowOlympiaSeasonModal(false);
   }, [sendOlympiaAction]);
 
   // Authoritative ticker for match warmup countdown (5s)
@@ -7096,6 +7108,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
           config: modeToUse === "OLYMPIA" ? {
             olympia: {
               rulesetId: olympiaRulesetId,
+              o22Quarter: olympiaRulesetId === "O22" ? olympiaO22Quarter : undefined,
               chpQuestionLimit: olympiaChpLimit,
               playIntroOnCreate: sandboxPlayIntroOnCreate,
               questionSet: olympiaQuestionSet,
@@ -11722,11 +11735,17 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                   <button
                     type="button"
                     onClick={() => setShowOlympiaSeasonModal(true)}
-                    title="Đổi mùa thi đấu Olympia (O13 - O27)"
+                    title="Đổi mùa thi đấu & Quý O22 toàn cuộc thi (O13 - O27)"
                     className="px-2 py-0.5 rounded glass border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 text-[11px] font-bold transition shrink-0 whitespace-nowrap cursor-pointer flex items-center gap-0.5 shadow-sm"
                   >
                     <span>🏔️</span>
-                    <span>{olympiaState?.rulesetId || (roomState?.config as any)?.olympia?.rulesetId || olympiaRulesetId}</span>
+                    <span>
+                      {(() => {
+                        const rsId = olympiaState?.rulesetId || (roomState?.config as any)?.olympia?.rulesetId || olympiaRulesetId;
+                        const qVal = olympiaState?.o22Quarter ?? olympiaO22Quarter;
+                        return rsId === "O22" ? `O22 · ${qVal === 3 ? "Q3-CKN" : `Q${qVal}`}` : rsId;
+                      })()}
+                    </span>
                   </button>
                 )}
 
@@ -14278,6 +14297,47 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                   );
                 })}
               </div>
+              {(olympiaState?.rulesetId || (roomState?.config as any)?.olympia?.rulesetId || olympiaRulesetId) === "O22" && (
+                <div className="rounded-xl border border-amber-500/40 bg-amber-950/35 p-3 space-y-2">
+                  <div className="flex items-center justify-between flex-wrap gap-1">
+                    <span className="text-xs font-black text-amber-300 uppercase">⚡ Chọn Quý / Luật Olympia 22 (toàn cuộc thi):</span>
+                    <span className="text-[11px] text-amber-200/90">
+                      {(() => {
+                        const qVal = olympiaState?.o22Quarter ?? olympiaO22Quarter;
+                        return qVal === 1
+                          ? "KĐ 30-60-90s · Sai khóa câu sau · VĐ 2 câu (20/40đ)"
+                          : qVal === 2
+                          ? "KĐ 60-60-90s · Sai khóa câu sau · VĐ 3 câu (20/30đ)"
+                          : "KĐ 60-60-90s · Sai trừ 5đ không khóa · VĐ 3 câu (20/30đ)";
+                      })()}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {([
+                      { q: 1 as const, label: "⚡ Quý 1 (30s · 20/40đ)" },
+                      { q: 2 as const, label: "⏱️ Quý 2 (60s · 20/30đ)" },
+                      { q: 3 as const, label: "🎯 Quý 3-CKN (-5đ)" },
+                    ]).map((opt) => {
+                      const qVal = olympiaState?.o22Quarter ?? olympiaO22Quarter;
+                      const isActiveQ = qVal === opt.q;
+                      return (
+                        <button
+                          key={opt.q}
+                          type="button"
+                          onClick={() => handleSelectOlympiaO22Quarter(opt.q, true)}
+                          className={`py-2 px-2 rounded-lg border text-xs font-black transition cursor-pointer ${
+                            isActiveQ
+                              ? "bg-amber-400 text-slate-950 border-amber-300 shadow"
+                              : "bg-white/5 text-slate-300 border-white/15 hover:bg-white/10"
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="pt-2 text-[11px] text-amber-400/80 italic">
                 * Thể thức thi đấu sẽ được cập nhật trực tiếp trên toàn bộ máy chủ và các màn hình mà không bị thoát phòng.
               </div>
@@ -14340,7 +14400,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                             title={btnItem.fullTitle}
                             onClick={() => {
                               handleSelectOlympiaRuleset(btnItem.id);
-                              setShowSettingsDropdown(false);
+                              if (btnItem.id !== "O22") setShowSettingsDropdown(false);
                             }}
                             className={`py-1.5 px-1 rounded-lg border text-center font-black text-xs transition cursor-pointer ${
                               active
@@ -14353,6 +14413,37 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                         );
                       })}
                     </div>
+                    {(olympiaState?.rulesetId || (roomState.config as any)?.olympia?.rulesetId || olympiaRulesetId) === "O22" && (
+                      <div className="pt-2 border-t border-amber-500/30 space-y-1.5">
+                        <div className="text-[10px] font-black text-amber-300 uppercase">⚡ Chọn Quý / Luật Olympia 22:</div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {([
+                            { q: 1 as const, label: "Q1 (30s · 20/40đ)" },
+                            { q: 2 as const, label: "Q2 (60s · 20/30đ)" },
+                            { q: 3 as const, label: "Q3-CKN (-5đ)" },
+                          ]).map((opt) => {
+                            const activeQ = (olympiaState?.o22Quarter ?? olympiaO22Quarter) === opt.q;
+                            return (
+                              <button
+                                key={opt.q}
+                                type="button"
+                                onClick={() => {
+                                  handleSelectOlympiaO22Quarter(opt.q);
+                                  setShowSettingsDropdown(false);
+                                }}
+                                className={`py-1 px-1.5 rounded-lg border text-[10px] font-black transition cursor-pointer ${
+                                  activeQ
+                                    ? "bg-amber-400 text-slate-950 border-amber-300"
+                                    : "bg-white/5 text-slate-300 border-white/10 hover:bg-white/10"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                     <span className="text-[9px] text-amber-400 block italic">
                       * Nhấn vào một mùa để chuyển đổi thể thức thi đấu ngay tại chỗ mà không bị thoát phòng.
                     </span>
@@ -15050,6 +15141,40 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                         );
                       })}
                     </div>
+                    {olympiaRulesetId === "O22" && (
+                      <div className="pt-2 border-t border-amber-500/30 space-y-1.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-amber-300 text-[11px]">⚡ Chọn Quý Olympia 22:</span>
+                          <span className="text-[10px] text-amber-200/80">
+                            {olympiaO22Quarter === 1
+                              ? "KĐ 30/60/90s · VĐ 2 câu (20/40đ)"
+                              : olympiaO22Quarter === 2
+                              ? "KĐ 60/60/90s · VĐ 3 câu (20/30đ)"
+                              : "KĐ 60/60/90s (-5đ) · VĐ 3 câu (20/30đ)"}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1">
+                          {([
+                            { q: 1 as const, label: "Q1 (30s · 20/40đ)" },
+                            { q: 2 as const, label: "Q2 (60s · 20/30đ)" },
+                            { q: 3 as const, label: "Q3-CKN (-5đ)" },
+                          ]).map((opt) => (
+                            <button
+                              key={opt.q}
+                              type="button"
+                              onClick={() => setOlympiaO22Quarter(opt.q)}
+                              className={`py-1 px-1.5 rounded-lg border text-[10px] font-black transition cursor-pointer ${
+                                olympiaO22Quarter === opt.q
+                                  ? "bg-amber-400 text-slate-950 border-amber-300"
+                                  : "bg-white/5 text-slate-300 border-white/10 hover:bg-white/10"
+                              }`}
+                            >
+                              {opt.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10 text-xs">
                       <span className="font-bold text-amber-200">❓ Câu hỏi phụ (độc lập mùa):</span>
                       <div className="flex items-center gap-1">

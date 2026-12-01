@@ -55,6 +55,7 @@ export default function OlympiaSandboxStudio({
   const [banks, setBanks] = useState<OlympiaBankItem[]>([]);
   const [activeBankId, setActiveBankId] = useState<string>(selectedBankId || "");
   const [rulesetId, setRulesetId] = useState<RulesetId>("O26");
+  const [o22Quarter, setO22Quarter] = useState<1 | 2 | 3>(1);
   const [chpQuestionLimit, setChpQuestionLimit] = useState<ChpQuestionLimit>(3);
   const [rounds, setRounds] = useState<RoundId[]>([...SELECTABLE_ROUNDS]);
   const [playerCount, setPlayerCount] = useState<number>(4);
@@ -78,9 +79,17 @@ export default function OlympiaSandboxStudio({
   const [showTranscript, setShowTranscript] = useState(false);
 
   const buildGame = useCallback(
-    (rsId: RulesetId, rds: RoundId[], count: number, qSet: OlympiaQuestionSet, chpLimit: ChpQuestionLimit = chpQuestionLimit) => {
+    (
+      rsId: RulesetId,
+      rds: RoundId[],
+      count: number,
+      qSet: OlympiaQuestionSet,
+      chpLimit: ChpQuestionLimit = chpQuestionLimit,
+      quarter: 1 | 2 | 3 = o22Quarter
+    ) => {
       const g = new OlympiaGame("SANDBOX", {
         rulesetId: rsId,
+        o22Quarter: rsId === "O22" ? quarter : undefined,
         chpQuestionLimit: chpLimit,
         rounds: rds,
         questionSet: qSet,
@@ -91,7 +100,7 @@ export default function OlympiaSandboxStudio({
       }
       return g;
     },
-    [chpQuestionLimit]
+    [chpQuestionLimit, o22Quarter]
   );
 
   const gameRef = useRef<OlympiaGame | null>(null);
@@ -134,17 +143,20 @@ export default function OlympiaSandboxStudio({
       nextRounds = rounds,
       nextCount = playerCount,
       nextSet = questionSet,
-      nextChpLimit = chpQuestionLimit
+      nextChpLimit = chpQuestionLimit,
+      nextQuarter = o22Quarter
     ) => {
-      gameRef.current = buildGame(nextRs, nextRounds, nextCount, nextSet, nextChpLimit);
+      gameRef.current = buildGame(nextRs, nextRounds, nextCount, nextSet, nextChpLimit, nextQuarter);
       setCheckedVcnv([]);
       setCheckedTt([]);
       setErr("");
-      const opts = RULESETS[nextRs].veDich.pointOptions;
-      setVdPkgDraft(Array(RULESETS[nextRs].veDich.questionsPerSeat).fill(opts[0] ?? 20));
+      const isO22Q23 = nextRs === "O22" && (nextQuarter === 2 || nextQuarter === 3);
+      const opts = isO22Q23 ? [20, 30] : RULESETS[nextRs].veDich.pointOptions;
+      const qCount = nextRs === "O22" ? (nextQuarter === 1 ? 2 : 3) : RULESETS[nextRs].veDich.questionsPerSeat;
+      setVdPkgDraft(Array(qCount).fill(opts[0] ?? 20));
       refresh();
     },
-    [buildGame, chpQuestionLimit, playerCount, questionSet, refresh, rounds, rulesetId]
+    [buildGame, chpQuestionLimit, o22Quarter, playerCount, questionSet, refresh, rounds, rulesetId]
   );
 
   useEffect(() => {
@@ -305,6 +317,35 @@ export default function OlympiaSandboxStudio({
               >
                 i
               </button>
+              {rulesetId === "O22" && (
+                <div className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-950/35 px-1.5 py-0.5 ml-1">
+                  <span className="text-[11px] font-black text-amber-300">Quý O22:</span>
+                  {([
+                    { q: 1 as const, label: "Q1 (30s · 20/40đ)" },
+                    { q: 2 as const, label: "Q2 (60s · 20/30đ)" },
+                    { q: 3 as const, label: "Q3-CKN (-5đ)" },
+                  ]).map((item) => {
+                    const activeQ = (state.o22Quarter ?? o22Quarter) === item.q;
+                    return (
+                      <button
+                        key={item.q}
+                        type="button"
+                        onClick={() => {
+                          setO22Quarter(item.q);
+                          if (gameRef.current) {
+                            act("system:setO22Quarter", { quarter: item.q });
+                          }
+                        }}
+                        className={`px-2 py-0.5 rounded text-[11px] font-black transition cursor-pointer ${
+                          activeQ ? "bg-amber-400 text-slate-950" : "bg-white/5 text-slate-300 hover:bg-white/10"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 

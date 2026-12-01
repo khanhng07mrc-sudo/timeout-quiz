@@ -1689,7 +1689,13 @@ export class OlympiaGame {
                 kd.globalTimer = curSeg.globalMs ? mkTimer(curSeg.globalMs) : null;
               }
             }
+            const vd = st.veDich;
+            if (vd && vd.phase === "idle" && !vd.onStage) {
+              vd.timer = mkTimer(this.ruleset.veDich.thinkMs["20"] ?? 15000);
+            }
           }
+          const qLabel = q === 3 ? "Quý 3 – Chung Kết Năm (KĐ 60-60-90s sai -5đ · VĐ 3 câu 20/30đ)" : q === 2 ? "Quý 2 (KĐ 60-60-90s sai mất lượt · VĐ 3 câu 20/30đ)" : "Quý 1 (KĐ 30-60-90s sai mất lượt · VĐ 2 câu 20/40đ)";
+          this.logMsg(`Đã chuyển luật Olympia 22 toàn cuộc thi sang ${qLabel}`);
         }
         return OK;
       }

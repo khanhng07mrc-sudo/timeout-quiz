@@ -375,19 +375,19 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
   },
   15: {
     id: 15,
-    label: "Về Đích - Over The Shoulder (OTS)",
-    // OTS over-the-shoulder looking up at LED screen behind active candidate
-    pos: [0.32, 1.55, 1.55],
-    target: [0.0, 2.30, -4.50],
-    fov: 38,
+    label: "Về Đích - OTS Quay Về Màn LED 16:9",
+    // Over-The-Shoulder behind active candidate [-0.20, 0.188, -0.25] framing the Stage Right 16:9 LED screen [6.65, 3.25, -2.10] cleanly
+    pos: [-1.62, 1.54, -0.45],
+    target: [5.40, 2.72, -1.55],
+    fov: 40,
   },
   16: getContestantScreenCameraPreset(0, 4),
   17: {
     id: 17,
-    label: "Về Đích - Trắc Diện 3/4 Kịch Tính",
-    // Dramatic 3/4 profile shot of active contestant
-    pos: [-1.45, 1.45, -0.45],
-    target: [0.0, 1.35, 0.55],
+    label: "Về Đích - Chính Diện / 3/4 Mặt Thí Sinh",
+    // Front 3/4 broadcast shot from LED screen side looking back at active contestant's face & Về Đích podium
+    pos: [1.68, 1.50, 0.45],
+    target: [-0.25, 1.38, -0.25],
     fov: 36,
   },
   19: {

@@ -1889,48 +1889,48 @@ export function ContestantFigure({
 
         {/* Belt & Gold Buckle */}
         <mesh position={[0, 0.825, 0]} castShadow={true}>
-          <boxGeometry args={[0.246, 0.026, 0.156]} />
+          <boxGeometry args={[0.240, 0.024, 0.150]} />
           <meshStandardMaterial color="#1e293b" roughness={0.8} />
         </mesh>
-        <mesh position={[0, 0.825, 0.080]} castShadow={true}>
-          <boxGeometry args={[0.026, 0.018, 0.006]} />
+        <mesh position={[0, 0.825, 0.077]} castShadow={true}>
+          <boxGeometry args={[0.024, 0.016, 0.005]} />
           <meshStandardMaterial color="#f59e0b" metalness={0.8} roughness={0.2} />
         </mesh>
       </group>
 
       {/* Left Leg */}
-      <group ref={leftLegRef} position={[-0.065, 0.72, 0]}>
+      <group ref={leftLegRef} position={[-0.062, 0.72, 0]}>
         <mesh position={[0, -0.16, 0]} castShadow={true}>
-          <cylinderGeometry args={[0.052, 0.042, 0.32, 16]} />
+          <cylinderGeometry args={[0.047, 0.038, 0.32, 20]} />
           <meshStandardMaterial color={trouserColor} roughness={0.85} />
         </mesh>
         <group position={[0, -0.32, 0]}>
           <mesh position={[0, -0.16, 0]} castShadow={true}>
-            <cylinderGeometry args={[0.042, 0.034, 0.32, 16]} />
+            <cylinderGeometry args={[0.038, 0.029, 0.32, 20]} />
             <meshStandardMaterial color={trouserColor} roughness={0.85} />
           </mesh>
           {/* Black dress shoe */}
-          <mesh position={[0, -0.34, 0.04]} castShadow={true}>
-            <boxGeometry args={[0.075, 0.045, 0.17]} />
+          <mesh position={[0, -0.34, 0.038]} castShadow={true}>
+            <boxGeometry args={[0.068, 0.042, 0.16]} />
             <meshStandardMaterial color="#020617" roughness={0.3} metalness={0.5} />
           </mesh>
         </group>
       </group>
 
       {/* Right Leg */}
-      <group ref={rightLegRef} position={[0.065, 0.72, 0]}>
+      <group ref={rightLegRef} position={[0.062, 0.72, 0]}>
         <mesh position={[0, -0.16, 0]} castShadow={true}>
-          <cylinderGeometry args={[0.052, 0.042, 0.32, 16]} />
+          <cylinderGeometry args={[0.047, 0.038, 0.32, 20]} />
           <meshStandardMaterial color={trouserColor} roughness={0.85} />
         </mesh>
         <group position={[0, -0.32, 0]}>
           <mesh position={[0, -0.16, 0]} castShadow={true}>
-            <cylinderGeometry args={[0.042, 0.034, 0.32, 16]} />
+            <cylinderGeometry args={[0.038, 0.029, 0.32, 20]} />
             <meshStandardMaterial color={trouserColor} roughness={0.85} />
           </mesh>
           {/* Black dress shoe */}
-          <mesh position={[0, -0.34, 0.04]} castShadow={true}>
-            <boxGeometry args={[0.075, 0.045, 0.17]} />
+          <mesh position={[0, -0.34, 0.038]} castShadow={true}>
+            <boxGeometry args={[0.068, 0.042, 0.16]} />
             <meshStandardMaterial color="#020617" roughness={0.3} metalness={0.5} />
           </mesh>
         </group>
@@ -1985,41 +1985,41 @@ export function ContestantFigure({
           </mesh>
         </group>
 
-        {/* ── ARMS & HANDS (Seamless Sleeves embedded in shoulder, ZERO Ball Joints!) ── */}
-        {/* Left Arm Group (pivoted at shoulder X = -0.145, Y = 1.21m) */}
-        <group position={[-0.145, 1.21, 0.0]}>
-          <mesh position={[0.015, 0, 0]}>
-            <sphereGeometry args={[0.042, 16, 16]} />
-            <meshStandardMaterial color={shirtColor} roughness={0.45} />
-          </mesh>
+        {/* ── ARMS & HANDS (Tucked, slender tapered limbs, ZERO protruding ball joints!) ── */}
+        {/* Left Arm Group (Shoulder Pivot tucked neatly into torso at X = -0.132, Y = 1.22m) */}
+        <group position={[-0.132, 1.22, 0.002]}>
           <group ref={leftArmRef}>
+            {/* Flush rounded shoulder cap (radius matches sleeve 0.027m cleanly, zero outer bulge) */}
+            <mesh position={[0, -0.002, 0]}>
+              <capsuleGeometry args={[0.026, 0.012, 8, 16]} />
+              <meshStandardMaterial color={shirtColor} roughness={0.45} />
+            </mesh>
             {/* Left Polo Sleeve (Upper Arm) */}
-            <mesh position={[0, -0.055, 0]} rotation={[0.04, 0, -0.04]}>
-              <cylinderGeometry args={[0.035, 0.030, 0.11, 16]} />
+            <mesh position={[0, -0.055, 0]} rotation={[0.02, 0, -0.02]}>
+              <cylinderGeometry args={[0.027, 0.024, 0.105, 18]} />
               <meshStandardMaterial color={shirtColor} roughness={0.45} />
             </mesh>
             {/* Left Sleeve Ribbed Cuff */}
-            <mesh position={[0, -0.112, 0]} rotation={[0.04, 0, -0.04]}>
-              <cylinderGeometry args={[0.031, 0.031, 0.016, 16]} />
+            <mesh position={[0, -0.110, 0]} rotation={[0.02, 0, -0.02]}>
+              <cylinderGeometry args={[0.0245, 0.0245, 0.014, 18]} />
               <meshStandardMaterial color={collarColor} roughness={0.35} />
             </mesh>
-            {/* Left Elbow Joint */}
-            <group ref={leftForearmRef} position={[0, -0.115, 0]}>
-              <mesh position={[0, 0, 0]}>
-                <sphereGeometry args={[0.024, 14, 14]} />
+            {/* Left Forearm (seamless tapered cylinder + flush internal elbow cap <= forearm radius) */}
+            <group ref={leftForearmRef} position={[0, -0.114, 0]}>
+              <mesh position={[0, -0.002, 0]}>
+                <capsuleGeometry args={[0.020, 0.008, 8, 14]} />
                 <primitive object={skinMat} attach="material" />
               </mesh>
-              {/* Left Forearm */}
-              <mesh position={[0, -0.065, 0]}>
-                <cylinderGeometry args={[0.026, 0.022, 0.12, 14]} />
+              <mesh position={[0, -0.062, 0]}>
+                <cylinderGeometry args={[0.021, 0.017, 0.118, 16]} />
                 <primitive object={skinMat} attach="material" />
               </mesh>
               {/* Left Hand: Slender Vietnamese hand resting naturally on wrist rest */}
-              <group ref={leftWristRef} position={[0, -0.130, 0]}>
+              <group ref={leftWristRef} position={[0, -0.122, 0]}>
                 <VietnameseHand
                   position={[0, 0, 0]}
                   rotation={[0.15, 0.10, -0.08]}
-                  scale={0.88}
+                  scale={0.86}
                   skinMat={skinMat}
                   isLeft={true}
                   mode={isWalking || (posture === "standing" && gesture === "none") ? "hang" : "rest"}
@@ -2029,40 +2029,40 @@ export function ContestantFigure({
           </group>
         </group>
 
-        {/* Right Arm Group (pivoted at shoulder X = 0.145, Y = 1.21m) */}
-        <group position={[0.145, 1.21, 0.0]}>
-          <mesh position={[-0.015, 0, 0]}>
-            <sphereGeometry args={[0.042, 16, 16]} />
-            <meshStandardMaterial color={shirtColor} roughness={0.45} />
-          </mesh>
+        {/* Right Arm Group (Shoulder Pivot tucked neatly into torso at X = 0.132, Y = 1.22m) */}
+        <group position={[0.132, 1.22, 0.002]}>
           <group ref={rightArmRef}>
+            {/* Flush rounded shoulder cap (radius matches sleeve 0.027m cleanly, zero outer bulge) */}
+            <mesh position={[0, -0.002, 0]}>
+              <capsuleGeometry args={[0.026, 0.012, 8, 16]} />
+              <meshStandardMaterial color={shirtColor} roughness={0.45} />
+            </mesh>
             {/* Right Polo Sleeve (Upper Arm) */}
-            <mesh position={[0, -0.055, 0]} rotation={[0.04, 0, 0.04]}>
-              <cylinderGeometry args={[0.035, 0.030, 0.11, 16]} />
+            <mesh position={[0, -0.055, 0]} rotation={[0.02, 0, 0.02]}>
+              <cylinderGeometry args={[0.027, 0.024, 0.105, 18]} />
               <meshStandardMaterial color={shirtColor} roughness={0.45} />
             </mesh>
             {/* Right Sleeve Ribbed Cuff */}
-            <mesh position={[0, -0.112, 0]} rotation={[0.04, 0, 0.04]}>
-              <cylinderGeometry args={[0.031, 0.031, 0.016, 16]} />
+            <mesh position={[0, -0.110, 0]} rotation={[0.02, 0, 0.02]}>
+              <cylinderGeometry args={[0.0245, 0.0245, 0.014, 18]} />
               <meshStandardMaterial color={collarColor} roughness={0.35} />
             </mesh>
-            {/* Right Elbow Joint */}
-            <group ref={rightForearmRef} position={[0, -0.115, 0]}>
-              <mesh position={[0, 0, 0]}>
-                <sphereGeometry args={[0.024, 14, 14]} />
+            {/* Right Forearm (seamless tapered cylinder + flush internal elbow cap <= forearm radius) */}
+            <group ref={rightForearmRef} position={[0, -0.114, 0]}>
+              <mesh position={[0, -0.002, 0]}>
+                <capsuleGeometry args={[0.020, 0.008, 8, 14]} />
                 <primitive object={skinMat} attach="material" />
               </mesh>
-              {/* Right Forearm */}
-              <mesh position={[0, -0.065, 0]}>
-                <cylinderGeometry args={[0.026, 0.022, 0.12, 14]} />
+              <mesh position={[0, -0.062, 0]}>
+                <cylinderGeometry args={[0.021, 0.017, 0.118, 16]} />
                 <primitive object={skinMat} attach="material" />
               </mesh>
               {/* Right Hand: Slender Vietnamese hand typing on keyboard or on buzzer */}
-              <group ref={rightWristRef} position={[0, -0.130, 0]}>
+              <group ref={rightWristRef} position={[0, -0.122, 0]}>
                 <VietnameseHand
                   position={[0, 0, 0]}
                   rotation={isBuzzed ? [0.20, -0.15, 0.12] : [0.15, -0.10, 0.08]}
-                  scale={0.88}
+                  scale={0.86}
                   skinMat={skinMat}
                   isLeft={false}
                   mode={
@@ -2086,7 +2086,7 @@ export function ContestantFigure({
 
         {/* ── SOLID CONTINUOUS STUDENT NECK (Firmly anchored into polo collar, NO GAPS EVER!) ── */}
         <mesh position={[0, 1.325, -0.004]}>
-          <cylinderGeometry args={[0.028, 0.034, 0.080, 24]} />
+          <cylinderGeometry args={[0.026, 0.031, 0.078, 24]} />
           <primitive object={skinMat} attach="material" />
         </mesh>
 
@@ -4000,45 +4000,43 @@ export function McPresenters({
           <meshStandardMaterial color="#fcd34d" metalness={0.9} roughness={0.2} />
         </mesh>
 
-        {/* ── SEAMLESS SUIT SLEEVES & HANDS (Seamless Fabric Sleeves, ZERO Ball Joints!) ── */}
-        {/* Left Arm Group (Shoulder Pivot at [-0.142, 1.24, 0.005]) - Natural Presenter Stance along body */}
-        <group position={[-0.142, 1.24, 0.005]}>
+        {/* ── SEAMLESS SUIT SLEEVES & HANDS (Tucked slender sleeves, ZERO protruding ball joints!) ── */}
+        {/* Left Arm Group (Shoulder Pivot tucked neatly at [-0.128, 1.245, 0.004]) */}
+        <group position={[-0.128, 1.245, 0.004]}>
           <group ref={kvLeftArmRef}>
-            {/* Seamless anatomical shoulder cap */}
-            <mesh position={[0.015, 0, 0]} material={kvBlazerMat}>
-              <sphereGeometry args={[0.042, 16, 16]} />
+            {/* Flush rounded shoulder sleeve cap matching upper arm diameter (no outer bulb) */}
+            <mesh position={[0, -0.002, 0]} material={kvBlazerMat}>
+              <capsuleGeometry args={[0.025, 0.012, 8, 16]} />
             </mesh>
             {/* Upper arm hangs naturally down along side of body */}
-            <group rotation={[-0.08, 0, 0.06]}>
+            <group rotation={[-0.08, 0, 0.04]}>
               <mesh position={[0, -0.09, 0]} material={kvBlazerMat}>
-                <cylinderGeometry args={[0.032, 0.026, 0.18, 16]} />
+                <cylinderGeometry args={[0.026, 0.021, 0.175, 18]} />
               </mesh>
-              {/* Seamless anatomical elbow joint */}
-              <group position={[0, -0.18, 0]}>
-                <mesh position={[0, 0, 0]} material={kvBlazerMat}>
-                  <sphereGeometry args={[0.026, 14, 14]} />
-                </mesh>
-                {/* Forearm hangs gracefully down with subtle natural curve */}
+              {/* Forearm bends gracefully without protruding elbow bulb */}
+              <group position={[0, -0.176, 0]}>
                 <group ref={kvLeftForearmRef} rotation={[-0.12, -0.04, 0.05]}>
-                  <mesh position={[0, -0.07, 0]} material={kvBlazerMat}>
-                    <cylinderGeometry args={[0.026, 0.022, 0.14, 16]} />
+                  <mesh position={[0, -0.002, 0]} material={kvBlazerMat}>
+                    <capsuleGeometry args={[0.020, 0.010, 8, 14]} />
+                  </mesh>
+                  <mesh position={[0, -0.068, 0]} material={kvBlazerMat}>
+                    <cylinderGeometry args={[0.021, 0.017, 0.136, 18]} />
                   </mesh>
                   {/* White Blouse Cuff */}
-                  <mesh position={[0, -0.14, 0]} material={kvBlouseMat}>
-                    <cylinderGeometry args={[0.024, 0.024, 0.016, 16]} />
+                  <mesh position={[0, -0.136, 0]} material={kvBlouseMat}>
+                    <cylinderGeometry args={[0.019, 0.019, 0.014, 16]} />
                   </mesh>
                   {/* Sculpted Hand & Cue Card wrapped in Wrist Joint */}
-                  <group ref={kvLeftWristRef} position={[0, -0.155, 0]}>
+                  <group ref={kvLeftWristRef} position={[0, -0.148, 0]}>
                     <VietnameseHand
                       position={[0, 0, 0]}
                       rotation={[0, 0, 0.04]}
-                      scale={0.88}
+                      scale={0.86}
                       skinMat={kvSkinMat}
                       isLeft={true}
                       mode={isDeskStanding ? "rest" : "hang"}
                     />
-                    {/* Olympia Broadcast Cue Card / Script Folder (Kẹp kịch bản MC cầm tự nhiên ngang eo, mặt giấy ngửa lên phía người MC, KHÔNG dựng đứng chìa vào camera) */}
-                    {/* Mặt ngoài bìa tập hướng xuống dưới/ra ngoài, mặt giấy tài liệu hướng lên trên về phía ngực MC (-Z) */}
+                    {/* Olympia Broadcast Cue Card / Script Folder */}
                     <group ref={kvFolderRef} position={[0.075, -0.05, 0.02]} rotation={[0.785, 0, 0]}>
                       {/* Bìa kẹp da xanh đen sang trọng */}
                       <mesh>
@@ -4073,38 +4071,37 @@ export function McPresenters({
           </group>
         </group>
 
-        {/* Right Arm Group (Shoulder Pivot at [0.142, 1.24, 0.005]) joining to hold Cue Card Binder */}
-        <group position={[0.142, 1.24, 0.005]}>
+        {/* Right Arm Group (Shoulder Pivot tucked neatly at [0.128, 1.245, 0.004]) */}
+        <group position={[0.128, 1.245, 0.004]}>
           <group ref={kvRightArmRef}>
-            {/* Seamless anatomical shoulder cap */}
-            <mesh position={[-0.015, 0, 0]} material={kvBlazerMat}>
-              <sphereGeometry args={[0.042, 16, 16]} />
+            {/* Flush rounded shoulder sleeve cap matching upper arm diameter (no outer bulb) */}
+            <mesh position={[0, -0.002, 0]} material={kvBlazerMat}>
+              <capsuleGeometry args={[0.025, 0.012, 8, 16]} />
             </mesh>
             {/* Upper arm hangs down and slightly forward */}
-            <group rotation={[-0.20, -0.04, -0.10]}>
+            <group rotation={[-0.20, -0.04, -0.06]}>
               <mesh position={[0, -0.09, 0]} material={kvBlazerMat}>
-                <cylinderGeometry args={[0.032, 0.026, 0.18, 16]} />
+                <cylinderGeometry args={[0.026, 0.021, 0.175, 18]} />
               </mesh>
-              {/* Seamless anatomical elbow joint */}
-              <group position={[0, -0.18, 0]}>
-                <mesh position={[0, 0, 0]} material={kvBlazerMat}>
-                  <sphereGeometry args={[0.026, 14, 14]} />
-                </mesh>
-                {/* Forearm folds forward and inward to support right side of cue card */}
+              {/* Forearm bends smoothly without protruding elbow bulb */}
+              <group position={[0, -0.176, 0]}>
                 <group ref={kvRightForearmRef} rotation={[-0.78, 0.32, -0.35]}>
-                  <mesh position={[0, -0.07, 0]} material={kvBlazerMat}>
-                    <cylinderGeometry args={[0.026, 0.022, 0.14, 16]} />
+                  <mesh position={[0, -0.002, 0]} material={kvBlazerMat}>
+                    <capsuleGeometry args={[0.020, 0.010, 8, 14]} />
+                  </mesh>
+                  <mesh position={[0, -0.068, 0]} material={kvBlazerMat}>
+                    <cylinderGeometry args={[0.021, 0.017, 0.136, 18]} />
                   </mesh>
                   {/* White Blouse Cuff */}
-                  <mesh position={[0, -0.14, 0]} material={kvBlouseMat}>
-                    <cylinderGeometry args={[0.024, 0.024, 0.016, 16]} />
+                  <mesh position={[0, -0.136, 0]} material={kvBlouseMat}>
+                    <cylinderGeometry args={[0.019, 0.019, 0.014, 16]} />
                   </mesh>
                   {/* Sculpted Hand touching Cue Card Folder */}
-                  <group ref={kvRightWristRef} position={[0, -0.155, 0]}>
+                  <group ref={kvRightWristRef} position={[0, -0.148, 0]}>
                     <VietnameseHand
                       position={[0, 0, 0]}
                       rotation={[0, 0, -0.04]}
-                      scale={0.88}
+                      scale={0.86}
                       skinMat={kvSkinMat}
                       isLeft={false}
                       mode={isDeskStanding ? "rest" : "hang"}
@@ -4122,36 +4119,36 @@ export function McPresenters({
         </mesh>
 
         {/* Left & Right Walking Legs (Golden Ratio: Sole rests flush at Y=0.00m local, NO stilts!) */}
-        <group ref={kvLeftLegRef} position={[-0.062, 0.72, 0]}>
+        <group ref={kvLeftLegRef} position={[-0.058, 0.72, 0]}>
           <mesh position={[0, -0.16, 0]}>
-            <cylinderGeometry args={[0.052, 0.042, 0.32, 16]} />
+            <cylinderGeometry args={[0.045, 0.036, 0.32, 20]} />
             <meshStandardMaterial color="#0f172a" roughness={0.85} />
           </mesh>
           <group ref={kvLeftKneeRef} position={[0, -0.32, 0]}>
             <mesh position={[0, -0.16, 0]}>
-              <cylinderGeometry args={[0.042, 0.034, 0.32, 16]} />
+              <cylinderGeometry args={[0.036, 0.027, 0.32, 20]} />
               <meshStandardMaterial color="#0f172a" roughness={0.85} />
             </mesh>
             {/* Pointed Pump Heel (Sole flush at Y = 0.00m local) */}
             <mesh position={[0, -0.34, 0.02]}>
-              <boxGeometry args={[0.048, 0.036, 0.13]} />
+              <boxGeometry args={[0.046, 0.036, 0.13]} />
               <meshStandardMaterial color="#020617" roughness={0.25} metalness={0.4} />
             </mesh>
           </group>
         </group>
-        <group ref={kvRightLegRef} position={[0.062, 0.72, 0]}>
+        <group ref={kvRightLegRef} position={[0.058, 0.72, 0]}>
           <mesh position={[0, -0.16, 0]}>
-            <cylinderGeometry args={[0.052, 0.042, 0.32, 16]} />
+            <cylinderGeometry args={[0.045, 0.036, 0.32, 20]} />
             <meshStandardMaterial color="#0f172a" roughness={0.85} />
           </mesh>
           <group ref={kvRightKneeRef} position={[0, -0.32, 0]}>
             <mesh position={[0, -0.16, 0]}>
-              <cylinderGeometry args={[0.042, 0.034, 0.32, 16]} />
+              <cylinderGeometry args={[0.036, 0.027, 0.32, 20]} />
               <meshStandardMaterial color="#0f172a" roughness={0.85} />
             </mesh>
             {/* Pointed Pump Heel (Sole flush at Y = 0.00m local) */}
             <mesh position={[0, -0.34, 0.02]}>
-              <boxGeometry args={[0.048, 0.036, 0.13]} />
+              <boxGeometry args={[0.046, 0.036, 0.13]} />
               <meshStandardMaterial color="#020617" roughness={0.25} metalness={0.4} />
             </mesh>
           </group>
@@ -4358,49 +4355,47 @@ export function McPresenters({
           <meshStandardMaterial color="#fcd34d" metalness={0.9} roughness={0.2} />
         </mesh>
 
-        {/* ── SEAMLESS SUIT SLEEVES & HANDS (Seamless Fabric Sleeves, ZERO Ball Joints!) ── */}
-        {/* Left Arm Group (Shoulder Pivot at [-0.165, 1.28, 0.005]) holding Microphone */}
-        <group position={[-0.165, 1.28, 0.005]}>
+        {/* ── SEAMLESS SUIT SLEEVES & HANDS (Tucked slender sleeves, ZERO protruding ball joints!) ── */}
+        {/* Left Arm Group (Shoulder Pivot tucked neatly at [-0.148, 1.28, 0.004]) holding Microphone / Folder */}
+        <group position={[-0.148, 1.28, 0.004]}>
           <group ref={nhLeftArmRef}>
-            {/* Seamless anatomical shoulder cap */}
-            <mesh position={[0.015, 0, 0]} material={nhBlazerMat}>
-              <sphereGeometry args={[0.046, 16, 16]} />
+            {/* Flush rounded shoulder cap matching upper arm diameter (no outer bulb) */}
+            <mesh position={[0, -0.002, 0]} material={nhBlazerMat}>
+              <capsuleGeometry args={[0.030, 0.012, 8, 16]} />
             </mesh>
             {/* Upper arm hangs naturally down and slightly forward */}
-            <group rotation={[-0.22, 0.05, 0.12]}>
-              <mesh position={[0, -0.10, 0]} material={nhBlazerMat}>
-                <cylinderGeometry args={[0.038, 0.032, 0.20, 16]} />
+            <group rotation={[-0.22, 0.05, 0.08]}>
+              <mesh position={[0, -0.098, 0]} material={nhBlazerMat}>
+                <cylinderGeometry args={[0.031, 0.026, 0.195, 18]} />
               </mesh>
-              {/* Seamless anatomical elbow joint */}
-              <group position={[0, -0.20, 0]}>
-                <mesh position={[0, 0, 0]} material={nhBlazerMat}>
-                  <sphereGeometry args={[0.032, 14, 14]} />
-                </mesh>
-                {/* Forearm bends forward (-X) and inward to hold mic upright in front of sternum */}
+              {/* Forearm bends smoothly without protruding elbow bulb */}
+              <group position={[0, -0.196, 0]}>
                 <group ref={nhLeftForearmRef} rotation={[-1.25, -0.20, 0.35]}>
-                  <mesh position={[0, -0.075, 0]} material={nhBlazerMat}>
-                    <cylinderGeometry args={[0.032, 0.026, 0.15, 16]} />
+                  <mesh position={[0, -0.002, 0]} material={nhBlazerMat}>
+                    <capsuleGeometry args={[0.024, 0.010, 8, 14]} />
+                  </mesh>
+                  <mesh position={[0, -0.072, 0]} material={nhBlazerMat}>
+                    <cylinderGeometry args={[0.025, 0.020, 0.145, 18]} />
                   </mesh>
                   {/* White Shirt Cuff & Watch */}
-                  <mesh position={[0, -0.15, 0]} material={nhShirtMat}>
-                    <cylinderGeometry args={[0.028, 0.028, 0.018, 16]} />
+                  <mesh position={[0, -0.146, 0]} material={nhShirtMat}>
+                    <cylinderGeometry args={[0.022, 0.022, 0.016, 16]} />
                   </mesh>
-                  <mesh position={[0, -0.15, 0.022]} rotation={[0.4, 0.1, 0]}>
-                    <cylinderGeometry args={[0.014, 0.014, 0.006, 16]} />
+                  <mesh position={[0, -0.146, 0.019]} rotation={[0.4, 0.1, 0]}>
+                    <cylinderGeometry args={[0.012, 0.012, 0.005, 16]} />
                     <meshStandardMaterial color="#e2e8f0" metalness={0.95} roughness={0.1} />
                   </mesh>
                   {/* Sculpted Hand holding Olympia Cue Card wrapped in Wrist Joint */}
-                  <group ref={nhLeftWristRef} position={[0, -0.165, 0]}>
+                  <group ref={nhLeftWristRef} position={[0, -0.158, 0]}>
                     <VietnameseHand
                       position={[0, 0, 0]}
                       rotation={[0.10, -0.10, 0.04]}
-                      scale={0.94}
+                      scale={0.92}
                       skinMat={nhSkinMat}
                       isLeft={true}
                       mode={isDeskStanding ? "rest" : "card"}
                     />
-                    {/* Olympia Broadcast Cue Card / Script Folder (Kẹp kịch bản MC cầm tự nhiên ngang eo, mặt giấy ngửa lên phía người MC, KHÔNG dựng đứng chìa vào camera) */}
-                    {/* Mặt ngoài bìa tập hướng xuống dưới/ra ngoài, mặt giấy tài liệu hướng lên trên về phía ngực MC (-Z) */}
+                    {/* Olympia Broadcast Cue Card / Script Folder */}
                     <group ref={nhFolderRef} position={[0.08, -0.05, 0.02]} rotation={[0.785, 0.08, -0.05]}>
                       {/* Bìa kẹp da xanh đen sang trọng */}
                       <mesh>
@@ -4435,38 +4430,37 @@ export function McPresenters({
           </group>
         </group>
 
-        {/* Right Arm Group (Shoulder Pivot at [0.165, 1.28, 0.005]) joining to hold Cue Card Folder */}
-        <group position={[0.165, 1.28, 0.005]}>
+        {/* Right Arm Group (Shoulder Pivot tucked neatly at [0.148, 1.28, 0.004]) joining to hold Cue Card Folder */}
+        <group position={[0.148, 1.28, 0.004]}>
           <group ref={nhRightArmRef}>
-            {/* Seamless anatomical shoulder cap */}
-            <mesh position={[-0.015, 0, 0]} material={nhBlazerMat}>
-              <sphereGeometry args={[0.046, 16, 16]} />
+            {/* Flush rounded shoulder cap matching upper arm diameter (no outer bulb) */}
+            <mesh position={[0, -0.002, 0]} material={nhBlazerMat}>
+              <capsuleGeometry args={[0.030, 0.012, 8, 16]} />
             </mesh>
             {/* Upper arm bends down and forward toward Cue Card */}
-            <group rotation={[-0.20, -0.05, -0.10]}>
-              <mesh position={[0, -0.10, 0]} material={nhBlazerMat}>
-                <cylinderGeometry args={[0.038, 0.032, 0.20, 16]} />
+            <group rotation={[-0.20, -0.05, -0.08]}>
+              <mesh position={[0, -0.098, 0]} material={nhBlazerMat}>
+                <cylinderGeometry args={[0.031, 0.026, 0.195, 18]} />
               </mesh>
-              {/* Seamless anatomical elbow joint */}
-              <group position={[0, -0.20, 0]}>
-                <mesh position={[0, 0, 0]} material={nhBlazerMat}>
-                  <sphereGeometry args={[0.032, 14, 14]} />
-                </mesh>
-                {/* Forearm folds forward and inward to support right side of cue card */}
+              {/* Forearm bends smoothly without protruding elbow bulb */}
+              <group position={[0, -0.196, 0]}>
                 <group ref={nhRightForearmRef} rotation={[-0.78, 0.28, -0.32]}>
-                  <mesh position={[0, -0.075, 0]} material={nhBlazerMat}>
-                    <cylinderGeometry args={[0.032, 0.026, 0.15, 16]} />
+                  <mesh position={[0, -0.002, 0]} material={nhBlazerMat}>
+                    <capsuleGeometry args={[0.024, 0.010, 8, 14]} />
+                  </mesh>
+                  <mesh position={[0, -0.072, 0]} material={nhBlazerMat}>
+                    <cylinderGeometry args={[0.025, 0.020, 0.145, 18]} />
                   </mesh>
                   {/* White Shirt Cuff */}
-                  <mesh position={[0, -0.15, 0]} material={nhShirtMat}>
-                    <cylinderGeometry args={[0.028, 0.028, 0.018, 16]} />
+                  <mesh position={[0, -0.146, 0]} material={nhShirtMat}>
+                    <cylinderGeometry args={[0.022, 0.022, 0.016, 16]} />
                   </mesh>
                   {/* Sculpted Hand touching Cue Card Folder */}
-                  <group ref={nhRightWristRef} position={[0, -0.165, 0]}>
+                  <group ref={nhRightWristRef} position={[0, -0.158, 0]}>
                     <VietnameseHand
                       position={[0, 0, 0]}
                       rotation={[0, 0, -0.05]}
-                      scale={0.94}
+                      scale={0.92}
                       skinMat={nhSkinMat}
                       isLeft={false}
                       mode={isDeskStanding ? "rest" : "card"}
@@ -4484,36 +4478,36 @@ export function McPresenters({
         </mesh>
 
         {/* Left & Right Walking Legs (Golden Ratio: Sole rests flush at Y=0.00m local, NO stilts!) */}
-        <group ref={nhLeftLegRef} position={[-0.068, 0.74, 0]}>
+        <group ref={nhLeftLegRef} position={[-0.064, 0.74, 0]}>
           <mesh position={[0, -0.17, 0]}>
-            <cylinderGeometry args={[0.058, 0.048, 0.34, 16]} />
+            <cylinderGeometry args={[0.050, 0.041, 0.34, 20]} />
             <meshStandardMaterial color="#0f172a" roughness={0.85} />
           </mesh>
           <group ref={nhLeftKneeRef} position={[0, -0.34, 0]}>
             <mesh position={[0, -0.17, 0]}>
-              <cylinderGeometry args={[0.048, 0.040, 0.34, 16]} />
+              <cylinderGeometry args={[0.041, 0.032, 0.34, 20]} />
               <meshStandardMaterial color="#0f172a" roughness={0.85} />
             </mesh>
             {/* Leather Dress Oxford Shoe (Sole flush at Y = 0.00m local) */}
             <mesh position={[0, -0.36, 0.03]}>
-              <boxGeometry args={[0.054, 0.042, 0.15]} />
+              <boxGeometry args={[0.052, 0.040, 0.145]} />
               <meshStandardMaterial color="#020617" roughness={0.25} metalness={0.35} />
             </mesh>
           </group>
         </group>
-        <group ref={nhRightLegRef} position={[0.068, 0.74, 0]}>
+        <group ref={nhRightLegRef} position={[0.064, 0.74, 0]}>
           <mesh position={[0, -0.17, 0]}>
-            <cylinderGeometry args={[0.058, 0.048, 0.34, 16]} />
+            <cylinderGeometry args={[0.050, 0.041, 0.34, 20]} />
             <meshStandardMaterial color="#0f172a" roughness={0.85} />
           </mesh>
           <group ref={nhRightKneeRef} position={[0, -0.34, 0]}>
             <mesh position={[0, -0.17, 0]}>
-              <cylinderGeometry args={[0.048, 0.040, 0.34, 16]} />
+              <cylinderGeometry args={[0.041, 0.032, 0.34, 20]} />
               <meshStandardMaterial color="#0f172a" roughness={0.85} />
             </mesh>
             {/* Leather Dress Oxford Shoe (Sole flush at Y = 0.00m local) */}
             <mesh position={[0, -0.36, 0.03]}>
-              <boxGeometry args={[0.054, 0.042, 0.15]} />
+              <boxGeometry args={[0.052, 0.040, 0.145]} />
               <meshStandardMaterial color="#020617" roughness={0.25} metalness={0.35} />
             </mesh>
           </group>
@@ -5106,13 +5100,27 @@ function createStageLaurelWreathCanvas(): HTMLCanvasElement {
  * - Angled top console with buzzer button and control surface.
  * - Gooseneck broadcast microphone.
  */
+export const VEDICH_STAND_POS: [number, number, number] = [-0.20, 0.188, -0.25];
+// Direction from VEDICH_STAND_POS [-0.20, -0.25] directly toward the Stage Right 16:9 LED Question Screen [6.65, 3.25, -2.10]
+export const VEDICH_SCREEN_FACE_ROT_Y = Math.atan2(6.65 - VEDICH_STAND_POS[0], -2.10 - VEDICH_STAND_POS[2]);
+// Podium positioned 0.42m directly in front of the contestant along the same screen-facing axis
+export const VEDICH_PODIUM_WORLD_POS: [number, number, number] = [
+  +(VEDICH_STAND_POS[0] + Math.sin(VEDICH_SCREEN_FACE_ROT_Y) * 0.42).toFixed(3),
+  0.188,
+  +(VEDICH_STAND_POS[2] + Math.cos(VEDICH_SCREEN_FACE_ROT_Y) * 0.42).toFixed(3),
+];
+
 function VeDichCenterPodium({ isRed = false }: { isRed?: boolean }) {
   const accentColor = isRed ? "#88081a" : "#1d4ed8";
   const glowIntensity = isRed ? 1.4 : 0.8;
   const buttonColor = isRed ? "#991b1b" : "#38bdf8";
 
+  // Local offset inside CenterFloorStage (world [0, 0.188, -0.5]) so podium sits cleanly 0.42m in front of contestant facing 16:9 Screen
+  const localX = VEDICH_PODIUM_WORLD_POS[0];
+  const localZ = +(VEDICH_PODIUM_WORLD_POS[2] - STAGE_CENTER_Z).toFixed(3);
+
   return (
-    <group position={[0, 0, 0]}>
+    <group position={[localX, 0, localZ]} rotation={[0, VEDICH_SCREEN_FACE_ROT_Y, 0]}>
       {/* 1. Heavy Satin Obsidian/Navy Base Rim (Y = 0.015) */}
       <mesh position={[0, 0.015, 0]}>
         <cylinderGeometry args={[0.26, 0.30, 0.030, 32]} />
@@ -5129,7 +5137,7 @@ function VeDichCenterPodium({ isRed = false }: { isRed?: boolean }) {
         <cylinderGeometry args={[0.075, 0.11, 0.86, 24]} />
         <meshStandardMaterial color="#f8fafc" roughness={0.3} metalness={0.2} />
       </mesh>
-      {/* Front Glowing Dynamic LED Ribbon along column */}
+      {/* Front Glowing Dynamic LED Ribbon along column (facing +Z toward LED Screen / CAM 17) */}
       <mesh position={[0, 0.46, 0.088]}>
         <boxGeometry args={[0.024, 0.82, 0.008]} />
         <meshStandardMaterial color={accentColor} emissive={accentColor} emissiveIntensity={1.2 * glowIntensity} />
@@ -5141,8 +5149,8 @@ function VeDichCenterPodium({ isRed = false }: { isRed?: boolean }) {
         <meshStandardMaterial color="#1e293b" roughness={0.4} />
       </mesh>
 
-      {/* 5. Angled Top Console tilted 16° towards contestant */}
-      <group position={[0, 0.93, -0.02]} rotation={[-0.28, 0, 0]}>
+      {/* 5. Angled Top Console tilted 16° toward contestant standing at -Z */}
+      <group position={[0, 0.93, 0.02]} rotation={[-0.28, 0, 0]}>
         {/* Main console body */}
         <mesh position={[0, 0, 0]}>
           <boxGeometry args={[0.34, 0.035, 0.24]} />
@@ -5160,23 +5168,23 @@ function VeDichCenterPodium({ isRed = false }: { isRed?: boolean }) {
         </mesh>
 
         {/* Central Buzzer Button */}
-        <mesh position={[0, 0.026, 0.04]}>
+        <mesh position={[0, 0.026, -0.04]}>
           <cylinderGeometry args={[0.035, 0.038, 0.014, 20]} />
           <meshStandardMaterial color={buttonColor} emissive={buttonColor} emissiveIntensity={0.8 * glowIntensity} roughness={0.3} />
         </mesh>
         {/* Buzzer Chrome Ring */}
-        <mesh position={[0, 0.024, 0.04]}>
+        <mesh position={[0, 0.024, -0.04]}>
           <torusGeometry args={[0.042, 0.004, 8, 20]} />
           <meshStandardMaterial color="#e2e8f0" metalness={0.9} roughness={0.1} />
         </mesh>
 
-        {/* Gooseneck Microphone stem */}
-        <mesh position={[-0.10, 0.08, 0.05]} rotation={[0.4, 0.2, 0]}>
+        {/* Gooseneck Microphone stem leaning toward contestant (-Z) */}
+        <mesh position={[-0.10, 0.08, -0.04]} rotation={[-0.36, 0.15, 0]}>
           <cylinderGeometry args={[0.004, 0.004, 0.14, 10]} />
           <meshStandardMaterial color="#334155" metalness={0.9} roughness={0.2} />
         </mesh>
         {/* Microphone capsule */}
-        <mesh position={[-0.08, 0.15, 0.09]} rotation={[0.4, 0.2, 0]}>
+        <mesh position={[-0.08, 0.145, -0.08]} rotation={[-0.36, 0.15, 0]}>
           <capsuleGeometry args={[0.009, 0.025, 6, 10]} />
           <meshStandardMaterial color="#1e293b" roughness={0.4} />
         </mesh>
@@ -5207,7 +5215,7 @@ export function evaluateVeDichWalkTrajectory(
   isReturning: boolean = false
 ) {
   const u = Math.max(0, Math.min(1.0, walkProgress));
-  const targetCenterPos: [number, number, number] = [0.0, 0.188, 0.55];
+  const targetCenterPos: [number, number, number] = VEDICH_STAND_POS;
 
   const deskX = homePos[0] - Math.sin(homeRotY) * 0.42;
   const deskZ = homePos[2] - Math.cos(homeRotY) * 0.42;
@@ -5284,7 +5292,7 @@ export function evaluateVeDichWalkTrajectory(
       rotY = walkAngle + normalizeAnglePi(homeRotY - walkAngle) * w;
     } else if (u > 0.85) {
       const w = (u - 0.85) / 0.15;
-      rotY = walkAngle + normalizeAnglePi(Math.PI - walkAngle) * w;
+      rotY = walkAngle + normalizeAnglePi(VEDICH_SCREEN_FACE_ROT_Y - walkAngle) * w;
     }
   } else {
     if (u < 0.15) {
@@ -5292,7 +5300,7 @@ export function evaluateVeDichWalkTrajectory(
       rotY = walkAngle + normalizeAnglePi(homeRotY - walkAngle) * w;
     } else if (u > 0.85) {
       const w = (u - 0.85) / 0.15;
-      rotY = walkAngle + normalizeAnglePi(Math.PI - walkAngle) * w;
+      rotY = walkAngle + normalizeAnglePi(VEDICH_SCREEN_FACE_ROT_Y - walkAngle) * w;
     }
   }
 
@@ -5328,7 +5336,7 @@ export function VeDichWalkingContestant({
     startedPerf: 0,
   });
 
-  const targetCenterPos: [number, number, number] = [0.0, 0.188, 0.55];
+  const targetCenterPos: [number, number, number] = VEDICH_STAND_POS;
   const totalSeats = Math.max(1, state?.seats?.length || 4);
 
   useFrame(() => {

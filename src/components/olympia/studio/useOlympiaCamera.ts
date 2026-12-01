@@ -137,12 +137,13 @@ export function evaluateVcnvTimerSeat(elapsedSec: number, activeCount: number): 
 }
 
 /**
- * Evaluates Về Đích stage camera state with anti-early-cut dwell:
- * - Holds CAM 10 for the first 2.0s of walking out around the rear corridor before morphing to CAM 15.
- * - CAM 15: Over-The-Shoulder (OTS) looking up at large LED screen ([0.32, 1.55, 1.55], target [0.0, 2.30, -4.50], fov 38).
- * - CAM 17: Dramatic 3/4 Profile of active contestant ([-1.45, 1.45, -0.45], target [0.0, 1.35, 0.55], fov 36).
- * - R5: Practical countdown auto cuts to CAM 2 (Right Screen 3D Flip Clock), returning to CAM 1 on completion.
- * - Holds reaction shot for 1.5s on result before cutting to MC CAM 3.
+ * Evaluates Về Đích stage camera state with authentic VTV3 broadcast pacing:
+ * - Holds CAM 1 (wide) for the first 3.8s of walking out to center podium, then cuts to CAM 17 (front 3/4 contestant face).
+ * - CAM 15: Over-The-Shoulder (OTS) looking up at the Stage Right 16:9 LED question screen ([-1.62, 1.54, -0.45] -> [5.40, 2.72, -1.55]).
+ * - CAM 17: Front 3/4 close/medium shot from LED screen side showing contestant's face & Về Đích podium ([1.68, 1.50, 0.45] -> [-0.25, 1.38, -0.25]).
+ * - packageReady cuts to CAM 15 OTS to show package confirmation on 16:9 LED screen.
+ * - thinking alternates CAM 15 (0-4.5s question on LED) -> CAM 17 (4.5-11s contestant thinking/answering) -> CAM 3 (MC) -> CAM 17 (finish).
+ * - Holds reaction shot for 1.5s on result (stealer CAM 5..8 or active contestant CAM 17) before cutting to MC CAM 3.
  */
 export function evaluateVeDichCameraState(
   vd: NonNullable<OlympiaState["veDich"]>,
@@ -159,7 +160,7 @@ export function evaluateVeDichCameraState(
       const reactionCam =
         vd.steal?.buzzedSeat != null
           ? getCameraForSeat(vd.steal.buzzedSeat, activeCount)
-          : 15;
+          : 17;
       return {
         camAngle: reactionCam,
         transitionMode: "CUT",
@@ -221,7 +222,7 @@ export function evaluateVeDichCameraState(
         };
       }
       return {
-        camAngle: 15,
+        camAngle: 17,
         transitionMode: "CUT",
         isOverlayHidden: false,
         pushInProgress: 0,
@@ -246,7 +247,7 @@ export function evaluateVeDichCameraState(
       };
     }
     return {
-      camAngle: 15,
+      camAngle: 17,
       transitionMode: "CUT",
       isOverlayHidden: false,
       pushInProgress: 0,
@@ -274,7 +275,7 @@ export function evaluateVeDichCameraState(
         };
       }
       return {
-        camAngle: 1,
+        camAngle: 17,
         transitionMode: "CUT",
         isOverlayHidden: false,
         pushInProgress: 0,
@@ -287,14 +288,18 @@ export function evaluateVeDichCameraState(
     if (vd.timer?.startedAt) {
       push = Math.min(1.0, (now - vd.timer.startedAt) / duration);
     }
-    // Dynamic Director Pacing during Về Đích thinking countdown:
-    // For 15s/20s/30s questions:
-    // 0.0s -> 4.5s: Tight OTS shot on contestant looking up at LED screen (CAM 15) pushing in smoothly
-    // 4.5s -> 7.5s: Cut to MC (CAM 3) intently watching the contestant
-    // 7.5s onwards: Cut back to OTS (CAM 15) as countdown reaches climax
+    // Dynamic Broadcast Pacing during Về Đích thinking countdown:
+    // 0.0s -> 4.5s: OTS shot over contestant toward 16:9 LED question screen (CAM 15)
+    // 4.5s -> 11.0s: Front 3/4 contestant face shot (CAM 17) as contestant thinks/answers
+    // 11.0s -> 14.0s (for >= 14s questions): MC observation cut (CAM 3)
+    // >= 14.0s: Back to CAM 17 contestant face for final answer tension
     let cam = 15;
-    if (duration >= 14000 && elapsedSec >= 4.5 && elapsedSec < 7.5) {
+    if (elapsedSec >= 4.5 && elapsedSec < 11.0) {
+      cam = 17;
+    } else if (duration >= 14000 && elapsedSec >= 11.0 && elapsedSec < 14.0) {
       cam = 3;
+    } else if (elapsedSec >= 14.0) {
+      cam = 17;
     }
     return {
       camAngle: cam,
@@ -314,7 +319,7 @@ export function evaluateVeDichCameraState(
   }
 
   return {
-    camAngle: 15,
+    camAngle: 17,
     transitionMode: "CUT",
     isOverlayHidden: false,
     pushInProgress: 0,

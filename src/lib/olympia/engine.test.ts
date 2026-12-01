@@ -4743,6 +4743,24 @@ test("O22 globalTimer expiration locks buzzer, StudioLighting mounts pedestals &
   assert.ok(serverTtsSrc.includes("WS_TIMEOUT_MS = 1100") && serverTtsSrc.includes("EDGE_DEGRADED_COOLDOWN_MS = 5 * 60 * 1000"), "server-tts must use fast 1100ms Edge timeout and 5m cooldown");
 });
 
+test("O22 competition-wide quarter switcher, Fandom Về Đích start audio & sleek 3D character joints", () => {
+  const o22VdStart = fs.readFileSync(path.resolve(process.cwd(), "public/olympia-audio/O22/4_VeDich/start_round.mp3"));
+  const fandomO22VdStart = fs.readFileSync(path.resolve(process.cwd(), "public/olympia-audio/fandom/VĐ bắt đầu O22.mp3"));
+  const o26VdStart = fs.readFileSync(path.resolve(process.cwd(), "public/olympia-audio/O26/4_VeDich/start_round.mp3"));
+  assert.ok(o22VdStart.equals(fandomO22VdStart), "O22/4_VeDich/start_round.mp3 must match official Fandom VĐ bắt đầu O22.mp3");
+  assert.ok(!o22VdStart.equals(o26VdStart), "O22/4_VeDich/start_round.mp3 must differ from O26/4_VeDich/start_round.mp3");
+  assert.ok(fs.existsSync(path.resolve(process.cwd(), "public/olympia-audio/O22/4_VeDich/start_round_left.mp3")));
+  assert.ok(fs.existsSync(path.resolve(process.cwd(), "public/olympia-audio/O22/4_VeDich/start_round_right.mp3")));
+
+  const hostSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/HostConsole.tsx"), "utf-8");
+  assert.ok(hostSrc.includes("showRulesetConfigModal") && !hostSrc.includes("O22 Quarter Selector in VeDich"), "HostConsole must place O22 Quarter switcher at competition level, not inside VeDichDeck");
+  const sandboxSrc = fs.readFileSync(path.resolve(process.cwd(), "src/app/admin/sandbox/page.tsx"), "utf-8");
+  assert.ok(sandboxSrc.includes("olympiaO22Quarter") && sandboxSrc.includes("handleSelectOlympiaO22Quarter"), "Sandbox must support competition-wide O22 Quarter selection");
+  const podiumsSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/Podiums.tsx"), "utf-8");
+  assert.ok(!podiumsSrc.includes("<sphereGeometry args={[0.042, 16, 16]}"), "Contestants & KV must have zero 0.042m protruding shoulder spheres");
+  assert.ok(!podiumsSrc.includes("<sphereGeometry args={[0.046, 16, 16]}"), "Ngoc Huy must have zero 0.046m protruding shoulder spheres");
+});
+
 // Import Smart TTS test suite
 import "./tts.test";
 

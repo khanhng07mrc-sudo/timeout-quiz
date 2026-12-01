@@ -557,7 +557,7 @@ export function runOlympiaM2TrajectoriesSuite(): M2SuiteResults {
     assert.equal(arrivalErrors, 0, `Expected 0 arrival errors (> 1.0mm), found ${arrivalErrors}`);
   });
 
-  runTest(4, "M2.21: Anti-early-cut Round Camera Timings (Khởi Động 5s/4s, VCNV even slots >= 3s, Về Đích 3.8s wide CAM 1 -> closeup CAM 15 + 1.5s result)", () => {
+  runTest(4, "M2.21: Anti-early-cut Round Camera Timings (Khởi Động 5s/4s, VCNV even slots >= 3s, Về Đích 3.8s wide CAM 1 -> CAM 17 face / CAM 15 OTS + 1.5s result)", () => {
     // 1. VCNV: Even partitioning eliminates any <2s tail cut around 14.0s
     for (const totalSeats of [2, 3, 4, 6, 8]) {
       const s13 = evaluateVcnvTimerSeat(13.0, totalSeats);
@@ -565,19 +565,32 @@ export function runOlympiaM2TrajectoriesSuite(): M2SuiteResults {
       assert.equal(s13, s14, `VCNV N=${totalSeats}: must NOT execute short sliver cut between 13.0s and 14.5s`);
     }
 
-    // 2. Về Đích: onStage idle & choosing hold wide CAM 1 for 3.8s while contestant approaches podium, then zoom in to CAM 15
+    // 2. Về Đích: onStage idle & choosing hold wide CAM 1 for 3.8s while contestant approaches podium, then cut to CAM 17 (front 3/4 contestant face); packageReady cuts to CAM 15 (OTS looking at 16:9 LED Screen)
     const vdIdleOnStage = { phase: "idle", onStage: true, turnIdx: 0 } as any;
     assert.equal(evaluateVeDichCameraState(vdIdleOnStage, 11500, 10000, 10000, 4).camAngle, 1, "VeDich onStage idle t=1.5s holds wide CAM 1");
-    assert.equal(evaluateVeDichCameraState(vdIdleOnStage, 14000, 10000, 10000, 4).camAngle, 15, "VeDich onStage idle t=4.0s zooms in to CAM 15");
+    assert.equal(evaluateVeDichCameraState(vdIdleOnStage, 14000, 10000, 10000, 4).camAngle, 17, "VeDich onStage idle t=4.0s frames CAM 17 front 3/4");
 
     const vdChoosing = { phase: "choosing", onStage: true, turnIdx: 0 } as any;
     assert.equal(evaluateVeDichCameraState(vdChoosing, 11500, 10000, 10000, 4).camAngle, 1, "VeDich choosing t=1.5s still frames wide CAM 1");
-    assert.equal(evaluateVeDichCameraState(vdChoosing, 14000, 10000, 10000, 4).camAngle, 15, "VeDich choosing t=4.0s morphs to CAM 15");
+    assert.equal(evaluateVeDichCameraState(vdChoosing, 14000, 10000, 10000, 4).camAngle, 17, "VeDich choosing t=4.0s frames CAM 17 front 3/4");
+
+    const vdPkgReady = { phase: "packageReady", onStage: true, turnIdx: 0 } as any;
+    assert.equal(evaluateVeDichCameraState(vdPkgReady, 15000, 14500, 10000, 4).camAngle, 15, "VeDich packageReady frames CAM 15 OTS toward 16:9 LED screen");
+
+    // 2b. Về Đích trajectory ends facing the Stage Right 16:9 LED screen [6.65, 3.25, -2.10], NOT back wall/MC
+    const arrivedVd = evaluateVeDichWalkTrajectory(1.0, 0, getDeskConfig(0, 4).pos, getDeskConfig(0, 4).rotY, 4, false);
+    const expectedFaceRotY = Math.atan2(6.65 - arrivedVd.rawPos[0], -2.10 - arrivedVd.rawPos[2]);
+    let rotDiffScreen = (arrivedVd.rotY - expectedFaceRotY) % (2 * Math.PI);
+    if (rotDiffScreen > Math.PI) rotDiffScreen -= 2 * Math.PI;
+    if (rotDiffScreen < -Math.PI) rotDiffScreen += 2 * Math.PI;
+    assert.ok(Math.abs(rotDiffScreen) < 0.01, `VeDich arrived contestant must face Stage Right 16:9 LED screen (diff=${rotDiffScreen.toFixed(4)} rad)`);
 
     // 3. Về Đích result holds stealer/contestant reaction for 1.5s before cutting to MC CAM 3
     const vdResultSteal = { phase: "result", turnIdx: 0, steal: { buzzedSeat: 2 } } as any;
     assert.equal(evaluateVeDichCameraState(vdResultSteal, 21400, 20000, 10000, 4).camAngle, 7, "Result holds stealer seat 2 at 1.4s");
     assert.equal(evaluateVeDichCameraState(vdResultSteal, 21550, 20000, 10000, 4).camAngle, 3, "Result cuts to MC CAM 3 at 1.55s");
+    const vdResultOwner = { phase: "result", turnIdx: 0 } as any;
+    assert.equal(evaluateVeDichCameraState(vdResultOwner, 21400, 20000, 10000, 4).camAngle, 17, "Owner reaction holds CAM 17 front face at 1.4s");
 
     // 4. Khởi Động holds MC intro 2.8s and segmentDone 2.5s (without !questionRevealed or !started blocking segmentDone)
     const camSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/useOlympiaCamera.ts"), "utf-8");

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState, useRef, useMemo, useLayoutEffect, useCallback } from "react";
-import { RULESETS, cnvPointsFor } from "@/lib/olympia/rulesets";
+import { RULESETS, RULESET_YEAR_BUTTONS, cnvPointsFor } from "@/lib/olympia/rulesets";
 import { ROUND_LABELS, ROUND_ORDER, canStartScoreSummary, seatToStudioCamera, type OlympiaState, type RoundId, type Seat, type O22Quarter, type TimerState } from "@/lib/olympia/types";
 import { normalizeAnswer, cleanVcnvWord, getVcnvUnit, parseVcnvAnswer, isPostMatchSummaryContext } from "@/lib/olympia/engine";
 import { useOlympiaAudio, useOlympiaSocket, useCountdown } from "./hooks";
@@ -109,6 +109,7 @@ export const HostConsole = React.memo(function HostConsole({
   const [rightSidebarOpen, setRightSidebarOpen] = useState(false);
   const [expandedCameraMixer, setExpandedCameraMixer] = useState(false);
   const [o22Quarter, setO22Quarter] = useState<O22Quarter>(1);
+  const [showRulesetConfigModal, setShowRulesetConfigModal] = useState(false);
 
   useEffect(() => {
     if (state?.o22Quarter && state.o22Quarter !== o22Quarter) {
@@ -531,6 +532,19 @@ export const HostConsole = React.memo(function HostConsole({
           <span className="px-1.5 py-0.2 rounded-full bg-violet-500/20 border border-violet-400/30 text-violet-200 text-[10px] sm:text-[11px] font-bold uppercase whitespace-nowrap">
             {curRoundName}
           </span>
+          <button
+            type="button"
+            onClick={() => setShowRulesetConfigModal(true)}
+            title="Cài đặt Mùa thi & Quý O22 toàn cuộc thi"
+            className="px-2 py-0.5 rounded-full bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/45 text-amber-200 text-[10px] sm:text-[11px] font-black whitespace-nowrap cursor-pointer transition flex items-center gap-1"
+          >
+            <span>⚖️</span>
+            <span>
+              {state.rulesetId === "O22"
+                ? `O22 · ${(state.o22Quarter ?? o22Quarter) === 3 ? "Q3-CKN" : `Q${state.o22Quarter ?? o22Quarter}`}`
+                : state.rulesetId}
+            </span>
+          </button>
         </div>
 
         {/* Right: Theme Switcher, Buzzer Test, Audio Manager, Mute, Toggle Sidebar, Connection, PIN & QR */}
@@ -2186,8 +2200,6 @@ export const HostConsole = React.memo(function HostConsole({
                 <KhoiDongDeck
                   state={state}
                   call={call}
-                  o22Quarter={o22Quarter}
-                  setO22Quarter={setO22Quarter}
                   serverNow={serverNow}
                 />
               )}
@@ -2197,8 +2209,6 @@ export const HostConsole = React.memo(function HostConsole({
                 <VeDichDeck
                   state={state}
                   call={call}
-                  o22Quarter={o22Quarter}
-                  setO22Quarter={setO22Quarter}
                 />
               )}
               {curRound === "cauHoiPhu" && <CauHoiPhuDeck state={state} call={call} seats={seats} />}
@@ -2302,6 +2312,36 @@ export const HostConsole = React.memo(function HostConsole({
                             ∞ Không giới hạn
                           </button>
                         </div>
+
+                        {state.rulesetId === "O22" && (
+                          <div
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-amber-950/50 border border-amber-400/45"
+                            title="Chọn Quý / Luật Olympia 22 áp dụng cho toàn cuộc thi (Khởi Động + Về Đích)"
+                          >
+                            <span className="text-[11px] font-bold text-amber-300 mr-0.5">⚡ Quý O22:</span>
+                            {([
+                              { q: 1 as O22Quarter, label: "Q1 (30s · 20/40đ)" },
+                              { q: 2 as O22Quarter, label: "Q2 (60s · 20/30đ)" },
+                              { q: 3 as O22Quarter, label: "Q3-CKN (-5đ)" },
+                            ]).map((opt) => (
+                              <button
+                                key={opt.q}
+                                type="button"
+                                onClick={() => {
+                                  setO22Quarter(opt.q);
+                                  call("system:setO22Quarter", { quarter: opt.q });
+                                }}
+                                className={`px-2 py-0.5 rounded-lg text-[11px] font-black transition cursor-pointer ${
+                                  (state.o22Quarter ?? o22Quarter) === opt.q
+                                    ? "bg-amber-400 text-slate-950 shadow"
+                                    : "bg-white/5 text-slate-300 hover:bg-white/10"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -2826,6 +2866,95 @@ export const HostConsole = React.memo(function HostConsole({
       <OlympiaTranscriptModal open={showTranscript} onClose={() => setShowTranscript(false)} state={state} />
       <OlympiaRulesWikipediaModal open={showRules} onClose={() => setShowRules(false)} initialSeason={state.rulesetId} />
       <OlympiaMatchReportModal open={showReport} onClose={() => setShowReport(false)} state={state} />
+      {showRulesetConfigModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setShowRulesetConfigModal(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-amber-400/50 bg-slate-900 p-5 space-y-4 shadow-2xl text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+              <div>
+                <h3 className="text-sm font-black text-amber-300 uppercase">⚖️ Cài đặt Bộ Luật &amp; Quý Toàn Cuộc Thi</h3>
+                <p className="text-[11px] text-slate-400">Áp dụng đồng bộ cho cả Khởi Động, VCNV, Tăng Tốc và Về Đích</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowRulesetConfigModal(false)}
+                className="w-7 h-7 rounded-full bg-white/10 hover:bg-white/20 text-slate-300 font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+            <div className="space-y-2">
+              <div className="font-bold text-sky-300">Mùa thi Olympia:</div>
+              <div className="grid grid-cols-5 sm:grid-cols-9 gap-1.5">
+                {RULESET_YEAR_BUTTONS.map((btnItem) => {
+                  const active = state.rulesetId === btnItem.id;
+                  return (
+                    <button
+                      key={btnItem.id}
+                      type="button"
+                      title={btnItem.fullTitle}
+                      onClick={() => call("system:setRuleset", { ruleset: btnItem.id, rulesetId: btnItem.id })}
+                      className={`py-1.5 rounded-lg border font-black text-xs transition cursor-pointer ${
+                        active
+                          ? "border-amber-400 bg-amber-400 text-slate-950 shadow"
+                          : "border-white/15 bg-white/5 text-slate-200 hover:bg-white/10"
+                      }`}
+                    >
+                      {btnItem.numberLabel}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {state.rulesetId === "O22" && (
+              <div className="rounded-xl border border-amber-500/40 bg-amber-950/35 p-3 space-y-2">
+                <div className="font-black text-amber-300 uppercase text-[11px]">⚡ Chọn Quý / Luật Olympia 22 (toàn cuộc thi):</div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {([
+                    { q: 1 as O22Quarter, title: "Quý 1", desc: "KĐ 30-60-90s · Sai khóa câu sau · VĐ 2 câu (20/40đ)" },
+                    { q: 2 as O22Quarter, title: "Quý 2", desc: "KĐ 60-60-90s · Sai khóa câu sau · VĐ 3 câu (20/30đ)" },
+                    { q: 3 as O22Quarter, title: "Quý 3 – CKN", desc: "KĐ 60-60-90s · Sai -5đ · VĐ 3 câu (20/30đ)" },
+                  ]).map((opt) => {
+                    const activeQ = (state.o22Quarter ?? o22Quarter) === opt.q;
+                    return (
+                      <button
+                        key={opt.q}
+                        type="button"
+                        onClick={() => {
+                          setO22Quarter(opt.q);
+                          call("system:setO22Quarter", { quarter: opt.q });
+                        }}
+                        className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                          activeQ
+                            ? "border-amber-400 bg-amber-400/25 text-amber-200 ring-1 ring-amber-400"
+                            : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+                        }`}
+                      >
+                        <div className="font-black text-xs text-amber-300">{opt.title}</div>
+                        <div className="text-[10px] opacity-85 mt-0.5 leading-snug">{opt.desc}</div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setShowRulesetConfigModal(false)}
+                className="px-4 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 font-black cursor-pointer"
+              >
+                Đóng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       <TtsManagerModal
         isOpen={showTtsManager}
         onClose={() => setShowTtsManager(false)}
@@ -3015,21 +3144,16 @@ export const HostConsole = React.memo(function HostConsole({
 function KhoiDongDeck({
   state,
   call,
-  o22Quarter,
-  setO22Quarter,
   serverNow,
 }: {
   state: OlympiaState;
   call: Call;
-  o22Quarter: O22Quarter;
-  setO22Quarter: (q: O22Quarter) => void;
   serverNow: () => number;
 }) {
   const kd = state.khoiDong!;
   const effectiveShowSubject = Boolean(state?.showSubject ?? state?.khoiDong?.showSubject);
   const seg = kd.segments[kd.segIdx];
   const isSolo = seg.kind === "solo";
-  const isO22 = state.rulesetId === "O22";
 
   // Real-time local countdown interval for button cooldowns
   const [, setCdTick] = useState(0);
@@ -3135,49 +3259,6 @@ function KhoiDongDeck({
             <span>{effectiveShowSubject ? "HIỆN" : "ẨN"}</span>
           </button>
         </div>
-
-        {/* O22 Quarter Toggle (Quý 1 [30s] vs Quý 2 [60s] vs Quý 3-CKN [60s, -5đ]) */}
-        {isO22 && (
-          <div className="flex items-center gap-1 border-l border-white/10 pl-2">
-            <span className="text-[10px] text-amber-300 font-bold">O22:</span>
-            <button
-              type="button"
-              onClick={() => {
-                setO22Quarter(1);
-                call("system:setO22Quarter", { quarter: 1 });
-              }}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                o22Quarter === 1 ? "bg-amber-500 text-black border-amber-400 font-black shadow-sm" : "bg-white/5 text-slate-400 border-white/10 hover:bg-white/10"
-              }`}
-            >
-              ⚡ Q1 (30s)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setO22Quarter(2);
-                call("system:setO22Quarter", { quarter: 2 });
-              }}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                o22Quarter === 2 ? "bg-amber-500 text-black border-amber-400 font-black shadow-sm" : "bg-white/5 text-slate-400 border-white/10 hover:bg-white/10"
-              }`}
-            >
-              ⏱️ Q2 (60s)
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setO22Quarter(3);
-                call("system:setO22Quarter", { quarter: 3 });
-              }}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold border cursor-pointer ${
-                o22Quarter === 3 ? "bg-amber-500 text-black border-amber-400 font-black shadow-sm" : "bg-white/5 text-slate-400 border-white/10 hover:bg-white/10"
-              }`}
-            >
-              🎯 Q3-CKN (-5đ)
-            </button>
-          </div>
-        )}
       </div>
 
       {/* Row 2: Main Action Buttons */}
@@ -4478,17 +4559,14 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
 function VeDichDeck({
   state,
   call,
-  o22Quarter,
-  setO22Quarter,
 }: {
   state: OlympiaState;
   call: Call;
-  o22Quarter: O22Quarter;
-  setO22Quarter: (q: O22Quarter) => void;
 }) {
   const vd = state.veDich!;
   const effectiveShowSubject = Boolean(state?.showSubject ?? state?.khoiDong?.showSubject);
   const isO22 = state.rulesetId === "O22";
+  const o22Quarter = (state.o22Quarter ?? 1) as O22Quarter;
   const isO22Q1 = isO22 && o22Quarter === 1;
   const rs = RULESETS[state.rulesetId]?.veDich || RULESETS.O26.veDich;
   const allowedPointOptions = isO22Q1 ? [20, 40] : rs.pointOptions;
@@ -4597,49 +4675,6 @@ function VeDichDeck({
               <span>{effectiveShowSubject ? "HIỆN" : "ẨN"}</span>
             </button>
           </div>
-
-          {/* O22 Quarter Selector in VeDich */}
-          {isO22 && (
-            <div className="flex items-center gap-1 bg-black/40 p-1 rounded-lg border border-white/10">
-              <span className="text-[10px] text-amber-300 font-bold px-1">O22:</span>
-              <button
-                type="button"
-                onClick={() => {
-                  setO22Quarter(1);
-                  call("system:setO22Quarter", { quarter: 1 });
-                }}
-                className={`flex-1 py-1 rounded text-[10px] font-bold border cursor-pointer ${
-                  o22Quarter === 1 ? "bg-amber-500 text-black border-amber-400 font-black shadow-sm" : "bg-white/5 text-slate-400 border-white/10 hover:bg-white/10"
-                }`}
-              >
-                ⚡ Q1 (2 câu 20/40)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setO22Quarter(2);
-                  call("system:setO22Quarter", { quarter: 2 });
-                }}
-                className={`flex-1 py-1 rounded text-[10px] font-bold border cursor-pointer ${
-                  o22Quarter === 2 ? "bg-amber-500 text-black border-amber-400 font-black shadow-sm" : "bg-white/5 text-slate-400 border-white/10 hover:bg-white/10"
-                }`}
-              >
-                ⏱️ Q2 (3 câu 20/30)
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setO22Quarter(3);
-                  call("system:setO22Quarter", { quarter: 3 });
-                }}
-                className={`flex-1 py-1 rounded text-[10px] font-bold border cursor-pointer ${
-                  o22Quarter === 3 ? "bg-amber-500 text-black border-amber-400 font-black shadow-sm" : "bg-white/5 text-slate-400 border-white/10 hover:bg-white/10"
-                }`}
-              >
-                🎯 Q3-CKN
-              </button>
-            </div>
-          )}
 
           {/* Mở bảng chọn gói đồ họa: Hiển thị khi thí sinh đã lên sân khấu hoặc đang chọn gói */}
           {(vd.onStage || vd.phase === "choosing") && (

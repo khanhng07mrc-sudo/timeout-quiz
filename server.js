@@ -106279,6 +106279,32 @@ var OlympiaGame = class _OlympiaGame {
       };
     }
   }
+  rotateVcnvSelectorSeat(v, advanceTurn) {
+    const active = this.activeSeatIds;
+    if (active.length === 0) return;
+    const eligible = active.filter((id) => !v.eliminatedSeats.includes(id));
+    const pool = eligible.length > 0 ? eligible : active;
+    if (advanceTurn) {
+      const curIdx = v.selectorSeat != null ? pool.indexOf(v.selectorSeat) : -1;
+      v.selectorSeat = curIdx >= 0 ? pool[(curIdx + 1) % pool.length] : pool[0] ?? 0;
+      v.selectorTurnCount = (v.selectorTurnCount ?? 1) + 1;
+    } else if (v.selectorSeat == null || !pool.includes(v.selectorSeat)) {
+      const curActiveIdx = v.selectorSeat != null ? active.indexOf(v.selectorSeat) : -1;
+      if (curActiveIdx >= 0) {
+        let picked;
+        for (let offset = 1; offset <= active.length; offset++) {
+          const cand = active[(curActiveIdx + offset) % active.length];
+          if (pool.includes(cand)) {
+            picked = cand;
+            break;
+          }
+        }
+        v.selectorSeat = picked ?? pool[0] ?? 0;
+      } else {
+        v.selectorSeat = pool[0] ?? 0;
+      }
+    }
+  }
   commitPendingCnvWin(now) {
     const pending = this.state.pendingCnvWin;
     if (!pending) return;
@@ -106528,7 +106554,9 @@ var OlympiaGame = class _OlympiaGame {
       const elapsed = now - (st.summaryState.lastAdvanceAt ?? now);
       const isO27 = st.summaryState.mode === "cinematic_o27";
       const holdMs = st.summaryState.holdDurationMs ?? 1500;
-      const stepDuration = isO27 ? 1500 + holdMs : 3500;
+      const nSeats = st.summaryState.orderedSeats.length;
+      const graphicStepMs = nSeats <= 4 ? 3500 : nSeats <= 6 ? 2600 : 2e3;
+      const stepDuration = isO27 ? 1500 + holdMs : graphicStepMs;
       if (elapsed >= stepDuration) {
         const nextIdx = st.summaryState.currentIndex + 1;
         if (nextIdx < st.summaryState.orderedSeats.length) {
@@ -106578,6 +106606,7 @@ var OlympiaGame = class _OlympiaGame {
       if (kd.globalTimer && expired(kd.globalTimer)) {
         fin(kd.globalTimer);
         kd.buzzOpen = false;
+        kd.buzzUnlockAt = void 0;
         kd.currentBgmTrack = void 0;
       }
       if (expired(kd.timer)) {
@@ -106726,7 +106755,12 @@ var OlympiaGame = class _OlympiaGame {
           openedCount: 0,
           piecesRevealed: [false, false, false, false, false],
           solvedBy: null,
-          rowResults: {}
+          rowResults: {},
+          gridRevealed: false,
+          gridRevealCount: 0,
+          selectorSeat: active[0] ?? 0,
+          selectorTurnCount: 1,
+          rowGradeSeq: 0
         };
         break;
       }
@@ -107304,7 +107338,13 @@ var OlympiaGame = class _OlympiaGame {
                 kd.globalTimer = curSeg.globalMs ? mkTimer(curSeg.globalMs) : null;
               }
             }
+            const vd = st.veDich;
+            if (vd && vd.phase === "idle" && !vd.onStage) {
+              vd.timer = mkTimer(this.ruleset.veDich.thinkMs["20"] ?? 15e3);
+            }
           }
+          const qLabel = q === 3 ? "Qu\xFD 3 \u2013 Chung K\u1EBFt N\u0103m (K\u0110 60-60-90s sai -5\u0111 \xB7 V\u0110 3 c\xE2u 20/30\u0111)" : q === 2 ? "Qu\xFD 2 (K\u0110 60-60-90s sai m\u1EA5t l\u01B0\u1EE3t \xB7 V\u0110 3 c\xE2u 20/30\u0111)" : "Qu\xFD 1 (K\u0110 30-60-90s sai m\u1EA5t l\u01B0\u1EE3t \xB7 V\u0110 2 c\xE2u 20/40\u0111)";
+          this.logMsg(`\u0110\xE3 chuy\u1EC3n lu\u1EADt Olympia 22 to\xE0n cu\u1ED9c thi sang ${qLabel}`);
         }
         return OK;
       }
@@ -107325,10 +107365,80 @@ var OlympiaGame = class _OlympiaGame {
         const rawRs = a.ruleset || a.rulesetId || "";
         const nextRs = RULESETS[rawRs];
         if (!nextRs) return fail("M\xF9a thi kh\xF4ng h\u1EE3p l\u1EC7: " + rawRs);
+        const prevAudioSeason = this.ruleset.audioSeason;
         this.ruleset = nextRs;
         st.rulesetId = nextRs.id;
+        if (nextRs.id === "O22" && !st.o22Quarter) {
+          st.o22Quarter = 1;
+        }
         if (!this.config.chpQuestionLimit) {
           st.chpQuestionLimit = defaultChpQuestionLimitForRuleset(nextRs.id);
+        }
+        if (st.khoiDong && (!st.khoiDong.started || st.khoiDong.qIdx < 0 || st.khoiDong.phase === "intro")) {
+          const active = this.activeSeatIds;
+          const rawSegs = nextRs.id === "O22" ? turnsO22(st.o22Quarter ?? 1) : nextRs.khoiDong.segments(Math.max(2, active.length));
+          const segs = rawSegs.map(
+            (seg) => seg.kind === "solo" && seg.seat != null ? { ...seg, seat: active[seg.seat] ?? seg.seat, label: seg.label } : seg
+          );
+          st.khoiDong.segments = segs;
+          st.khoiDong.segIdx = 0;
+          st.khoiDong.qIdx = -1;
+          st.khoiDong.phase = "intro";
+          st.khoiDong.questionRevealed = false;
+          st.khoiDong.timer = mkTimer(segs[0]?.perQuestionMs ?? 5e3);
+          st.khoiDong.globalTimer = segs[0]?.globalMs ? mkTimer(segs[0].globalMs) : null;
+          st.khoiDong.buzzedSeat = null;
+          st.khoiDong.buzzOpen = false;
+          st.khoiDong.buzzUnlockAt = void 0;
+          st.khoiDong.noBuzzWrongUnlockAt = void 0;
+          st.khoiDong.lockedSeats = [];
+          st.khoiDong.nextLockedSeats = [];
+          st.khoiDong.currentBgmTrack = void 0;
+          st.khoiDong.bgm3UsedInTurn = false;
+          if (segs[0] && !segs[0].globalMs) {
+            const preQ = this.kdPoolQuestion(st.khoiDong, segs[0]);
+            st.khoiDong.current = preQ ? {
+              q: preQ.q,
+              a: preQ.a,
+              subject: preQ.subject,
+              explanation: preQ.explanation,
+              hint: preQ.hint,
+              kdZone: preQ.kdZone,
+              vdZone: preQ.vdZone,
+              media: preQ.media,
+              mediaType: preQ.mediaType
+            } : null;
+          } else {
+            st.khoiDong.current = null;
+          }
+        }
+        if (st.vcnv && st.vcnv.phase === "grid" && st.vcnv.currentRow < 0) {
+          st.vcnv.timer = mkTimer(nextRs.vcnv.rowTimerMs);
+        }
+        if (st.tangToc && st.tangToc.phase === "idle") {
+          st.tangToc.timer = mkTimer(nextRs.tangToc.timers[0]);
+        }
+        if (st.veDich && st.veDich.phase === "idle") {
+          const active = this.activeSeatIds;
+          const nextOrder = [...active];
+          if (nextRs.veDich.turnOrderMode === "highest_unplayed" && nextOrder.length > 1) {
+            nextOrder.sort((x, y) => (this.seat(y)?.score ?? 0) - (this.seat(x)?.score ?? 0) || x - y);
+          }
+          st.veDich.order = nextOrder;
+          st.veDich.timer = mkTimer(nextRs.veDich.thinkMs["20"] ?? 15e3);
+        }
+        if (prevAudioSeason !== nextRs.audioSeason) {
+          if (st.stage === "lobby" && this.config.playIntroOnCreate !== false) {
+            this.cue("6_NhacKhac/show_intro", "sound");
+          } else if (st.stage === "playing") {
+            if (st.introStandby && st.entranceState?.active) {
+              this.cue("6_NhacKhac/contestant_intro", "sound");
+            } else if (st.introStandby && (!st.khoiDong?.started || st.khoiDong.qIdx < 0)) {
+              this.cue("6_NhacKhac/contest_intro");
+            } else if (!st.khoiDong?.started || st.khoiDong.qIdx < 0) {
+              this.cue("", "stop");
+            }
+          }
         }
         this.logMsg(`\u0110\xE3 \u0111\u1ED5i m\xF9a thi sang: ${nextRs.label || nextRs.id}`);
         return OK;
@@ -108049,6 +108159,7 @@ var OlympiaGame = class _OlympiaGame {
           kd.buzzedSeat = null;
           kd.buzzOpen = false;
           kd.buzzUnlockAt = void 0;
+          kd.lastVerdict = null;
           kd.currentBgmTrack = void 0;
           kd.bgm3UsedInTurn = false;
           this.cue("1_KhoiDong/finish_turn", "sound", this.state.kdFinishTurnPan || "both");
@@ -108096,16 +108207,21 @@ var OlympiaGame = class _OlympiaGame {
           if (wasStarted && kd.globalTimer) {
             const rId = this.ruleset.id;
             const aSeason2 = this.ruleset.audioSeason;
-            if (!timerRunning(kd.globalTimer)) {
+            const wasRunningGlobal = timerRunning(kd.globalTimer);
+            if (!wasRunningGlobal) {
+              const hadStartedGlobal = kd.globalTimer.remainingMs < (seg.globalMs || 6e4) && Boolean(kd.currentBgmTrack);
               startTimer(kd.globalTimer, now);
-            }
-            if (aSeason2 === "O13-21" || /^O(1[3-9]|2[0-1])$/.test(rId)) {
-              this.cue("1_KhoiDong/60s", "bgm");
-            } else if (rId === "O22" || aSeason2 === "O22") {
-              const gMs = seg.globalMs || 6e4;
-              if (gMs <= 3e4) this.cue("1_KhoiDong/30s", "bgm");
-              else if (gMs <= 6e4) this.cue("1_KhoiDong/60s", "bgm");
-              else this.cue("1_KhoiDong/90s", "bgm");
+              if (hadStartedGlobal) {
+                this.cue("__resume_bgm__", "resume_bgm");
+              } else if (aSeason2 === "O13-21" || /^O(1[3-9]|2[0-1])$/.test(rId)) {
+                kd.currentBgmTrack = "60s";
+                this.cue("1_KhoiDong/60s", "bgm");
+              } else if (rId === "O22" || aSeason2 === "O22") {
+                const gMs = seg.globalMs || 6e4;
+                const track = gMs <= 3e4 ? "30s" : gMs <= 6e4 ? "60s" : "90s";
+                kd.currentBgmTrack = track;
+                this.cue(`1_KhoiDong/${track}`, "bgm");
+              }
             }
           } else if (!kd.globalTimer) {
             if (kd.bgmMode === "manual") {
@@ -108130,6 +108246,7 @@ var OlympiaGame = class _OlympiaGame {
           kd.buzzedSeat = null;
           kd.buzzOpen = false;
           kd.buzzUnlockAt = void 0;
+          kd.lastVerdict = null;
           kd.currentBgmTrack = void 0;
           kd.bgm3UsedInTurn = false;
           this.cue("1_KhoiDong/finish_turn", "sound", this.state.kdFinishTurnPan || "both");
@@ -108215,18 +108332,25 @@ var OlympiaGame = class _OlympiaGame {
           if (timerRunning(kd.globalTimer)) {
             pauseTimer(kd.globalTimer, now);
             kd.buzzOpen = false;
+            this.cue("__pause_bgm__", "pause_bgm");
           } else {
+            const hadStartedGlobal = kd.globalTimer.remainingMs < (seg.globalMs || 6e4) && Boolean(kd.currentBgmTrack);
             startTimer(kd.globalTimer, now);
             kd.buzzOpen = !isSolo;
-            const rId = this.ruleset.id;
-            const aSeason = this.ruleset.audioSeason;
-            if (aSeason === "O13-21" || /^O(1[3-9]|2[0-1])$/.test(rId)) {
-              this.cue("1_KhoiDong/60s", "bgm");
-            } else if (rId === "O22" || aSeason === "O22") {
-              const gMs = seg.globalMs || 6e4;
-              if (gMs <= 3e4) this.cue("1_KhoiDong/30s", "bgm");
-              else if (gMs <= 6e4) this.cue("1_KhoiDong/60s", "bgm");
-              else this.cue("1_KhoiDong/90s", "bgm");
+            if (hadStartedGlobal) {
+              this.cue("__resume_bgm__", "resume_bgm");
+            } else {
+              const rId = this.ruleset.id;
+              const aSeason = this.ruleset.audioSeason;
+              if (aSeason === "O13-21" || /^O(1[3-9]|2[0-1])$/.test(rId)) {
+                kd.currentBgmTrack = "60s";
+                this.cue("1_KhoiDong/60s", "bgm");
+              } else if (rId === "O22" || aSeason === "O22") {
+                const gMs = seg.globalMs || 6e4;
+                const track = gMs <= 3e4 ? "30s" : gMs <= 6e4 ? "60s" : "90s";
+                kd.currentBgmTrack = track;
+                this.cue(`1_KhoiDong/${track}`, "bgm");
+              }
             }
           }
           return OK;
@@ -108626,11 +108750,21 @@ var OlympiaGame = class _OlympiaGame {
     switch (type) {
       case "vcnv:showGrid": {
         v.phase = "grid";
+        v.gridRevealed = true;
+        v.gridRevealCount = (v.gridRevealCount ?? 0) + 1;
+        this.rotateVcnvSelectorSeat(v, false);
         this.cue("2_VuotChuongNgaiVat/show_row");
+        return OK;
+      }
+      case "vcnv:setSelectorSeat": {
+        const seat = Number(a.seat);
+        if (!this.seat(seat)) return fail("Th\xED sinh kh\xF4ng h\u1EE3p l\u1EC7");
+        v.selectorSeat = seat;
         return OK;
       }
       case "vcnv:openQuestion": {
         if (row < 0) return fail("Ch\u01B0a ch\u1ECDn h\xE0ng");
+        v.gridRevealed = true;
         v.phase = "question";
         this.cue("2_VuotChuongNgaiVat/open_question");
         return OK;
@@ -108659,6 +108793,12 @@ var OlympiaGame = class _OlympiaGame {
       case "vcnv:selectRow": {
         const i = Number(a.row);
         if (!(i >= 0 && i <= 4)) return fail("H\xE0ng kh\xF4ng h\u1EE3p l\u1EC7");
+        v.gridRevealed = true;
+        if (a.seat != null && this.seat(Number(a.seat))) {
+          v.selectorSeat = Number(a.seat);
+        } else {
+          this.rotateVcnvSelectorSeat(v, false);
+        }
         if (i === 4) {
           const all4RowsSelected = v.rows.length >= 4 && v.rows.slice(0, 4).every((r) => r.opened || r.wrong || r.used);
           if (!all4RowsSelected && !a.force) {
@@ -108785,6 +108925,17 @@ var OlympiaGame = class _OlympiaGame {
           verdict: "correct",
           scoreChanges: changes
         });
+        v.rowGradeSeq = (v.rowGradeSeq ?? 0) + 1;
+        v.lastRowGrade = {
+          row,
+          seq: v.rowGradeSeq,
+          correct: awarded.length > 0,
+          awardedSeats: [...awarded],
+          pointsEach: rs.vcnv.rowPoints
+        };
+        if (row < 4) {
+          this.rotateVcnvSelectorSeat(v, true);
+        }
         v.phase = "grid";
         v.answersRevealed = false;
         pauseTimer(v.timer, now);
@@ -108802,6 +108953,17 @@ var OlympiaGame = class _OlympiaGame {
         }
         this.recordOpenedQuestion(qText);
         v.rowResults[row] = [];
+        v.rowGradeSeq = (v.rowGradeSeq ?? 0) + 1;
+        v.lastRowGrade = {
+          row,
+          seq: v.rowGradeSeq,
+          correct: false,
+          awardedSeats: [],
+          pointsEach: rs.vcnv.rowPoints
+        };
+        if (row < 4) {
+          this.rotateVcnvSelectorSeat(v, true);
+        }
         const orderedSeats = [...this.activeSeatIds].sort((x, y) => {
           const ax = v.answers[x];
           const ay = v.answers[y];
@@ -108879,6 +109041,8 @@ var OlympiaGame = class _OlympiaGame {
         if (st.ttsSettings?.enabled !== false) {
           const seq = this.nextTtsSeq();
           const seatName = this.seatName(seat);
+          const realOpenedRows = v.rows.filter((r) => r.opened).length;
+          const pointsAwarded = cnvPointsFor(rs, realOpenedRows, Boolean(v.centerOpened));
           st.pendingCnvWin = {
             seatId: seat,
             seatName,
@@ -108895,7 +109059,8 @@ var OlympiaGame = class _OlympiaGame {
               isCorrect: true,
               seatId: seat,
               seatName,
-              keyword: v.keyword
+              keyword: v.keyword,
+              pointsAwarded
             }
           };
           return OK;
@@ -108919,6 +109084,7 @@ var OlympiaGame = class _OlympiaGame {
           b.judgedAt = judgeTime;
           if (!v.eliminatedSeats.includes(b.seat)) v.eliminatedSeats.push(b.seat);
         });
+        this.rotateVcnvSelectorSeat(v, false);
         const buzzers = v.bells.map((b, idx) => ({
           order: idx + 1,
           seat: b.seat,
@@ -108973,6 +109139,7 @@ var OlympiaGame = class _OlympiaGame {
           v.eliminatedSeats.push(seat);
           this.logMsg(`\u{1F512} \u0110\xE3 kh\xF3a quy\u1EC1n ch\u01A1i VCNV c\u1EE7a ${this.seatName(seat)}`);
         }
+        this.rotateVcnvSelectorSeat(v, false);
         return OK;
       }
       case "vcnv:unlockAllSeats": {
@@ -110012,7 +110179,16 @@ var OlympiaGame = class _OlympiaGame {
       case "khoiDong": {
         const kd = st.khoiDong;
         if (!kd || kd.phase !== "question") return fail("Chu\xF4ng ch\u01B0a m\u1EDF");
-        if (kd.segments[kd.segIdx].kind === "solo") return fail("Kh\u1EDFi \u0111\u1ED9ng ri\xEAng kh\xF4ng c\xF3 chu\xF4ng");
+        const curSeg = kd.segments[kd.segIdx];
+        if (curSeg.kind === "solo") return fail("Kh\u1EDFi \u0111\u1ED9ng ri\xEAng kh\xF4ng c\xF3 chu\xF4ng");
+        const isGlobalTimeUp = Boolean(
+          curSeg.globalMs && kd.globalTimer && (kd.globalTimer.remainingMs <= 0 || kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs)
+        );
+        if (isGlobalTimeUp) {
+          kd.buzzOpen = false;
+          kd.buzzUnlockAt = void 0;
+          return fail("\u0110\xE3 h\u1EBFt th\u1EDDi gian l\u01B0\u1EE3t thi");
+        }
         if (kd.lockedSeats.includes(seatId)) return fail("B\u1EA1n b\u1ECB kh\xF3a chu\xF4ng c\xE2u n\xE0y");
         if (kd.buzzedSeat != null) return fail("\u0110\xE3 c\xF3 ng\u01B0\u1EDDi b\u1EA5m");
         if (kd.buzzUnlockAt) {

@@ -4744,13 +4744,15 @@ test("O22 globalTimer expiration locks buzzer, StudioLighting mounts pedestals &
 });
 
 test("O22 competition-wide quarter switcher, Fandom Về Đích start audio & sleek 3D character joints", () => {
-  const o22VdStart = fs.readFileSync(path.resolve(process.cwd(), "public/olympia-audio/O22/4_VeDich/start_round.mp3"));
   const fandomO22VdStart = fs.readFileSync(path.resolve(process.cwd(), "public/olympia-audio/fandom/VĐ bắt đầu O22.mp3"));
-  const o26VdStart = fs.readFileSync(path.resolve(process.cwd(), "public/olympia-audio/O26/4_VeDich/start_round.mp3"));
-  assert.ok(o22VdStart.equals(fandomO22VdStart), "O22/4_VeDich/start_round.mp3 must match official Fandom VĐ bắt đầu O22.mp3");
-  assert.ok(!o22VdStart.equals(o26VdStart), "O22/4_VeDich/start_round.mp3 must differ from O26/4_VeDich/start_round.mp3");
-  assert.ok(fs.existsSync(path.resolve(process.cwd(), "public/olympia-audio/O22/4_VeDich/start_round_left.mp3")));
-  assert.ok(fs.existsSync(path.resolve(process.cwd(), "public/olympia-audio/O22/4_VeDich/start_round_right.mp3")));
+  const o13VdStart = fs.readFileSync(path.resolve(process.cwd(), "public/olympia-audio/O13-21/4_VeDich/start_round.mp3"));
+  for (const seasonDir of ["O22", "O23", "O24-25", "O26"]) {
+    const vdStart = fs.readFileSync(path.resolve(process.cwd(), `public/olympia-audio/${seasonDir}/4_VeDich/start_round.mp3`));
+    assert.ok(vdStart.equals(fandomO22VdStart), `${seasonDir}/4_VeDich/start_round.mp3 must match official Fandom VĐ bắt đầu O22.mp3`);
+    assert.ok(!vdStart.equals(o13VdStart), `${seasonDir}/4_VeDich/start_round.mp3 must differ from O13-21/4_VeDich/start_round.mp3`);
+    assert.ok(fs.existsSync(path.resolve(process.cwd(), `public/olympia-audio/${seasonDir}/4_VeDich/start_round_left.mp3`)));
+    assert.ok(fs.existsSync(path.resolve(process.cwd(), `public/olympia-audio/${seasonDir}/4_VeDich/start_round_right.mp3`)));
+  }
 
   const hostSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/HostConsole.tsx"), "utf-8");
   assert.ok(hostSrc.includes("showRulesetConfigModal") && !hostSrc.includes("O22 Quarter Selector in VeDich"), "HostConsole must place O22 Quarter switcher at competition level, not inside VeDichDeck");

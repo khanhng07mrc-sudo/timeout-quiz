@@ -36,6 +36,7 @@ import MagicWheelBoard from "@/components/modes/MagicWheelBoard";
 import OlympiaSandboxStudio from "@/components/olympia/OlympiaSandboxStudio";
 import { TtsManagerModal } from "@/components/olympia/TtsManagerModal";
 import HostConsole from "@/components/olympia/HostConsole";
+import PlayerPad from "@/components/olympia/PlayerPad";
 import { ROUND_LABELS, type ChpQuestionLimit, type OlympiaState, type RulesetId } from "@/lib/olympia/types";
 import { getOlympiaBanks, getPresetOlympiaBanks } from "@/lib/olympia/olympia-storage";
 import { RULESET_YEAR_BUTTONS, RULESETS } from "@/lib/olympia/rulesets";
@@ -264,6 +265,8 @@ export default function AdminSandboxPage() {
   const [olympiaSandboxActive, setOlympiaSandboxActive] = useState<boolean>(false);
   const [olympiaActiveSeat, setOlympiaActiveSeat] = useState<number>(0);
   const [olympiaVisitedSeats, setOlympiaVisitedSeats] = useState<number[]>([]);
+  const [randomBuzzNotice, setRandomBuzzNotice] = useState<{ text: string; ok: boolean } | null>(null);
+  const randomBuzzTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [ttsVer, setTtsVer] = useState<number>(0);
   const olympiaAutoTurnKeyRef = useRef<string>("");
   const olympiaManualTabSelectedRef = useRef<boolean>(false);
@@ -682,6 +685,33 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       olympiaSocketRef.current.emit("action", { type, ...extra });
     }
   }, []);
+
+  const handleSandboxRandomBuzz = useCallback(() => {
+    if (!olympiaSocketRef.current) {
+      setRandomBuzzNotice({ text: "Chưa kết nối phòng Olympia", ok: false });
+      return;
+    }
+    olympiaSocketRef.current.emit(
+      "action",
+      { type: "sandbox:randomBuzz" },
+      (res: { ok?: boolean; error?: string; seatId?: number; seatName?: string } | undefined) => {
+        if (randomBuzzTimerRef.current) {
+          clearTimeout(randomBuzzTimerRef.current);
+          randomBuzzTimerRef.current = null;
+        }
+        if (res?.ok && res.seatId != null) {
+          const label = res.seatName || sandboxCustomTeams[res.seatId]?.name || `Thí sinh ${res.seatId + 1}`;
+          setRandomBuzzNotice({ text: `🔔 TS${res.seatId + 1} (${label}) vừa bấm chuông!`, ok: true });
+        } else {
+          setRandomBuzzNotice({ text: res?.error || "Không thể bấm chuông lúc này", ok: false });
+        }
+        randomBuzzTimerRef.current = setTimeout(() => {
+          setRandomBuzzNotice(null);
+          randomBuzzTimerRef.current = null;
+        }, 3000);
+      }
+    );
+  }, [sandboxCustomTeams]);
 
   const handleSelectOlympiaRuleset = useCallback((newRulesetId: string) => {
     setOlympiaRulesetId(newRulesetId);
@@ -12424,12 +12454,31 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] text-slate-400 font-medium">📱 Thiết bị Thí sinh</span>
+                  {randomBuzzNotice && (
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
+                        randomBuzzNotice.ok
+                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                          : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+                      }`}
+                    >
+                      {randomBuzzNotice.text}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleSandboxRandomBuzz}
+                    title="Chọn ngẫu nhiên 1 thí sinh hợp lệ và bấm chuông ngay"
+                    className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 text-[10px] font-black transition cursor-pointer whitespace-nowrap"
+                  >
+                    🎲 Chuông ngẫu nhiên
+                  </button>
+                  <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">📱 Thiết bị Thí sinh</span>
                   <a
                     href={`/olympia/play/${code}?seat=${olympiaActiveSeat}&name=${encodeURIComponent(sandboxCustomTeams[olympiaActiveSeat]?.name || `Thí sinh ${olympiaActiveSeat + 1}`)}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-cyan-400 hover:text-cyan-300 text-[10px] font-bold underline"
+                    className="text-cyan-400 hover:text-cyan-300 text-[10px] font-bold underline whitespace-nowrap"
                   >
                     Mở tab riêng ↗
                   </a>
@@ -12482,16 +12531,14 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                 </button>
               </div>
 
-              {/* Iframe Thí sinh: Chỉ render duy nhất máy thí sinh đang chọn để tránh lag do chạy đồng thời nhiều iframe */}
-              <div className="flex-1 min-h-0 bg-[#0f0f1a] relative">
-                <iframe
-                  key={olympiaActiveSeat}
-                  src={`/olympia/play/${code}?seat=${olympiaActiveSeat}&name=${encodeURIComponent(
-                    sandboxCustomTeams[olympiaActiveSeat]?.name || `Thí sinh ${olympiaActiveSeat + 1}`
-                  )}&sandbox=1&perf=light&audio=0`}
-                  allow="autoplay *; fullscreen *; camera; microphone; display-capture"
-                  title={`Player Viewport ${olympiaActiveSeat}`}
-                  className="w-full h-full border-0 absolute inset-0 opacity-100 pointer-events-auto z-10"
+              {/* PlayerPad nhúng trực tiếp: dùng chung 1 kết nối Socket.IO duy nhất, chuyển tab TS1..TS8 tức thì 0ms */}
+              <div className="flex-1 min-h-0 bg-[#0f0f1a] relative overflow-hidden">
+                <PlayerPad
+                  code={code}
+                  initialSeat={olympiaActiveSeat}
+                  initialName={sandboxCustomTeams[olympiaActiveSeat]?.name || `Thí sinh ${olympiaActiveSeat + 1}`}
+                  isSandbox={true}
+                  embedded={true}
                 />
               </div>
             </div>

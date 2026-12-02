@@ -107478,6 +107478,76 @@ var OlympiaGame = class _OlympiaGame {
         }
         return OK;
       }
+      case "sandbox:randomBuzz": {
+        let eligible = [];
+        if (st.bellTestMode) {
+          const logged = new Set((st.bellTestLogs || []).map((b) => b.seat));
+          const named = this.activeSeatIds.filter((id) => Boolean(this.seat(id)?.name));
+          const unlogged = named.filter((id) => !logged.has(id));
+          eligible = unlogged.length > 0 ? unlogged : named;
+        } else {
+          if (st.stage !== "playing") return fail("Ch\u01B0a trong tr\u1EADn (ho\u1EB7c b\u1EADt Test Chu\xF4ng)");
+          switch (st.currentRound) {
+            case "khoiDong": {
+              const kd = st.khoiDong;
+              if (!kd || kd.phase !== "question") return fail("Chu\xF4ng ch\u01B0a m\u1EDF");
+              const curSeg = kd.segments[kd.segIdx];
+              if (!curSeg || curSeg.kind === "solo") return fail("Kh\u1EDFi \u0111\u1ED9ng ri\xEAng kh\xF4ng c\xF3 chu\xF4ng");
+              const isGlobalTimeUp = Boolean(
+                curSeg.globalMs && kd.globalTimer && (kd.globalTimer.remainingMs <= 0 || kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs)
+              );
+              if (isGlobalTimeUp) return fail("\u0110\xE3 h\u1EBFt th\u1EDDi gian l\u01B0\u1EE3t thi");
+              if (kd.buzzedSeat != null) return fail("\u0110\xE3 c\xF3 ng\u01B0\u1EDDi b\u1EA5m chu\xF4ng");
+              if (kd.buzzUnlockAt && now < kd.buzzUnlockAt) return fail("Chu\xF4ng ch\u01B0a m\u1EDF");
+              if (!kd.buzzOpen && !kd.buzzUnlockAt) return fail("Chu\xF4ng ch\u01B0a m\u1EDF");
+              eligible = this.activeSeatIds.filter(
+                (id) => Boolean(this.seat(id)?.name) && !kd.lockedSeats.includes(id)
+              );
+              break;
+            }
+            case "vcnv": {
+              const v = st.vcnv;
+              if (!v || v.phase === "done") return fail("Kh\xF4ng th\u1EC3 b\u1EA5m chu\xF4ng");
+              eligible = this.activeSeatIds.filter(
+                (id) => Boolean(this.seat(id)?.name) && !v.eliminatedSeats.includes(id) && !v.bells.some((b) => b.seat === id)
+              );
+              break;
+            }
+            case "veDich": {
+              const vd = st.veDich;
+              if (!vd || vd.phase !== "stealing" || !vd.steal || !vd.steal.open) {
+                return fail("Ch\u01B0a m\u1EDF c\u01B0\u1EDBp \u0111i\u1EC3m");
+              }
+              if (vd.steal.buzzedSeat != null) return fail("\u0110\xE3 c\xF3 ng\u01B0\u1EDDi c\u01B0\u1EDBp \u0111i\u1EC3m");
+              const curOwner = this.vdSeat(vd);
+              eligible = this.activeSeatIds.filter(
+                (id) => Boolean(this.seat(id)?.name) && id !== curOwner
+              );
+              break;
+            }
+            case "cauHoiPhu": {
+              const cp = st.cauHoiPhu;
+              if (!cp || cp.phase !== "question" || !cp.buzzOpen) return fail("Chu\xF4ng ch\u01B0a m\u1EDF");
+              if (cp.buzzedSeat != null) return fail("\u0110\xE3 c\xF3 ng\u01B0\u1EDDi b\u1EA5m chu\xF4ng");
+              eligible = this.activeSeatIds.filter(
+                (id) => Boolean(this.seat(id)?.name) && cp.tied.includes(id) && !cp.buzzedThisQuestion.includes(id)
+              );
+              break;
+            }
+            default:
+              return fail("V\xF2ng hi\u1EC7n t\u1EA1i kh\xF4ng h\u1ED7 tr\u1EE3 b\u1EA5m chu\xF4ng");
+          }
+        }
+        if (eligible.length === 0) {
+          return fail("Kh\xF4ng c\xF2n th\xED sinh h\u1EE3p l\u1EC7 \u0111\u1EC3 b\u1EA5m chu\xF4ng");
+        }
+        const chosenSeat = eligible[Math.floor(Math.random() * eligible.length)];
+        const buzzRes = this.playerBuzz(chosenSeat, now);
+        if (!buzzRes.ok) return buzzRes;
+        const chosenName = this.seatName(chosenSeat);
+        this.logMsg(`\u{1F3B2} B\u1EA5m chu\xF4ng ng\u1EABu nhi\xEAn: TS${chosenSeat + 1} (${chosenName})`);
+        return { ok: true, seatId: chosenSeat, seatName: chosenName };
+      }
       case "seat:kick": {
         const id = num("seat");
         const sName = this.seatName(id);
@@ -110770,6 +110840,9 @@ function registerOlympiaSocket(io2) {
               const seat = entry.game.state.seats[seatId];
               joinStatus = seat?.approved ? "approved" : "pending";
             }
+          }
+          if (info && info.role === "player" && info.seatId != null && (info.seatId !== seatId || info.code !== code)) {
+            await socket.leave(`olympia:${info.code}:player:${info.seatId}`);
           }
           info = { code, role, seatId };
           entry.clients.set(socket.id, info);

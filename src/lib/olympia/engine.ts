@@ -1843,6 +1843,88 @@ export class OlympiaGame {
         }
         return OK;
       }
+      case "sandbox:randomBuzz": {
+        let eligible: number[] = [];
+        if (st.bellTestMode) {
+          const logged = new Set((st.bellTestLogs || []).map((b) => b.seat));
+          const named = this.activeSeatIds.filter((id) => Boolean(this.seat(id)?.name));
+          const unlogged = named.filter((id) => !logged.has(id));
+          eligible = unlogged.length > 0 ? unlogged : named;
+        } else {
+          if (st.stage !== "playing") return fail("Chưa trong trận (hoặc bật Test Chuông)");
+          switch (st.currentRound) {
+            case "khoiDong": {
+              const kd = st.khoiDong;
+              if (!kd || kd.phase !== "question") return fail("Chuông chưa mở");
+              const curSeg = kd.segments[kd.segIdx];
+              if (!curSeg || curSeg.kind === "solo") return fail("Khởi động riêng không có chuông");
+              const isGlobalTimeUp = Boolean(
+                curSeg.globalMs &&
+                  kd.globalTimer &&
+                  (kd.globalTimer.remainingMs <= 0 ||
+                    (kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs))
+              );
+              if (isGlobalTimeUp) return fail("Đã hết thời gian lượt thi");
+              if (kd.buzzedSeat != null) return fail("Đã có người bấm chuông");
+              if (kd.buzzUnlockAt && now < kd.buzzUnlockAt) return fail("Chuông chưa mở");
+              if (!kd.buzzOpen && !kd.buzzUnlockAt) return fail("Chuông chưa mở");
+              eligible = this.activeSeatIds.filter(
+                (id) => Boolean(this.seat(id)?.name) && !kd.lockedSeats.includes(id)
+              );
+              break;
+            }
+            case "vcnv": {
+              const v = st.vcnv;
+              if (!v || v.phase === "done") return fail("Không thể bấm chuông");
+              eligible = this.activeSeatIds.filter(
+                (id) =>
+                  Boolean(this.seat(id)?.name) &&
+                  !v.eliminatedSeats.includes(id) &&
+                  !v.bells.some((b) => b.seat === id)
+              );
+              break;
+            }
+            case "veDich": {
+              const vd = st.veDich;
+              if (!vd || vd.phase !== "stealing" || !vd.steal || !vd.steal.open) {
+                return fail("Chưa mở cướp điểm");
+              }
+              if (vd.steal.buzzedSeat != null) return fail("Đã có người cướp điểm");
+              const curOwner = this.vdSeat(vd);
+              eligible = this.activeSeatIds.filter(
+                (id) => Boolean(this.seat(id)?.name) && id !== curOwner
+              );
+              break;
+            }
+            case "cauHoiPhu": {
+              const cp = st.cauHoiPhu;
+              if (!cp || cp.phase !== "question" || !cp.buzzOpen) return fail("Chuông chưa mở");
+              if (cp.buzzedSeat != null) return fail("Đã có người bấm chuông");
+              eligible = this.activeSeatIds.filter(
+                (id) =>
+                  Boolean(this.seat(id)?.name) &&
+                  cp.tied.includes(id) &&
+                  !cp.buzzedThisQuestion.includes(id)
+              );
+              break;
+            }
+            default:
+              return fail("Vòng hiện tại không hỗ trợ bấm chuông");
+          }
+        }
+        if (eligible.length === 0) {
+          return fail("Không còn thí sinh hợp lệ để bấm chuông");
+        }
+        const chosenSeat = eligible[Math.floor(Math.random() * eligible.length)];
+        const buzzRes = this.playerBuzz(chosenSeat, now);
+        if (!buzzRes.ok) return buzzRes;
+        const chosenName = this.seatName(chosenSeat);
+        this.logMsg(`🎲 Bấm chuông ngẫu nhiên: TS${chosenSeat + 1} (${chosenName})`);
+        return { ok: true, seatId: chosenSeat, seatName: chosenName } as ActionResult & {
+          seatId: number;
+          seatName: string;
+        };
+      }
       case "seat:kick": {
         const id = num("seat");
         const sName = this.seatName(id);

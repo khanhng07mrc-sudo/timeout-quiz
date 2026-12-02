@@ -287,6 +287,9 @@ export function registerOlympiaSocket(io: SocketIOServer<any, any>) {
               joinStatus = seat?.approved ? "approved" : "pending";
             }
           }
+          if (info && info.role === "player" && info.seatId != null && (info.seatId !== seatId || info.code !== code)) {
+            await socket.leave(`olympia:${info.code}:player:${info.seatId}`);
+          }
           info = { code, role, seatId };
           entry.clients.set(socket.id, info);
           await socket.join(`olympia:${code}`);

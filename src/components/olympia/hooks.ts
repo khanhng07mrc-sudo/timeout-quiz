@@ -136,6 +136,9 @@ export function useOlympiaSocket({
   const persistTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastFastCueIdRef = useRef<number | null>(null);
   const pendingVisualTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const joinPayloadRef = useRef({ name, token, seatId, school, cacheKeyJoin });
+  joinPayloadRef.current = { name, token, seatId, school, cacheKeyJoin };
+  const doJoinRef = useRef<(() => void) | null>(null);
 
   const persistState = useCallback(
     (s: OlympiaState) => {
@@ -170,19 +173,21 @@ export function useOlympiaSocket({
 
     const doJoin = () => {
       if (!socket.connected) return;
+      const { name: curName, token: curToken, seatId: curSeatId, school: curSchool, cacheKeyJoin: curCacheKeyJoin } =
+        joinPayloadRef.current;
       const t0 = Date.now();
       socket.emit("time:sync", t0, (r: { serverTime: number }) => {
         const t1 = Date.now();
         offsetRef.current = r.serverTime + (t1 - t0) / 2 - t1;
       });
-      socket.emit("join", { code, role, key: hostKey, name, token, seatId, school }, (res: JoinInfo) => {
+      socket.emit("join", { code, role, key: hostKey, name: curName, token: curToken, seatId: curSeatId, school: curSchool }, (res: JoinInfo) => {
         if (!res) return;
         joinedRef.current = true;
         const { state: initialState, ...joinMeta } = res;
         setJoin(joinMeta);
         if (typeof window !== "undefined" && joinMeta.ok) {
           try {
-            sessionStorage.setItem(cacheKeyJoin, JSON.stringify(joinMeta));
+            sessionStorage.setItem(curCacheKeyJoin, JSON.stringify(joinMeta));
           } catch {}
         }
         if (initialState) {
@@ -194,6 +199,7 @@ export function useOlympiaSocket({
         }
       });
     };
+    doJoinRef.current = doJoin;
 
     socket.on("connect", () => {
       setConnected(true);
@@ -299,10 +305,27 @@ export function useOlympiaSocket({
       if (typeof window !== "undefined") {
         window.removeEventListener("focus", handleResume);
       }
+      doJoinRef.current = null;
       socket.disconnect();
       socketRef.current = null;
     };
-  }, [code, role, hostKey, name, token, seatId, school, enabled, cacheKeyJoin, cacheKeyState, persistState]);
+  }, [code, role, hostKey, enabled, cacheKeyState, persistState]);
+
+  // Re-join in place on the existing Socket.IO connection when seatId / name / token changes (zero reconnect lag)
+  const prevSeatIdentityRef = useRef<string | null>(null);
+  useEffect(() => {
+    const idKey = `${seatId ?? ""}|${token ?? ""}|${name ?? ""}|${school ?? ""}`;
+    if (prevSeatIdentityRef.current === null) {
+      prevSeatIdentityRef.current = idKey;
+      return;
+    }
+    if (prevSeatIdentityRef.current === idKey) return;
+    prevSeatIdentityRef.current = idKey;
+    if (socketRef.current?.connected && doJoinRef.current) {
+      joinedRef.current = false;
+      doJoinRef.current();
+    }
+  }, [seatId, token, name, school]);
 
   const emit = useCallback(
     (event: string, payload?: unknown): Promise<{ ok: boolean; error?: string }> =>

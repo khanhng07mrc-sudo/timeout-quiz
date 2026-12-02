@@ -84,12 +84,16 @@ export default function PlayerPad({
   initialSeat,
   initialName,
   isSandbox = false,
+  embedded = false,
 }: {
   code: string;
   initialSeat?: number;
   initialName?: string;
   isSandbox?: boolean;
+  embedded?: boolean;
 }) {
+  const viewportPosClass = embedded ? "absolute inset-0 w-full h-full" : "fixed inset-0 w-full h-full min-h-screen";
+  const mainViewportPosClass = embedded ? "absolute inset-0 w-full h-full" : "fixed inset-0 w-full h-full";
   const defaultToken = useStableToken();
   const token = initialSeat !== undefined ? `sandbox_${code}_seat_${initialSeat}` : defaultToken;
   const isSandboxMode =
@@ -105,8 +109,16 @@ export default function PlayerPad({
   );
 
   useEffect(() => {
-    if (initialName || initialSeat !== undefined) return;
-    setName(sessionStorage.getItem("playerName") || "");
+    if (initialSeat !== undefined) {
+      setSelectedSeat(initialSeat);
+    }
+    if (initialName !== undefined) {
+      setName(initialName);
+    } else if (initialSeat !== undefined) {
+      setName(`Thí sinh ${initialSeat + 1}`);
+    } else {
+      setName(sessionStorage.getItem("playerName") || "");
+    }
   }, [initialName, initialSeat]);
 
   const [inputName, setInputName] = useState("");
@@ -267,7 +279,7 @@ export default function PlayerPad({
 
   if (kickedMessage) {
     return (
-      <div className="fixed inset-0 w-full h-full min-h-screen bg-gradient-to-b from-[#1a0505] via-[#2d0a0a] to-[#0a0202] text-white p-6 flex flex-col items-center justify-center gap-6 text-center select-none">
+      <div className={`${viewportPosClass} bg-gradient-to-b from-[#1a0505] via-[#2d0a0a] to-[#0a0202] text-white p-6 flex flex-col items-center justify-center gap-6 text-center select-none`}>
         <div className="w-20 h-20 rounded-full bg-rose-500/20 border-2 border-rose-500/50 flex items-center justify-center text-4xl shadow-xl shadow-rose-950/50">
           🚫
         </div>
@@ -306,7 +318,7 @@ export default function PlayerPad({
 
     return (
       <div
-        className={`fixed inset-0 w-full h-full min-h-screen text-white p-6 flex flex-col items-center justify-center select-none overflow-y-auto ${
+        className={`${viewportPosClass} text-white p-6 flex flex-col items-center justify-center select-none overflow-y-auto ${
           isClassic
             ? "bg-gradient-to-b from-[#24272c] via-[#1a1c20] to-[#101114]"
             : "bg-gradient-to-b from-[#080d24] via-[#0e173b] to-[#040714]"
@@ -441,7 +453,7 @@ export default function PlayerPad({
 
   if (join && !join.ok) {
     return (
-      <div className="fixed inset-0 w-full h-full min-h-screen bg-gradient-to-b from-[#080d24] via-[#0e173b] to-[#040714] text-white p-6 flex flex-col items-center justify-center gap-4">
+      <div className={`${viewportPosClass} bg-gradient-to-b from-[#080d24] via-[#0e173b] to-[#040714] text-white p-6 flex flex-col items-center justify-center gap-4`}>
         <div className="text-rose-300 text-lg text-center font-bold">{join.error}</div>
         <div className="flex items-center gap-4 mt-2">
           <button
@@ -461,7 +473,7 @@ export default function PlayerPad({
 
   if (!state || join?.seatId == null) {
     return (
-      <div className="fixed inset-0 w-full h-full min-h-screen bg-gradient-to-b from-[#080d24] via-[#0e173b] to-[#040714] text-sky-200 flex items-center justify-center p-8 text-lg font-bold">
+      <div className={`${viewportPosClass} bg-gradient-to-b from-[#080d24] via-[#0e173b] to-[#040714] text-sky-200 flex items-center justify-center p-8 text-lg font-bold`}>
         Đang kết nối…
       </div>
     );
@@ -482,7 +494,7 @@ export default function PlayerPad({
 
     if (!isPending && me?.playerKey !== token) {
       return (
-        <div className="fixed inset-0 w-full h-full min-h-screen bg-gradient-to-b from-[#1a0505] via-[#2d0a0a] to-[#0a0202] text-white p-6 flex flex-col items-center justify-center gap-6 text-center select-none animate-fade-in">
+        <div className={`${viewportPosClass} bg-gradient-to-b from-[#1a0505] via-[#2d0a0a] to-[#0a0202] text-white p-6 flex flex-col items-center justify-center gap-6 text-center select-none animate-fade-in`}>
           <div className="w-20 h-20 rounded-full bg-rose-500/20 border-2 border-rose-500/50 flex items-center justify-center text-4xl shadow-xl shadow-rose-950/50">
             ⚠️
           </div>
@@ -512,7 +524,7 @@ export default function PlayerPad({
 
     return (
       <div
-        className={`fixed inset-0 w-full h-full min-h-screen text-white p-6 flex flex-col items-center justify-center select-none animate-fade-in ${
+        className={`${viewportPosClass} text-white p-6 flex flex-col items-center justify-center select-none animate-fade-in ${
           isClassic
             ? "bg-gradient-to-b from-[#24272c] via-[#1a1c20] to-[#101114]"
             : "bg-gradient-to-b from-[#080d24] via-[#0e173b] to-[#040714]"
@@ -613,7 +625,7 @@ export default function PlayerPad({
 
   return (
     <div
-      className={`fixed inset-0 w-full h-full overflow-hidden text-white ${
+      className={`${mainViewportPosClass} overflow-hidden text-white ${
         isSandboxMode ? "p-1.5 gap-1" : "p-2 sm:p-3 gap-2"
       } flex flex-col justify-between select-none relative ${
         isClassic

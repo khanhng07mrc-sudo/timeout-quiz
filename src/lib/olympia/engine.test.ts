@@ -4859,6 +4859,38 @@ test("VCNV HostConsole layout, eliminatedSeats TTS filter, 15s center cue, stati
   assert.ok(ledSrc.includes("const periodicDue = isPracticeCountdown &&"), "Right LED screen must stay static when idle");
 });
 
+test("Sandbox instant seat switch (<PlayerPad embedded />) and manual sandbox:randomBuzz helper", () => {
+  const g = game("O26", ["vcnv"], 4);
+  act(g, "game:start", {}, 1000);
+  act(g, "intro:skip", {}, 1100);
+  act(g, "banner:skip", {}, 1200);
+  act(g, "vcnv:showGrid", {}, 1300);
+  // Eliminate seats 0 and 1 via wrong CNV so only seats 2 and 3 remain eligible
+  g.playerBuzz(0, 1400);
+  act(g, "vcnv:wrongCNV", { seat: 0 }, 1500);
+  g.playerBuzz(1, 1600);
+  act(g, "vcnv:wrongCNV", { seat: 1 }, 1700);
+  const res1 = g.hostAction({ type: "sandbox:randomBuzz" }, 1800) as any;
+  assert.equal(res1.ok, true);
+  assert.ok(res1.seatId === 2 || res1.seatId === 3, `Expected seat 2 or 3, got ${res1.seatId}`);
+  const res2 = g.hostAction({ type: "sandbox:randomBuzz" }, 1900) as any;
+  assert.equal(res2.ok, true);
+  assert.equal(res2.seatId, res1.seatId === 2 ? 3 : 2, "Second randomBuzz must pick remaining eligible seat");
+  const res3 = g.hostAction({ type: "sandbox:randomBuzz" }, 2000);
+  assert.equal(res3.ok, false, "Should fail when no eligible seats remain in VCNV");
+
+  // bellTestMode allows randomBuzz even when not in active question
+  act(g, "bell:toggleTest", {}, 2100);
+  const testBuzz = g.hostAction({ type: "sandbox:randomBuzz" }, 2200) as any;
+  assert.equal(testBuzz.ok, true);
+
+  const sandboxSrc = fs.readFileSync(path.resolve(process.cwd(), "src/app/admin/sandbox/page.tsx"), "utf-8");
+  assert.ok(!sandboxSrc.includes("<iframe\n                  key={olympiaActiveSeat}"), "Sandbox must not remount iframe on seat switch");
+  assert.ok(sandboxSrc.includes("embedded={true}") && sandboxSrc.includes("handleSandboxRandomBuzz"), "Sandbox must embed PlayerPad and expose random buzz button");
+  const hooksSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/hooks.ts"), "utf-8");
+  assert.ok(hooksSrc.includes("Re-join in place on the existing Socket.IO connection"), "useOlympiaSocket must keep socket alive across seat switches");
+});
+
 // Import Smart TTS test suite
 import "./tts.test";
 

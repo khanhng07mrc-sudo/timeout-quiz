@@ -109721,6 +109721,7 @@ var OlympiaGame = class _OlympiaGame {
         vd.onStage = false;
         vd.onStageAt = null;
         vd.phase = "seatDone";
+        vd.practiceTimerActive = false;
         vd.hopeStarActive = false;
         vd.deductedOnSteal = false;
         vd.lastVerdict = null;
@@ -109735,12 +109736,47 @@ var OlympiaGame = class _OlympiaGame {
         return OK;
       }
       case "vd:practiceTimer": {
-        if (vd.phase !== "thinking") return fail("Kh\xF4ng c\xF3 c\xE2u h\u1ECFi \u0111ang ch\u1EDD");
-        if (timerRunning(vd.timer)) pauseTimer(vd.timer, now);
-        else {
-          startTimer(vd.timer, now);
-          const s = Math.round(vd.timer.totalMs / 1e3);
-          this.cue(`4_VeDich/${s}s_practice`, "bgm");
+        const isThinking = vd.phase === "thinking";
+        const isStealerAnswering = vd.phase === "stealing" && vd.steal?.buzzedSeat != null;
+        if (!isThinking && !isStealerAnswering) {
+          return fail("Ch\u1EC9 b\u1EA5m T\xEDnh gi\u1EDD th\u1EF1c h\xE0nh khi \u0111ang ch\u1EDD tr\u1EA3 l\u1EDDi ho\u1EB7c \u0111\xE3 c\xF3 th\xED sinh b\u1EA5m chu\xF4ng");
+        }
+        const pts = vd.current?.points ?? 20;
+        const isS22Q1 = st.rulesetId === "O22" && (st.o22Quarter ?? 1) === 1;
+        const resolvePracticeMs = (stealer) => {
+          if (stealer) {
+            if (pts <= 10) return 15e3;
+            if (isS22Q1) return pts >= 40 ? 4e4 : 2e4;
+            return pts >= 30 ? 4e4 : 2e4;
+          }
+          if (pts <= 10) return 2e4;
+          if (isS22Q1) return pts >= 40 ? 6e4 : 3e4;
+          return pts >= 30 ? 6e4 : 3e4;
+        };
+        if (isThinking) {
+          if (timerRunning(vd.timer)) {
+            pauseTimer(vd.timer, now);
+          } else {
+            if (!vd.practiceTimerActive) {
+              vd.timer = mkTimer(resolvePracticeMs(false));
+            }
+            vd.practiceTimerActive = true;
+            startTimer(vd.timer, now);
+            const s = Math.round(vd.timer.totalMs / 1e3);
+            this.cue(`4_VeDich/${s}s_practice`, "bgm");
+          }
+        } else if (vd.steal) {
+          if (timerRunning(vd.steal.timer)) {
+            pauseTimer(vd.steal.timer, now);
+          } else {
+            if (!vd.practiceTimerActive) {
+              vd.steal.timer = mkTimer(resolvePracticeMs(true));
+            }
+            vd.practiceTimerActive = true;
+            startTimer(vd.steal.timer, now);
+            const s = Math.round(vd.steal.timer.totalMs / 1e3);
+            this.cue(`4_VeDich/${s}s_practice`, "bgm");
+          }
         }
         return OK;
       }
@@ -109752,6 +109788,7 @@ var OlympiaGame = class _OlympiaGame {
         vd.phase = vd.packages[vd.order[idx]] ? "packageReady" : "idle";
         vd.qIdx = -1;
         vd.current = null;
+        vd.practiceTimerActive = false;
         vd.hopeStarActive = false;
         vd.deductedOnSteal = false;
         vd.lastVerdict = null;
@@ -109781,22 +109818,13 @@ var OlympiaGame = class _OlympiaGame {
           this.recordOpenedQuestion(vd.current.q.q);
         }
         vd.phase = "thinking";
+        vd.practiceTimerActive = false;
         let thinkDuration = rs.thinkMs[String(vd.current.points)] ?? 15e3;
-        const isPractice = vd.current?.q?.type === "practice" || vd.current?.q?.questionType === "practice";
-        if (isPractice) {
-          const isS22Q1 = st.rulesetId === "O22" && (st.o22Quarter ?? 1) === 1;
-          if (isS22Q1) {
-            thinkDuration = vd.current.points >= 40 ? 6e4 : 3e4;
-          } else {
-            thinkDuration = vd.current.points >= 30 ? 6e4 : 3e4;
-          }
-        } else {
-          const qType = vd.current.q?.type || vd.current.q?.questionType;
-          if (qType === "arrange" || qType === "match") {
-            const itemsCount = vd.current.q?.items?.length || 5;
-            const mult = vd.current.points === 10 ? 3 : vd.current.points === 20 ? 4 : vd.current.points === 30 ? 6 : 10;
-            thinkDuration = mult * itemsCount * 1e3;
-          }
+        const qType = vd.current.q?.type || vd.current.q?.questionType;
+        if (qType === "arrange" || qType === "match") {
+          const itemsCount = vd.current.q?.items?.length || 5;
+          const mult = vd.current.points === 10 ? 3 : vd.current.points === 20 ? 4 : vd.current.points === 30 ? 6 : 10;
+          thinkDuration = mult * itemsCount * 1e3;
         }
         vd.timer = mkTimer(thinkDuration);
         vd.steal = null;
@@ -109811,6 +109839,11 @@ var OlympiaGame = class _OlympiaGame {
         if (vd.phase !== "thinking") return fail("Kh\xF4ng c\xF3 c\xE2u h\u1ECFi \u0111ang ch\u1EDD");
         if (timerRunning(vd.timer)) pauseTimer(vd.timer, now);
         else {
+          if (vd.practiceTimerActive) {
+            const normalMs = rs.thinkMs[String(vd.current?.points ?? 20)] ?? 15e3;
+            vd.timer = mkTimer(normalMs);
+          }
+          vd.practiceTimerActive = false;
           startTimer(vd.timer, now);
           const s = Math.round(vd.timer.totalMs / 1e3);
           this.cue(`4_VeDich/${s}s_tick`, "bgm");
@@ -109855,6 +109888,7 @@ var OlympiaGame = class _OlympiaGame {
           verdict: "correct",
           scoreChanges: { [owner]: delta }
         });
+        vd.practiceTimerActive = false;
         vd.hopeStarActive = false;
         vd.phase = "result";
         vd.lastVerdict = "correct";
@@ -109887,6 +109921,7 @@ var OlympiaGame = class _OlympiaGame {
           verdict: "wrong",
           note: `${this.seatName(owner)} tr\u1EA3 l\u1EDDi ch\u01B0a ch\xEDnh x\xE1c (Ch\u1EDD m\u1EDF quy\u1EC1n b\u1EA5m chu\xF4ng c\u01B0\u1EDBp \u0111i\u1EC3m).`
         });
+        vd.practiceTimerActive = false;
         vd.phase = "result";
         vd.lastVerdict = "wrong";
         this.cue("4_VeDich/wrong");
@@ -109897,30 +109932,17 @@ var OlympiaGame = class _OlympiaGame {
         const okPhase = vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result" && vd.lastVerdict === "wrong";
         if (!okPhase) return fail("Ch\u1EC9 m\u1EDF c\u01B0\u1EDBp \u0111i\u1EC3m sau khi th\xED sinh tr\u1EA3 l\u1EDDi sai/h\u1EBFt gi\u1EDD");
         pauseTimer(vd.timer, now);
+        vd.practiceTimerActive = false;
         if (vd.hopeStarActive && !vd.deductedOnSteal) {
           this.addScore(owner, -cur.points);
           vd.deductedOnSteal = true;
         }
-        const isPractice = cur.q?.type === "practice" || cur.q?.questionType === "practice";
-        let stealMs = rs.stealMs;
-        if (isPractice) {
-          const isS22Q1 = st.rulesetId === "O22" && (st.o22Quarter ?? 1) === 1;
-          if (isS22Q1) {
-            stealMs = cur.points >= 40 ? 4e4 : 2e4;
-          } else {
-            stealMs = cur.points >= 30 ? 4e4 : 2e4;
-          }
-        }
-        const t = mkTimer(stealMs);
+        const t = mkTimer(rs.stealMs);
         startTimer(t, now);
         vd.steal = { timer: t, open: true, buzzedSeat: null };
         vd.phase = "stealing";
         vd.lastVerdict = null;
-        if (isPractice) {
-          this.cue(`4_VeDich/${Math.round(stealMs / 1e3)}s_practice`, "bgm");
-        } else {
-          this.cue("4_VeDich/5s_steal", "bgm");
-        }
+        this.cue("4_VeDich/5s_steal", "bgm");
         return OK;
       }
       case "vd:closeSteal": {
@@ -109931,6 +109953,7 @@ var OlympiaGame = class _OlympiaGame {
           vd.steal.open = false;
           vd.steal.buzzedSeat = null;
         }
+        vd.practiceTimerActive = false;
         vd.phase = "result";
         vd.lastVerdict = "noSteal";
         vd.hopeStarActive = false;

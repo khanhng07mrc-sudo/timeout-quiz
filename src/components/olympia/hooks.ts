@@ -1758,7 +1758,7 @@ export function useOlympiaAudio(
           if (nearest !== sec) altSound = `4_VeDich/${nearest}s_tick`;
         } else if (vdPracticeMatch) {
           const sec = Number(vdPracticeMatch[1]);
-          const valid = [20, 30, 40, 60];
+          const valid = [15, 20, 30, 40, 60];
           const nearest = valid.reduce((prev, cur) => (Math.abs(cur - sec) < Math.abs(prev - sec) ? cur : prev), valid[0]);
           if (nearest !== sec) altSound = `4_VeDich/${nearest}s_practice`;
         }

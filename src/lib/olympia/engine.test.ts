@@ -4891,6 +4891,54 @@ test("Sandbox instant seat switch (<PlayerPad embedded />) and manual sandbox:ra
   assert.ok(hooksSrc.includes("Re-join in place on the existing Socket.IO connection"), "useOlympiaSocket must keep socket alive across seat switches");
 });
 
+test("Về Đích manual practice timer (10pt=20s/15s, 20pt=30s/20s, 30pt=60s/40s), 5s steal lock, and 3D flip clock alignment", () => {
+  const g = game("O21", ["veDich"], 4);
+  act(g, "game:start", {}, 1000);
+  act(g, "intro:skip", {}, 1100);
+  act(g, "banner:skip", {}, 1200);
+  act(g, "vd:showPackageGraphic", {}, 1250);
+  act(g, "vd:confirmPackage", { points: [10, 20, 30] }, 1300);
+
+  // Q1 (10pt) even if marked type: "practice" must start with normal 10s thinking and practiceTimerActive=false
+  const owner = g.state.veDich!.order[0];
+  (g.state.veDich!.packages[owner][0].q as any).type = "practice";
+  act(g, "vd:startQuestion", {}, 1400);
+  assert.equal(g.state.veDich!.practiceTimerActive, false);
+  assert.equal(g.state.veDich!.timer.totalMs, 10000);
+
+  // Normal vd:timer keeps practiceTimerActive=false
+  act(g, "vd:timer", {}, 1500);
+  assert.equal(g.state.veDich!.practiceTimerActive, false);
+  assert.equal(g.state.cue?.sound, "4_VeDich/10s_tick");
+  act(g, "vd:timer", {}, 1600); // pause
+
+  // Manual vd:practiceTimer on 10pt thinking -> 20s practice
+  act(g, "vd:practiceTimer", {}, 1700);
+  assert.equal(g.state.veDich!.practiceTimerActive, true);
+  assert.equal(g.state.veDich!.timer.totalMs, 20000);
+  assert.equal(g.state.cue?.sound, "4_VeDich/20s_practice");
+
+  // vd:openSteal ALWAYS runs 5s_steal and clears practiceTimerActive
+  act(g, "vd:wrong", {}, 1800);
+  act(g, "vd:openSteal", {}, 1900);
+  assert.equal(g.state.veDich!.practiceTimerActive, false);
+  assert.equal(g.state.veDich!.steal!.timer.totalMs, 5000);
+  assert.equal(g.state.cue?.sound, "4_VeDich/5s_steal");
+
+  // Stealer buzzes on 10pt -> manual vd:practiceTimer -> 15s practice
+  const stealer = g.state.veDich!.order[1];
+  assert.equal(g.playerBuzz(stealer, 2000).ok, true);
+  act(g, "vd:practiceTimer", {}, 2100);
+  assert.equal(g.state.veDich!.practiceTimerActive, true);
+  assert.equal(g.state.veDich!.steal!.timer.totalMs, 15000);
+  assert.equal(g.state.cue?.sound, "4_VeDich/15s_practice");
+
+  // Flip clock alignment & manual-only gate in CentralLedWall.tsx
+  const ledSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/CentralLedWall.tsx"), "utf-8");
+  assert.ok(ledSrc.includes("const activeFlip = shouldFlip && isFlipping;"), "Flip clock must only show nextDigit on lower half during activeFlip");
+  assert.ok(!ledSrc.includes('vd?.current?.q?.type === "practice"'), "CentralLedWall must not auto-trigger flip clock from q.type === practice");
+});
+
 // Import Smart TTS test suite
 import "./tts.test";
 

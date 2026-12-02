@@ -1653,15 +1653,16 @@ function render3DFlipClockToCanvas(
     const cardCy = cardY + cardH / 2;
     const halfH = cardH / 2;
 
-    // Card Base Background
+    // Card Base Background + outer rounded clip
     ctx.save();
-    ctx.fillStyle = "#090e1a"; // Dark charcoal navy
     ctx.beginPath();
     ctx.roundRect(cardX, cardY, cardW, cardH, 12);
+    ctx.fillStyle = "#090e1a"; // Dark charcoal navy
     ctx.fill();
     ctx.strokeStyle = "rgba(245, 158, 11, 0.4)";
     ctx.lineWidth = 2;
     ctx.stroke();
+    ctx.clip();
 
     // Digit Font Setup
     const fontSize = Math.round(cardH * 0.72);
@@ -1669,7 +1670,9 @@ function render3DFlipClockToCanvas(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
-    // ── Static Lower Half (shows nextDigit when flipping, or currDigit when resting) ──
+    const activeFlip = shouldFlip && isFlipping;
+
+    // ── Static Lower Half (shows nextDigit ONLY during active flip, else currDigit) ──
     ctx.save();
     ctx.beginPath();
     ctx.rect(cardX, cardCy, cardW, halfH);
@@ -1677,7 +1680,7 @@ function render3DFlipClockToCanvas(
     ctx.fillStyle = "#ffffff";
     ctx.shadowColor = "rgba(0, 0, 0, 0.8)";
     ctx.shadowBlur = 10;
-    ctx.fillText(String(shouldFlip ? nextDigit : currDigit), cardCx, cardCy);
+    ctx.fillText(String(activeFlip ? nextDigit : currDigit), cardCx, cardCy);
     ctx.restore();
 
     // ── Static Upper Half (shows currDigit before flip completes) ──
@@ -2426,13 +2429,13 @@ export function renderLedScreenToCanvas(
   // 1. Render Vibrant Blue/Red Crossfade Gradient Background with diagonal sheen
   renderVibrantBlueGradientWithSheen(ctx, width, height, fadeProgress, timeSec);
 
-  // 2. Check for Về Đích 3D flip clock countdown (practical question active timer)
+  // 2. Check for Về Đích 3D flip clock countdown (only when Host manually triggers practice timer)
   const vd = state?.veDich;
   const isPracticeCountdown = Boolean(
     state?.currentRound === "veDich" &&
-      vd?.current?.q?.type === "practice" &&
+      vd?.practiceTimerActive &&
       ((vd.phase === "thinking" && vd.timer?.startedAt) ||
-        (vd.phase === "stealing" && vd.steal?.timer?.startedAt))
+        (vd.phase === "stealing" && vd.steal?.buzzedSeat != null && vd.steal?.timer?.startedAt))
   );
 
   const resolvedMode = resolveRightScreenDisplayMode(state);
@@ -4009,13 +4012,13 @@ export function CentralLedWall({
     }
 
     // Throttle Stage Right Screen & Vertical Totem updates:
-    // Keep Right LED Screen & Totem static when idle; only run periodic 30 FPS redraws during active 3D flip-clock countdowns.
+    // Keep Right LED Screen & Totem static when idle; only run periodic 30 FPS redraws during active manual practice countdowns.
     const vd = dState?.veDich;
     const isPracticeCountdown = Boolean(
       dState?.currentRound === "veDich" &&
-      vd?.current?.q?.type === "practice" && (
+      vd?.practiceTimerActive && (
         (vd.phase === "thinking" && vd.timer?.startedAt) ||
-        (vd.phase === "stealing" && vd.steal?.timer?.startedAt)
+        (vd.phase === "stealing" && vd.steal?.buzzedSeat != null && vd.steal?.timer?.startedAt)
       )
     );
     const screenInterval = isPracticeCountdown ? 0.033 : quality === "LIGHT" ? 0.400 : 0.300;

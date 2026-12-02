@@ -520,6 +520,7 @@ export interface VeDichState {
   qIdx: number;
   current: { points: number; q: VeDichQuestion } | null;
   timer: TimerState;
+  practiceTimerActive?: boolean;
   steal: { timer: TimerState; open: boolean; buzzedSeat: number | null } | null;
   hopeStarUsed: number[];
   hopeStarActive: boolean;

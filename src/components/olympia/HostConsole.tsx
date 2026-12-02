@@ -4793,7 +4793,11 @@ function VeDichDeck({
             <button
               type="button"
               onClick={() => call("vd:practiceTimer")}
-              className="py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-bold shadow uppercase cursor-pointer"
+              className={`py-2.5 rounded-xl text-xs font-bold shadow uppercase cursor-pointer border transition ${
+                vd.practiceTimerActive
+                  ? "bg-amber-600 hover:bg-amber-500 text-white border-amber-300 ring-2 ring-amber-400/50"
+                  : "bg-slate-700 hover:bg-slate-600 text-slate-300 border-transparent"
+              }`}
             >
               Tính Giờ Thực Hành
             </button>

@@ -4008,8 +4008,8 @@ export function CentralLedWall({
       }
     }
 
-    // Throttle Stage Right Screen & Vertical Totem periodic animations; also commit immediate delayed updates
-    const isIdle = isPreMatchIdle(dState);
+    // Throttle Stage Right Screen & Vertical Totem updates:
+    // Keep Right LED Screen & Totem static when idle; only run periodic 30 FPS redraws during active 3D flip-clock countdowns.
     const vd = dState?.veDich;
     const isPracticeCountdown = Boolean(
       dState?.currentRound === "veDich" &&
@@ -4019,7 +4019,7 @@ export function CentralLedWall({
       )
     );
     const screenInterval = isPracticeCountdown ? 0.033 : quality === "LIGHT" ? 0.400 : 0.300;
-    const periodicDue = (isIdle || isPracticeCountdown) && t - lastScreenFrameRef.current >= screenInterval;
+    const periodicDue = isPracticeCountdown && t - lastScreenFrameRef.current >= screenInterval;
     if (rightNeedsRedrawRef.current || periodicDue) {
       if (periodicDue) lastScreenFrameRef.current = t;
       const forceRightRedraw = rightNeedsRedrawRef.current;
@@ -4032,7 +4032,7 @@ export function CentralLedWall({
             logoImageRef.current,
             dFade,
             dState,
-            t
+            isPracticeCountdown ? t : 0
           );
           textureRef.current.needsUpdate = true;
         }

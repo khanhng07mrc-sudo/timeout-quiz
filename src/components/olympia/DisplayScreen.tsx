@@ -2261,7 +2261,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           interruptDelayMs: 450,
         });
       } else {
-        smoothStopOlympiaTTS(30);
+        smoothStopOlympiaTTS(30, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
       }
     } else if (bells.length < prevCnvBellsLenRef.current) {
       prevCnvBellsLenRef.current = bells.length;
@@ -2346,7 +2346,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           });
         }
       } else {
-        smoothStopOlympiaTTS(30);
+        smoothStopOlympiaTTS(30, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
       }
     }
     prevBuzzKeyRef.current = currentBuzzKey;
@@ -2374,16 +2374,18 @@ export default function DisplayScreen({ code }: { code: string }) {
         const targetAns = state.vcnv.currentRow === 4
           ? state.vcnv.centerQuestion?.a
           : state.vcnv.rows[state.vcnv.currentRow]?.answer;
-        const subs = state.seats.map((s, idx) => ({
-          seat: idx,
-          name: s.name || `Thí sinh ${idx + 1}`,
-          answer: state.vcnv?.answers?.[idx]?.text || "",
-          noAnswer: !state.vcnv?.answers?.[idx]?.text,
+        const elimSet = new Set(state.vcnv?.eliminatedSeats || []);
+        const eligibleSeats = activeSeats(state).filter((s) => !elimSet.has(s.id));
+        const subs = eligibleSeats.map((s) => ({
+          seat: s.id,
+          name: s.name || `Thí sinh ${s.id + 1}`,
+          answer: state.vcnv?.answers?.[s.id]?.text || "",
+          noAnswer: !state.vcnv?.answers?.[s.id]?.text,
         }));
         const groups = groupContestantAnswers(subs, targetAns);
         const commentary = generateGroupedAnswerCommentary(groups, {
           round: "vcnv",
-          totalContestants: state.seats.length || 4,
+          totalContestants: eligibleSeats.length || 4,
         });
         if (commentary) {
           const vcnvHost = resolveTurnHosts("vcnv", state.vcnv.currentRow).readingHost;
@@ -2502,7 +2504,9 @@ export default function DisplayScreen({ code }: { code: string }) {
       const g = state.vcnv.lastRowGrade;
       if (g.seq > prevVcnvRowGradeSeqRef.current) {
         prevVcnvRowGradeSeqRef.current = g.seq;
-        const entries = activeSeats(state).map((s) => ({
+        const elimSet = new Set(state.vcnv.eliminatedSeats || []);
+        const eligibleSeats = activeSeats(state).filter((s) => !elimSet.has(s.id));
+        const entries = eligibleSeats.map((s) => ({
           seatId: s.id,
           name: s.name || `Thí sinh ${s.id + 1}`,
           points: g.awardedSeats.includes(s.id) ? g.pointsEach : 0,
@@ -2511,13 +2515,25 @@ export default function DisplayScreen({ code }: { code: string }) {
           round: "vcnv",
           rowIdx: g.row,
         });
+        const vcnvHosts = resolveTurnHosts("vcnv", g.row);
         if (scoreAnnouncement) {
-          const vcnvHost = resolveTurnHosts("vcnv", g.row).readingHost;
           speakOlympiaTTS(scoreAnnouncement, {
             round: "vcnv",
-            role: vcnvHost,
+            role: vcnvHosts.readingHost,
             segment: "result",
             rowIdx: g.row,
+            season: effectiveAudioSeason,
+            queueAfterActive: true,
+          });
+        }
+        if (g.row === 4 && !state.vcnv.solvedBy && eligibleSeats.length > 0) {
+          const final15sText =
+            "Câu hỏi ở ô trung tâm đã hoàn thành. Các bạn thí sinh còn lại sẽ có 15 giây cuối cùng để đưa ra từ khóa cho Chướng ngại vật mà các bạn đang nghĩ tới. Thời gian bắt đầu!";
+          speakOlympiaTTS(final15sText, {
+            round: "vcnv",
+            role: vcnvHosts.coHost,
+            segment: "round_transition",
+            rowIdx: 4,
             season: effectiveAudioSeason,
             queueAfterActive: true,
           });
@@ -2568,7 +2584,7 @@ export default function DisplayScreen({ code }: { code: string }) {
       const vKey = `kd-${segIdx}-${state.khoiDong.qIdx}-${state.khoiDong.lastVerdict}`;
       if (vKey !== prevVerdictRef.current) {
         prevVerdictRef.current = vKey;
-        smoothStopOlympiaTTS(20);
+        smoothStopOlympiaTTS(20, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
         if (state.khoiDong.lastVerdict === "correct") {
           speakOlympiaResult(true, state.khoiDong.current?.a, {
             season: effectiveAudioSeason,
@@ -2638,7 +2654,7 @@ export default function DisplayScreen({ code }: { code: string }) {
       const vKey = `vd-${vd.turnIdx}-${vd.qIdx}-${verdict}`;
       if (vKey !== prevVerdictRef.current) {
         prevVerdictRef.current = vKey;
-        smoothStopOlympiaTTS(20);
+        smoothStopOlympiaTTS(20, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
         const ownerSeat = vd.order[vd.turnIdx];
         const ownerName = state.seats[ownerSeat]?.name || `Thí sinh ${ownerSeat + 1}`;
         const stealerSeat = vd.steal?.buzzedSeat;
@@ -2701,7 +2717,7 @@ export default function DisplayScreen({ code }: { code: string }) {
       const vKey = `chp-${state.cauHoiPhu.qIdx}-${state.cauHoiPhu.buzzedSeat}`;
       if (vKey !== prevVerdictRef.current) {
         prevVerdictRef.current = vKey;
-        smoothStopOlympiaTTS(20);
+        smoothStopOlympiaTTS(20, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
         speakOlympiaResult(true, undefined, { season: effectiveAudioSeason, round: "cauHoiPhu" });
       }
     }
@@ -2749,12 +2765,15 @@ export default function DisplayScreen({ code }: { code: string }) {
   }
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const isVcnvReveal = state.currentRound === "vcnv" && Boolean(state.vcnv?.answersRevealed);
+  const isVcnvReveal = state.currentRound === "vcnv" && Boolean(state.vcnv?.answersRevealed) && !state.summaryState?.active && !state.showStageGraphics;
   const isTangTocReveal =
     state.currentRound === "tangToc" &&
     (state.tangToc?.phase === "ranking" || state.tangToc?.phase === "graded");
   const isTangTocQuestion = state.currentRound === "tangToc" && state.tangToc?.phase === "question";
-  const isVcnvFullscreen = state.currentRound === "vcnv";
+  const isVcnvFullscreen =
+    state.currentRound === "vcnv" &&
+    !state.summaryState?.active &&
+    !state.showStageGraphics;
 
   const showFullscreen =
     isVcnvReveal ||

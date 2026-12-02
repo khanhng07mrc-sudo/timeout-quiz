@@ -4821,6 +4821,44 @@ test("kd:blank preserves active buzzer, Graphic summary syncs overlayMode & per-
   assert.ok(dsSrc.includes("hadPackageGridThisTurnRef"), "VeDich must reuse single V3 outer arrow shell without firing a second arrow pair");
 });
 
+test("VCNV HostConsole layout, eliminatedSeats TTS filter, 15s center cue, static Right LED, and VCNV->Summary studio reset", () => {
+  const g = game("O26", ["vcnv", "tangToc"], 4);
+  act(g, "game:start", {}, 1000);
+  act(g, "intro:skip", {}, 1100);
+  act(g, "banner:skip", {}, 1200);
+  act(g, "vcnv:showGrid", {}, 1300);
+  act(g, "vcnv:selectRow", { row: 0 }, 1400);
+  act(g, "vcnv:timer", {}, 1500);
+  act(g, "vcnv:reveal", {}, 1600);
+  act(g, "vcnv:correct", { seats: [0] }, 1700);
+  // Open remaining rows & center to allow summary:start after VCNV
+  for (let r = 1; r < 4; r++) {
+    act(g, "vcnv:selectRow", { row: r }, 1800 + r * 100);
+    act(g, "vcnv:wrong", {}, 1850 + r * 100);
+  }
+  act(g, "vcnv:selectRow", { row: 4, force: true }, 2300);
+  act(g, "vcnv:timer", {}, 2350);
+  act(g, "vcnv:reveal", {}, 2400);
+  assert.equal(g.state.vcnv!.answersRevealed, true);
+  act(g, "vcnv:revealAll", {}, 2450);
+  act(g, "summary:start", { mode: "graphic", isFullscreen: false }, 2500);
+  assert.equal(g.state.summaryState?.active, true);
+  assert.equal(g.state.showStageGraphics, true, "summary:start from VCNV must return studio to initial graphics state");
+  assert.equal(g.state.vcnv!.answersRevealed, false, "summary:start from VCNV must close VCNV answer overlay");
+  assert.equal(g.state.vcnv!.phase, "grid", "summary:start from VCNV must reset VCNV phase to grid");
+
+  const hostSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/HostConsole.tsx"), "utf-8");
+  assert.ok(!hostSrc.includes("speakVcnvCorrect") && !hostSrc.includes("speakVcnvElimination"), "HostConsole must not double-speak CNV TTS");
+  assert.ok(hostSrc.includes("md:col-span-2 space-y-2 border-t border-white/10 pt-3"), "VCNV bell box must span full width horizontally");
+
+  const dsSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf-8");
+  assert.ok(dsSrc.includes("15 giây cuối cùng để đưa ra từ khóa cho Chướng ngại vật"), "DisplayScreen must announce 15s final cue after center question");
+  assert.ok(dsSrc.includes("!state.summaryState?.active &&"), "DisplayScreen must close VCNV fullscreen when summary starts");
+
+  const ledSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/CentralLedWall.tsx"), "utf-8");
+  assert.ok(ledSrc.includes("const periodicDue = isPracticeCountdown &&"), "Right LED screen must stay static when idle");
+});
+
 // Import Smart TTS test suite
 import "./tts.test";
 

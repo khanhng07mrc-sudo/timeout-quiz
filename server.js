@@ -107700,6 +107700,13 @@ var OlympiaGame = class _OlympiaGame {
         st.introTimer = null;
         st.showScoreboard = false;
         st.studioCameraManual = false;
+        if (st.currentRound === "vcnv" && st.vcnv) {
+          st.showStageGraphics = true;
+          st.vcnv.answersRevealed = false;
+          if (st.vcnv.phase !== "grid") {
+            st.vcnv.phase = "grid";
+          }
+        }
         if (st.awardsState?.active) {
           st.awardsState.active = false;
         }

@@ -2026,7 +2026,17 @@ export function computeBoundaryStopDelayMs(
  * - HTMLAudioElement: fades volume / pauses at next word boundary
  * - Web Speech: waits for next `onboundary` or computed boundary delay before cancel
  */
-export function smoothStopOlympiaTTS(fadeMs: number = 45, maxWaitMs: number = 160): number {
+export function smoothStopOlympiaTTS(
+  fadeMs: number = 45,
+  maxWaitMs: number = 160,
+  options?: { onlySegments?: TTSSegment[] }
+): number {
+  if (
+    options?.onlySegments &&
+    (!activePlaybackSegment || !options.onlySegments.includes(activePlaybackSegment))
+  ) {
+    return 0;
+  }
   playbackEpoch++;
   activePlaybackPromise = null;
   pendingIntroBridgeCount = 0;

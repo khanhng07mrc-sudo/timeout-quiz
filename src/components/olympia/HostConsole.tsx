@@ -22,8 +22,6 @@ import {
   cancelTTS,
   speakHostStealCall,
   cancelDramaticStealCall,
-  speakVcnvCorrect,
-  speakVcnvElimination,
   playTestMCVoices,
   unlockOlympiaTTS,
 } from "@/lib/olympia/tts";
@@ -3576,7 +3574,6 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
   const v = state.vcnv!;
   const [selectedCnvSeat, setSelectedCnvSeat] = useState<number | null>(v.bells?.[0]?.seat ?? null);
   const [showClearBellsModal, setShowClearBellsModal] = useState(false);
-  const [isCnvJudgingPending, setIsCnvJudgingPending] = useState(false);
 
   // Strictly sync selectedCnvSeat with active v.bells: only contestants with an active CNV bell can be selected
   useEffect(() => {
@@ -3591,9 +3588,6 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
     selectedCnvSeat != null && v.bells?.some((b) => b.seat === selectedCnvSeat)
       ? selectedCnvSeat
       : (v.bells?.[0]?.seat ?? null);
-
-  const activeSeatObj = activeCnvSeat != null ? state.seats[activeCnvSeat] : null;
-  const activeSeatName = activeSeatObj ? (activeSeatObj.name || `Thí sinh ${activeCnvSeat + 1}`) : "";
 
   const kwLen = v.keywordLength ?? (v.keyword ? v.keyword.replace(/\s+/g, "").length : 0);
 
@@ -3723,7 +3717,7 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         {/* Left: Mở Các Hàng Ngang & Hàng 1..4, Trung Tâm */}
         <div className="space-y-1.5">
           <button
@@ -3940,20 +3934,19 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
           </div>
         </div>
 
-        {/* Right: Chướng Ngại Vật bell & CNV grading */}
-        <div className="space-y-2 border-l border-white/10 pl-2.5">
-          <div className="flex items-center justify-between text-[11px] px-1 py-1 border-b border-amber-500/20">
-            <span className="font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+        {/* Bottom full-width: Chướng Ngại Vật bell & CNV grading */}
+        <div className="md:col-span-2 space-y-2 border-t border-white/10 pt-3">
+          <div className="flex items-center justify-between gap-2 text-[11px] px-1 py-1 border-b border-amber-500/20">
+            <span className="font-black text-amber-300 uppercase tracking-wider flex items-center gap-1.5 whitespace-nowrap">
               <span>🔔</span>
               <span>TÍN HIỆU CHUÔNG CNV ({v.bells?.length || 0})</span>
             </span>
-            <span className="text-[10px] text-slate-400 font-medium">
+            <span className="text-[10px] text-slate-400 font-medium whitespace-nowrap">
               Bấm trước ➜ sau
             </span>
           </div>
 
           <div className="space-y-1.5">
-
             {v.bells && v.bells.length > 0 ? (
               <div className="space-y-1.5 max-h-48 overflow-y-auto pr-0.5">
                 {v.bells.map((b, idx) => {
@@ -3969,33 +3962,31 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
                     <div
                       key={`${b.seat}-${idx}`}
                       onClick={() => setSelectedCnvSeat(b.seat)}
-                      className={`flex items-center justify-between p-2 rounded-lg border cursor-pointer transition select-none ${
+                      className={`flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 px-2.5 py-2 rounded-lg border cursor-pointer transition select-none ${
                         isSelected
                           ? "bg-amber-500/35 border-amber-300 text-amber-100 ring-2 ring-amber-400 shadow-[0_0_12px_rgba(245,158,11,0.4)]"
                           : "bg-slate-900/80 border-white/10 hover:bg-slate-800 text-slate-200"
                       }`}
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
                         <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 font-black text-xs flex items-center justify-center shrink-0">
                           #{idx + 1}
                         </span>
-                        <div className="flex flex-col min-w-0">
-                          <span className="font-black text-xs break-words">
-                            TS{b.seat + 1} · {s?.name || `Ghế ${b.seat + 1}`}
-                          </span>
-                          <span className="text-[10px] text-slate-400 font-mono">
-                            Chuông: {timeStr}
-                          </span>
-                        </div>
+                        <span className="font-black text-xs whitespace-nowrap truncate">
+                          TS{b.seat + 1} · {s?.name || `Ghế ${b.seat + 1}`}
+                        </span>
+                        <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap shrink-0">
+                          ({timeStr})
+                        </span>
                       </div>
-                      <div className="flex items-center gap-1 shrink-0">
+                      <div className="flex items-center gap-1.5 shrink-0">
                         {wasJudgedWrong && (
-                          <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold text-[10px]">
+                          <span className="px-1.5 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold text-[10px] whitespace-nowrap">
                             Đã chấm Sai
                           </span>
                         )}
                         {isAfterWrong && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-bold text-[10px] animate-pulse">
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-200 font-bold text-[10px] animate-pulse whitespace-nowrap">
                             ⚠️ Bấm sau
                           </span>
                         )}
@@ -4007,7 +3998,7 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
                               call("vcnv:dismissBell", { seat: b.seat });
                             }
                           }}
-                          className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-rose-600 text-slate-300 hover:text-white text-[10px] font-bold"
+                          className="px-2 py-0.5 rounded bg-white/10 hover:bg-rose-600 text-slate-300 hover:text-white text-[10px] font-bold whitespace-nowrap"
                           title="Tắt riêng tín hiệu này và loại TS này"
                         >
                           ✕ Tắt
@@ -4027,56 +4018,32 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
           <div className="grid grid-cols-2 gap-1.5 pt-1">
             <button
               type="button"
-              disabled={activeCnvSeat == null || isCnvJudgingPending}
+              disabled={activeCnvSeat == null}
               onClick={() => {
-                if (activeCnvSeat == null || isCnvJudgingPending) return;
-                if (isTtsEnabled()) {
-                  setIsCnvJudgingPending(true);
-                  let handled = false;
-                  const execute = () => {
-                    if (handled) return;
-                    handled = true;
-                    call("vcnv:correctCNV", { seat: activeCnvSeat });
-                    setIsCnvJudgingPending(false);
-                  };
-                  // Congratulate and announce answer, delaying score addition and image reveal until speech finishes
-                  speakVcnvCorrect(activeSeatName, v.keyword || "", execute);
-                  setTimeout(execute, 3500);
-                } else {
-                  call("vcnv:correctCNV", { seat: activeCnvSeat });
-                }
+                if (activeCnvSeat == null) return;
+                call("vcnv:correctCNV", { seat: activeCnvSeat });
               }}
-              className={`py-2 px-1 rounded-lg text-white text-xs font-black shadow transition ${
-                activeCnvSeat != null && !isCnvJudgingPending
+              className={`py-2 px-2 rounded-lg text-white text-xs font-black shadow transition whitespace-nowrap ${
+                activeCnvSeat != null
                   ? "bg-emerald-600 hover:bg-emerald-500 cursor-pointer"
                   : "bg-emerald-950/40 text-slate-500 border border-white/10 opacity-50 cursor-not-allowed"
               }`}
               title="Chấm Đúng cho thí sinh bấm chuông (chỉ người bấm được tính đúng)"
             >
-              {isCnvJudgingPending ? "⏳ Đang chúc mừng..." : "✔ Chấm ĐÚNG"}
+              ✔ Chấm ĐÚNG
             </button>
             <button
               type="button"
-              disabled={!v.bells || v.bells.length === 0 || isCnvJudgingPending}
+              disabled={!v.bells || v.bells.length === 0}
               onClick={() => {
-                if (isTtsEnabled()) {
-                  const eliminatedNames = (
-                    activeCnvSeat != null
-                      ? [activeSeatName]
-                      : (v.bells || []).map((b) => seatName(state, b.seat))
-                  ).filter(Boolean);
-                  if (eliminatedNames.length > 0) {
-                    speakVcnvElimination(eliminatedNames);
-                  }
-                }
                 call("vcnv:wrongCNV", activeCnvSeat != null ? { seat: activeCnvSeat } : {});
               }}
-              className={`py-2 px-1 rounded-lg text-white text-xs font-black shadow transition ${
-                v.bells && v.bells.length > 0 && !isCnvJudgingPending
+              className={`py-2 px-2 rounded-lg text-white text-xs font-black shadow transition whitespace-nowrap ${
+                v.bells && v.bells.length > 0
                   ? "bg-rose-600 hover:bg-rose-500 cursor-pointer"
                   : "bg-rose-950/40 text-slate-500 border border-white/10 opacity-50 cursor-not-allowed"
               }`}
-              title="Chấm Sai cho tất cả thí sinh đang có chuông (sai tất cả các đội bấm chuông)"
+              title="Chấm Sai cho thí sinh đang chọn hoặc tất cả thí sinh đang có chuông"
             >
               ✘ Chấm SAI
             </button>
@@ -4095,7 +4062,7 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
                     type="button"
                     disabled={!v.bells || v.bells.length === 0}
                     onClick={() => setShowClearBellsModal(true)}
-                    className={`py-1.5 rounded-lg text-xs font-bold transition ${
+                    className={`py-1.5 px-2 rounded-lg text-xs font-bold transition whitespace-nowrap ${
                       v.bells && v.bells.length > 0
                         ? "bg-rose-900/40 hover:bg-rose-800/60 text-rose-200 border border-rose-500/40 cursor-pointer"
                         : "bg-white/5 text-slate-600 opacity-50 cursor-not-allowed"
@@ -4107,7 +4074,7 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
                   <button
                     type="button"
                     onClick={() => call("vcnv:revealAll")}
-                    className="py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 text-xs font-bold border border-white/10 cursor-pointer"
+                    className="py-1.5 px-2 rounded-lg bg-white/10 hover:bg-white/15 text-slate-300 text-xs font-bold border border-white/10 cursor-pointer whitespace-nowrap"
                   >
                     Mở Toàn Bộ CNV
                   </button>

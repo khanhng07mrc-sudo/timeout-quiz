@@ -3600,6 +3600,13 @@ test("TTS VCNV question progress >=75% vs <75%, Về Đích detailed verdict/Hop
     spoken.length = 0;
     void speakRoundIntroTTS("tangToc", { rulesetId: "O26", seatCount: 4, tangTocTimers: [20000, 20000, 30000, 30000] });
     assert.ok(spoken.some((s) => s.text.includes("20, 20, 30 và 30 giây")), "O26 Tăng Tốc intro must state 20, 20, 30 và 30 giây");
+
+    // 5. smoothStopOlympiaTTS with onlySegments must NOT interrupt non-matching active segments (e.g. answers_summary / result)
+    const { smoothStopOlympiaTTS, speakOlympiaTTS } = await import("./tts");
+    spoken.length = 0;
+    void speakOlympiaTTS("Thí sinh 1 trả lời đúng.", { segment: "answers_summary", role: "khanh_vy" });
+    const stoppedMs = smoothStopOlympiaTTS(30, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
+    assert.equal(stoppedMs, 0, "smoothStopOlympiaTTS with onlySegments=['question'] must not interrupt answers_summary");
   } finally {
     resetOlympiaTtsSession();
     (globalThis as any).window = origWindow;

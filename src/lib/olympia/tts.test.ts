@@ -3613,3 +3613,206 @@ test("TTS VCNV question progress >=75% vs <75%, Về Đích detailed verdict/Hop
     (globalThis as any).SpeechSynthesisUtterance = origUtterance;
   }
 });
+
+
+test("zero-score TTS summaries avoid '0 điểm' and encourage effort", async () => {
+  const {
+    buildScoreSummaryScript,
+    buildPostMatchContestantSummarySegment,
+    buildVeDichBridgeSegment,
+    buildFinalAwardCeremonyScript,
+  } = await import("./tts");
+
+  const allZeroSeats = [
+    { id: 0, name: "An", score: 0 },
+    { id: 1, name: "Bình", score: 0 },
+    { id: 2, name: "Chi", score: 0 },
+    { id: 3, name: "Dũng", score: 0 },
+  ];
+  const allZeroScript = buildScoreSummaryScript(allZeroSeats, {
+    completedRound: "khoiDong",
+    nextRound: "vcnv",
+    includeCommentary: true,
+  });
+  const allZeroText = allZeroScript.map((s) => s.text).join(" ");
+  assert.ok(!/\b0 điểm/.test(allZeroText), `Must not say '0 điểm': ${allZeroText}`);
+  assert.ok(!allZeroText.includes("dẫn đầu"), `All-zero summary must not claim a leader: ${allZeroText}`);
+  assert.ok(allZeroText.includes("chưa ghi được điểm"), "Must say 'chưa ghi được điểm'");
+  assert.ok(
+    allZeroText.includes("nỗ lực") || allZeroText.includes("cố gắng"),
+    "Must encourage effort"
+  );
+
+  const mixedSeats = [
+    { id: 0, name: "An", score: 0 },
+    { id: 1, name: "Bình", score: 40 },
+    { id: 2, name: "Chi", score: 70 },
+    { id: 3, name: "Dũng", score: 90 },
+  ];
+  const mixedText = buildScoreSummaryScript(mixedSeats, {
+    completedRound: "vcnv",
+    nextRound: "tangToc",
+  })
+    .map((s) => s.text)
+    .join(" ");
+  assert.ok(!/\b0 điểm/.test(mixedText), `Mixed summary must not say '0 điểm': ${mixedText}`);
+  assert.ok(mixedText.includes("chưa ghi được điểm"));
+
+  for (const totalSeats of [4, 6]) {
+    const pmSeg = buildPostMatchContestantSummarySegment(mixedSeats, 0, { totalSeats });
+    assert.ok(pmSeg, `Expected post-match segment for totalSeats=${totalSeats}`);
+    assert.ok(!/\b0 điểm/.test(pmSeg.text), `Post-match (totalSeats=${totalSeats}) must not say '0 điểm': ${pmSeg.text}`);
+    assert.ok(pmSeg.text.includes("chưa ghi được điểm"));
+  }
+
+  for (const kind of ["pre_stage", "on_stage", "seat_done"] as const) {
+    const vdSeg = buildVeDichBridgeSegment({
+      seatId: 0,
+      name: "An",
+      score: 0,
+      turnIdx: 0,
+      totalTurns: 4,
+      kind,
+    });
+    assert.ok(!/\b0 điểm/.test(vdSeg.text), `Ve Dich ${kind} must not say '0 điểm': ${vdSeg.text}`);
+  }
+
+  const awardScript = buildFinalAwardCeremonyScript(allZeroSeats);
+  const awardText = awardScript.map((s) => s.text).join(" ");
+  assert.ok(!/\b0 điểm/.test(awardText), `Final award must not say '0 điểm': ${awardText}`);
+});
+
+test("generateGroupedAnswerCommentary skips no-answer, uses 'các bạn còn lại', and announces distinct count", async () => {
+  const { groupContestantAnswers, generateGroupedAnswerCommentary } = await import("./tts");
+
+  // 1. All no-answer
+  const noneGroups = groupContestantAnswers([
+    { seat: 0, name: "An", answer: "", noAnswer: true },
+    { seat: 1, name: "Bình", answer: "", noAnswer: true },
+    { seat: 2, name: "Chi", answer: "", noAnswer: true },
+    { seat: 3, name: "Dũng", answer: "", noAnswer: true },
+  ]);
+  const noneText = generateGroupedAnswerCommentary(noneGroups, { round: "vcnv", totalContestants: 4 });
+  assert.equal(noneText, "Các thí sinh đều chưa đưa ra câu trả lời.");
+
+  // 2. Multiple answered with same answer, others no-answer -> 'các bạn còn lại', skips no-answer names
+  const sameRestGroups = groupContestantAnswers([
+    { seat: 0, name: "An", answer: "THẾ NĂNG" },
+    { seat: 1, name: "Bình", answer: "", noAnswer: true },
+    { seat: 2, name: "Chi", answer: "Thế năng" },
+    { seat: 3, name: "Dũng", answer: "", noAnswer: true },
+  ]);
+  const sameRestText = generateGroupedAnswerCommentary(sameRestGroups, { round: "vcnv", totalContestants: 4 });
+  assert.ok(sameRestText.includes("Các bạn còn lại"), `Expected 'Các bạn còn lại': ${sameRestText}`);
+  assert.ok(!sameRestText.includes("Bình") && !sameRestText.includes("Dũng"), `Must skip no-answer names: ${sameRestText}`);
+
+  // 3. Single answered, others no-answer -> 'Duy nhất bạn ...'
+  const singleGroups = groupContestantAnswers([
+    { seat: 0, name: "An", answer: "VOLTA" },
+    { seat: 1, name: "Bình", answer: "", noAnswer: true },
+  ]);
+  const singleText = generateGroupedAnswerCommentary(singleGroups, { round: "vcnv", totalContestants: 2 });
+  assert.ok(singleText.includes("Duy nhất bạn An"), `Expected 'Duy nhất bạn An': ${singleText}`);
+  assert.ok(!singleText.includes("Bình"));
+
+  // 4. Multiple distinct answers -> announces distinct count & skips no-answer
+  const multiGroups = groupContestantAnswers([
+    { seat: 0, name: "An", answer: "THẾ NĂNG" },
+    { seat: 1, name: "Bình", answer: "ĐỘNG NĂNG" },
+    { seat: 2, name: "Chi", answer: "THẾ NĂNG" },
+    { seat: 3, name: "Dũng", answer: "", noAnswer: true },
+  ]);
+  const multiText = generateGroupedAnswerCommentary(multiGroups, {
+    round: "tangToc",
+    totalContestants: 4,
+    variantSeed: 0,
+  });
+  assert.ok(multiText.includes("Có 2 đáp án khác nhau được đưa ra"), `Expected distinct count intro: ${multiText}`);
+  assert.ok(!multiText.includes("Dũng"), `Must skip no-answer contestant: ${multiText}`);
+  assert.ok(multiText.includes("An, Chi") && multiText.includes("Bình"));
+});
+
+test("computeTargetLightingMode follows broadcast transitions for KD final turn, VCNV, Tang Toc, Ve Dich, and CHP", async () => {
+  const { computeTargetLightingMode } = await import("../components/olympia/studio/useOlympiaLightingState".replace("../", "../../"));
+  // VCNV: BLUE before roundIntroDoneAt, RED after roundIntroDoneAt across phases, BLUE after summary completes
+  const vcnvBase: any = {
+    stage: "playing",
+    currentRound: "vcnv",
+    roundIntroDoneAt: null,
+    vcnv: { phase: "grid", currentRow: -1, timer: { startedAt: null } },
+    summaryState: null,
+  };
+  assert.equal(computeTargetLightingMode(vcnvBase), "BLUE");
+  assert.equal(
+    computeTargetLightingMode({ ...vcnvBase, roundIntroDoneAt: 1000, vcnv: { phase: "answers", timer: {} } }),
+    "RED"
+  );
+  assert.equal(
+    computeTargetLightingMode({
+      ...vcnvBase,
+      roundIntroDoneAt: 1000,
+      vcnv: { phase: "done", timer: {} },
+      summaryState: { active: true, round: "vcnv" },
+    }),
+    "RED"
+  );
+  assert.equal(
+    computeTargetLightingMode({
+      ...vcnvBase,
+      roundIntroDoneAt: 1000,
+      vcnv: { phase: "done", timer: {} },
+      summaryState: { active: false, round: "vcnv" },
+    }),
+    "BLUE"
+  );
+
+  // Tăng Tốc: BLUE before roundIntroDoneAt, RED after roundIntroDoneAt, BLUE after summary completes
+  const ttBase: any = {
+    stage: "playing",
+    currentRound: "tangToc",
+    roundIntroDoneAt: 2000,
+    tangToc: { phase: "ranking", timer: { startedAt: null } },
+    summaryState: null,
+  };
+  assert.equal(computeTargetLightingMode(ttBase), "RED");
+  assert.equal(
+    computeTargetLightingMode({ ...ttBase, summaryState: { active: false, round: "tangToc" } }),
+    "BLUE"
+  );
+
+  // Khởi Động: non-final segmentDone -> BLUE; final segmentDone -> RED until summary completes
+  const kdBase: any = {
+    stage: "playing",
+    currentRound: "khoiDong",
+    khoiDong: {
+      started: true,
+      phase: "segmentDone",
+      segIdx: 0,
+      segments: [{ kind: "solo" }, { kind: "shared" }],
+    },
+    summaryState: null,
+  };
+  assert.equal(computeTargetLightingMode(kdBase), "BLUE");
+  assert.equal(
+    computeTargetLightingMode({ ...kdBase, khoiDong: { ...kdBase.khoiDong, segIdx: 1 } }),
+    "RED"
+  );
+  assert.equal(
+    computeTargetLightingMode({
+      ...kdBase,
+      khoiDong: { ...kdBase.khoiDong, segIdx: 1 },
+      summaryState: { active: false, round: "khoiDong" },
+    }),
+    "BLUE"
+  );
+
+  // Về Đích: seatDone -> BLUE; Câu Hỏi Phụ -> always BLUE
+  assert.equal(
+    computeTargetLightingMode({ stage: "playing", currentRound: "veDich", veDich: { phase: "seatDone", onStage: false } } as any),
+    "BLUE"
+  );
+  assert.equal(
+    computeTargetLightingMode({ stage: "playing", currentRound: "cauHoiPhu", cauHoiPhu: { phase: "question" } } as any),
+    "BLUE"
+  );
+});

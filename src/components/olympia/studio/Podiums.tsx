@@ -379,42 +379,25 @@ export function createPodiumScoreCanvas(
   ctx.lineTo(512, 58);
   ctx.stroke();
 
-  // 3. TẦNG 2 (Ở GIỮA, Y = 66 to 104, Chiều cao bé 38px): Shape Chiều Cao Bé Cố Định (Permanent Ribbon Badge)
-  const badgeX = 24;
-  const badgeY = 66;
-  const badgeW = 464;
-  const badgeH = 38;
-  const badgeRadius = 8;
-
-  drawRoundRect(ctx, badgeX, badgeY, badgeW, badgeH, badgeRadius);
+  // 3. TẦNG 2 (Ở GIỮA, Y = 58 to 102, Chiều cao cố định 44px): Dải đáp án phẳng kéo dài hết chiều ngang bảng điểm (không bo góc, không viền khung)
+  const stripX = 0;
+  const stripY = 58;
+  const stripW = 512;
+  const stripH = 44;
 
   const hasAnswer = Boolean(submittedAnswer && submittedAnswer.trim());
   if (hasAnswer) {
-    // Có đáp án nộp: hiển thị nội dung đáp án kèm thời gian (ví dụ: "HÀ NỘI · 2.15s")
-    const badgeGrad = ctx.createLinearGradient(badgeX, badgeY, badgeX + badgeW, badgeY + badgeH);
+    // Có đáp án nộp: hiển thị nền phẳng full chiều rộng kèm thời gian (ví dụ: "HÀ NỘI · 2.15s")
+    const stripGrad = ctx.createLinearGradient(stripX, stripY, stripX + stripW, stripY + stripH);
     if (isClassic) {
-      badgeGrad.addColorStop(0, "#262930");
-      badgeGrad.addColorStop(1, "#181b20");
-      ctx.fillStyle = badgeGrad;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "#d4af37";
-      ctx.shadowColor = "rgba(212, 175, 55, 0.5)";
-      ctx.shadowBlur = 8;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
+      stripGrad.addColorStop(0, "#24272e");
+      stripGrad.addColorStop(1, "#16191f");
     } else {
-      badgeGrad.addColorStop(0, "rgba(2, 132, 199, 0.5)");
-      badgeGrad.addColorStop(1, "rgba(3, 105, 161, 0.75)");
-      ctx.fillStyle = badgeGrad;
-      ctx.fill();
-      ctx.lineWidth = 1.5;
-      ctx.strokeStyle = "#00e5ff";
-      ctx.shadowColor = "rgba(0, 229, 255, 0.5)";
-      ctx.shadowBlur = 8;
-      ctx.stroke();
-      ctx.shadowBlur = 0;
+      stripGrad.addColorStop(0, "rgba(2, 132, 199, 0.45)");
+      stripGrad.addColorStop(1, "rgba(3, 105, 161, 0.65)");
     }
+    ctx.fillStyle = stripGrad;
+    ctx.fillRect(stripX, stripY, stripW, stripH);
 
     const answerStr = submittedAnswer!.trim().toUpperCase();
     const timeSuffix = responseTimeSec != null && responseTimeSec > 0 ? ` · ${responseTimeSec.toFixed(2)}s` : "";
@@ -426,23 +409,26 @@ export function createPodiumScoreCanvas(
     const fontSize = fullAnswerText.length > 32 ? 15 : fullAnswerText.length > 24 ? 18 : 21;
     ctx.font = `800 ${fontSize}px "Arial", "UTM Helve", sans-serif`;
     ctx.letterSpacing = "0.03em";
-    ctx.fillText(fullAnswerText, 256, badgeY + badgeH / 2);
+    ctx.fillText(fullAnswerText, 256, stripY + stripH / 2);
   } else {
-    // Chưa có đáp án / chưa nộp: Shape hiển thị nền phẳng êm dịu, thanh lịch
-    if (isClassic) {
-      ctx.fillStyle = "rgba(0, 0, 0, 0.35)";
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = "rgba(212, 175, 55, 0.25)";
-      ctx.stroke();
-    } else {
-      ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
-      ctx.fill();
-      ctx.lineWidth = 1;
-      ctx.strokeStyle = "rgba(0, 229, 255, 0.18)";
-      ctx.stroke();
-    }
+    // Chưa có đáp án / đã xoá khi hết phần thi: nền phẳng tối giản, không bo góc
+    ctx.fillStyle = isClassic ? "rgba(0, 0, 0, 0.30)" : "rgba(255, 255, 255, 0.03)";
+    ctx.fillRect(stripX, stripY, stripW, stripH);
   }
+
+  // Đường kẻ ngang phân tách dải đáp án và ô điểm
+  ctx.strokeStyle = isPodiumGold
+    ? "rgba(254, 240, 138, 0.7)"
+    : isPodiumRed
+    ? "rgba(255, 42, 75, 0.55)"
+    : isClassic
+    ? "rgba(212, 175, 55, 0.55)"
+    : "rgba(0, 229, 255, 0.35)";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(0, stripY + stripH);
+  ctx.lineTo(512, stripY + stripH);
+  ctx.stroke();
 
   // 4. TẦNG 3 (DƯỚI CÙNG, Y = 106 to 256): Ô số điểm lớn (Tahoma)
   const scoreGlow = isPodiumGold
@@ -7052,52 +7038,58 @@ export function Podiums({
           activeMainContestantSeat !== cfg.seatId
         );
 
-        // Extract submitted answer & response time for 3D Podium scoreboard (F8)
+        // Extract submitted answer & response time for 3D Podium scoreboard (cleared when summary active or round ends)
         let submittedAnswer: string | undefined;
         let responseTimeSec: number | undefined;
 
-        const isTangToc = (state?.currentRound === "tangToc" || state?.roundsPlan?.[state?.roundIdx ?? 0] === "tangToc") && Boolean(state?.tangToc);
+        const hidePodiumAnswer = Boolean(state?.summaryState?.active) || state?.stage !== "playing";
+
+        const isTangToc = !hidePodiumAnswer && state?.currentRound === "tangToc" && Boolean(state?.tangToc);
         if (isTangToc && state?.tangToc) {
           const tt = state.tangToc;
-          const ttTimer = tt.timer;
-          const isTimerExpired = Boolean(
-            ttTimer && (
-              ttTimer.remainingMs <= 0 ||
-              (ttTimer.startedAt && serverNow && (serverNow() - ttTimer.startedAt >= ttTimer.totalMs))
-            )
-          );
-          const isRevealPhase = tt.phase === "ranking" || tt.phase === "graded" || tt.phase === "waitingAnswer";
+          if (tt.phase !== "idle") {
+            const ttTimer = tt.timer;
+            const isTimerExpired = Boolean(
+              ttTimer && (
+                ttTimer.remainingMs <= 0 ||
+                (ttTimer.startedAt && serverNow && (serverNow() - ttTimer.startedAt >= ttTimer.totalMs))
+              )
+            );
+            const isRevealPhase = tt.phase === "ranking" || tt.phase === "graded" || tt.phase === "waitingAnswer";
 
-          if (isTimerExpired || isRevealPhase) {
-            const sub = tt.submissions?.[cfg.seatId];
-            const rankItem = tt.ranking?.find((r) => r.seat === cfg.seatId);
-            if (sub && sub.answer) {
-              submittedAnswer = sub.answer;
-              responseTimeSec = sub.ms ? sub.ms / 1000 : undefined;
-            } else if (rankItem && rankItem.answer) {
-              submittedAnswer = rankItem.answer;
-              responseTimeSec = rankItem.ms ? rankItem.ms / 1000 : undefined;
+            if (isTimerExpired || isRevealPhase) {
+              const sub = tt.submissions?.[cfg.seatId];
+              const rankItem = tt.ranking?.find((r) => r.seat === cfg.seatId);
+              if (sub && sub.answer) {
+                submittedAnswer = sub.answer;
+                responseTimeSec = sub.ms ? sub.ms / 1000 : undefined;
+              } else if (rankItem && rankItem.answer) {
+                submittedAnswer = rankItem.answer;
+                responseTimeSec = rankItem.ms ? rankItem.ms / 1000 : undefined;
+              }
             }
           }
         }
 
-        const isVcnv = (state?.currentRound === "vcnv" || state?.roundsPlan?.[state?.roundIdx ?? 0] === "vcnv") && Boolean(state?.vcnv);
+        const isVcnv = !hidePodiumAnswer && state?.currentRound === "vcnv" && Boolean(state?.vcnv);
         if (isVcnv && state?.vcnv) {
           const vcnv = state.vcnv;
-          const vcnvTimer = vcnv.timer;
-          const isTimerExpired = Boolean(
-            vcnvTimer && (
-              vcnvTimer.remainingMs <= 0 ||
-              (vcnvTimer.startedAt && serverNow && (serverNow() - vcnvTimer.startedAt >= vcnvTimer.totalMs))
-            )
-          );
-          const isRevealPhase = vcnv.phase === "answers" || Boolean(vcnv.answersRevealed);
+          if (vcnv.phase !== "done" && vcnv.phase !== "grid") {
+            const vcnvTimer = vcnv.timer;
+            const isTimerExpired = Boolean(
+              vcnvTimer && (
+                vcnvTimer.remainingMs <= 0 ||
+                (vcnvTimer.startedAt && serverNow && (serverNow() - vcnvTimer.startedAt >= vcnvTimer.totalMs))
+              )
+            );
+            const isRevealPhase = vcnv.phase === "answers" || Boolean(vcnv.answersRevealed);
 
-          if (isTimerExpired || isRevealPhase) {
-            const ans = vcnv.answers?.[cfg.seatId];
-            if (ans && ans.text) {
-              submittedAnswer = ans.text;
-              responseTimeSec = ans.ms ? ans.ms / 1000 : undefined;
+            if (isTimerExpired || isRevealPhase) {
+              const ans = vcnv.answers?.[cfg.seatId];
+              if (ans && ans.text) {
+                submittedAnswer = ans.text;
+                responseTimeSec = ans.ms ? ans.ms / 1000 : undefined;
+              }
             }
           }
         }

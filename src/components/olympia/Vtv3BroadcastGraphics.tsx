@@ -6047,14 +6047,14 @@ export function VeDichSlantedGridGraphic({
   const shell = buildArrowShell({ W, H, slantRatio: 0.3571, cThick, pad });
   const lt = buildLowerThirdLayout(shell, n, "KHOI_DONG", { tabH: 42 });
 
-  const shelfH = 42;
-  const gridTop = shelfH;
-  const gridH = H - shelfH;
+  const shelfH = 0;
+  const gridTop = 0;
+  const gridH = H;
   const colW = W / spec.cols;
   const L = shell.startX;
   const xDiv = (k: number, y: number) => L + k * colW + shell.slope * (shell.midY - y);
 
-  // Build slanted cells inside the lower band [y = shelfH .. H] under the exact same top contestant tab shelf
+  // Build slanted cells inside the full height [y = 0 .. H] matching the innermost arrow pair height (no contestant name shelf)
   const lowerCells: Array<{ pts: Pt[]; ptsValue: number; cx: number; cy: number; selected: boolean }> = [];
   const rowH = gridH / spec.rows;
   for (let r = 0; r < spec.rows; r++) {
@@ -6085,6 +6085,7 @@ export function VeDichSlantedGridGraphic({
   const travelDist = Math.max(shell.canvasW, 1400);
   const latchedRunRef = useRef(animate);
   const runEnt = latchedRunRef.current;
+  const { closedClip, openClip } = getHexClipPoints(shell);
   const gridHexCss = buildHexClipKeyframes(shell, {
     name: "v3-vdgrid-hex-body",
     closeEndPercent: 44.9,
@@ -6092,6 +6093,9 @@ export function VeDichSlantedGridGraphic({
     openEndPercent: 80,
     timingFunction: "cubic-bezier(0.25, 1, 0.5, 1)",
   });
+  const outerOffset = Math.round(cThick * 0.9);
+  const outerLeftPts: Pt[] = shell.alcPts.map(([x, y]) => [x - outerOffset, y]);
+  const outerRightPts: Pt[] = shell.arcPts.map(([x, y]) => [x + outerOffset, y]);
 
   return (
     <div
@@ -6123,13 +6127,35 @@ export function VeDichSlantedGridGraphic({
             80%  { transform: translateX(0) scale(1); opacity: 1; }
             100% { transform: translateX(0) scale(1); opacity: 1; }
           }
+          @keyframes vdg-out-l {
+            0%   { transform: translateX(0) scale(1); opacity: 1; }
+            55%  { transform: translateX(var(--dc)) scale(1.03); opacity: 1; }
+            100% { transform: translateX(calc(var(--dc) + var(--v3-travel))) scale(0.15); opacity: 0; }
+          }
+          @keyframes vdg-out-r {
+            0%   { transform: translateX(0) scale(1); opacity: 1; }
+            55%  { transform: translateX(calc(var(--dc) * -1)) scale(1.03); opacity: 1; }
+            100% { transform: translateX(calc(var(--dc) * -1 - var(--v3-travel))) scale(0.15); opacity: 0; }
+          }
+          @keyframes v3-vdgrid-hex-close {
+            0%   { clip-path: polygon(${openClip}); opacity: 1; }
+            75%  { clip-path: polygon(${closedClip}); opacity: 1; }
+            100% { clip-path: polygon(${closedClip}); opacity: 0; }
+          }
           ${gridHexCss}
-          .vdg-anim-l { animation: vdg-in-l 1.8s both cubic-bezier(0.25, 1, 0.5, 1); }
-          .vdg-anim-r { animation: vdg-in-r 1.8s both cubic-bezier(0.25, 1, 0.5, 1); }
-          .vdg-anim-body { animation: v3-vdgrid-hex-body 1.8s both; }
+          .vdg-anim-l-outer { animation: vdg-in-l 1.75s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-r-outer { animation: vdg-in-r 1.75s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-l-inner { animation: vdg-in-l 1.75s 0.16s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-r-inner { animation: vdg-in-r 1.75s 0.16s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-body { animation: v3-vdgrid-hex-body 1.85s 0.08s both; }
+          .vdg-close-l-inner { animation: vdg-out-l 0.65s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
+          .vdg-close-r-inner { animation: vdg-out-r 0.65s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
+          .vdg-close-l-outer { animation: vdg-out-l 0.65s 0.12s both cubic-bezier(0.4, 0, 0.2, 1); }
+          .vdg-close-r-outer { animation: vdg-out-r 0.65s 0.12s both cubic-bezier(0.4, 0, 0.2, 1); }
+          .vdg-close-body { animation: v3-vdgrid-hex-close 0.62s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
         `}</style>
         <V3ScaledStage designW={shell.canvasW} designH={H}>
-          {/* Tier 1: Exact matching Cyan trailing chevron wings */}
+          {/* Tier 1: Two staggered chevron arrow pairs (outer trailing + inner pair matching exact 216px grid height) */}
           <svg
             width={shell.canvasW}
             height={H}
@@ -6143,29 +6169,23 @@ export function VeDichSlantedGridGraphic({
                 <stop offset="100%" stopColor="#2ee6ff" />
               </linearGradient>
             </defs>
-            <g className={runEnt ? "vdg-l vdg-anim-l" : ""} opacity={0.35}>
+            <g className={closing ? "vdg-l vdg-close-l-outer" : runEnt ? "vdg-l vdg-anim-l-outer" : "vdg-l"} opacity={0.45}>
+              <path d={toSvgPath(outerLeftPts)} fill="url(#vdGridCyanWing)" />
+            </g>
+            <g className={closing ? "vdg-l vdg-close-l-inner" : runEnt ? "vdg-l vdg-anim-l-inner" : "vdg-l"}>
               <path d={toSvgPath(shell.alcPts)} fill="url(#vdGridCyanWing)" />
             </g>
-            <g className={runEnt ? "vdg-l vdg-anim-l" : ""} opacity={0.65}>
-              <path d={toSvgPath(shell.alcPts)} fill="url(#vdGridCyanWing)" />
-            </g>
-            <g className={runEnt ? "vdg-l vdg-anim-l" : ""}>
-              <path d={toSvgPath(shell.alcPts)} fill="url(#vdGridCyanWing)" />
-            </g>
-            <g className={runEnt ? "vdg-r vdg-anim-r" : ""}>
+            <g className={closing ? "vdg-r vdg-close-r-inner" : runEnt ? "vdg-r vdg-anim-r-inner" : "vdg-r"}>
               <path d={toSvgPath(shell.arcPts)} fill="url(#vdGridCyanWing)" />
             </g>
-            <g className={runEnt ? "vdg-r vdg-anim-r" : ""} opacity={0.65}>
-              <path d={toSvgPath(shell.arcPts)} fill="url(#vdGridCyanWing)" />
-            </g>
-            <g className={runEnt ? "vdg-r vdg-anim-r" : ""} opacity={0.35}>
-              <path d={toSvgPath(shell.arcPts)} fill="url(#vdGridCyanWing)" />
+            <g className={closing ? "vdg-r vdg-close-r-outer" : runEnt ? "vdg-r vdg-anim-r-outer" : "vdg-r"} opacity={0.45}>
+              <path d={toSvgPath(outerRightPts)} fill="url(#vdGridCyanWing)" />
             </g>
           </svg>
 
-          {/* Tier 2: Hexagonal Body with Integrated Contestant Shelf (42px) + Package Grid (174px) */}
+          {/* Tier 2: Hexagonal Body with Full-Height Package Grid (216px = exact innermost arrow height, no contestant name bar yet) */}
           <div
-            className={runEnt ? "vdg-anim-body absolute inset-0" : "absolute inset-0"}
+            className={closing ? "vdg-close-body absolute inset-0" : runEnt ? "vdg-anim-body absolute inset-0" : "absolute inset-0"}
             style={{ zIndex: 10, clipPath: `polygon(${toPoly(shell.bgPts)})` }}
           >
             <svg
@@ -6185,44 +6205,9 @@ export function VeDichSlantedGridGraphic({
                   <stop offset="50%" stopColor="#a30d36" />
                   <stop offset="100%" stopColor="#7a0624" />
                 </linearGradient>
-                <linearGradient id="vdGridTabActive" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#f59e0b" />
-                  <stop offset="100%" stopColor="#eab308" />
-                </linearGradient>
               </defs>
 
               <path d={toSvgPath(shell.bgPts)} fill="#05164d" stroke="#d1d5db" strokeWidth={2.5} />
-
-              {/* Top Contestant Score Tabs (Exact 42px height match with EconovaLowerThirdV3) */}
-              {lt.tabs.cells.map((tab) => {
-                const seat = seats[tab.i];
-                if (!seat) return null;
-                const isActive = resolvedOwnerId === seat.id;
-                const fillUrl = isActive ? "url(#vdGridTabActive)" : "rgba(5, 20, 51, 0.80)";
-                const tabSafeW = tab.width;
-                const maxLabelW = Math.max(16, tabSafeW - (n <= 4 ? 14 : 10));
-                const baseTabFontSize = n <= 4 ? 24 : 21;
-                return (
-                  <g key={seat.id}>
-                    <path d={toSvgPath(tab.pts)} fill={fillUrl} stroke="rgba(0, 207, 255, 0.35)" strokeWidth="1" />
-                    <SlantedTabLabel
-                      text={`${seat.name} (${seat.score})`}
-                      cx={tab.cx}
-                      cy={tab.cy}
-                      maxWidth={maxLabelW}
-                      fontSize={baseTabFontSize}
-                      fill="#ffffff"
-                      textShadow={isActive ? "drop-shadow(0 2px 6px rgba(0,0,0,0.9))" : undefined}
-                    />
-                  </g>
-                );
-              })}
-
-              {/* Shelf Bottom Border & Tab Seams */}
-              <line x1={shell.edgeL(shelfH)} y1={shelfH} x2={shell.edgeR(shelfH)} y2={shelfH} stroke="#d1d5db" strokeWidth="2.5" />
-              {lt.tabs.seams.map((s, idx) => (
-                <line key={`vdg-seam-${idx}`} x1={s.x0} y1={s.y0} x2={s.x1} y2={s.y1} stroke="#ffffff" strokeWidth="2.5" />
-              ))}
 
               {/* Slanted Point Grid Cells */}
               {lowerCells.map((cell, idx) => (

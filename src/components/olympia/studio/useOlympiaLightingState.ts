@@ -82,18 +82,29 @@ export function isSeatBuzzedIn3D(seatId: number, state: OlympiaState | null | un
  */
 export function computeTargetLightingMode(
   state: OlympiaState | null | undefined,
-  nowMs: number = Date.now()
+  _nowMs: number = Date.now()
 ): LightingMode {
   if (!state || state.stage !== "playing" || !state.currentRound) {
     return "BLUE";
   }
 
+  const isSummaryDoneForRound = Boolean(
+    state.summaryState &&
+      !state.summaryState.active &&
+      state.summaryState.round === state.currentRound
+  );
+
   switch (state.currentRound) {
     case "khoiDong": {
       const kd = state.khoiDong;
-      if (!kd) return "BLUE";
+      if (!kd || isSummaryDoneForRound) return "BLUE";
       // Turns Red on start until segment/turn finishes:
       if (kd.started && kd.phase !== "segmentDone" && kd.phase !== "idle") {
+        return "RED";
+      }
+      // On the final Khởi Động turn (O22-O26), stay RED until score summary finishes:
+      const isFinalSegment = kd.segments.length > 0 && kd.segIdx >= kd.segments.length - 1;
+      if (kd.phase === "segmentDone" && isFinalSegment) {
         return "RED";
       }
       return "BLUE";
@@ -101,28 +112,20 @@ export function computeTargetLightingMode(
 
     case "vcnv": {
       const v = state.vcnv;
-      if (!v || v.phase !== "question") return "BLUE";
-      // Turns Red after 2.5s timer running delay; reverts to Blue upon answer reveal / grid return
-      const startedAt = v.timer?.startedAt;
-      if (startedAt != null) {
-        const elapsedSec = Math.max(0, nowMs - startedAt) / 1000;
-        if (elapsedSec >= 2.5) {
-          return "RED";
-        }
+      if (!v || isSummaryDoneForRound) return "BLUE";
+      // Turns Red right after round intro finishes (or if active) and stays Red until summary completes:
+      if (state.roundIntroDoneAt || v.phase !== "grid" || v.currentRow >= 0) {
+        return "RED";
       }
       return "BLUE";
     }
 
     case "tangToc": {
       const tt = state.tangToc;
-      if (!tt || tt.phase !== "question") return "BLUE";
-      // Turns Red after 2.5s timer running delay; reverts to Blue upon ranking / idle
-      const startedAt = tt.timer?.startedAt;
-      if (startedAt != null) {
-        const elapsedSec = Math.max(0, nowMs - startedAt) / 1000;
-        if (elapsedSec >= 2.5) {
-          return "RED";
-        }
+      if (!tt || isSummaryDoneForRound) return "BLUE";
+      // Turns Red right after round intro finishes (or if active) and stays Red until summary completes:
+      if (state.roundIntroDoneAt || tt.phase !== "idle") {
+        return "RED";
       }
       return "BLUE";
     }
@@ -130,7 +133,7 @@ export function computeTargetLightingMode(
     case "veDich": {
       const vd = state.veDich;
       if (!vd) return "BLUE";
-      // When turn finishes ("seatDone"), lighting transitions back to sapphire blue immediately:
+      // When turn finishes ("seatDone"), lighting transitions back to sapphire blue and stays blue to the end:
       if (vd.phase === "seatDone") {
         return "BLUE";
       }
@@ -141,10 +144,7 @@ export function computeTargetLightingMode(
     }
 
     case "cauHoiPhu": {
-      const chp = state.cauHoiPhu;
-      if (chp && chp.phase === "question") {
-        return "RED";
-      }
+      // Tie-breaker round does not switch studio lighting to Red:
       return "BLUE";
     }
 
@@ -429,22 +429,6 @@ export function useOlympiaLightingState(
 
       if (needsAnimation) {
         startTransitionAnimation();
-      }
-
-      // If in VCNV or Tăng Tốc question phase with startedAt, schedule exact one-shot timeout for 2.5s delay
-      if (target === "BLUE" && state?.stage === "playing") {
-        let startedAt: number | undefined;
-        if (state.currentRound === "vcnv" && state.vcnv?.phase === "question") {
-          startedAt = state.vcnv.timer?.startedAt ?? undefined;
-        } else if (state.currentRound === "tangToc" && state.tangToc?.phase === "question") {
-          startedAt = state.tangToc.timer?.startedAt ?? undefined;
-        }
-        if (startedAt != null) {
-          const remainingMs = Math.max(10, Math.ceil(2500 - (nowMs - startedAt)));
-          if (remainingMs > 0 && remainingMs <= 2500) {
-            delayTimer = setTimeout(checkAndUpdate, remainingMs + 10);
-          }
-        }
       }
     };
 

@@ -136,6 +136,7 @@ const resetTimer = (t: TimerState, ms?: number) => {
   if (ms != null) t.totalMs = ms;
   t.remainingMs = t.totalMs;
   t.startedAt = null;
+  t.finishedAt = null;
 };
 export const finishTimer = (t: TimerState) => {
   t.remainingMs = 0;
@@ -876,6 +877,7 @@ export class OlympiaGame {
       !!t && timerRunning(t) && timerRemaining(t, now) <= 0;
     const fin = (t: TimerState) => {
       finishTimer(t);
+      t.finishedAt = now;
       changed = true;
     };
 
@@ -1557,6 +1559,11 @@ export class OlympiaGame {
         }
         return OK;
       }
+      case "display:toggleOverlay": {
+        const nextHidden = a.hidden != null ? Boolean(a.hidden) : !Boolean(st.manualHideOverlay);
+        st.manualHideOverlay = nextHidden;
+        return OK;
+      }
       case "media:open": {
         st.manualMediaState = { isOpen: true, isPlaying: true };
         return OK;
@@ -1708,6 +1715,10 @@ export class OlympiaGame {
           const qLabel = q === 3 ? "Quý 3 – Chung Kết Năm (KĐ 60-60-90s sai -5đ · VĐ 3 câu 20/30đ)" : q === 2 ? "Quý 2 (KĐ 60-60-90s sai mất lượt · VĐ 3 câu 20/30đ)" : "Quý 1 (KĐ 30-60-90s sai mất lượt · VĐ 2 câu 20/40đ)";
           this.logMsg(`Đã chuyển luật Olympia 22 toàn cuộc thi sang ${qLabel}`);
         }
+        return OK;
+      }
+      case "system:setTangTocVideoOnPlayer": {
+        st.tangTocVideoOnPlayer = Boolean(a.enabled);
         return OK;
       }
       case "system:setChpLimit": {
@@ -2177,6 +2188,7 @@ export class OlympiaGame {
           st.overlayMode = isFullscreen ? "FULLSCREEN" : "LOWER_THIRD";
           st.summaryState = {
             active: true,
+            round: st.currentRound ?? null,
             isPostMatch: true,
             currentIndex: -1,
             orderedSeats,
@@ -2229,6 +2241,7 @@ export class OlympiaGame {
         st.overlayMode = isFullscreen ? "FULLSCREEN" : "LOWER_THIRD";
         st.summaryState = {
           active: true,
+          round: st.currentRound ?? null,
           isPostMatch: false,
           currentIndex: 0,
           orderedSeats,
@@ -3595,18 +3608,12 @@ export class OlympiaGame {
           return fail("Đang công bố kết quả CNV, vui lòng chờ giây lát!");
         }
         pauseTimer(v.timer, now);
+        const seatName = this.seatName(seat);
+        const realOpenedRows = v.rows.filter((r) => r.opened).length;
+        const pointsAwarded = cnvPointsFor(rs, realOpenedRows, Boolean(v.centerOpened));
+        this.commitCnvWin(seat, now);
         if (st.ttsSettings?.enabled !== false) {
           const seq = this.nextTtsSeq();
-          const seatName = this.seatName(seat);
-          const realOpenedRows = v.rows.filter((r) => r.opened).length;
-          const pointsAwarded = cnvPointsFor(rs, realOpenedRows, Boolean(v.centerOpened));
-          st.pendingCnvWin = {
-            seatId: seat,
-            seatName,
-            keyword: v.keyword,
-            requestedAt: now,
-            seq,
-          };
           st.ttsCommand = {
             seq,
             action: "cnv_result",
@@ -3620,9 +3627,7 @@ export class OlympiaGame {
               pointsAwarded,
             },
           };
-          return OK;
         }
-        this.commitCnvWin(seat, now);
         return OK;
       }
       case "vcnv:wrongCNV": {
@@ -4209,6 +4214,7 @@ export class OlympiaGame {
     switch (type) {
       case "vd:showPackageGraphic": {
         vd.phase = "choosing";
+        st.studioCameraManual = false;
         this.cue("4_VeDich/choose_package");
         return OK;
       }
@@ -4340,12 +4346,14 @@ export class OlympiaGame {
         vd.hopeStarActive = preStar;
         vd.deductedOnSteal = false;
         vd.lastVerdict = null;
+        st.studioCameraManual = false;
         if (st.showStageGraphics) st.showStageGraphics = false;
         // Note: open_question is played exclusively when package is confirmed (packageReady), NOT replayed on next question
         return OK;
       }
       case "vd:timer": {
         if (vd.phase !== "thinking") return fail("Không có câu hỏi đang chờ");
+        st.studioCameraManual = false;
         if (timerRunning(vd.timer)) pauseTimer(vd.timer, now);
         else {
           if (vd.practiceTimerActive) {
@@ -4455,6 +4463,7 @@ export class OlympiaGame {
         vd.steal = { timer: t, open: true, buzzedSeat: null };
         vd.phase = "stealing";
         vd.lastVerdict = null;
+        st.studioCameraManual = false;
         this.cue("4_VeDich/5s_steal", "bgm");
         return OK;
       }
@@ -4894,14 +4903,22 @@ export class OlympiaGame {
     const st = this.state;
     const clean = String(text ?? "").slice(0, 120);
     if (!this.seat(seatId)?.name) return fail("Ghế trống");
+    const SUBMIT_GRACE_MS = 450;
+    const withinSubmitGrace = (t: TimerState) => {
+      if (timerRunning(t)) {
+        const rawRem = t.remainingMs - Math.max(0, now - (t.startedAt ?? now));
+        return rawRem > -SUBMIT_GRACE_MS;
+      }
+      return Boolean(t.remainingMs <= 0 && t.finishedAt != null && now - t.finishedAt <= SUBMIT_GRACE_MS);
+    };
     if (st.currentRound === "vcnv" && st.vcnv) {
       const v = st.vcnv;
       if (v.currentRow < 0 || v.currentRow > 4) return fail("Chưa mở hàng ngang / ô trung tâm");
       if (v.eliminatedSeats.includes(seatId) || v.bells.some((b) => b.seat === seatId)) {
         return fail("Bạn đã bấm chuông CNV hoặc đã bị loại");
       }
-      if (!timerRunning(v.timer) || timerRemaining(v.timer, now) <= 0) return fail("Hết giờ nhập đáp án");
-      const elapsed = Math.max(0, Math.round(v.timer.totalMs - timerRemaining(v.timer, now)));
+      if (!withinSubmitGrace(v.timer)) return fail("Hết giờ nhập đáp án");
+      const elapsed = Math.min(v.timer.totalMs, Math.max(0, Math.round(v.timer.totalMs - timerRemaining(v.timer, now))));
       const prev = v.answers[seatId];
       const history = prev?.history ? [...prev.history] : [];
       history.push({ answer: clean, ms: elapsed });
@@ -4919,8 +4936,8 @@ export class OlympiaGame {
     if (st.currentRound === "tangToc" && st.tangToc) {
       const tt = st.tangToc;
       if (tt.phase !== "question") return fail("Chưa mở câu hỏi");
-      if (!timerRunning(tt.timer) || timerRemaining(tt.timer, now) <= 0) return fail("Hết giờ nhập đáp án");
-      const elapsed = Math.max(0, Math.round(tt.timer.totalMs - timerRemaining(tt.timer, now)));
+      if (!withinSubmitGrace(tt.timer)) return fail("Hết giờ nhập đáp án");
+      const elapsed = Math.min(tt.timer.totalMs, Math.max(0, Math.round(tt.timer.totalMs - timerRemaining(tt.timer, now))));
       const prev = tt.submissions[seatId];
       const history = prev?.history ? [...prev.history] : [];
       history.push({ answer: clean, ms: elapsed });

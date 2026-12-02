@@ -196,7 +196,7 @@ export function evaluateVeDichCameraState(
       return {
         camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),
         transitionMode: "CUT",
-        isOverlayHidden: false,
+        isOverlayHidden: true,
         pushInProgress: 0.28,
       };
     }
@@ -465,6 +465,7 @@ export function useOlympiaCameraState(
           state.veDich.phase === "choosing" ||
           state.veDich.phase === "packageReady" ||
           state.veDich.phase === "thinking" ||
+          state.veDich.phase === "stealing" ||
           (state.veDich.phase === "result" && getNow() < phaseEnteredAtRef.current + 2500)))
   );
 

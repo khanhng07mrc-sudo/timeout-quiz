@@ -3928,54 +3928,30 @@ test("M3: VCNV CNV deferred commit when TTS ON + tts:cnvRevealDone + stale seq +
   act(g1, "vcnv:clearBells", {}, 400);
   assert.deepEqual(g1.state.vcnv?.eliminatedSeats, [1]);
 
-  // Seat 0 can still ring bell and solve CNV (with TTS ON deferred)
+  // Seat 0 can still ring bell and solve CNV (commits score & reveals immediately while issuing TTS cnv_result)
   g1.playerBuzz(0, 500);
   act(g1, "vcnv:correctCNV", { seat: 0 }, 600);
-  const seq1 = g1.state.pendingCnvWin?.seq;
-  assert.ok(g1.state.pendingCnvWin, "pendingCnvWin populated while TTS ON");
-  assert.equal(g1.state.pendingCnvWin?.seatId, 0);
+  assert.equal(g1.state.pendingCnvWin, null, "No 10-15s pending delay on correctCNV");
   assert.equal(g1.state.ttsCommand?.action, "cnv_result");
   assert.equal(g1.state.ttsCommand?.meta?.isCorrect, true);
-  assert.equal(g1.state.seats[0].score, 0, "Score NOT mutated before revealDone");
-  assert.notEqual(g1.state.vcnv?.phase, "done", "Phase NOT done before revealDone");
-  assert.equal(g1.state.vcnv?.rows.every((r) => r.opened), false);
-
-  // View redaction: display sees pendingCnvWin + ttsCommand; player does NOT
-  assert.equal(g1.view("display").pendingCnvWin?.keyword, SAMPLE_QUESTION_SET.vcnv.answer);
-  assert.equal(g1.view("player", 0).pendingCnvWin, null);
-  assert.equal(g1.view("player", 0).ttsCommand, null);
-
-  // Stale seq is ignored
-  act(g1, "tts:cnvRevealDone", { seq: (seq1 ?? 0) + 99 }, 700);
-  assert.ok(g1.state.pendingCnvWin, "Stale seq does not commit");
-  assert.equal(g1.state.seats[0].score, 0);
-
-  // Matching seq commits immediately & idempotently
-  act(g1, "tts:cnvRevealDone", { seq: seq1 }, 800);
-  assert.equal(g1.state.pendingCnvWin, null);
-  assert.equal(g1.state.seats[0].score, 60);
-  assert.equal(g1.state.vcnv?.phase, "done");
+  assert.equal(g1.state.seats[0].score, 60, "Score added immediately on correctCNV");
+  assert.equal(g1.state.vcnv?.phase, "done", "Phase done immediately on correctCNV");
   assert.equal(g1.state.vcnv?.rows.every((r) => r.opened), true);
   assert.equal(g1.state.vcnv?.piecesRevealed.every(Boolean), true);
   assert.equal(g1.state.cue?.sound, "2_VuotChuongNgaiVat/cnv_correct");
+  assert.equal(g1.view("player", 0).ttsCommand, null);
 
-  // Idempotent second call
-  act(g1, "tts:cnvRevealDone", { seq: seq1 }, 900);
-  assert.equal(g1.state.seats[0].score, 60);
-
-  // 2. 15,000ms server safety timeout commits pendingCnvWin
-  const g2 = game("O26", ["vcnv"], 2);
+  // Last-hundredths-of-a-second submit grace (450ms) in VCNV & Tăng Tốc
+  const g2 = game("O26", ["vcnv", "tangToc"], 2);
   act(g2, "game:start");
   act(g2, "vcnv:selectRow", { row: 0 }, 100);
-  g2.playerBuzz(0, 200);
-  act(g2, "vcnv:correctCNV", { seat: 0 }, 1000);
-  assert.ok(g2.state.pendingCnvWin);
-  assert.equal(g2.tick(15999), false);
-  assert.ok(g2.state.pendingCnvWin);
-  assert.equal(g2.tick(16000), true);
-  assert.equal(g2.state.pendingCnvWin, null);
-  assert.equal(g2.state.seats[0].score, 60);
-  assert.equal(g2.state.vcnv?.phase, "done");
+  act(g2, "vcnv:timer", {}, 200);
+  const vcnvExpiry = 200 + (g2.state.vcnv?.timer.totalMs ?? 15000);
+  g2.tick(vcnvExpiry); // timer finishes at exact expiry
+  const lateVcnv = g2.playerAnswer(0, "THẾ NĂNG", vcnvExpiry + 200);
+  assert.equal(lateVcnv.ok, true, "VCNV answer within 450ms grace window must be accepted");
+  const tooLateVcnv = g2.playerAnswer(1, "QUÁ MUỘN", vcnvExpiry + 600);
+  assert.equal(tooLateVcnv.ok, false, "VCNV answer after 450ms grace window must be rejected");
 });
 
 test("M3: Ve Dich timer expiration stops cleanly at 0 without auto-steal or auto-steal TTS", () => {

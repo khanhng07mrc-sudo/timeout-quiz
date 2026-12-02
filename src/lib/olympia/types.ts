@@ -274,6 +274,8 @@ export interface TimerState {
   remainingMs: number;
   /** server epoch ms when running began; null if paused */
   startedAt: number | null;
+  /** server epoch ms when timer expired (used for last-ms answer submission grace) */
+  finishedAt?: number | null;
 }
 
 export interface Seat {
@@ -637,6 +639,10 @@ export interface OlympiaState {
   name?: string;
   rulesetId: RulesetId;
   o22Quarter?: O22Quarter;
+  /** Tăng Tốc video playback on contestant devices: false (default/Sandbox) = Display-only, true = synced alongside Display */
+  tangTocVideoOnPlayer?: boolean;
+  /** Host manual global overlay hide toggle (works in any round/context regardless of phase) */
+  manualHideOverlay?: boolean;
   /** Season-independent Câu hỏi phụ question limit: 3 (max 3 questions) or "unlimited" */
   chpQuestionLimit?: ChpQuestionLimit;
   rounds: RoundId[]; // selected rounds in canonical order (excl. CHP)
@@ -862,6 +868,7 @@ export interface OlympiaAwardsState {
 
 export interface OlympiaSummaryState {
   active: boolean;
+  round?: string | null;
   isPostMatch?: boolean;
   currentIndex: number;
   orderedSeats: number[];

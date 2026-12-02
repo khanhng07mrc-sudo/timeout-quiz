@@ -2384,6 +2384,7 @@ export default function DisplayScreen({ code }: { code: string }) {
         const commentary = generateGroupedAnswerCommentary(groups, {
           round: "vcnv",
           totalContestants: eligibleSeats.length || 4,
+          variantSeed: state.vcnv.currentRow,
         });
         if (commentary) {
           const vcnvHost = resolveTurnHosts("vcnv", state.vcnv.currentRow).readingHost;
@@ -2401,17 +2402,19 @@ export default function DisplayScreen({ code }: { code: string }) {
       if (rKey !== prevRevealKeyRef.current) {
         prevRevealKeyRef.current = rKey;
         const targetAns = state.tangToc.correctAnswer || state.tangToc.questions[state.tangToc.qIdx]?.answer;
-        const subs = state.seats.map((s, idx) => ({
-          seat: idx,
-          name: s.name || `Thí sinh ${idx + 1}`,
-          answer: state.tangToc?.submissions?.[idx]?.answer || "",
-          ms: state.tangToc?.submissions?.[idx]?.ms,
-          noAnswer: !state.tangToc?.submissions?.[idx]?.answer,
+        const ttActiveSeats = activeSeats(state);
+        const subs = ttActiveSeats.map((s) => ({
+          seat: s.id,
+          name: s.name || `Thí sinh ${s.id + 1}`,
+          answer: state.tangToc?.submissions?.[s.id]?.answer || "",
+          ms: state.tangToc?.submissions?.[s.id]?.ms,
+          noAnswer: !state.tangToc?.submissions?.[s.id]?.answer,
         }));
         const groups = groupContestantAnswers(subs, targetAns);
         const answerCommentary = generateGroupedAnswerCommentary(groups, {
           round: "tangToc",
-          totalContestants: state.seats.length || 4,
+          totalContestants: ttActiveSeats.length || 4,
+          variantSeed: state.tangToc.qIdx,
         });
         const speedCommentary = generateTangTocTimeCallout(subs);
         const fullCommentary = [answerCommentary, speedCommentary].filter(Boolean).join(" ");
@@ -2781,7 +2784,7 @@ export default function DisplayScreen({ code }: { code: string }) {
     state.overlayMode === "FULLSCREEN";
 
   const isLowerThird = !showFullscreen;
-  const isOverlayHidden = cameraState.isOverlayHidden;
+  const isOverlayHidden = state.manualHideOverlay !== undefined ? Boolean(state.manualHideOverlay) : cameraState.isOverlayHidden;
   const activeRoundContent = hasActiveRoundContent(state);
   const isVcnvUnrevealedStudio =
     state.currentRound === "vcnv" &&
@@ -3527,11 +3530,16 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
         setClosing(false);
         setClosed(true);
       } else {
+        const closeStartDelay = Math.max(0, 2450 - elapsed);
         const remainingVisible = Math.max(0, 3200 - elapsed);
+        const closeTimer = setTimeout(() => {
+          setClosing(true);
+        }, closeStartDelay);
         const hideTimer = setTimeout(() => {
           setClosed(true);
         }, remainingVisible);
         return () => {
+          clearTimeout(closeTimer);
           clearTimeout(hideTimer);
         };
       }
@@ -3609,9 +3617,9 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
               ) : null
             }
             timer={
-              cur?.q?.type === "practice"
-                ? null
-                : cur && (vd.phase === "thinking" || vd.phase === "stealing")
+              vd.phase === "stealing"
+                ? (vd.steal?.timer ?? null)
+                : cur && vd.phase === "thinking"
                 ? vd.timer
                 : null
             }
@@ -3639,9 +3647,9 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
               ) : null
             }
             timer={
-              cur?.q?.type === "practice"
-                ? null
-                : cur && (vd.phase === "thinking" || vd.phase === "stealing")
+              vd.phase === "stealing"
+                ? (vd.steal?.timer ?? null)
+                : cur && vd.phase === "thinking"
                 ? vd.timer
                 : null
             }

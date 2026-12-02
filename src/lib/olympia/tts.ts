@@ -4732,10 +4732,14 @@ export function buildVeDichBridgeSegment(options: {
   const role: DualMcRole = options.turnIdx % 2 === 0 ? "ngoc_huy" : "khanh_vy";
   const labelName = getContestantSpokenName(options.name || "") || `Thí sinh ${options.seatId + 1}`;
   if (options.kind === "pre_stage") {
+    const scoreClause =
+      options.score === 0
+        ? "hiện chưa ghi được điểm, hãy thật nỗ lực nhé!"
+        : `hiện đang có ${options.score} điểm!`;
     const text =
       options.turnIdx === 0
-        ? `Xin mời thí sinh đầu tiên bước lên vị trí thi đấu Về Đích: bạn ${labelName}, hiện đang có ${options.score} điểm!`
-        : `Xin mời thí sinh tiếp theo chuẩn bị bước lên vị trí thi đấu Về Đích: bạn ${labelName}, hiện đang có ${options.score} điểm!`;
+        ? `Xin mời thí sinh đầu tiên bước lên vị trí thi đấu Về Đích: bạn ${labelName}, ${scoreClause}`
+        : `Xin mời thí sinh tiếp theo chuẩn bị bước lên vị trí thi đấu Về Đích: bạn ${labelName}, ${scoreClause}`;
     return {
       role,
       kind: "round_transition",
@@ -4746,29 +4750,41 @@ export function buildVeDichBridgeSegment(options: {
   }
   if (options.kind === "on_stage") {
     if (options.turnIdx === 0) {
+      const scoreClause =
+        options.score === 0
+          ? "hiện chưa ghi được điểm, hãy cố gắng hết mình nhé!"
+          : `hiện đang có ${options.score} điểm!`;
       return {
         role,
         kind: "round_transition",
         seatId: options.seatId,
         pauseAfterMs: 0,
-        text: `Xin mời thí sinh đầu tiên bước lên vị trí thi đấu Về Đích: bạn ${labelName}, hiện đang có ${options.score} điểm!`,
+        text: `Xin mời thí sinh đầu tiên bước lên vị trí thi đấu Về Đích: bạn ${labelName}, ${scoreClause}`,
       };
     }
     if (options.totalTurns > 1 && options.turnIdx >= options.totalTurns - 1) {
+      const text =
+        options.score === 0
+          ? `Và nhà leo núi cuối cùng bước lên sân khấu Về Đích hôm nay là bạn ${labelName}, bạn hiện chưa ghi được điểm nhưng hãy nỗ lực bứt phá nhé!`
+          : `Và nhà leo núi cuối cùng bước lên sân khấu Về Đích hôm nay là bạn ${labelName} với số điểm hiện có là ${options.score} điểm!`;
       return {
         role,
         kind: "round_transition",
         seatId: options.seatId,
         pauseAfterMs: 0,
-        text: `Và nhà leo núi cuối cùng bước lên sân khấu Về Đích hôm nay là bạn ${labelName} với số điểm hiện có là ${options.score} điểm!`,
+        text,
       };
     }
+    const text =
+      options.score === 0
+        ? `Thí sinh tiếp theo bước vào phần thi Về Đích là bạn ${labelName}, bạn hiện chưa ghi được điểm, hãy thật tự tin và cố gắng nhé!`
+        : `Thí sinh tiếp theo bước vào phần thi Về Đích là bạn ${labelName}, hiện đang có ${options.score} điểm!`;
     return {
       role,
       kind: "round_transition",
       seatId: options.seatId,
       pauseAfterMs: 0,
-      text: `Thí sinh tiếp theo bước vào phần thi Về Đích là bạn ${labelName}, hiện đang có ${options.score} điểm!`,
+      text,
     };
   }
   if (options.kind === "choosing") {
@@ -4797,7 +4813,10 @@ export function buildVeDichBridgeSegment(options: {
     kind: "breather",
     seatId: options.seatId,
     pauseAfterMs: 0,
-    text: `Bạn ${labelName} đã hoàn thành phần thi Về Đích với ${options.score} điểm. Xin mời bạn trở về vị trí!`,
+    text:
+      options.score === 0
+        ? `Bạn ${labelName} đã hoàn thành phần thi Về Đích, dù chưa ghi được điểm nhưng hãy tiếp tục cố gắng nhé. Xin mời bạn trở về vị trí!`
+        : `Bạn ${labelName} đã hoàn thành phần thi Về Đích với ${options.score} điểm. Xin mời bạn trở về vị trí!`,
   };
 }
 
@@ -4873,28 +4892,36 @@ export function buildScoreSummaryStepSegment(
   seat: ContestantScriptInput,
   index: number,
   total: number,
-  options?: { isTiedTopWithPrev?: boolean; pauseAfterMs?: number; concise?: boolean; totalSeats?: number }
+  options?: { isTiedTopWithPrev?: boolean; pauseAfterMs?: number; concise?: boolean; totalSeats?: number; isAllZero?: boolean }
 ): DualMcScriptSegment {
   const role: DualMcRole = index % 2 === 0 ? "khanh_vy" : "ngoc_huy";
   const name = getContestantSpokenName(seat.name) || `Thí sinh ${seat.id + 1}`;
   const useConcise = Boolean(options?.concise ?? (options?.totalSeats ?? total) >= 6);
+  const isZero = seat.score === 0;
+  const allZero = Boolean(options?.isAllZero) && isZero;
   let text: string;
-  if (index === total - 1 && total > 1) {
+  if (index === total - 1 && total > 1 && !allZero) {
     if (useConcise) {
       text = options?.isTiedTopWithPrev
-        ? `Đồng dẫn đầu: bạn ${name}, ${seat.score} điểm.`
-        : `Tạm dẫn đầu: bạn ${name}, ${seat.score} điểm.`;
+        ? `Đồng dẫn đầu: bạn ${name}, ${isZero ? "chưa ghi được điểm" : `${seat.score} điểm`}.`
+        : `Tạm dẫn đầu: bạn ${name}, ${isZero ? "chưa ghi được điểm" : `${seat.score} điểm`}.`;
     } else {
       text = options?.isTiedTopWithPrev
-        ? `Cùng chia sẻ vị trí dẫn đầu là bạn ${name} với ${seat.score} điểm.`
-        : `Và tạm dẫn đầu sau phần thi này là bạn ${name} với ${seat.score} điểm.`;
+        ? `Cùng chia sẻ vị trí dẫn đầu là bạn ${name} ${isZero ? "nhưng hiện chưa ghi được điểm" : `với ${seat.score} điểm`}.`
+        : `Và tạm dẫn đầu sau phần thi này là bạn ${name} ${isZero ? "nhưng hiện chưa ghi được điểm" : `với ${seat.score} điểm`}.`;
     }
   } else if (useConcise) {
-    text = `Bạn ${name}: ${seat.score} điểm.`;
+    text = isZero
+      ? `Bạn ${name}: chưa ghi được điểm, cần nỗ lực hơn.`
+      : `Bạn ${name}: ${seat.score} điểm.`;
   } else if (index === 0) {
-    text = `Bạn ${name} hiện đang có ${seat.score} điểm.`;
+    text = isZero
+      ? `Bạn ${name} hiện chưa ghi được điểm, cần nỗ lực hơn ở các phần thi tiếp theo.`
+      : `Bạn ${name} hiện đang có ${seat.score} điểm.`;
   } else {
-    text = `Ở vị trí tiếp theo, bạn ${name} hiện đang có ${seat.score} điểm.`;
+    text = isZero
+      ? `Ở vị trí tiếp theo, bạn ${name} cũng chưa ghi được điểm, hãy cố gắng hơn nữa để bứt phá.`
+      : `Ở vị trí tiếp theo, bạn ${name} hiện đang có ${seat.score} điểm.`;
   }
 
   return {
@@ -4926,7 +4953,9 @@ export function buildScoreSummaryCommentary(
   const role: DualMcRole = options?.startRole ?? "ngoc_huy";
 
   let text: string;
-  if (leaders.length >= 2) {
+  if (maxScore === 0) {
+    text = `Tất cả các thí sinh hiện đều chưa ghi được điểm, các bạn cần nỗ lực và cố gắng hơn nữa. Cơ hội bứt phá vẫn đang rộng mở ở phần thi ${nextLabel}!`;
+  } else if (leaders.length >= 2) {
     text = `Cục diện đang vô cùng cân bằng khi có tới ${leaders.length} thí sinh cùng dẫn đầu với ${maxScore} điểm. Cơ hội bứt phá ở phía trước vẫn chia đều cho tất cả các bạn!`;
   } else if (gapTop2 <= 20) {
     text = `Khoảng cách giữa các thí sinh hiện rất sít sao, chỉ ${gapTop2} điểm cách biệt ở nhóm dẫn đầu. Phần thi ${nextLabel} hứa hẹn sẽ còn nhiều bất ngờ!`;
@@ -4958,13 +4987,15 @@ export function buildScoreSummaryScript(
 
   const sortedAsc = [...active].sort((a, b) => a.score - b.score || a.id - b.id);
   const maxScore = Math.max(...sortedAsc.map((s) => s.score));
+  const isAllZero = maxScore === 0;
   const segments: DualMcScriptSegment[] = sortedAsc.map((seat, idx) => {
     const prev = idx > 0 ? sortedAsc[idx - 1] : null;
     const isTiedTopWithPrev = Boolean(
-      prev && prev.score === maxScore && seat.score === maxScore
+      !isAllZero && prev && prev.score === maxScore && seat.score === maxScore
     );
     return buildScoreSummaryStepSegment(seat, idx, sortedAsc.length, {
       isTiedTopWithPrev,
+      isAllZero,
       pauseAfterMs: 260,
     });
   });
@@ -5210,22 +5241,31 @@ export function buildPostMatchContestantSummarySegment(
   const useConcise = (options?.totalSeats ?? orderedBySeat.length) >= 6;
 
   let text: string;
+  const isZero = targetSeat.score === 0;
   if (effectiveRank === 1) {
     text = useConcise
-      ? `Vị trí ${seatNumber}, bạn ${name}: ${targetSeat.score} điểm, Giải Nhất!`
-      : `Ở vị trí số ${seatNumber}, bạn ${name} xuất sắc đạt ${targetSeat.score} điểm và giành Giải Nhất chung cuộc!`;
+      ? `Vị trí ${seatNumber}, bạn ${name}: ${isZero ? "chưa ghi được điểm, cần nỗ lực hơn" : `${targetSeat.score} điểm`}, Giải Nhất!`
+      : isZero
+        ? `Ở vị trí số ${seatNumber}, bạn ${name} chưa ghi được điểm nhưng vẫn giành Giải Nhất chung cuộc — hãy tiếp tục cố gắng hơn nữa nhé!`
+        : `Ở vị trí số ${seatNumber}, bạn ${name} xuất sắc đạt ${targetSeat.score} điểm và giành Giải Nhất chung cuộc!`;
   } else if (effectiveRank === 2) {
     text = useConcise
-      ? `Vị trí ${seatNumber}, bạn ${name}: ${targetSeat.score} điểm, Giải Nhì!`
-      : `Ở vị trí số ${seatNumber}, bạn ${name} đạt ${targetSeat.score} điểm, giành Giải Nhì chung cuộc!`;
+      ? `Vị trí ${seatNumber}, bạn ${name}: ${isZero ? "chưa ghi được điểm, cần nỗ lực hơn" : `${targetSeat.score} điểm`}, Giải Nhì!`
+      : isZero
+        ? `Ở vị trí số ${seatNumber}, bạn ${name} chưa ghi được điểm, cần cố gắng hơn nữa và giành Giải Nhì chung cuộc!`
+        : `Ở vị trí số ${seatNumber}, bạn ${name} đạt ${targetSeat.score} điểm, giành Giải Nhì chung cuộc!`;
   } else if (meta.awardLabel === "Giải Ba") {
     text = useConcise
-      ? `Vị trí ${seatNumber}, bạn ${name}: ${targetSeat.score} điểm, Giải Ba.`
-      : `Ở vị trí số ${seatNumber}, bạn ${name} kết thúc trận đấu với ${targetSeat.score} điểm, giành Giải Ba!`;
+      ? `Vị trí ${seatNumber}, bạn ${name}: ${isZero ? "chưa ghi được điểm, cần cố gắng hơn" : `${targetSeat.score} điểm`}, Giải Ba.`
+      : isZero
+        ? `Ở vị trí số ${seatNumber}, bạn ${name} chưa ghi được điểm, cần nỗ lực hơn ở những lần thử sức tiếp theo và giành Giải Ba!`
+        : `Ở vị trí số ${seatNumber}, bạn ${name} kết thúc trận đấu với ${targetSeat.score} điểm, giành Giải Ba!`;
   } else {
     text = useConcise
-      ? `Vị trí ${seatNumber}, bạn ${name}: ${targetSeat.score} điểm, đồng Giải Ba.`
-      : `Ở vị trí số ${seatNumber}, bạn ${name} hoàn thành cuộc thi với ${targetSeat.score} điểm và giành đồng Giải Ba.`;
+      ? `Vị trí ${seatNumber}, bạn ${name}: ${isZero ? "chưa ghi được điểm, cần cố gắng hơn" : `${targetSeat.score} điểm`}, đồng Giải Ba.`
+      : isZero
+        ? `Ở vị trí số ${seatNumber}, bạn ${name} chưa ghi được điểm, cần nỗ lực và cố gắng hơn nữa, giành đồng Giải Ba.`
+        : `Ở vị trí số ${seatNumber}, bạn ${name} hoàn thành cuộc thi với ${targetSeat.score} điểm và giành đồng Giải Ba.`;
   }
 
   return {
@@ -5278,7 +5318,10 @@ export function computeFinalAwardPlan(
         role: "khanh_vy",
         kind: "tie_notice",
         pauseAfterMs: 300,
-        text: `Thật kịch tính! Sau phần thi Về đích, chúng ta có ${topSeats.length} thí sinh cùng đạt số điểm cao nhất là ${maxScore} điểm: ${names}.`,
+        text:
+          maxScore === 0
+            ? `Thật kịch tính! Sau phần thi Về đích, cả ${topSeats.length} thí sinh đều chưa ghi được điểm: ${names}.`
+            : `Thật kịch tính! Sau phần thi Về đích, chúng ta có ${topSeats.length} thí sinh cùng đạt số điểm cao nhất là ${maxScore} điểm: ${names}.`,
       },
       {
         role: "ngoc_huy",
@@ -5326,7 +5369,10 @@ export function computeFinalAwardPlan(
         playbackRate: 1.0,
         pitchRate: 1.0,
         pauseAfterMs: 650,
-        text: `Và xin được chúc mừng chủ nhân của chiếc vòng nguyệt quế vinh quang hôm nay — Quán quân bạn ${name}${schoolClause}, xuất sắc giành chiến thắng chung cuộc với ${r.seat.score} điểm!`,
+        text:
+          r.seat.score === 0
+            ? `Và xin được chúc mừng chủ nhân của chiếc vòng nguyệt quế vinh quang hôm nay — Quán quân bạn ${name}${schoolClause}, giành chiến thắng chung cuộc!`
+            : `Và xin được chúc mừng chủ nhân của chiếc vòng nguyệt quế vinh quang hôm nay — Quán quân bạn ${name}${schoolClause}, xuất sắc giành chiến thắng chung cuộc với ${r.seat.score} điểm!`,
       });
       segments.push({
         role: role === "khanh_vy" ? "ngoc_huy" : "khanh_vy",
@@ -5351,7 +5397,10 @@ export function computeFinalAwardPlan(
         playbackRate: 1.0,
         pitchRate: 1.0,
         pauseAfterMs: 420,
-        text: `Xin chúc mừng Giải Nhì chung cuộc thuộc về bạn ${name}${schoolClause} với tổng số điểm là ${r.seat.score} điểm!`,
+        text:
+          r.seat.score === 0
+            ? `Xin chúc mừng Giải Nhì chung cuộc thuộc về bạn ${name}${schoolClause}, hãy tiếp tục nỗ lực và cố gắng hơn nữa nhé!`
+            : `Xin chúc mừng Giải Nhì chung cuộc thuộc về bạn ${name}${schoolClause} với tổng số điểm là ${r.seat.score} điểm!`,
       });
     } else if (r.awardLabel === "Giải Ba") {
       segments.push({
@@ -5364,7 +5413,10 @@ export function computeFinalAwardPlan(
         playbackRate: 1.0,
         pitchRate: 1.0,
         pauseAfterMs: 380,
-        text: `Xin chúc mừng Giải Ba thuộc về bạn ${name}${schoolClause} với ${r.seat.score} điểm.`,
+        text:
+          r.seat.score === 0
+            ? `Xin chúc mừng Giải Ba thuộc về bạn ${name}${schoolClause}, dù chưa ghi được điểm nhưng hãy tiếp tục nỗ lực hơn nữa nhé.`
+            : `Xin chúc mừng Giải Ba thuộc về bạn ${name}${schoolClause} với ${r.seat.score} điểm.`,
       });
     } else {
       segments.push({
@@ -5377,7 +5429,10 @@ export function computeFinalAwardPlan(
         playbackRate: r.playbackRate,
         pitchRate: r.pitchRate,
         pauseAfterMs: 360,
-        text: `Xin chúc mừng bạn ${name}${schoolClause} về đích ở vị trí thứ ${r.position} và giành đồng Giải Ba với ${r.seat.score} điểm.`,
+        text:
+          r.seat.score === 0
+            ? `Xin chúc mừng bạn ${name}${schoolClause} về đích ở vị trí thứ ${r.position} và giành đồng Giải Ba, hãy tiếp tục cố gắng hơn nữa nhé.`
+            : `Xin chúc mừng bạn ${name}${schoolClause} về đích ở vị trí thứ ${r.position} và giành đồng Giải Ba với ${r.seat.score} điểm.`,
       });
     }
   });
@@ -5530,7 +5585,10 @@ export function buildAwardTierScript(
           playbackRate: r.playbackRate,
           pitchRate: r.pitchRate,
           pauseAfterMs: 0,
-          text: `Xin chúc mừng Giải Ba của chương trình thuộc về bạn ${name}${schoolClause} với ${r.seat.score} điểm!`,
+          text:
+            r.seat.score === 0
+              ? `Xin chúc mừng Giải Ba của chương trình thuộc về bạn ${name}${schoolClause}, dù chưa ghi được điểm nhưng hãy tiếp tục nỗ lực hơn nữa nhé!`
+              : `Xin chúc mừng Giải Ba của chương trình thuộc về bạn ${name}${schoolClause} với ${r.seat.score} điểm!`,
         },
       ];
     }
@@ -5596,7 +5654,10 @@ export function buildAwardTierScript(
           playbackRate: 1.0,
           pitchRate: 1.0,
           pauseAfterMs: 0,
-          text: `Và chủ nhân của Giải Nhì chung cuộc hôm nay xin chúc mừng bạn ${name}${schoolClause}, đạt tổng số điểm ${r.seat.score} điểm!`,
+          text:
+            r.seat.score === 0
+              ? `Và chủ nhân của Giải Nhì chung cuộc hôm nay xin chúc mừng bạn ${name}${schoolClause}, hãy tiếp tục nỗ lực và cố gắng hơn nữa nhé!`
+              : `Và chủ nhân của Giải Nhì chung cuộc hôm nay xin chúc mừng bạn ${name}${schoolClause}, đạt tổng số điểm ${r.seat.score} điểm!`,
         },
       ];
     }
@@ -5651,7 +5712,10 @@ export function buildAwardTierScript(
       playbackRate: 1.0,
       pitchRate: 1.0,
       pauseAfterMs: 350,
-      text: `Giây phút vinh quang nhất đã đến! Xin chúc mừng Quán quân của chúng ta hôm nay — bạn ${champName}${schoolClause}, xuất sắc giành chiến thắng với ${champ.seat.score} điểm!`,
+      text:
+        champ.seat.score === 0
+          ? `Giây phút vinh quang nhất đã đến! Xin chúc mừng Quán quân của chúng ta hôm nay — bạn ${champName}${schoolClause}, xuất sắc giành chiến thắng chung cuộc!`
+          : `Giây phút vinh quang nhất đã đến! Xin chúc mừng Quán quân của chúng ta hôm nay — bạn ${champName}${schoolClause}, xuất sắc giành chiến thắng với ${champ.seat.score} điểm!`,
     },
     {
       role: "ngoc_huy",
@@ -6537,35 +6601,67 @@ export function groupContestantAnswers(
  */
 export function generateGroupedAnswerCommentary(
   groups: GroupedAnswerItem[],
-  options?: { round?: string; totalContestants?: number }
+  options?: { round?: string; totalContestants?: number; variantSeed?: number }
 ): string {
   if (!groups || groups.length === 0) return "";
-  const parts: string[] = [];
   const total = options?.totalContestants ?? 4;
+  const noAnswerCount = groups
+    .filter((g) => g.isNoAnswer)
+    .reduce((acc, g) => acc + g.contestantNames.length, 0);
+  const answeredGroups = groups.filter((g) => !g.isNoAnswer);
 
-  for (const g of groups) {
-    if (g.isNoAnswer) {
-      if (g.contestantNames.length === 1) {
-        parts.push(`Bạn ${g.contestantNames[0]} không đưa ra câu trả lời.`);
-      } else if (g.contestantNames.length === total) {
-        parts.push(`Cả ${total} bạn đều không đưa ra câu trả lời.`);
-      } else {
-        parts.push(`Các bạn ${g.contestantNames.join(", ")} không đưa ra câu trả lời.`);
+  // If nobody submitted an answer, keep it brief instead of listing every contestant.
+  if (answeredGroups.length === 0) {
+    return "Các thí sinh đều chưa đưa ra câu trả lời.";
+  }
+
+  // Fast-path: all answering contestants (excluding those with no answer) share one answer.
+  if (answeredGroups.length === 1) {
+    const only = answeredGroups[0];
+    if (only.isSpellingError) {
+      if (noAnswerCount === 0 && only.contestantNames.length >= total) {
+        return `Cả ${total} bạn đều viết sai chính tả.`;
       }
-    } else if (g.isSpellingError) {
+      if (only.contestantNames.length === 1) {
+        return `Duy nhất bạn ${only.contestantNames[0]} đưa ra câu trả lời nhưng viết sai chính tả.`;
+      }
+      return "Các bạn còn lại đều viết sai chính tả.";
+    }
+    const spokenAnswer = summarizeOlympiaAnswer(only.displayAnswer);
+    if (noAnswerCount === 0 && only.contestantNames.length >= total) {
+      return `Cả ${total} bạn cùng có đáp án là ${spokenAnswer}.`;
+    }
+    if (only.contestantNames.length === 1) {
+      return `Duy nhất bạn ${only.contestantNames[0]} đưa ra đáp án là ${spokenAnswer}.`;
+    }
+    return `Các bạn còn lại đều có chung đáp án là ${spokenAnswer}.`;
+  }
+
+  // Multiple distinct answers: announce how many distinct answers were submitted, then list each group.
+  const distinctCount = answeredGroups.length;
+  const seed = Math.abs(options?.variantSeed ?? distinctCount) % 3;
+  const intros = [
+    `Có ${distinctCount} đáp án khác nhau được đưa ra.`,
+    `Chúng ta có ${distinctCount} phương án trả lời khác nhau từ các thí sinh.`,
+    `Các thí sinh đã gửi về ${distinctCount} đáp án khác nhau ở câu hỏi này.`,
+  ];
+  const parts: string[] = [intros[seed]];
+
+  for (let i = 0; i < answeredGroups.length; i++) {
+    const g = answeredGroups[i];
+    const nameList = g.contestantNames.join(", ");
+    if (g.isSpellingError) {
       if (g.contestantNames.length === 1) {
-        parts.push(`Bạn ${g.contestantNames[0]} viết sai chính tả.`);
+        parts.push(`Bạn ${nameList} viết sai chính tả.`);
       } else {
-        parts.push(`Các bạn ${g.contestantNames.join(", ")} viết sai chính tả.`);
+        parts.push(`Các bạn ${nameList} viết sai chính tả.`);
       }
     } else {
       const spokenAnswer = summarizeOlympiaAnswer(g.displayAnswer);
-      if (g.contestantNames.length === total) {
-        parts.push(`Cả ${total} bạn cùng có đáp án là ${spokenAnswer}.`);
-      } else if (g.contestantNames.length > 1) {
-        parts.push(`Các bạn ${g.contestantNames.join(", ")} cùng có đáp án là ${spokenAnswer}.`);
+      if (g.contestantNames.length > 1) {
+        parts.push(`Các bạn ${nameList} cùng có đáp án là ${spokenAnswer}.`);
       } else {
-        parts.push(`Bạn ${g.contestantNames[0]} có đáp án là ${spokenAnswer}.`);
+        parts.push(`Bạn ${nameList} có đáp án là ${spokenAnswer}.`);
       }
     }
   }

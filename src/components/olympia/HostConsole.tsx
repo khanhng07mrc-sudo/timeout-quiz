@@ -379,8 +379,7 @@ export const HostConsole = React.memo(function HostConsole({
         }
       } else if (e.key === "h" || e.key === "H") {
         e.preventDefault();
-        if (state?.currentRound === "tangToc") call("tt:toggleHideOverlay");
-        else call("studio:toggle");
+        call("display:toggleOverlay");
       } else if (e.key === "g" || e.key === "G") {
         e.preventDefault();
         if (state?.currentRound === "tangToc") call("tt:grade");
@@ -1535,6 +1534,19 @@ export const HostConsole = React.memo(function HostConsole({
                   <span className="truncate">{state.overlayMode === "FULLSCREEN" ? "Toàn Màn" : "1/3 Dưới"}</span>
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => call("display:toggleOverlay")}
+                className={`py-1.5 px-2.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1 transition cursor-pointer ${
+                  state.manualHideOverlay
+                    ? "bg-amber-600/35 text-amber-200 border-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.35)]"
+                    : "bg-slate-800/70 text-slate-200 border-white/15 hover:bg-slate-700/70"
+                }`}
+                title="Bật/Tắt đồ hoạ 2D thủ công bất kỳ lúc nào ở mọi phần thi (Phím H)"
+              >
+                <span>{state.manualHideOverlay ? "👁️‍🗨️" : "🎨"}</span>
+                <span className="truncate">{state.manualHideOverlay ? "Đồ hoạ: TẮT (H)" : "Đồ hoạ: BẬT (H)"}</span>
+              </button>
             </div>
 
             {/* Summary Controls Toolbar when Summary is active */}
@@ -2941,6 +2953,37 @@ export const HostConsole = React.memo(function HostConsole({
                 </div>
               </div>
             )}
+            <div className="p-3 rounded-xl bg-slate-900/70 border border-white/10 space-y-2">
+              <div className="font-bold text-xs text-cyan-300 uppercase tracking-wide">
+                Video câu hỏi Tăng Tốc trên máy thí sinh
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => call("system:setTangTocVideoOnPlayer", { enabled: false })}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                    !state.tangTocVideoOnPlayer
+                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400"
+                      : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+                  }`}
+                >
+                  <div className="font-black text-xs text-cyan-300">Tắt video trên máy thí sinh (Khuyên dùng Sandbox)</div>
+                  <div className="text-[10px] opacity-85 mt-0.5 leading-snug">Chỉ xem video trực tiếp trên màn hình Display</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => call("system:setTangTocVideoOnPlayer", { enabled: true })}
+                  className={`p-2.5 rounded-xl border text-left transition cursor-pointer ${
+                    state.tangTocVideoOnPlayer
+                      ? "border-cyan-400 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400"
+                      : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+                  }`}
+                >
+                  <div className="font-black text-xs text-cyan-300">Phát song song với Display</div>
+                  <div className="text-[10px] opacity-85 mt-0.5 leading-snug">Đồng bộ theo đồng hồ Display (không chạy trước / không độc lập)</div>
+                </button>
+              </div>
+            </div>
             <div className="flex justify-end pt-1">
               <button
                 type="button"

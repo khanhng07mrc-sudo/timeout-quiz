@@ -105986,6 +105986,7 @@ var resetTimer = (t, ms) => {
   if (ms != null) t.totalMs = ms;
   t.remainingMs = t.totalMs;
   t.startedAt = null;
+  t.finishedAt = null;
 };
 var finishTimer = (t) => {
   t.remainingMs = 0;
@@ -106585,6 +106586,7 @@ var OlympiaGame = class _OlympiaGame {
     const expired = (t) => !!t && timerRunning(t) && timerRemaining(t, now) <= 0;
     const fin = (t) => {
       finishTimer(t);
+      t.finishedAt = now;
       changed = true;
     };
     if (st.kdIntroTimer && expired(st.kdIntroTimer)) {
@@ -107207,6 +107209,11 @@ var OlympiaGame = class _OlympiaGame {
         }
         return OK;
       }
+      case "display:toggleOverlay": {
+        const nextHidden = a.hidden != null ? Boolean(a.hidden) : !Boolean(st.manualHideOverlay);
+        st.manualHideOverlay = nextHidden;
+        return OK;
+      }
       case "media:open": {
         st.manualMediaState = { isOpen: true, isPlaying: true };
         return OK;
@@ -107356,6 +107363,10 @@ var OlympiaGame = class _OlympiaGame {
           const qLabel = q === 3 ? "Qu\xFD 3 \u2013 Chung K\u1EBFt N\u0103m (K\u0110 60-60-90s sai -5\u0111 \xB7 V\u0110 3 c\xE2u 20/30\u0111)" : q === 2 ? "Qu\xFD 2 (K\u0110 60-60-90s sai m\u1EA5t l\u01B0\u1EE3t \xB7 V\u0110 3 c\xE2u 20/30\u0111)" : "Qu\xFD 1 (K\u0110 30-60-90s sai m\u1EA5t l\u01B0\u1EE3t \xB7 V\u0110 2 c\xE2u 20/40\u0111)";
           this.logMsg(`\u0110\xE3 chuy\u1EC3n lu\u1EADt Olympia 22 to\xE0n cu\u1ED9c thi sang ${qLabel}`);
         }
+        return OK;
+      }
+      case "system:setTangTocVideoOnPlayer": {
+        st.tangTocVideoOnPlayer = Boolean(a.enabled);
         return OK;
       }
       case "system:setChpLimit": {
@@ -107790,6 +107801,7 @@ var OlympiaGame = class _OlympiaGame {
           st.overlayMode = isFullscreen2 ? "FULLSCREEN" : "LOWER_THIRD";
           st.summaryState = {
             active: true,
+            round: st.currentRound ?? null,
             isPostMatch: true,
             currentIndex: -1,
             orderedSeats: orderedSeats2,
@@ -107834,6 +107846,7 @@ var OlympiaGame = class _OlympiaGame {
         st.overlayMode = isFullscreen ? "FULLSCREEN" : "LOWER_THIRD";
         st.summaryState = {
           active: true,
+          round: st.currentRound ?? null,
           isPostMatch: false,
           currentIndex: 0,
           orderedSeats,
@@ -109126,18 +109139,12 @@ var OlympiaGame = class _OlympiaGame {
           return fail("\u0110ang c\xF4ng b\u1ED1 k\u1EBFt qu\u1EA3 CNV, vui l\xF2ng ch\u1EDD gi\xE2y l\xE1t!");
         }
         pauseTimer(v.timer, now);
+        const seatName = this.seatName(seat);
+        const realOpenedRows = v.rows.filter((r) => r.opened).length;
+        const pointsAwarded = cnvPointsFor(rs, realOpenedRows, Boolean(v.centerOpened));
+        this.commitCnvWin(seat, now);
         if (st.ttsSettings?.enabled !== false) {
           const seq = this.nextTtsSeq();
-          const seatName = this.seatName(seat);
-          const realOpenedRows = v.rows.filter((r) => r.opened).length;
-          const pointsAwarded = cnvPointsFor(rs, realOpenedRows, Boolean(v.centerOpened));
-          st.pendingCnvWin = {
-            seatId: seat,
-            seatName,
-            keyword: v.keyword,
-            requestedAt: now,
-            seq
-          };
           st.ttsCommand = {
             seq,
             action: "cnv_result",
@@ -109151,9 +109158,7 @@ var OlympiaGame = class _OlympiaGame {
               pointsAwarded
             }
           };
-          return OK;
         }
-        this.commitCnvWin(seat, now);
         return OK;
       }
       case "vcnv:wrongCNV": {
@@ -109702,6 +109707,7 @@ var OlympiaGame = class _OlympiaGame {
     switch (type) {
       case "vd:showPackageGraphic": {
         vd.phase = "choosing";
+        st.studioCameraManual = false;
         this.cue("4_VeDich/choose_package");
         return OK;
       }
@@ -109832,11 +109838,13 @@ var OlympiaGame = class _OlympiaGame {
         vd.hopeStarActive = preStar;
         vd.deductedOnSteal = false;
         vd.lastVerdict = null;
+        st.studioCameraManual = false;
         if (st.showStageGraphics) st.showStageGraphics = false;
         return OK;
       }
       case "vd:timer": {
         if (vd.phase !== "thinking") return fail("Kh\xF4ng c\xF3 c\xE2u h\u1ECFi \u0111ang ch\u1EDD");
+        st.studioCameraManual = false;
         if (timerRunning(vd.timer)) pauseTimer(vd.timer, now);
         else {
           if (vd.practiceTimerActive) {
@@ -109942,6 +109950,7 @@ var OlympiaGame = class _OlympiaGame {
         vd.steal = { timer: t, open: true, buzzedSeat: null };
         vd.phase = "stealing";
         vd.lastVerdict = null;
+        st.studioCameraManual = false;
         this.cue("4_VeDich/5s_steal", "bgm");
         return OK;
       }
@@ -110366,14 +110375,22 @@ var OlympiaGame = class _OlympiaGame {
     const st = this.state;
     const clean = String(text ?? "").slice(0, 120);
     if (!this.seat(seatId)?.name) return fail("Gh\u1EBF tr\u1ED1ng");
+    const SUBMIT_GRACE_MS = 450;
+    const withinSubmitGrace = (t) => {
+      if (timerRunning(t)) {
+        const rawRem = t.remainingMs - Math.max(0, now - (t.startedAt ?? now));
+        return rawRem > -SUBMIT_GRACE_MS;
+      }
+      return Boolean(t.remainingMs <= 0 && t.finishedAt != null && now - t.finishedAt <= SUBMIT_GRACE_MS);
+    };
     if (st.currentRound === "vcnv" && st.vcnv) {
       const v = st.vcnv;
       if (v.currentRow < 0 || v.currentRow > 4) return fail("Ch\u01B0a m\u1EDF h\xE0ng ngang / \xF4 trung t\xE2m");
       if (v.eliminatedSeats.includes(seatId) || v.bells.some((b) => b.seat === seatId)) {
         return fail("B\u1EA1n \u0111\xE3 b\u1EA5m chu\xF4ng CNV ho\u1EB7c \u0111\xE3 b\u1ECB lo\u1EA1i");
       }
-      if (!timerRunning(v.timer) || timerRemaining(v.timer, now) <= 0) return fail("H\u1EBFt gi\u1EDD nh\u1EADp \u0111\xE1p \xE1n");
-      const elapsed = Math.max(0, Math.round(v.timer.totalMs - timerRemaining(v.timer, now)));
+      if (!withinSubmitGrace(v.timer)) return fail("H\u1EBFt gi\u1EDD nh\u1EADp \u0111\xE1p \xE1n");
+      const elapsed = Math.min(v.timer.totalMs, Math.max(0, Math.round(v.timer.totalMs - timerRemaining(v.timer, now))));
       const prev = v.answers[seatId];
       const history = prev?.history ? [...prev.history] : [];
       history.push({ answer: clean, ms: elapsed });
@@ -110391,8 +110408,8 @@ var OlympiaGame = class _OlympiaGame {
     if (st.currentRound === "tangToc" && st.tangToc) {
       const tt = st.tangToc;
       if (tt.phase !== "question") return fail("Ch\u01B0a m\u1EDF c\xE2u h\u1ECFi");
-      if (!timerRunning(tt.timer) || timerRemaining(tt.timer, now) <= 0) return fail("H\u1EBFt gi\u1EDD nh\u1EADp \u0111\xE1p \xE1n");
-      const elapsed = Math.max(0, Math.round(tt.timer.totalMs - timerRemaining(tt.timer, now)));
+      if (!withinSubmitGrace(tt.timer)) return fail("H\u1EBFt gi\u1EDD nh\u1EADp \u0111\xE1p \xE1n");
+      const elapsed = Math.min(tt.timer.totalMs, Math.max(0, Math.round(tt.timer.totalMs - timerRemaining(tt.timer, now))));
       const prev = tt.submissions[seatId];
       const history = prev?.history ? [...prev.history] : [];
       history.push({ answer: clean, ms: elapsed });

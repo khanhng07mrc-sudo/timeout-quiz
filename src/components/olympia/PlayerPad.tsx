@@ -860,6 +860,7 @@ const PlayerPad = memo(function PlayerPad({
                 state={state}
                 seatId={me.id}
                 emit={emit}
+                serverNow={serverNow}
                 vcnvTab={vcnvTab}
                 isClassic={isClassic}
                 isSandbox={isSandboxMode}
@@ -982,6 +983,7 @@ function QuestionBoxContent({
   state,
   seatId,
   emit,
+  serverNow,
   vcnvTab,
   isClassic,
   isSandbox,
@@ -989,6 +991,7 @@ function QuestionBoxContent({
   state: OlympiaState;
   seatId: number;
   emit: Emit;
+  serverNow: () => number;
   vcnvTab: "question" | "pieces";
   isClassic?: boolean;
   isSandbox?: boolean;
@@ -1122,13 +1125,6 @@ function QuestionBoxContent({
                       />
                     </div>
                   </div>
-                  <span className={`px-1.5 py-0.2 rounded font-black text-[11px] shrink-0 ${
-                    isClassic
-                      ? "bg-gradient-to-b from-[#d97706] to-[#78350f] border border-amber-300/60 text-white"
-                      : "bg-blue-600 text-white"
-                  }`}>
-                    {lc} ô
-                  </span>
                 </div>
               );
             })}
@@ -1216,7 +1212,28 @@ function QuestionBoxContent({
             {q?.q || "Quan sát dữ kiện trên màn hình chính"}
           </div>
           {q?.media && (
-            <MediaView url={q.media} className={`${isSandbox ? "max-h-16" : "max-h-24 sm:max-h-36"} rounded-xl mx-auto`} />
+            (q.type === "video" || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(q.media)) ? (
+              state.tangTocVideoOnPlayer ? (
+                <SyncedTangTocVideo
+                  url={q.media}
+                  timer={tt.timer}
+                  serverNow={serverNow}
+                  className={`${isSandbox ? "max-h-16" : "max-h-24 sm:max-h-36"} rounded-xl mx-auto`}
+                />
+              ) : (
+                <div className={`px-3 py-1.5 rounded-lg border text-center font-semibold ${
+                  isSandbox ? "text-[10px]" : "text-xs sm:text-sm"
+                } ${
+                  isClassic
+                    ? "bg-[#1a1c22]/80 border-[#d4af37]/40 text-amber-200/80"
+                    : "bg-slate-900/70 border-cyan-500/30 text-cyan-200/80"
+                }`}>
+                  🎬 Theo dõi video câu hỏi trực tiếp trên màn hình Display
+                </div>
+              )
+            ) : (
+              <MediaView url={q.media} className={`${isSandbox ? "max-h-16" : "max-h-24 sm:max-h-36"} rounded-xl mx-auto`} />
+            )
           )}
         </div>
       );
@@ -1507,7 +1524,7 @@ function InteractionZone({
                   ? "Nhập đáp án hàng ngang…"
                   : "Nhập đáp án hàng ngang rồi nhấn Enter hoặc GỬI…"
               }
-              resetKey={`vcnv_${v.currentRow}`}
+              resetKey={`vcnv_${seatId}_${v.currentRow}`}
               serverSubmittedText={submittedText}
               isClassic={isClassic}
               isSandbox={isSandbox}
@@ -1571,7 +1588,7 @@ function InteractionZone({
             enabled={canAnswer}
             emit={emit}
             placeholder={isSandbox ? "Nhập đáp án Tăng Tốc…" : "Nhập đáp án Tăng Tốc rồi nhấn Enter hoặc GỬI…"}
-            resetKey={`tt_${tt.qIdx}`}
+            resetKey={`tt_${seatId}_${tt.qIdx}`}
             serverSubmittedText={sub ? `${sub.answer} (${(sub.ms / 1000).toFixed(2)}s)` : undefined}
             isClassic={isClassic}
             isSandbox={isSandbox}
@@ -1869,6 +1886,67 @@ function CircularBuzzer3D({
         </span>
       </div>
     </div>
+  );
+}
+
+function SyncedTangTocVideo({
+  url,
+  timer,
+  serverNow,
+  className = "",
+}: {
+  url: string;
+  timer?: { startedAt: number | null; remainingMs: number; totalMs: number } | null;
+  serverNow: () => number;
+  className?: string;
+}) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (!timer || timer.startedAt == null) {
+      v.pause();
+      if (timer && timer.remainingMs < timer.totalMs) {
+        const pausedElapsed = Math.max(0, (timer.totalMs - timer.remainingMs) / 1000);
+        if (Math.abs(v.currentTime - pausedElapsed) > 0.25) {
+          v.currentTime = pausedElapsed;
+        }
+      } else {
+        v.currentTime = 0;
+      }
+      return;
+    }
+
+    const syncPlayback = () => {
+      const elapsedSec = Math.max(0, (timer.totalMs - timer.remainingMs + Math.max(0, serverNow() - timer.startedAt!)) / 1000);
+      if (Math.abs(v.currentTime - elapsedSec) > 0.35) {
+        try {
+          v.currentTime = elapsedSec;
+        } catch {
+          // Ignore seek errors before metadata is loaded
+        }
+      }
+      if (v.paused) {
+        void v.play().catch(() => {});
+      }
+    };
+
+    syncPlayback();
+    const id = setInterval(syncPlayback, 250);
+    return () => clearInterval(id);
+  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, serverNow, url]);
+
+  return (
+    <video
+      ref={videoRef}
+      src={url}
+      muted
+      playsInline
+      controls={false}
+      preload="auto"
+      className={`pointer-events-none select-none object-contain ${className}`}
+    />
   );
 }
 

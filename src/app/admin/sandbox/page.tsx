@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo, memo, type MutableRefObject } from "react";
 import { io, Socket } from "socket.io-client";
 import type {
   ServerToClientEvents,
@@ -263,17 +263,9 @@ export default function AdminSandboxPage() {
   const { language } = useTranslation();
   const AVAILABLE_MODES = useMemo(() => getAvailableModes(language), [language]);
   const [olympiaSandboxActive, setOlympiaSandboxActive] = useState<boolean>(false);
-  const [olympiaActiveSeat, setOlympiaActiveSeat] = useState<number>(0);
-  const [olympiaVisitedSeats, setOlympiaVisitedSeats] = useState<number[]>([]);
-  const [randomBuzzNotice, setRandomBuzzNotice] = useState<{ text: string; ok: boolean } | null>(null);
-  const randomBuzzTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [olympiaAutoTurnSignal, setOlympiaAutoTurnSignal] = useState<{ key: string; seat: number } | null>(null);
   const [ttsVer, setTtsVer] = useState<number>(0);
   const olympiaAutoTurnKeyRef = useRef<string>("");
-  const olympiaManualTabSelectedRef = useRef<boolean>(false);
-  const [isOlympiaAutoFollowSeat, setIsOlympiaAutoFollowSeat] = useState<boolean>(true);
-  useEffect(() => {
-    setOlympiaVisitedSeats((prev) => (prev.includes(olympiaActiveSeat) ? prev : [...prev, olympiaActiveSeat]));
-  }, [olympiaActiveSeat]);
   const [code, setCode] = useState<string>("");
   const [inputCode, setInputCode] = useState<string>("");
   const [selectedMode, setSelectedMode] = useState<GameMode>("GRID_CARO");
@@ -434,9 +426,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       updated = updated.slice(0, clamped);
     }
     setSandboxCustomTeams(updated);
-    if (olympiaActiveSeat >= clamped) {
-      setOlympiaActiveSeat(clamped - 1);
-    }
+
     try {
       localStorage.setItem("sandbox_custom_teams", JSON.stringify(updated));
     } catch {}
@@ -667,8 +657,8 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       if (curTurnKey) {
         if (curTurnKey !== olympiaAutoTurnKeyRef.current) {
           olympiaAutoTurnKeyRef.current = curTurnKey;
-          if (newActiveSeat != null && !olympiaManualTabSelectedRef.current) {
-            setOlympiaActiveSeat(newActiveSeat);
+          if (newActiveSeat != null) {
+            setOlympiaAutoTurnSignal({ key: curTurnKey, seat: newActiveSeat });
           }
         }
       }
@@ -686,32 +676,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
     }
   }, []);
 
-  const handleSandboxRandomBuzz = useCallback(() => {
-    if (!olympiaSocketRef.current) {
-      setRandomBuzzNotice({ text: "Chưa kết nối phòng Olympia", ok: false });
-      return;
-    }
-    olympiaSocketRef.current.emit(
-      "action",
-      { type: "sandbox:randomBuzz" },
-      (res: { ok?: boolean; error?: string; seatId?: number; seatName?: string } | undefined) => {
-        if (randomBuzzTimerRef.current) {
-          clearTimeout(randomBuzzTimerRef.current);
-          randomBuzzTimerRef.current = null;
-        }
-        if (res?.ok && res.seatId != null) {
-          const label = res.seatName || sandboxCustomTeams[res.seatId]?.name || `Thí sinh ${res.seatId + 1}`;
-          setRandomBuzzNotice({ text: `🔔 TS${res.seatId + 1} (${label}) vừa bấm chuông!`, ok: true });
-        } else {
-          setRandomBuzzNotice({ text: res?.error || "Không thể bấm chuông lúc này", ok: false });
-        }
-        randomBuzzTimerRef.current = setTimeout(() => {
-          setRandomBuzzNotice(null);
-          randomBuzzTimerRef.current = null;
-        }, 3000);
-      }
-    );
-  }, [sandboxCustomTeams]);
+
 
   const handleSelectOlympiaRuleset = useCallback((newRulesetId: string) => {
     setOlympiaRulesetId(newRulesetId);
@@ -12444,104 +12409,13 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
               </div>
             </div>
 
-            {/* 2. Khung Điện thoại Thí sinh (Chiếm ~50% chiều cao) */}
-            <div className="flex-1 min-h-[240px] flex flex-col glass rounded-2xl border border-white/10 overflow-hidden shadow-2xl bg-[#0b0c16]">
-              <div className="bg-[#151728] px-2.5 py-1 border-b border-white/10 flex items-center justify-between gap-1.5 shrink-0">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="w-2.5 h-2.5 rounded-full shrink-0 animate-pulse bg-sky-400" />
-                  <span className="font-black text-xs text-white">
-                    {sandboxCustomTeams[olympiaActiveSeat]?.name || `Thí sinh ${olympiaActiveSeat + 1}`}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {randomBuzzNotice && (
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
-                        randomBuzzNotice.ok
-                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                          : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
-                      }`}
-                    >
-                      {randomBuzzNotice.text}
-                    </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleSandboxRandomBuzz}
-                    title="Chọn ngẫu nhiên 1 thí sinh hợp lệ và bấm chuông ngay"
-                    className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 text-[10px] font-black transition cursor-pointer whitespace-nowrap"
-                  >
-                    🎲 Chuông ngẫu nhiên
-                  </button>
-                  <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">📱 Thiết bị Thí sinh</span>
-                  <a
-                    href={`/olympia/play/${code}?seat=${olympiaActiveSeat}&name=${encodeURIComponent(sandboxCustomTeams[olympiaActiveSeat]?.name || `Thí sinh ${olympiaActiveSeat + 1}`)}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-cyan-400 hover:text-cyan-300 text-[10px] font-bold underline whitespace-nowrap"
-                  >
-                    Mở tab riêng ↗
-                  </a>
-                </div>
-              </div>
-
-              {/* Tabs Thí sinh (chỉ hiện đúng số lượng đã cài đặt 2..8) */}
-              <div className="flex items-center gap-1 px-2.5 py-1 bg-black/40 border-b border-white/10 shrink-0 overflow-x-auto text-xs no-scrollbar">
-                <span className="text-[10px] text-slate-400 font-bold shrink-0">Thí sinh:</span>
-                {Array.from({ length: Math.min(8, Math.max(2, sandboxCustomTeams.length || 4)) }, (_, sIdx) => {
-                  const tName = sandboxCustomTeams[sIdx]?.name || `Ghế ${sIdx + 1}`;
-                  return (
-                    <button
-                      key={sIdx}
-                      type="button"
-                      onClick={() => {
-                        setOlympiaActiveSeat(sIdx);
-                        olympiaManualTabSelectedRef.current = true;
-                        setIsOlympiaAutoFollowSeat(false);
-                      }}
-                      className={`px-2 py-0.5 rounded text-[11px] font-bold transition cursor-pointer ${
-                        olympiaActiveSeat === sIdx
-                          ? "bg-sky-500 text-slate-950 font-black shadow"
-                          : "bg-white/10 text-slate-300 hover:bg-white/20"
-                      }`}
-                    >
-                      {tName}
-                    </button>
-                  );
-                })}
-                <button
-                  type="button"
-                  title={
-                    isOlympiaAutoFollowSeat
-                      ? "Đang tự động bám theo thí sinh đến lượt thi. Bấm để ghim tab hiện tại"
-                      : "Đang ghim tab thủ công. Bấm để tự bám theo lượt thi"
-                  }
-                  onClick={() => {
-                    const next = !isOlympiaAutoFollowSeat;
-                    setIsOlympiaAutoFollowSeat(next);
-                    olympiaManualTabSelectedRef.current = !next;
-                  }}
-                  className={`ml-auto px-2 py-0.5 rounded text-[10px] font-bold transition cursor-pointer flex items-center gap-1 shrink-0 ${
-                    isOlympiaAutoFollowSeat
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30"
-                      : "bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30"
-                  }`}
-                >
-                  {isOlympiaAutoFollowSeat ? "🎯 Theo lượt" : "📌 Ghim tab"}
-                </button>
-              </div>
-
-              {/* PlayerPad nhúng trực tiếp: dùng chung 1 kết nối Socket.IO duy nhất, chuyển tab TS1..TS8 tức thì 0ms */}
-              <div className="flex-1 min-h-0 bg-[#0f0f1a] relative overflow-hidden">
-                <PlayerPad
-                  code={code}
-                  initialSeat={olympiaActiveSeat}
-                  initialName={sandboxCustomTeams[olympiaActiveSeat]?.name || `Thí sinh ${olympiaActiveSeat + 1}`}
-                  isSandbox={true}
-                  embedded={true}
-                />
-              </div>
-            </div>
+            {/* 2. Khung Điện thoại Thí sinh (Cô lập trong React.memo để đổi tab TS1..TS8 không re-render toàn trang Sandbox) */}
+            <SandboxOlympiaPlayerPanel
+              code={code}
+              teams={sandboxCustomTeams}
+              autoTurnSignal={olympiaAutoTurnSignal}
+              olympiaSocketRef={olympiaSocketRef}
+            />
           </div>
 
           {/* CỘT PHẢI (Studio Right: Bàn điều khiển Host Console toàn quyền) */}
@@ -15348,3 +15222,163 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
     </div>
   );
 }
+
+
+const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
+  code,
+  teams,
+  autoTurnSignal,
+  olympiaSocketRef,
+}: {
+  code: string;
+  teams: { name: string; color: string }[];
+  autoTurnSignal: { key: string; seat: number } | null;
+  olympiaSocketRef: MutableRefObject<Socket<any, any> | null>;
+}) {
+  const [activeSeat, setActiveSeat] = useState<number>(0);
+  const [isAutoFollow, setIsAutoFollow] = useState<boolean>(true);
+  const manualPinnedRef = useRef<boolean>(false);
+  const [randomBuzzNotice, setRandomBuzzNotice] = useState<{ text: string; ok: boolean } | null>(null);
+  const randomBuzzTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const seatCount = Math.min(8, Math.max(2, teams.length || 4));
+
+  useEffect(() => {
+    if (activeSeat >= seatCount) {
+      setActiveSeat(seatCount - 1);
+    }
+  }, [seatCount, activeSeat]);
+
+  useEffect(() => {
+    if (!autoTurnSignal) return;
+    if (!manualPinnedRef.current) {
+      setActiveSeat(autoTurnSignal.seat);
+    }
+  }, [autoTurnSignal]);
+
+  const handleRandomBuzz = useCallback(() => {
+    const sock = olympiaSocketRef.current;
+    if (!sock) {
+      setRandomBuzzNotice({ text: "Chưa kết nối phòng Olympia", ok: false });
+      return;
+    }
+    sock.emit(
+      "action",
+      { type: "sandbox:randomBuzz" },
+      (res: { ok?: boolean; error?: string; seatId?: number; seatName?: string } | undefined) => {
+        if (randomBuzzTimerRef.current) {
+          clearTimeout(randomBuzzTimerRef.current);
+          randomBuzzTimerRef.current = null;
+        }
+        if (res?.ok && res.seatId != null) {
+          const label = res.seatName || teams[res.seatId]?.name || `Thí sinh ${res.seatId + 1}`;
+          setRandomBuzzNotice({ text: `🔔 TS${res.seatId + 1} (${label}) vừa bấm chuông!`, ok: true });
+        } else {
+          setRandomBuzzNotice({ text: res?.error || "Không thể bấm chuông lúc này", ok: false });
+        }
+        randomBuzzTimerRef.current = setTimeout(() => {
+          setRandomBuzzNotice(null);
+          randomBuzzTimerRef.current = null;
+        }, 3000);
+      }
+    );
+  }, [olympiaSocketRef, teams]);
+
+  const activeName = teams[activeSeat]?.name || `Thí sinh ${activeSeat + 1}`;
+
+  return (
+    <div className="flex-1 min-h-[240px] flex flex-col glass rounded-2xl border border-white/10 overflow-hidden shadow-2xl bg-[#0b0c16]">
+      <div className="bg-[#151728] px-2.5 py-1 border-b border-white/10 flex items-center justify-between gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="w-2.5 h-2.5 rounded-full shrink-0 animate-pulse bg-sky-400" />
+          <span className="font-black text-xs text-white truncate">{activeName}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          {randomBuzzNotice && (
+            <span
+              className={`px-2 py-0.5 rounded text-[10px] font-bold whitespace-nowrap ${
+                randomBuzzNotice.ok
+                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                  : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
+              }`}
+            >
+              {randomBuzzNotice.text}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={handleRandomBuzz}
+            title="Chọn ngẫu nhiên 1 thí sinh hợp lệ và bấm chuông ngay"
+            className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 text-[10px] font-black transition cursor-pointer whitespace-nowrap"
+          >
+            🎲 Chuông ngẫu nhiên
+          </button>
+          <span className="text-[10px] text-slate-400 font-medium hidden sm:inline">📱 Thiết bị Thí sinh</span>
+          <a
+            href={`/olympia/play/${code}?seat=${activeSeat}&name=${encodeURIComponent(activeName)}`}
+            target="_blank"
+            rel="noreferrer"
+            className="text-cyan-400 hover:text-cyan-300 text-[10px] font-bold underline whitespace-nowrap"
+          >
+            Mở tab riêng ↗
+          </a>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 px-2.5 py-1 bg-black/40 border-b border-white/10 shrink-0 overflow-x-auto text-xs no-scrollbar">
+        <span className="text-[10px] text-slate-400 font-bold shrink-0">Thí sinh:</span>
+        {Array.from({ length: seatCount }, (_, sIdx) => {
+          const tName = teams[sIdx]?.name || `Ghế ${sIdx + 1}`;
+          return (
+            <button
+              key={sIdx}
+              type="button"
+              onClick={() => {
+                setActiveSeat(sIdx);
+                manualPinnedRef.current = true;
+                setIsAutoFollow(false);
+              }}
+              className={`px-2 py-0.5 rounded text-[11px] font-bold transition cursor-pointer ${
+                activeSeat === sIdx
+                  ? "bg-sky-500 text-slate-950 font-black shadow"
+                  : "bg-white/10 text-slate-300 hover:bg-white/20"
+              }`}
+            >
+              {tName}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          title={
+            isAutoFollow
+              ? "Đang tự động bám theo thí sinh đến lượt thi. Bấm để ghim tab hiện tại"
+              : "Đang ghim tab thủ công. Bấm để tự bám theo lượt thi"
+          }
+          onClick={() => {
+            const next = !isAutoFollow;
+            setIsAutoFollow(next);
+            manualPinnedRef.current = !next;
+          }}
+          className={`ml-auto px-2 py-0.5 rounded text-[10px] font-bold transition cursor-pointer flex items-center gap-1 shrink-0 ${
+            isAutoFollow
+              ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30"
+              : "bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30"
+          }`}
+        >
+          {isAutoFollow ? "🎯 Theo lượt" : "📌 Ghim tab"}
+        </button>
+      </div>
+
+      <div className="flex-1 min-h-0 bg-[#0f0f1a] relative overflow-hidden">
+        <PlayerPad
+          code={code}
+          initialSeat={activeSeat}
+          initialName={activeName}
+          isSandbox={true}
+          embedded={true}
+        />
+      </div>
+    </div>
+  );
+});

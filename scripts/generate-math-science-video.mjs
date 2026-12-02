@@ -143,7 +143,26 @@ async function generateMathScienceVideo() {
       return out;
     }
 
-    function tracePoints(targetCtx, pts, scaleX = 1) {
+    // Clean parallel stepped perimeter (no miter distortion when spacing is wide)
+    function getOpenTopAndSidePoints(layerIdx, gapY = 26) {
+      const dy = layerIdx * gapY;
+      const dxEdge = layerIdx * 10;
+      const dxStep = layerIdx * 6;
+      return [
+        { x: 40 + dxEdge, y: H - 24 },
+        { x: 98 + dxEdge, y: KNUCKLE_Y + dy * 0.45 },
+        { x: 42 + dxEdge, y: 34 + dy },
+        { x: WING_TOP_LEFT - dxStep, y: 68 + dy },
+        { x: BAY_LEFT - dxStep, y: 196 + dy },
+        { x: BAY_RIGHT + dxStep, y: 196 + dy },
+        { x: WING_TOP_RIGHT + dxStep, y: 68 + dy },
+        { x: W - 42 - dxEdge, y: 34 + dy },
+        { x: W - 98 - dxEdge, y: KNUCKLE_Y + dy * 0.45 },
+        { x: W - 40 - dxEdge, y: H - 24 },
+      ];
+    }
+
+    function traceOpenPath(targetCtx, pts, scaleX = 1) {
       targetCtx.beginPath();
       for (let i = 0; i < pts.length; i++) {
         const px = pts[i].x * scaleX;
@@ -151,7 +170,6 @@ async function generateMathScienceVideo() {
         if (i === 0) targetCtx.moveTo(px, py);
         else targetCtx.lineTo(px, py);
       }
-      targetCtx.closePath();
     }
 
     // Build repeating VTV3 S14 math & science symbol sequence across 2 staggered rows
@@ -173,49 +191,42 @@ async function generateMathScienceVideo() {
     ];
 
     const SYMBOLS = [];
-    const MOTIF_SPAN = 485;
+    const MOTIF_SPAN = 520;
 
-    // Upper staggered row (tucks slightly higher in raised wings, sits below cyan rails in central bay)
-    for (let base = 155; base < W - 130; base += MOTIF_SPAN) {
-      for (const m of MOTIF) {
-        const sx = base + (m.dx || 0);
-        if (sx < 145 || sx > W - 145) continue;
-        // Raise slightly in left/right wings where upper bay steps up
-        let wingLift = 0;
-        if (sx < BAY_LEFT - 10) wingLift = -72;
-        else if (sx > BAY_RIGHT + 10) wingLift = -72;
-        SYMBOLS.push({
-          ...m,
-          x: sx,
-          y: 448 + wingLift + (m.dy || 0),
-          phase: sx * 0.013,
-        });
+    // 3 diagonal staggered rows matching the Olympia broadcast backdrop lattice
+    // Each row shifts horizontally by +175px so icons align along clean forward diagonals
+    const ROWS = [
+      { yBase: 265, xShift: 0, wingsOnly: true },
+      { yBase: 455, xShift: 175, wingsOnly: false },
+      { yBase: 645, xShift: 350, wingsOnly: false },
+    ];
+    for (const row of ROWS) {
+      for (let base = -350 + row.xShift; base < W - 80; base += MOTIF_SPAN) {
+        for (const m of MOTIF) {
+          const sx = base + (m.dx || 0) * 1.05;
+          if (sx < 130 || sx > W - 130) continue;
+          // Top row only appears in raised left/right wings (below top borders, avoiding central bay cutout)
+          if (row.wingsOnly && sx >= BAY_LEFT - 45 && sx <= BAY_RIGHT + 45) continue;
+          SYMBOLS.push({
+            ...m,
+            x: sx,
+            y: row.yBase + (m.dy || 0),
+            phase: sx * 0.013 + row.yBase * 0.005,
+          });
+        }
       }
     }
 
-    // Lower staggered row (shifted by half motif span for authentic dense lattice)
-    for (let base = -75; base < W - 120; base += MOTIF_SPAN) {
-      for (const m of MOTIF) {
-        const sx = base + (m.dx || 0);
-        if (sx < 145 || sx > W - 145) continue;
-        SYMBOLS.push({
-          ...m,
-          x: sx,
-          y: 625 + (m.dy || 0),
-          phase: sx * 0.017 + 1.4,
-        });
-      }
-    }
-
-    // Ambient crisp binary micro-particles (inside contour)
+    // Ambient crisp binary micro-particles (balanced 1 1 0 0 sequence inside contour)
     const DUST = [];
-    for (let i = 0; i < 110; i++) {
+    const DUST_SEQ = ["1", "1", "0", "0"];
+    for (let i = 0; i < 120; i++) {
       DUST.push({
-        char: i % 2 === 0 ? "1" : "0",
+        char: DUST_SEQ[i % DUST_SEQ.length],
         baseX: 140 + ((i * 197) % (W - 280)),
-        baseY: 75 + ((i * 113) % (H - 130)),
-        size: 13 + (i % 3) * 2,
-        alpha: 0.22 + (i % 4) * 0.12,
+        baseY: 75 + ((i * 113) % (H - 120)),
+        size: 14 + (i % 3) * 2,
+        alpha: 0.28 + (i % 4) * 0.12,
         cycles: (i % 2) + 1,
         phase: i * 0.37,
       });
@@ -435,7 +446,8 @@ async function generateMathScienceVideo() {
 
       ctx.save();
       ctx.translate(item.x + floatX, item.y + floatY);
-      ctx.scale(X_COMP, 1.0); // Compensate 3.208x cylinder horizontal stretch
+      ctx.scale(X_COMP, 1.0); // Compensate 3.4407x cylinder horizontal stretch
+      ctx.transform(1, 0, -0.26, 1, 0, 0); // Authentic Olympia ~15deg forward italic slant
       ctx.rotate(item.rot || 0);
 
       if (item.kind === "flask") {
@@ -457,153 +469,41 @@ async function generateMathScienceVideo() {
       ctx.clearRect(0, 0, W, H);
 
       const outerPts = getContourPoints(0);
-      const innerClipPts = getContourPoints(24);
 
-      // ── A. CLIPPED INTERIOR GRAPHICS (Strictly alpha=0 outside outerPts) ──
+      // ── A. SOLID DARK CURVED BACKING PLATE + CLIPPED INTERIOR GRAPHICS (Strictly alpha=0 outside outerPts) ──
       ctx.save();
-      tracePoints(ctx, innerClipPts);
+      ctx.beginPath();
+      for (let i = 0; i < outerPts.length; i++) {
+        if (i === 0) ctx.moveTo(outerPts[i].x, outerPts[i].y);
+        else ctx.lineTo(outerPts[i].x, outerPts[i].y);
+      }
+      ctx.closePath();
       ctx.clip();
 
-      // 1. Upper Luminous Cyan Ribbon Glow (Fades smoothly to alpha=0 above symbol zone!)
-      // Covers raised wings down to y=395 and central bay from y=196 down to y=395
-      const ribbonGrad = ctx.createLinearGradient(0, 35, 0, 410);
-      ribbonGrad.addColorStop(0.0, "rgba(0, 215, 255, 0.42)");
-      ribbonGrad.addColorStop(0.45, "rgba(14, 185, 248, 0.34)");
-      ribbonGrad.addColorStop(0.78, "rgba(0, 195, 255, 0.24)");
-      ribbonGrad.addColorStop(0.92, "rgba(0, 145, 235, 0.08)");
-      ribbonGrad.addColorStop(1.0, "rgba(0, 100, 200, 0.0)");
+      // Solid opaque dark sapphire-black backing so the curved screen is never transparent
+      const darkBackGrad = ctx.createLinearGradient(0, 0, 0, H);
+      darkBackGrad.addColorStop(0.0, "#03122c");
+      darkBackGrad.addColorStop(0.45, "#020b1e");
+      darkBackGrad.addColorStop(1.0, "#010510");
+      ctx.fillStyle = darkBackGrad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Top-down luminous cyan/azure glow wash radiating from the upper stepped borders
+      const ribbonGrad = ctx.createLinearGradient(0, 34, 0, H);
+      ribbonGrad.addColorStop(0.0, "rgba(0, 224, 255, 0.46)");
+      ribbonGrad.addColorStop(0.28, "rgba(14, 165, 233, 0.30)");
+      ribbonGrad.addColorStop(0.58, "rgba(2, 132, 199, 0.14)");
+      ribbonGrad.addColorStop(0.85, "rgba(3, 55, 110, 0.05)");
+      ribbonGrad.addColorStop(1.0, "rgba(1, 10, 28, 0.0)");
       ctx.fillStyle = ribbonGrad;
-      ctx.fillRect(0, 20, W, 395);
+      ctx.fillRect(0, 20, W, H - 20);
 
-      // Soft horizontal accent band right behind the 5 continuous data rails (y=205..358)
-      const railGlowGrad = ctx.createLinearGradient(0, 205, 0, 375);
-      railGlowGrad.addColorStop(0.0, "rgba(56, 232, 255, 0.16)");
-      railGlowGrad.addColorStop(0.5, "rgba(0, 224, 255, 0.22)");
-      railGlowGrad.addColorStop(1.0, "rgba(0, 180, 255, 0.0)");
-      ctx.fillStyle = railGlowGrad;
-      ctx.fillRect(0, 205, W, 170);
-
-      // 2. Raised-wing upper rails (follow wings above central bay step)
+      // Subtle Floating Binary Dust Micro-Sparkles (1 1 0 0 sequence, aspect-compensated)
       ctx.save();
-      for (const wy of WING_RAIL_Y) {
-        ctx.shadowColor = "#00f0ff";
-        ctx.shadowBlur = 9;
-        ctx.strokeStyle = "rgba(0, 232, 255, 0.78)";
-        ctx.lineWidth = 2.2;
-        ctx.beginPath();
-        ctx.moveTo(40, wy);
-        ctx.lineTo(WING_TOP_LEFT + 30, wy);
-        ctx.moveTo(WING_TOP_RIGHT - 30, wy);
-        ctx.lineTo(W - 40, wy);
-        ctx.stroke();
-
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = "rgba(224, 252, 255, 0.85)";
-        ctx.lineWidth = 1.0;
-        ctx.beginPath();
-        ctx.moveTo(40, wy);
-        ctx.lineTo(WING_TOP_LEFT + 30, wy);
-        ctx.moveTo(WING_TOP_RIGHT - 30, wy);
-        ctx.lineTo(W - 40, wy);
-        ctx.stroke();
-      }
-      ctx.restore();
-
-      // 3. 5 Continuous Horizontal Cyan/White Data Rails + Seamless Binary "0 1 0 1" Pulses
-      const repeatW = 480;
-      const binaryPattern = "0 1 0 1 1 0 0 1 0 1 1 0 1 0 0 1 0 1 1 0 0 1";
-      ctx.save();
-      for (let r = 0; r < RAIL_Y.length; r++) {
-        const ry = RAIL_Y[r];
-
-        // Neon cyan rail line + bright inner core
-        ctx.shadowColor = "#00f0ff";
-        ctx.shadowBlur = 10;
-        ctx.strokeStyle = "rgba(0, 236, 255, 0.85)";
-        ctx.lineWidth = 2.6;
-        ctx.beginPath();
-        ctx.moveTo(20, ry);
-        ctx.lineTo(W - 20, ry);
-        ctx.stroke();
-
-        ctx.shadowBlur = 0;
-        ctx.strokeStyle = "rgba(232, 252, 255, 0.90)";
-        ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(20, ry);
-        ctx.lineTo(W - 20, ry);
-        ctx.stroke();
-
-        // Aspect-compensated binary digits streaming seamlessly along rails
-        const dir = r % 2 === 0 ? 1 : -1;
-        const speedMul = r % 2 === 0 ? 1 : 1; // 1 full repeatW per 3.0s loop
-        const offsetX = (((progress * repeatW * dir * speedMul) % repeatW) + repeatW) % repeatW;
-
-        ctx.save();
-        ctx.font = '800 13px "Consolas", "Courier New", monospace';
-        ctx.textBaseline = "bottom";
-        ctx.fillStyle = "rgba(235, 253, 255, 0.92)";
-        ctx.shadowColor = "#00f0ff";
-        ctx.shadowBlur = 6;
-
-        // Draw binary digits spaced evenly in 3D space (aspect-compensated!)
-        const digitTokens = binaryPattern.split(" ");
-        const stepX = 16; // in canvas px (~51px in 3D width -> readable crisp spacing)
-        const patternWidth = digitTokens.length * stepX;
-        const pOff = (((progress * patternWidth * dir) % patternWidth) + patternWidth) % patternWidth;
-
-        for (let bx = -patternWidth + pOff; bx < W + patternWidth; bx += patternWidth) {
-          for (let d = 0; d < digitTokens.length; d++) {
-            const dx = bx + d * stepX;
-            if (dx < 20 || dx > W - 20) continue;
-            // Draw binary digit with 0.34 X-scale so 0 and 1 are crisp and round in 3D!
-            ctx.save();
-            ctx.translate(dx, ry - 4);
-            ctx.scale(X_COMP, 1.0);
-            ctx.fillText(digitTokens[d], 0, 0);
-            ctx.restore();
-          }
-        }
-
-        // Glowing pulse glints gliding smoothly on the rail
-        const pulseSpan = 340;
-        const pulseOff = (((progress * pulseSpan * dir + r * 85) % pulseSpan) + pulseSpan) % pulseSpan;
-        for (let px = -pulseSpan + pulseOff; px < W + pulseSpan; px += pulseSpan) {
-          ctx.fillStyle = "#ffffff";
-          ctx.shadowColor = "#00f0ff";
-          ctx.shadowBlur = 12;
-          ctx.fillRect(px - 6, ry - 2.2, 12, 4.4);
-        }
-        ctx.restore();
-      }
-
-      // Scattered crisp binary digits inside raised wing cyan ribbon (x < 750 and x > 1550)
-      ctx.font = '800 13px "Consolas", "Courier New", monospace';
-      ctx.fillStyle = "rgba(232, 253, 255, 0.88)";
-      ctx.shadowColor = "#00f0ff";
-      ctx.shadowBlur = 6;
-      for (let i = 0; i < 48; i++) {
-        const isRight = i >= 24;
-        const localIdx = i % 24;
-        const baseX = isRight
-          ? 1620 + ((localIdx * 71) % 360)
-          : 70 + ((localIdx * 73) % 620);
-        const baseY = 82 + ((localIdx * 37) % 118);
-        const shiftX = Math.sin(angle + localIdx * 0.7) * 8;
-        ctx.save();
-        ctx.translate(baseX + shiftX, baseY);
-        ctx.scale(X_COMP, 1.0);
-        ctx.fillText(localIdx % 2 === 0 ? "1" : "0", 0, 0);
-        ctx.restore();
-      }
-      ctx.restore();
-
-      // 4. Subtle Floating Binary Dust Micro-Sparkles (aspect-compensated)
-      ctx.save();
-      ctx.font = '700 13px "Consolas", "Courier New", monospace';
+      ctx.font = '700 14px "Consolas", "Courier New", monospace';
       for (const d of DUST) {
-        const dX = d.baseX + Math.sin(angle * d.cycles + d.phase) * 7;
-        const dY = d.baseY + Math.cos(angle * d.cycles + d.phase) * 6;
+        const dX = d.baseX + Math.sin(angle * d.cycles + d.phase) * 6;
+        const dY = d.baseY + Math.cos(angle * d.cycles + d.phase) * 5;
         ctx.save();
         ctx.translate(dX, dY);
         ctx.scale(X_COMP, 1.0);
@@ -615,29 +515,27 @@ async function generateMathScienceVideo() {
       }
       ctx.restore();
 
-      // 5. 3D Glass Science & Math Symbols (Transparent background behind them!)
+      // 3D Glass Science & Math Symbols (Well-dispersed across dark curved backing)
       for (const item of SYMBOLS) {
         drawSymbol(item, angle);
       }
 
       ctx.restore(); // End inner contour clip
 
-      // ── B. MULTI-LAYER CONCENTRIC STEPPED NEON CONTOUR TUBES ──
-      // Scale X by CYL_STRETCH during stroke so horizontal, diagonal & chevron lines
-      // have identical physical 3D thickness and glow radius!
+      // ── B. CLEAN PARALLEL TOP & CHEVRON CONCENTRIC BORDERS (WIDE SPACING, NO BOTTOM BORDER) ──
       ctx.save();
       ctx.scale(1 / CYL_STRETCH, 1.0);
 
       const tubeSpecs = [
-        { inset: 0, glowColor: "#00f0ff", glowBlur: 15, glowWidth: 9.5, coreColor: "#ffffff", coreWidth: 3.4 },
-        { inset: 14, glowColor: "#00e1ff", glowBlur: 12, glowWidth: 6.2, coreColor: "#dcfbff", coreWidth: 2.2 },
-        { inset: 27, glowColor: "#00c8ff", glowBlur: 8, glowWidth: 4.8, coreColor: "#b8f4ff", coreWidth: 1.8 },
-        { inset: 39, glowColor: "#00b0ff", glowBlur: 5, glowWidth: 3.0, coreColor: "rgba(165, 243, 252, 0.72)", coreWidth: 1.2 },
+        { layer: 0, glowColor: "#00f0ff", glowBlur: 14, glowWidth: 9.0, coreColor: "#ffffff", coreWidth: 3.2 },
+        { layer: 1, glowColor: "#00e1ff", glowBlur: 11, glowWidth: 6.0, coreColor: "#dcfbff", coreWidth: 2.0 },
+        { layer: 2, glowColor: "#00c8ff", glowBlur: 8, glowWidth: 4.4, coreColor: "#b8f4ff", coreWidth: 1.6 },
+        { layer: 3, glowColor: "#00b0ff", glowBlur: 5, glowWidth: 2.8, coreColor: "rgba(165, 243, 252, 0.72)", coreWidth: 1.1 },
       ];
 
       for (const spec of tubeSpecs) {
-        const pts = getContourPoints(spec.inset);
-        tracePoints(ctx, pts, CYL_STRETCH);
+        const pts = getOpenTopAndSidePoints(spec.layer, 26);
+        traceOpenPath(ctx, pts, CYL_STRETCH);
 
         ctx.shadowColor = spec.glowColor;
         ctx.shadowBlur = spec.glowBlur;

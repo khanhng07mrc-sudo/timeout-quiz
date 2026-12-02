@@ -1925,6 +1925,7 @@ export interface ActiveQuestionReadProgress {
   rowIdx?: number;
   text: string;
   startedAt: number;
+  interruptedAt?: number;
   estimatedDurationMs: number;
   actualDurationMs?: number;
   completed: boolean;
@@ -1959,7 +1960,8 @@ export function evaluateVcnvQuestionReadState(
     return { hasRecord: true, completed: true, fraction: 1.0, finishedOrNearlyDone: true };
   }
   const dur = Math.max(400, prog.actualDurationMs || prog.estimatedDurationMs);
-  const elapsed = Math.max(0, now - prog.startedAt);
+  const refNow = prog.interruptedAt ?? now;
+  const elapsed = Math.max(0, refNow - prog.startedAt);
   const fraction = Math.min(1.0, elapsed / dur);
   return {
     hasRecord: true,
@@ -2036,6 +2038,14 @@ export function smoothStopOlympiaTTS(
     (!activePlaybackSegment || !options.onlySegments.includes(activePlaybackSegment))
   ) {
     return 0;
+  }
+  if (
+    activePlaybackSegment === "question" &&
+    activeQuestionProgress &&
+    !activeQuestionProgress.completed &&
+    !activeQuestionProgress.interruptedAt
+  ) {
+    activeQuestionProgress.interruptedAt = Date.now();
   }
   playbackEpoch++;
   activePlaybackPromise = null;
@@ -2115,6 +2125,14 @@ export function cancelQuestionTTS(): void {
 }
 
 export function cancelTTS(): void {
+  if (
+    activePlaybackSegment === "question" &&
+    activeQuestionProgress &&
+    !activeQuestionProgress.completed &&
+    !activeQuestionProgress.interruptedAt
+  ) {
+    activeQuestionProgress.interruptedAt = Date.now();
+  }
   playbackEpoch++;
   activePlaybackPromise = null;
   pendingIntroBridgeCount = 0;
@@ -2289,6 +2307,14 @@ export function speakTimerExpiredTTS(round?: string, options?: SpeakTTSOptions):
 }
 
 function cancelPlaybackOnly(): void {
+  if (
+    activePlaybackSegment === "question" &&
+    activeQuestionProgress &&
+    !activeQuestionProgress.completed &&
+    !activeQuestionProgress.interruptedAt
+  ) {
+    activeQuestionProgress.interruptedAt = Date.now();
+  }
   playbackEpoch++;
   activePlaybackPromise = null;
   pendingIntroBridgeCount = 0;
@@ -4543,7 +4569,7 @@ export function buildVcnvRowBridgeSegment(options: {
       role,
       kind: "round_transition",
       pauseAfterMs: 0,
-      text: "Với nội dung câu hỏi như sau:",
+      text: "Câu hỏi:",
     };
   }
 
@@ -4560,13 +4586,14 @@ export function buildVcnvRowBridgeSegment(options: {
     options.letterCount && options.letterCount > 0
       ? ` gồm ${options.letterCount} ${unit}`
       : "";
-  const bySelector = cleanSelector ? ` do bạn ${cleanSelector} lựa chọn` : "";
   return {
     role,
     kind: "round_transition",
     seatId: options.selectorSeat ?? undefined,
     pauseAfterMs: 0,
-    text: `Hàng ngang số ${rowIdx + 1}${lenText}${bySelector} đã được lựa chọn!`,
+    text: cleanSelector
+      ? `Bạn ${cleanSelector} lựa chọn hàng ngang số ${rowIdx + 1}${lenText}.`
+      : `Hàng ngang số ${rowIdx + 1}${lenText}.`,
   };
 }
 

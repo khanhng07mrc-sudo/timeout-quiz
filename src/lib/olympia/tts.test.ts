@@ -3329,13 +3329,13 @@ test("TTS VCNV/KhoiDong/TangToc bridges, grouped score callouts & external TTS p
   assert.ok(revealSegs[1].text.includes("Người đầu tiên") && revealSegs[1].text.includes("Minh Anh"));
 
   const rowDigits = buildVcnvRowBridgeSegment({ mode: "selecting", rowIdx: 1, letterCount: 4, unit: "chữ số", selectorName: "Gia Khánh" });
-  assert.ok(rowDigits.text.includes("Hàng ngang số 2") && rowDigits.text.includes("4 chữ số"));
+  assert.ok(rowDigits.text.toLowerCase().includes("hàng ngang số 2") && rowDigits.text.includes("4 chữ số"));
 
   const rowChars = buildVcnvRowBridgeSegment({ mode: "selecting", rowIdx: 2, letterCount: 6, unit: "ký tự" });
   assert.ok(rowChars.text.includes("6 ký tự"));
 
   const rowLead = buildVcnvRowBridgeSegment({ mode: "question_lead", rowIdx: 0 });
-  assert.ok(rowLead.text.includes("Với nội dung câu hỏi như sau"));
+  assert.ok(rowLead.text.includes("Câu hỏi"));
 
   const gridReturn = buildVcnvRowBridgeSegment({ mode: "grid_return", selectorName: "Tuấn Tú", selectorSeat: 1, turnCount: 2 });
   assert.ok(gridReturn.text.includes("thứ hai") && gridReturn.text.includes("Tuấn Tú"));

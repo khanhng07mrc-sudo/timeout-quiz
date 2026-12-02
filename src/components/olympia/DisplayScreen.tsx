@@ -992,12 +992,10 @@ export default function DisplayScreen({ code }: { code: string }) {
           }).finally(() => {
             if (isCorrect) {
               emit("action", { type: "tts:cnvRevealDone", seq: cmd.seq });
-            } else if (shouldResumeQuestion && state.currentRound === "vcnv" && state.vcnv?.phase === "question") {
+            } else if (shouldResumeQuestion) {
               const cleanPrompt = stripVcnvLetterCount(String(cmd.meta!.rowQuestion));
               if (cleanPrompt) {
-                const fullReplay = /^Với nội dung/i.test(cleanPrompt)
-                  ? `Quay trở lại câu hỏi vừa rồi: ${cleanPrompt}`
-                  : `Quay trở lại với câu hỏi vừa rồi: ${cleanPrompt}`;
+                const fullReplay = `Quay lại câu hỏi vừa rồi: ${cleanPrompt}`;
                 lastQuestionRef.current = cleanPrompt;
                 speakOlympiaTTS(fullReplay, {
                   role: vcnvHost,

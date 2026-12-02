@@ -3728,7 +3728,7 @@ export function CentralLedWall({
           #include <colorspace_fragment>
         }
       `,
-      side: THREE.BackSide,
+      side: THREE.DoubleSide,
       transparent: true,
       depthWrite: false,
       toneMapped: false,

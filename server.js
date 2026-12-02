@@ -110872,7 +110872,11 @@ function registerOlympiaSocket(io2) {
           await socket.join(`olympia:${code}`);
           if (role === "host") await socket.join(`olympia:${code}:host`);
           if (role === "display") await socket.join(`olympia:${code}:display`);
+          let skipBroadcastOnSandboxSwitch = false;
           if (role === "player" && seatId != null) {
+            const wasConnectedBefore = Boolean(entry.game.state.seats[seatId]?.connected);
+            const isSandboxToken = String(payload.token ?? "").startsWith("sandbox_");
+            skipBroadcastOnSandboxSwitch = isSandboxToken && wasConnectedBefore;
             await socket.join(`olympia:${code}:player:${seatId}`);
             const discKey = `${code}:${seatId}`;
             const existingTimer = pendingOlympiaDisconnects.get(discKey);
@@ -110894,8 +110898,10 @@ function registerOlympiaSocket(io2) {
             rounds: entry.game.state.rounds,
             state: initialView
           });
-          socket.emit("state", initialView);
-          if (role === "player") {
+          if (!skipBroadcastOnSandboxSwitch) {
+            socket.emit("state", initialView);
+          }
+          if (role === "player" && !skipBroadcastOnSandboxSwitch) {
             broadcast(code);
           }
         } catch (e) {
@@ -110957,10 +110963,21 @@ function registerOlympiaSocket(io2) {
         ack?.({ ok: false, error: "Kh\xF4ng t\xECm th\u1EA5y b\u1ED9 \u0111\u1EC1" });
       }
     });
-    socket.on("buzz", (_p, ack) => {
+    socket.on("buzz", (p, ack) => {
       const entry = withEntry();
       if (!entry || !info || info.role !== "player" || info.seatId == null) return ack?.({ ok: false, error: "Kh\xF4ng c\xF3 quy\u1EC1n" });
-      const res = entry.game.playerBuzz(info.seatId, Date.now());
+      let targetSeat = info.seatId;
+      if (p?.seatId !== void 0 && p?.seatId !== null) {
+        const reqSeat = Number(p.seatId);
+        const curKey = entry.game.state.seats[info.seatId]?.playerKey || "";
+        const targetKey = entry.game.state.seats[reqSeat]?.playerKey || "";
+        if (curKey.startsWith("sandbox_") || targetKey.startsWith("sandbox_")) {
+          if (reqSeat >= 0 && reqSeat < entry.game.state.seats.length) {
+            targetSeat = reqSeat;
+          }
+        }
+      }
+      const res = entry.game.playerBuzz(targetSeat, Date.now());
       ack?.(res);
       if (res.ok) broadcast(info.code);
     });

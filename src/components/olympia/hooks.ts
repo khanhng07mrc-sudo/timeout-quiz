@@ -87,6 +87,7 @@ interface Options {
   seatId?: number;
   school?: string;
   enabled?: boolean;
+  persistToSession?: boolean;
 }
 
 export function useOlympiaSocket({
@@ -98,6 +99,7 @@ export function useOlympiaSocket({
   seatId,
   school,
   enabled = true,
+  persistToSession = true,
 }: Options) {
   const cacheKeyState = `olympia_state_${code}_${role}`;
   const cacheKeyJoin = `olympia_join_${code}_${role}`;
@@ -144,7 +146,7 @@ export function useOlympiaSocket({
     (s: OlympiaState) => {
       latestStateRef.current = s;
       setState(s);
-      if (typeof window !== "undefined" && code) {
+      if (persistToSession && typeof window !== "undefined" && code) {
         if (persistTimerRef.current) clearTimeout(persistTimerRef.current);
         persistTimerRef.current = setTimeout(() => {
           persistTimerRef.current = null;
@@ -156,7 +158,7 @@ export function useOlympiaSocket({
         }, 400);
       }
     },
-    [cacheKeyState, code]
+    [cacheKeyState, code, persistToSession]
   );
 
   useEffect(() => {
@@ -171,26 +173,30 @@ export function useOlympiaSocket({
     });
     socketRef.current = socket;
 
+    let timeSynced = false;
     const doJoin = () => {
       if (!socket.connected) return;
       const { name: curName, token: curToken, seatId: curSeatId, school: curSchool, cacheKeyJoin: curCacheKeyJoin } =
         joinPayloadRef.current;
-      const t0 = Date.now();
-      socket.emit("time:sync", t0, (r: { serverTime: number }) => {
-        const t1 = Date.now();
-        offsetRef.current = r.serverTime + (t1 - t0) / 2 - t1;
-      });
+      if (!timeSynced) {
+        timeSynced = true;
+        const t0 = Date.now();
+        socket.emit("time:sync", t0, (r: { serverTime: number }) => {
+          const t1 = Date.now();
+          offsetRef.current = r.serverTime + (t1 - t0) / 2 - t1;
+        });
+      }
       socket.emit("join", { code, role, key: hostKey, name: curName, token: curToken, seatId: curSeatId, school: curSchool }, (res: JoinInfo) => {
         if (!res) return;
         joinedRef.current = true;
         const { state: initialState, ...joinMeta } = res;
         setJoin(joinMeta);
-        if (typeof window !== "undefined" && joinMeta.ok) {
+        if (persistToSession && typeof window !== "undefined" && joinMeta.ok) {
           try {
             sessionStorage.setItem(curCacheKeyJoin, JSON.stringify(joinMeta));
           } catch {}
         }
-        if (initialState) {
+        if (initialState && initialState.version !== versionRef.current) {
           versionRef.current = initialState.version;
           if (initialState.cue) {
             lastFastCueIdRef.current = initialState.cue.id;
@@ -347,7 +353,7 @@ export function useCountdown(timer: TimerState | null | undefined, serverNow: ()
   const running = !!timer && timer.startedAt != null;
   useEffect(() => {
     if (!running) return;
-    const id = setInterval(() => force((n) => n + 1), 100);
+    const id = setInterval(() => force((n) => n + 1), 250);
     return () => clearInterval(id);
   }, [running]);
   if (!timer) return 0;

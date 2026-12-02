@@ -724,12 +724,13 @@ export function StudioFloor({
       <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <circleGeometry args={[26, quality === "LIGHT" ? 32 : 64]} />
         <meshStandardMaterial
-          color="#030818"
-          roughness={0.045}
-          metalness={0.68}
-          emissive="#061430"
-          emissiveIntensity={0.22}
-          envMapIntensity={2.2}
+          color="#060e22"
+          roughness={0.14}
+          metalness={0.42}
+          emissive="#091834"
+          emissiveIntensity={0.32}
+          envMapIntensity={1.15}
+          side={THREE.DoubleSide}
         />
       </mesh>
 

@@ -4886,7 +4886,7 @@ test("Sandbox instant seat switch (<PlayerPad embedded />) and manual sandbox:ra
 
   const sandboxSrc = fs.readFileSync(path.resolve(process.cwd(), "src/app/admin/sandbox/page.tsx"), "utf-8");
   assert.ok(!sandboxSrc.includes("<iframe\n                  key={olympiaActiveSeat}"), "Sandbox must not remount iframe on seat switch");
-  assert.ok(sandboxSrc.includes("embedded={true}") && sandboxSrc.includes("handleSandboxRandomBuzz"), "Sandbox must embed PlayerPad and expose random buzz button");
+  assert.ok(sandboxSrc.includes("embedded={true}") && sandboxSrc.includes("handleRandomBuzz"), "Sandbox must embed PlayerPad and expose random buzz button");
   const hooksSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/hooks.ts"), "utf-8");
   assert.ok(hooksSrc.includes("Re-join in place on the existing Socket.IO connection"), "useOlympiaSocket must keep socket alive across seat switches");
 });
@@ -4937,6 +4937,28 @@ test("Về Đích manual practice timer (10pt=20s/15s, 20pt=30s/20s, 30pt=60s/40
   const ledSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/CentralLedWall.tsx"), "utf-8");
   assert.ok(ledSrc.includes("const activeFlip = shouldFlip && isFlipping;"), "Flip clock must only show nextDigit on lower half during activeFlip");
   assert.ok(!ledSrc.includes('vd?.current?.q?.type === "practice"'), "CentralLedWall must not auto-trigger flip clock from q.type === practice");
+});
+
+test("Zero-lag Sandbox panel/countdown isolation, concise VCNV TTS, DoubleSide Math Wall & dark glossy StudioFloor", async () => {
+  const sandboxSrc = fs.readFileSync(path.resolve(process.cwd(), "src/app/admin/sandbox/page.tsx"), "utf-8");
+  assert.ok(sandboxSrc.includes("const SandboxOlympiaPlayerPanel = memo"), "Sandbox must isolate contestant viewport in React.memo panel");
+
+  const padSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/PlayerPad.tsx"), "utf-8");
+  assert.ok(padSrc.includes("const KhoiDongBuzzControl = memo("), "PlayerPad must isolate unlockTick countdown inside KhoiDongBuzzControl");
+  assert.ok(padSrc.includes("persistToSession: !embedded"), "Embedded PlayerPad must skip sessionStorage JSON.stringify");
+
+  const sockSrc = fs.readFileSync(path.resolve(process.cwd(), "src/lib/olympia/socket-olympia.ts"), "utf-8");
+  assert.ok(sockSrc.includes("skipBroadcastOnSandboxSwitch"), "socket-olympia must skip full-room broadcast on sandbox seat switch");
+
+  const ledSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/CentralLedWall.tsx"), "utf-8");
+  assert.ok(ledSrc.includes("side: THREE.DoubleSide"), "Curved Math & Science Wall must render DoubleSide for reverse camera angles");
+
+  const floorSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/StudioLighting.tsx"), "utf-8");
+  assert.ok(floorSrc.includes('color="#060e22"') && floorSrc.includes("roughness={0.14}") && floorSrc.includes("side={THREE.DoubleSide}"), "StudioFloor must be dark glossy solid DoubleSide");
+
+  const { buildVcnvRowBridgeSegment } = await import("./tts");
+  const seg = buildVcnvRowBridgeSegment({ mode: "selecting", rowIdx: 0, letterCount: 5, selectorName: "An" });
+  assert.ok(!seg.text.includes("lựa chọn đã được lựa chọn"), `Redundant VCNV wording found: ${seg.text}`);
 });
 
 // Import Smart TTS test suite

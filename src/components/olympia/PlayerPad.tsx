@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback, useRef, memo } from "react";
 import { resolveEffectiveVeDichRules } from "@/lib/olympia/rulesets";
 import { ROUND_LABELS, type OlympiaState, type TimerState } from "@/lib/olympia/types";
 import { getVcnvUnit } from "@/lib/olympia/engine";
@@ -79,7 +79,7 @@ function PlayerPadCountdown({
   );
 }
 
-export default function PlayerPad({
+const PlayerPad = memo(function PlayerPad({
   code,
   initialSeat,
   initialName,
@@ -130,6 +130,7 @@ export default function PlayerPad({
     seatId: initialSeat !== undefined ? initialSeat : selectedSeat,
     school,
     enabled: !!token,
+    persistToSession: !embedded,
   });
 
   useEffect(() => {
@@ -137,34 +138,7 @@ export default function PlayerPad({
     prewarmBuzzerSounds(join.audioSeason);
   }, [isSandboxMode, join?.audioSeason]);
 
-  // Integer-aligned ticker during Khởi Động buzzer lock countdown (renders only on whole-second boundaries + unlockAt)
-  const [, setUnlockTick] = useState(0);
-  useEffect(() => {
-    const unlockAt = state?.khoiDong?.buzzUnlockAt;
-    if (!unlockAt) return;
-    let cancelled = false;
-    let timerId: ReturnType<typeof setTimeout> | null = null;
-
-    const scheduleNext = () => {
-      if (cancelled) return;
-      const remainingMs = Math.max(0, unlockAt - serverNow());
-      if (remainingMs <= 0) return;
-      const modMs = remainingMs % 1000;
-      const waitMs = (modMs === 0 ? Math.min(1000, remainingMs) : modMs) + 15;
-      timerId = setTimeout(() => {
-        if (cancelled) return;
-        setUnlockTick((t) => t + 1);
-        scheduleNext();
-      }, waitMs);
-    };
-
-    scheduleNext();
-    return () => {
-      cancelled = true;
-      if (timerId !== null) clearTimeout(timerId);
-    };
-  }, [state?.khoiDong?.buzzUnlockAt, serverNow]);
-
+  const effectiveSeatId = initialSeat !== undefined ? initialSeat : (join?.seatId ?? selectedSeat);
   const lastBuzzEmitAtRef = useRef<number>(0);
   const [optimisticBuzzPending, setOptimisticBuzzPending] = useState(false);
 
@@ -175,11 +149,11 @@ export default function PlayerPad({
     setOptimisticBuzzPending(true);
 
     try {
-      await emit("buzz");
+      await emit("buzz", isSandboxMode ? { seatId: effectiveSeatId } : undefined);
     } finally {
       setTimeout(() => setOptimisticBuzzPending(false), 600);
     }
-  }, [emit]);
+  }, [emit, isSandboxMode, effectiveSeatId]);
 
   // Forward first user interaction to parent to unlock display iframe audio in sandbox mode
   useEffect(() => {
@@ -479,7 +453,7 @@ export default function PlayerPad({
     );
   }
 
-  const mySeatId = join?.seatId ?? selectedSeat;
+  const mySeatId = initialSeat !== undefined ? initialSeat : (join?.seatId ?? selectedSeat);
   const me = state.seats[mySeatId];
   const isApproved =
     me?.approved === true ||
@@ -940,7 +914,9 @@ export default function PlayerPad({
       </div>
     </div>
   );
-}
+});
+
+export default PlayerPad;
 
 function getSubRoundLabel(state: OlympiaState): string {
   if (state.stage === "lobby") return "Đang chờ quản trò bắt đầu trận đấu";
@@ -1488,51 +1464,13 @@ function InteractionZone({
         );
       }
 
-      const curSeg = kd.segments[kd.segIdx];
-      const isGlobalTimeUp = Boolean(
-        curSeg?.globalMs &&
-        kd.globalTimer &&
-        (kd.globalTimer.remainingMs <= 0 ||
-          (kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs))
-      );
-      const locked = kd.lockedSeats.includes(seatId);
-      const unlockRemainingMs = kd.buzzUnlockAt ? Math.max(0, kd.buzzUnlockAt - now) : 0;
-      const canBuzz =
-        kd.phase === "question" &&
-        !isGlobalTimeUp &&
-        !locked &&
-        kd.buzzedSeat == null &&
-        (kd.buzzOpen || Boolean(kd.buzzUnlockAt && now >= kd.buzzUnlockAt));
-      const isCountingDownUnlock = kd.phase === "question" && !isGlobalTimeUp && unlockRemainingMs > 0 && !canBuzz;
-
-      const label =
-        isGlobalTimeUp
-          ? "HẾT GIỜ LƯỢT THI"
-          : kd.buzzedSeat === seatId || (optimisticBuzzPending && kd.buzzedSeat == null)
-          ? "ĐÃ BẤM CHUÔNG"
-          : locked
-          ? "ĐÃ KHÓA CÂU NÀY"
-          : isCountingDownUnlock
-          ? formatBuzzerUnlockCountdownLabel(unlockRemainingMs)
-          : "BẤM CHUÔNG";
-
-      const subLabel =
-        kd.buzzedSeat != null
-          ? `🔔 ${seatName(state, kd.buzzedSeat)} giành quyền`
-          : canBuzz
-          ? "Nhấn Space hoặc bấm nút ngay!"
-          : "Nhấn Space hoặc chạm nút để bấm chuông";
-
       return (
-        <CircularBuzzer3D
-          enabled={canBuzz}
-          onPress={() => {
-            if (canBuzz) {
-              triggerBuzz();
-            }
-          }}
-          label={label}
-          subLabel={subLabel}
+        <KhoiDongBuzzControl
+          state={state}
+          seatId={seatId}
+          serverNow={serverNow}
+          optimisticBuzzPending={optimisticBuzzPending}
+          triggerBuzz={triggerBuzz}
           isClassic={isClassic}
           isSandbox={isSandbox}
         />
@@ -1708,6 +1646,105 @@ function InteractionZone({
       return null;
   }
 }
+
+
+const KhoiDongBuzzControl = memo(function KhoiDongBuzzControl({
+  state,
+  seatId,
+  serverNow,
+  optimisticBuzzPending,
+  triggerBuzz,
+  isClassic,
+  isSandbox,
+}: {
+  state: OlympiaState;
+  seatId: number;
+  serverNow: () => number;
+  optimisticBuzzPending: boolean;
+  triggerBuzz: () => void;
+  isClassic?: boolean;
+  isSandbox?: boolean;
+}) {
+  const kd = state.khoiDong!;
+  const [, setUnlockTick] = useState(0);
+
+  useEffect(() => {
+    const unlockAt = kd.buzzUnlockAt;
+    if (!unlockAt) return;
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      const remainingMs = Math.max(0, unlockAt - serverNow());
+      if (remainingMs <= 0) return;
+      const modMs = remainingMs % 1000;
+      const waitMs = (modMs === 0 ? Math.min(1000, remainingMs) : modMs) + 15;
+      timerId = setTimeout(() => {
+        if (cancelled) return;
+        setUnlockTick((t) => t + 1);
+        scheduleNext();
+      }, waitMs);
+    };
+
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) clearTimeout(timerId);
+    };
+  }, [kd.buzzUnlockAt, serverNow]);
+
+  const now = serverNow();
+  const curSeg = kd.segments[kd.segIdx];
+  const isGlobalTimeUp = Boolean(
+    curSeg?.globalMs &&
+      kd.globalTimer &&
+      (kd.globalTimer.remainingMs <= 0 ||
+        (kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs))
+  );
+  const locked = kd.lockedSeats.includes(seatId);
+  const unlockRemainingMs = kd.buzzUnlockAt ? Math.max(0, kd.buzzUnlockAt - now) : 0;
+  const canBuzz =
+    kd.phase === "question" &&
+    !isGlobalTimeUp &&
+    !locked &&
+    kd.buzzedSeat == null &&
+    (kd.buzzOpen || Boolean(kd.buzzUnlockAt && now >= kd.buzzUnlockAt));
+  const isCountingDownUnlock = kd.phase === "question" && !isGlobalTimeUp && unlockRemainingMs > 0 && !canBuzz;
+
+  const label =
+    isGlobalTimeUp
+      ? "HẾT GIỜ LƯỢT THI"
+      : kd.buzzedSeat === seatId || (optimisticBuzzPending && kd.buzzedSeat == null)
+      ? "ĐÃ BẤM CHUÔNG"
+      : locked
+      ? "ĐÃ KHÓA CÂU NÀY"
+      : isCountingDownUnlock
+      ? formatBuzzerUnlockCountdownLabel(unlockRemainingMs)
+      : "BẤM CHUÔNG";
+
+  const subLabel =
+    kd.buzzedSeat != null
+      ? `🔔 ${seatName(state, kd.buzzedSeat)} giành quyền`
+      : canBuzz
+      ? "Nhấn Space hoặc bấm nút ngay!"
+      : "Nhấn Space hoặc chạm nút để bấm chuông";
+
+  return (
+    <CircularBuzzer3D
+      enabled={canBuzz}
+      onPress={() => {
+        if (canBuzz) {
+          triggerBuzz();
+        }
+      }}
+      label={label}
+      subLabel={subLabel}
+      isClassic={isClassic}
+      isSandbox={isSandbox}
+    />
+  );
+});
 
 function CircularBuzzer3D({
   enabled,

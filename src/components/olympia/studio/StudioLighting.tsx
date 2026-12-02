@@ -3042,9 +3042,9 @@ export function AudienceAmphitheater({
       </group>
 
       {/* Central Staircase with Architectural Mid-Stairs Landing ("Bục Giữa" / Chiếu Nghỉ) */}
-      {/* 1. Lower Flight: 6 Steps connecting Dais Floor to Bục Giữa (Z = 0.0 -> 1.20, Y = 0.15 -> 0.90) */}
+      {/* 1. Lower Flight: 6 Steps connecting Dais Floor to Bục Giữa (Z = 0.0 -> 1.12, back edge 1.24, Y = 0.15 -> 0.90) */}
       {Array.from({ length: 6 }).map((_, sIdx) => {
-        const stepZ = (sIdx / 5) * 1.20;
+        const stepZ = (sIdx / 5) * 1.12;
         const stepY = ((sIdx + 1) / 6) * 0.90;
         const stepHeight = 0.90 / 6;
 
@@ -3062,26 +3062,26 @@ export function AudienceAmphitheater({
         );
       })}
 
-      {/* 2. Architectural Mid-Stairs Landing ("Bục Giữa" / Chiếu Nghỉ) at Y = 0.92, Z = 1.70 */}
+      {/* 2. Architectural Mid-Stairs Landing ("Bục Giữa" / Chiếu Nghỉ) at Y = 0.92, Z = 1.70 (exact 1.55m stair width, zero overhang) */}
       <group position={[0, 0, 1.70]}>
         {/* Main Solid Landing Block */}
         <mesh position={[0, 0.46, 0]}>
-          <boxGeometry args={[1.78, 0.92, 0.88]} />
+          <boxGeometry args={[1.55, 0.92, 0.90]} />
           <meshStandardMaterial color="#0f172a" metalness={0.85} roughness={0.25} />
         </mesh>
         {/* Front Neon Tread */}
-        <mesh position={[0, 0.92, -0.43]}>
-          <boxGeometry args={[1.76, 0.018, 0.02]} />
+        <mesh position={[0, 0.92, -0.44]}>
+          <boxGeometry args={[1.52, 0.018, 0.02]} />
           <meshBasicMaterial color={aisleLightColor} />
         </mesh>
         {/* Left Side Neon Accent */}
-        <mesh position={[-0.88, 0.92, 0]}>
-          <boxGeometry args={[0.02, 0.018, 0.86]} />
+        <mesh position={[-0.765, 0.92, 0]}>
+          <boxGeometry args={[0.02, 0.018, 0.88]} />
           <meshBasicMaterial color={aisleLightColor} />
         </mesh>
         {/* Right Side Neon Accent */}
-        <mesh position={[0.88, 0.92, 0]}>
-          <boxGeometry args={[0.02, 0.018, 0.86]} />
+        <mesh position={[0.765, 0.92, 0]}>
+          <boxGeometry args={[0.02, 0.018, 0.88]} />
           <meshBasicMaterial color={aisleLightColor} />
         </mesh>
         {/* Golden Olympia Star Floor Inlay on Bục Giữa */}
@@ -3091,9 +3091,9 @@ export function AudienceAmphitheater({
         </mesh>
       </group>
 
-      {/* 3. Upper Flight: 6 Steps connecting Bục Giữa to Top Portal Arch Plinth (Z = 2.20 -> 3.40, Y = 1.07 -> 1.84) */}
+      {/* 3. Upper Flight: 6 Steps connecting Bục Giữa to Top Portal Arch Plinth (Z = 2.24 -> 3.40, Y = 1.07 -> 1.84) */}
       {Array.from({ length: 6 }).map((_, sIdx) => {
-        const stepZ = 2.20 + (sIdx / 5) * 1.20;
+        const stepZ = 2.24 + (sIdx / 5) * 1.16;
         const stepY = 0.92 + ((sIdx + 1) / 6) * 0.92;
         const stepHeight = 0.92 / 6;
 

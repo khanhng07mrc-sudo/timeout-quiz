@@ -290,7 +290,7 @@ export const HostConsole = React.memo(function HostConsole({
   );
 
   // Keyboard Shortcuts matching the reference application:
-  // Space: Play/Pause | Enter: Đúng | Bksp: Sai | W: Nền chờ | R: Lật đáp án | C: Toggle chuông | S: Ngôi sao | B: Bảng điểm | N: Câu tiếp
+  // T: Play/Pause | Enter: Đúng | Bksp: Sai | W: Nền chờ | R: Lật đáp án | C: Toggle chuông | S: Ngôi sao | B: Bảng điểm | N: Câu tiếp
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement)?.tagName?.toLowerCase();
@@ -324,7 +324,7 @@ export const HostConsole = React.memo(function HostConsole({
         return; // Strictly suppress Space, Enter, Backspace, W, R, G, C, S, B, N
       }
 
-      if (e.code === "Space") {
+      if (e.key === "t" || e.key === "T") {
         e.preventDefault();
         if (state?.currentRound === "khoiDong") {
           if (!state.khoiDong?.started || !state.khoiDong?.questionRevealed) return;
@@ -2633,7 +2633,7 @@ export const HostConsole = React.memo(function HostConsole({
                 </button>
               </div>
               <div className="bg-violet-900/20 rounded-lg p-1.5 border border-violet-500/10 space-y-0.5 text-[10px]">
-                <HotkeyRow keyName="Space" desc="Play/Pause" color="text-purple-400" />
+                <HotkeyRow keyName="T" desc="Play/Pause" color="text-purple-400" />
                 <HotkeyRow keyName="Enter" desc="Đúng ✔" color="text-emerald-400" />
                 <HotkeyRow keyName="Bksp" desc="Sai ✘" color="text-rose-400" />
                 <HotkeyRow keyName="W" desc="Nền chờ" color="text-amber-400" />
@@ -3330,7 +3330,7 @@ function KhoiDongDeck({
               </button>
             )}
 
-            {/* ⏱ TÍNH GIỜ (Space) */}
+            {/* ⏱ TÍNH GIỜ (T) */}
             <button
               type="button"
               onClick={() => call("kd:timer")}
@@ -3342,7 +3342,7 @@ function KhoiDongDeck({
               }`}
             >
               <span>⏱</span>
-              <span>TÍNH GIỜ (Space)</span>
+              <span>TÍNH GIỜ (T)</span>
             </button>
           </div>
         );
@@ -3854,7 +3854,7 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
             }}
             className="w-full py-2 rounded-xl bg-purple-700 hover:bg-purple-600 text-white text-xs font-black shadow cursor-pointer uppercase tracking-wider"
           >
-            ⏳ Đếm 15s (Space)
+            ⏳ Đếm 15s (T)
           </button>
 
           <div className="grid grid-cols-4 gap-1">
@@ -4411,7 +4411,7 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
             }}
             className="w-full py-2.5 rounded-xl bg-purple-700 hover:bg-purple-600 text-white text-sm font-black shadow-lg shadow-purple-600/20 flex items-center justify-center gap-1.5 cursor-pointer uppercase tracking-wider"
           >
-            <span>Bắt đầu đếm giờ (Space)</span>
+            <span>Bắt đầu đếm giờ (T)</span>
           </button>
 
           {/* 3-Step Independent Reveal & Grade Controls */}
@@ -4788,7 +4788,7 @@ function VeDichDeck({
               onClick={() => call("vd:timer")}
               className="py-2.5 rounded-xl bg-purple-700 hover:bg-purple-600 text-white text-xs font-black shadow uppercase cursor-pointer"
             >
-              Tính Giờ Thi (Space)
+              Tính Giờ Thi (T)
             </button>
             <button
               type="button"
@@ -5146,7 +5146,7 @@ function CauHoiPhuDeck({ state, call, seats }: { state: OlympiaState; call: Call
           onClick={() => call("chp:timer")}
           className="w-full py-2.5 rounded-xl bg-purple-700 hover:bg-purple-600 text-white text-sm font-black shadow uppercase tracking-wider"
         >
-          Tính Giờ (Space)
+          Tính Giờ (T)
         </button>
 
         <div className="w-full grid grid-cols-3 gap-1.5">

@@ -4959,6 +4959,9 @@ test("Zero-lag Sandbox panel/countdown isolation, concise VCNV TTS, DoubleSide M
   const { buildVcnvRowBridgeSegment } = await import("./tts");
   const seg = buildVcnvRowBridgeSegment({ mode: "selecting", rowIdx: 0, letterCount: 5, selectorName: "An" });
   assert.ok(!seg.text.includes("lựa chọn đã được lựa chọn"), `Redundant VCNV wording found: ${seg.text}`);
+
+  const hostSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/HostConsole.tsx"), "utf-8");
+  assert.ok(!hostSrc.includes('if (e.code === "Space")') && hostSrc.includes('if (e.key === "t" || e.key === "T")'), "HostConsole must use T for Play/Pause so Space is reserved for contestant buzzer");
 });
 
 // Import Smart TTS test suite

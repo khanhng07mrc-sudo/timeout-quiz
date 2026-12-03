@@ -980,12 +980,10 @@ export class OlympiaGame {
     if (st.entranceState) st.entranceState.active = false;
     if (st.summaryState) st.summaryState.active = false;
     if (st.awardsState) st.awardsState.active = false;
-    st.manualHideOverlay = undefined;
     st.pendingCnvWin = null;
     st.showStageGraphics = false;
     st.studioCameraManual = false;
     st.studioCamera = undefined;
-    st.manualHideOverlay = undefined;
     st.currentRound = round;
     st.roundStatus[round] = "active";
     if (round !== "cauHoiPhu") {
@@ -1188,7 +1186,6 @@ export class OlympiaGame {
     st.banner = null;
     st.studioCameraManual = false;
     st.studioCamera = undefined;
-    st.manualHideOverlay = undefined;
     if (st.khoiDong) {
       st.khoiDong.started = false;
       st.khoiDong.questionRevealed = false;
@@ -2192,7 +2189,6 @@ export class OlympiaGame {
         st.summaryMode = effectiveMode;
         st.introTimer = null;
         st.showScoreboard = false;
-        st.manualHideOverlay = undefined;
         st.studioCameraManual = false;
         if (st.currentRound === "vcnv" && st.vcnv) {
           st.showStageGraphics = true;
@@ -2422,9 +2418,9 @@ export class OlympiaGame {
         const active = this.activeSeatIds;
         if (active.length === 0) return fail("Không có thí sinh");
         if (st.summaryState) st.summaryState.active = false;
+        if (st.veDich) st.veDich.onStage = false;
         st.introTimer = null;
         st.showScoreboard = false;
-        st.manualHideOverlay = undefined;
         const seatRanks = computeFinalSeatRanks(st);
         const tiers: OlympiaAwardsState["tiers"] = { first: [], second: [], third: [] };
         for (const id of active) {
@@ -2442,6 +2438,7 @@ export class OlympiaGame {
           tiers,
           cameraMode: "mc",
           laurelCrowned: false,
+          concluded: false,
         };
         st.studioCamera = 3;
         st.studioCameraManual = false;
@@ -2537,12 +2534,17 @@ export class OlympiaGame {
       }
       case "awards:stop": {
         if (st.awardsState) {
-          st.awardsState.active = false;
+          // Match is officially over: keep the Victory Podium & contestants on stage,
+          // switch to celebratory wide podium shot and play closing award music.
+          st.awardsState.active = true;
+          st.awardsState.concluded = true;
+          st.awardsState.concludedAt = now;
           st.awardsState.activeTier = null;
+          st.awardsState.cameraMode = "podium_wide";
         }
-        st.studioCameraManual = false;
-        st.studioCamera = undefined;
-        this.cue("", "stop");
+        st.studioCamera = 30;
+        st.studioCameraManual = true;
+        this.cue("6_NhacKhac/prize_award", "bgm");
         return OK;
       }
     }
@@ -4535,7 +4537,6 @@ export class OlympiaGame {
         vd.phase = "stealing";
         vd.lastVerdict = null;
         st.studioCameraManual = false;
-        st.manualHideOverlay = undefined;
         this.cue("4_VeDich/5s_steal", "bgm");
         return OK;
       }
@@ -4943,7 +4944,6 @@ export class OlympiaGame {
         if (vd.steal.buzzedSeat != null) return fail("Đã có người cướp");
         vd.steal.buzzedSeat = seatId;
         vd.steal.open = false;
-        st.manualHideOverlay = undefined;
         pauseTimer(vd.steal.timer, now);
         this.cue("4_VeDich/bell_ring");
         break;
@@ -4967,7 +4967,6 @@ export class OlympiaGame {
     // Release any manual camera override immediately on valid player buzz so Auto-Director cuts straight to the buzzer winner
     st.studioCameraManual = false;
     st.studioCamera = undefined;
-    st.manualHideOverlay = undefined;
     this.touch(now);
     return OK;
   }

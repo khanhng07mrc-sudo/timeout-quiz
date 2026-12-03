@@ -2784,7 +2784,7 @@ export function VcnvAnswerRevealGraphic({
   if (isV3Arrow) {
     const seatCount = Math.max(1, seats.length);
     const W = 1420;
-    const H = seatCount <= 4 ? 110 : seatCount === 5 ? 96 : seatCount === 6 ? 84 : 74;
+    const H = seatCount <= 4 ? 92 : seatCount === 5 ? 84 : seatCount === 6 ? 76 : 68;
     const thick = seatCount <= 5 ? 28 : 22;
     const cThick = seatCount <= 5 ? 22 : 18;
     const pad = Math.round(cThick * 1.5);
@@ -2797,8 +2797,8 @@ export function VcnvAnswerRevealGraphic({
     const rowGapClass = seatCount <= 4 ? "gap-5" : seatCount === 5 ? "gap-4" : "gap-2.5";
     const rowClipCss = buildHexClipKeyframes(shell, {
       name: "v3-row-hex",
-      closeEndPercent: 14.9,
-      openStartPercent: 15,
+      closeEndPercent: 35.9,
+      openStartPercent: 36,
       openEndPercent: 100,
       timingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
     });
@@ -2808,44 +2808,58 @@ export function VcnvAnswerRevealGraphic({
       <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6 z-20 pointer-events-auto bg-[#040d21] overflow-hidden select-none">
         <Olympia22BackgroundBackdrop />
         <style>{`
+          /* Phase 1 (0% -> 34%): Arrows fly in from outer edges and collide at center; Phase 2 (36% -> 100%): Split open & settle */
           @keyframes v3-row-wing-l-g1 {
-            0%   { transform: translateX(calc(var(--dc))); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc))); opacity: 0.35; }
-            85%  { transform: translateX(-14px); opacity: 0.35; }
+            0%   { transform: translateX(-220px); opacity: 0; }
+            12%  { opacity: 0.35; }
+            34%  { transform: translateX(calc(var(--dc))); opacity: 0.45; }
+            38%  { transform: translateX(calc(var(--dc))); opacity: 0.35; }
+            88%  { transform: translateX(-14px); opacity: 0.35; }
             100% { transform: translateX(0); opacity: 0.35; }
           }
           @keyframes v3-row-wing-l-g2 {
-            0%   { transform: translateX(calc(var(--dc))); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc))); opacity: 0.65; }
-            85%  { transform: translateX(-7px); opacity: 0.65; }
+            0%   { transform: translateX(-220px); opacity: 0; }
+            12%  { opacity: 0.65; }
+            34%  { transform: translateX(calc(var(--dc))); opacity: 0.8; }
+            38%  { transform: translateX(calc(var(--dc))); opacity: 0.65; }
+            88%  { transform: translateX(-7px); opacity: 0.65; }
             100% { transform: translateX(0); opacity: 0.65; }
           }
           @keyframes v3-row-wing-l-l3 {
-            0%   { transform: translateX(calc(var(--dc))); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc))); opacity: 1; }
+            0%   { transform: translateX(-220px); opacity: 0; }
+            10%  { opacity: 1; }
+            34%  { transform: translateX(calc(var(--dc))); opacity: 1; }
+            38%  { transform: translateX(calc(var(--dc))); opacity: 1; }
             100% { transform: translateX(0); opacity: 1; }
           }
           @keyframes v3-row-wing-r-g1 {
-            0%   { transform: translateX(calc(var(--dc) * -1)); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc) * -1)); opacity: 0.35; }
-            85%  { transform: translateX(14px); opacity: 0.35; }
+            0%   { transform: translateX(220px); opacity: 0; }
+            12%  { opacity: 0.35; }
+            34%  { transform: translateX(calc(var(--dc) * -1)); opacity: 0.45; }
+            38%  { transform: translateX(calc(var(--dc) * -1)); opacity: 0.35; }
+            88%  { transform: translateX(14px); opacity: 0.35; }
             100% { transform: translateX(0); opacity: 0.35; }
           }
           @keyframes v3-row-wing-r-g2 {
-            0%   { transform: translateX(calc(var(--dc) * -1)); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc) * -1)); opacity: 0.65; }
-            85%  { transform: translateX(7px); opacity: 0.65; }
+            0%   { transform: translateX(220px); opacity: 0; }
+            12%  { opacity: 0.65; }
+            34%  { transform: translateX(calc(var(--dc) * -1)); opacity: 0.8; }
+            38%  { transform: translateX(calc(var(--dc) * -1)); opacity: 0.65; }
+            88%  { transform: translateX(7px); opacity: 0.65; }
             100% { transform: translateX(0); opacity: 0.65; }
           }
           @keyframes v3-row-wing-r-l3 {
-            0%   { transform: translateX(calc(var(--dc) * -1)); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc) * -1)); opacity: 1; }
+            0%   { transform: translateX(220px); opacity: 0; }
+            10%  { opacity: 1; }
+            34%  { transform: translateX(calc(var(--dc) * -1)); opacity: 1; }
+            38%  { transform: translateX(calc(var(--dc) * -1)); opacity: 1; }
             100% { transform: translateX(0); opacity: 1; }
           }
           ${rowClipCss}
           @keyframes v3-row-content {
-            0% { opacity: 0; transform: translateY(-8px); }
-            100% { opacity: 1; transform: translateY(0); }
+            0%   { opacity: 0; transform: translateY(-6px) scale(0.98); }
+            55%  { opacity: 0; transform: translateY(-4px) scale(0.99); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
           }
           ${skipAnimation ? `
             .v3-row-wing-l-g1, .v3-row-wing-l-g2, .v3-row-wing-l-l3,
@@ -2857,28 +2871,28 @@ export function VcnvAnswerRevealGraphic({
             }
           ` : `
           .v3-row-wing-l-g1 {
-            animation: v3-row-wing-l-g1 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-row-wing-l-g1 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-row-wing-l-g2 {
-            animation: v3-row-wing-l-g2 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-row-wing-l-g2 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-row-wing-l-l3 {
-            animation: v3-row-wing-l-l3 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-row-wing-l-l3 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-row-wing-r-g1 {
-            animation: v3-row-wing-r-g1 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-row-wing-r-g1 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-row-wing-r-g2 {
-            animation: v3-row-wing-r-g2 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-row-wing-r-g2 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-row-wing-r-l3 {
-            animation: v3-row-wing-r-l3 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-row-wing-r-l3 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-row-hex {
-            animation: v3-row-hex 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-row-hex 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-row-content {
-            animation: v3-row-content 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+            animation: v3-row-content 0.58s cubic-bezier(0.2, 0.8, 0.2, 1) both;
           }
           `}
         `}</style>
@@ -3471,8 +3485,8 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
     const rowGapClass = rankCount <= 4 ? "gap-5" : rankCount === 5 ? "gap-4" : "gap-2.5";
     const ttClipCss = buildHexClipKeyframes(shell, {
       name: "v3-tt-hex",
-      closeEndPercent: 14.9,
-      openStartPercent: 15,
+      closeEndPercent: 35.9,
+      openStartPercent: 36,
       openEndPercent: 100,
       timingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
     });
@@ -3482,38 +3496,51 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
       <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6 z-20 pointer-events-auto bg-[#040d21] overflow-hidden select-none">
         <Olympia22BackgroundBackdrop />
         <style>{`
+          /* Full 2-Phase VTV3 Reveal: Phase 1 (0% -> 34%) outer-edge fly-in to center collision; Phase 2 (36% -> 100%) split open + hex expand */
           @keyframes v3-tt-wing-l-g1 {
-            0%   { transform: translateX(calc(var(--dc))) scale(0.6); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc))) scale(1); opacity: 0.35; }
-            85%  { transform: translateX(-14px) scale(1); opacity: 0.35; }
+            0%   { transform: translateX(-240px) scale(0.85); opacity: 0; }
+            12%  { opacity: 0.35; }
+            34%  { transform: translateX(calc(var(--dc))) scale(1.04); opacity: 0.48; }
+            38%  { transform: translateX(calc(var(--dc))) scale(1); opacity: 0.35; }
+            88%  { transform: translateX(-14px) scale(1); opacity: 0.35; }
             100% { transform: translateX(0) scale(1); opacity: 0.35; }
           }
           @keyframes v3-tt-wing-l-g2 {
-            0%   { transform: translateX(calc(var(--dc))) scale(0.7); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc))) scale(1); opacity: 0.65; }
-            85%  { transform: translateX(-7px) scale(1); opacity: 0.65; }
+            0%   { transform: translateX(-240px) scale(0.88); opacity: 0; }
+            12%  { opacity: 0.65; }
+            34%  { transform: translateX(calc(var(--dc))) scale(1.04); opacity: 0.85; }
+            38%  { transform: translateX(calc(var(--dc))) scale(1); opacity: 0.65; }
+            88%  { transform: translateX(-7px) scale(1); opacity: 0.65; }
             100% { transform: translateX(0) scale(1); opacity: 0.65; }
           }
           @keyframes v3-tt-wing-l-l3 {
-            0%   { transform: translateX(calc(var(--dc))); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc))); opacity: 1; }
+            0%   { transform: translateX(-240px); opacity: 0; }
+            10%  { opacity: 1; }
+            34%  { transform: translateX(calc(var(--dc))); opacity: 1; }
+            38%  { transform: translateX(calc(var(--dc))); opacity: 1; }
             100% { transform: translateX(0); opacity: 1; }
           }
           @keyframes v3-tt-wing-r-g1 {
-            0%   { transform: translateX(calc(var(--dc) * -1)) scale(0.6); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc) * -1)) scale(1); opacity: 0.35; }
-            85%  { transform: translateX(14px) scale(1); opacity: 0.35; }
+            0%   { transform: translateX(240px) scale(0.85); opacity: 0; }
+            12%  { opacity: 0.35; }
+            34%  { transform: translateX(calc(var(--dc) * -1)) scale(1.04); opacity: 0.48; }
+            38%  { transform: translateX(calc(var(--dc) * -1)) scale(1); opacity: 0.35; }
+            88%  { transform: translateX(14px) scale(1); opacity: 0.35; }
             100% { transform: translateX(0) scale(1); opacity: 0.35; }
           }
           @keyframes v3-tt-wing-r-g2 {
-            0%   { transform: translateX(calc(var(--dc) * -1)) scale(0.7); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc) * -1)) scale(1); opacity: 0.65; }
-            85%  { transform: translateX(7px) scale(1); opacity: 0.65; }
+            0%   { transform: translateX(240px) scale(0.88); opacity: 0; }
+            12%  { opacity: 0.65; }
+            34%  { transform: translateX(calc(var(--dc) * -1)) scale(1.04); opacity: 0.85; }
+            38%  { transform: translateX(calc(var(--dc) * -1)) scale(1); opacity: 0.65; }
+            88%  { transform: translateX(7px) scale(1); opacity: 0.65; }
             100% { transform: translateX(0) scale(1); opacity: 0.65; }
           }
           @keyframes v3-tt-wing-r-l3 {
-            0%   { transform: translateX(calc(var(--dc) * -1)); opacity: 0; }
-            15%  { transform: translateX(calc(var(--dc) * -1)); opacity: 1; }
+            0%   { transform: translateX(240px); opacity: 0; }
+            10%  { opacity: 1; }
+            34%  { transform: translateX(calc(var(--dc) * -1)); opacity: 1; }
+            38%  { transform: translateX(calc(var(--dc) * -1)); opacity: 1; }
             100% { transform: translateX(0); opacity: 1; }
           }
           ${ttClipCss}
@@ -3535,32 +3562,33 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
             }
           ` : `
           .v3-tt-wing-l-g1 {
-            animation: v3-tt-wing-l-g1 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-tt-wing-l-g1 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-tt-wing-l-g2 {
-            animation: v3-tt-wing-l-g2 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-tt-wing-l-g2 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-tt-wing-l-l3 {
-            animation: v3-tt-wing-l-l3 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-tt-wing-l-l3 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-tt-wing-r-g1 {
-            animation: v3-tt-wing-r-g1 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-tt-wing-r-g1 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-tt-wing-r-g2 {
-            animation: v3-tt-wing-r-g2 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-tt-wing-r-g2 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-tt-wing-r-l3 {
-            animation: v3-tt-wing-r-l3 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-tt-wing-r-l3 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           .v3-tt-hex {
-            animation: v3-tt-hex 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+            animation: v3-tt-hex 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
           @keyframes v3-tt-content {
-            0% { opacity: 0; transform: translateY(-8px); }
-            100% { opacity: 1; transform: translateY(0); }
+            0%   { opacity: 0; transform: translateY(-6px) scale(0.98); }
+            55%  { opacity: 0; transform: translateY(-4px) scale(0.99); }
+            100% { opacity: 1; transform: translateY(0) scale(1); }
           }
           .v3-tt-content {
-            animation: v3-tt-content 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+            animation: v3-tt-content 0.58s cubic-bezier(0.2, 0.8, 0.2, 1) both;
           }
           `}
         `}</style>
@@ -6057,9 +6085,12 @@ export function VeDichSlantedGridGraphic({
   const shelfH = 0;
   const gridTop = 0;
   const gridH = H;
-  const colW = W / spec.cols;
-  const L = shell.startX;
-  const xDiv = (k: number, y: number) => L + k * colW + shell.slope * (shell.midY - y);
+  // Interpolate directly between shell.edgeL(y) and shell.edgeR(y) so internal column dividers
+  // follow the exact hexagonal chevron bend at shell.midY with zero edge clipping
+  const xDiv = (k: number, y: number) => {
+    const t = k / spec.cols;
+    return shell.edgeL(y) * (1 - t) + shell.edgeR(y) * t;
+  };
 
   // Build slanted cells inside the full height [y = 0 .. H] matching the innermost arrow pair height (no contestant name shelf)
   const lowerCells: Array<{ pts: Pt[]; ptsValue: number; cx: number; cy: number; selected: boolean }> = [];
@@ -6100,9 +6131,6 @@ export function VeDichSlantedGridGraphic({
     openEndPercent: 80,
     timingFunction: "cubic-bezier(0.25, 1, 0.5, 1)",
   });
-  const outerOffset = Math.round(cThick * 0.65);
-  const outerLeftPts: Pt[] = shell.alcPts.map(([x, y]) => [x - outerOffset, y]);
-  const outerRightPts: Pt[] = shell.arcPts.map(([x, y]) => [x + outerOffset, y]);
 
   return (
     <div
@@ -6119,67 +6147,45 @@ export function VeDichSlantedGridGraphic({
       >
         <style>{`
           .vdg-l, .vdg-r { transform-box: fill-box; transform-origin: center; }
-          @keyframes vdg-in-l-outer {
-            0%   { transform: translateX(calc(var(--dc) + var(--v3-travel))) scale(0.12); opacity: 0; }
-            6%   { opacity: 0.45; }
-            38%  { transform: translateX(var(--dc)) scale(1.16); opacity: 0.45; }
-            45%  { transform: translateX(var(--dc)) scale(1.10); opacity: 0.45; }
-            80%  { transform: translateX(0) scale(1); opacity: 0.45; }
-            100% { transform: translateX(0) scale(1); opacity: 0.45; }
-          }
-          @keyframes vdg-in-l-inner {
+          @keyframes vdg-in-l {
             0%   { transform: translateX(calc(var(--dc) + var(--v3-travel))) scale(0.18); opacity: 0; }
             10%  { opacity: 1; }
-            38%  { transform: translateX(var(--dc)) scale(1.08); opacity: 1; }
-            45%  { transform: translateX(var(--dc)) scale(1.03); opacity: 1; }
+            38%  { transform: translateX(var(--dc)) scale(1.06); opacity: 1; }
+            45%  { transform: translateX(var(--dc)) scale(1.02); opacity: 1; }
             80%  { transform: translateX(0) scale(1); opacity: 1; }
             100% { transform: translateX(0) scale(1); opacity: 1; }
           }
-          @keyframes vdg-in-r-outer {
-            0%   { transform: translateX(calc(var(--dc) * -1 - var(--v3-travel))) scale(0.12); opacity: 0; }
-            6%   { opacity: 0.45; }
-            38%  { transform: translateX(calc(var(--dc) * -1)) scale(1.16); opacity: 0.45; }
-            45%  { transform: translateX(calc(var(--dc) * -1)) scale(1.10); opacity: 0.45; }
-            80%  { transform: translateX(0) scale(1); opacity: 0.45; }
-            100% { transform: translateX(0) scale(1); opacity: 0.45; }
-          }
-          @keyframes vdg-in-r-inner {
+          @keyframes vdg-in-r {
             0%   { transform: translateX(calc(var(--dc) * -1 - var(--v3-travel))) scale(0.18); opacity: 0; }
             10%  { opacity: 1; }
-            38%  { transform: translateX(calc(var(--dc) * -1)) scale(1.08); opacity: 1; }
-            45%  { transform: translateX(calc(var(--dc) * -1)) scale(1.03); opacity: 1; }
+            38%  { transform: translateX(calc(var(--dc) * -1)) scale(1.06); opacity: 1; }
+            45%  { transform: translateX(calc(var(--dc) * -1)) scale(1.02); opacity: 1; }
             80%  { transform: translateX(0) scale(1); opacity: 1; }
             100% { transform: translateX(0) scale(1); opacity: 1; }
           }
+          /* Single-beat collapse to center ONLY (holds at center so EconovaLowerThirdV3 immediately expands back out) */
           @keyframes vdg-out-l {
             0%   { transform: translateX(0) scale(1); opacity: 1; }
-            55%  { transform: translateX(var(--dc)) scale(1.03); opacity: 1; }
-            100% { transform: translateX(calc(var(--dc) + var(--v3-travel))) scale(0.15); opacity: 0; }
+            100% { transform: translateX(var(--dc)) scale(1.02); opacity: 1; }
           }
           @keyframes vdg-out-r {
             0%   { transform: translateX(0) scale(1); opacity: 1; }
-            55%  { transform: translateX(calc(var(--dc) * -1)) scale(1.03); opacity: 1; }
-            100% { transform: translateX(calc(var(--dc) * -1 - var(--v3-travel))) scale(0.15); opacity: 0; }
+            100% { transform: translateX(calc(var(--dc) * -1)) scale(1.02); opacity: 1; }
           }
           @keyframes v3-vdgrid-hex-close {
             0%   { clip-path: polygon(${openClip}); opacity: 1; }
-            75%  { clip-path: polygon(${closedClip}); opacity: 1; }
-            100% { clip-path: polygon(${closedClip}); opacity: 0; }
+            100% { clip-path: polygon(${closedClip}); opacity: 1; }
           }
           ${gridHexCss}
-          .vdg-anim-l-outer { animation: vdg-in-l-outer 1.75s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
-          .vdg-anim-r-outer { animation: vdg-in-r-outer 1.75s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
-          .vdg-anim-l-inner { animation: vdg-in-l-inner 1.75s 0.14s both cubic-bezier(0.25, 1, 0.5, 1); }
-          .vdg-anim-r-inner { animation: vdg-in-r-inner 1.75s 0.14s both cubic-bezier(0.25, 1, 0.5, 1); }
-          .vdg-anim-body { animation: v3-vdgrid-hex-body 1.85s 0.08s both; }
-          .vdg-close-l-inner { animation: vdg-out-l 0.65s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
-          .vdg-close-r-inner { animation: vdg-out-r 0.65s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
-          .vdg-close-l-outer { animation: vdg-out-l 0.65s 0.12s both cubic-bezier(0.4, 0, 0.2, 1); }
-          .vdg-close-r-outer { animation: vdg-out-r 0.65s 0.12s both cubic-bezier(0.4, 0, 0.2, 1); }
-          .vdg-close-body { animation: v3-vdgrid-hex-close 0.62s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
+          .vdg-anim-l { animation: vdg-in-l 1.65s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-r { animation: vdg-in-r 1.65s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-body { animation: v3-vdgrid-hex-body 1.65s 0s both; }
+          .vdg-close-l { animation: vdg-out-l 0.52s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
+          .vdg-close-r { animation: vdg-out-r 0.52s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
+          .vdg-close-body { animation: v3-vdgrid-hex-close 0.52s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
         `}</style>
         <V3ScaledStage designW={shell.canvasW} designH={H}>
-          {/* Tier 1: Two staggered chevron arrow pairs (outer trailing + inner pair matching exact 216px grid height) */}
+          {/* Tier 1: Strictly ONE chevron arrow pair (left alcPts + right arcPts, zero duplicate overlapping arrows) */}
           <svg
             width={shell.canvasW}
             height={H}
@@ -6193,17 +6199,11 @@ export function VeDichSlantedGridGraphic({
                 <stop offset="100%" stopColor="#2ee6ff" />
               </linearGradient>
             </defs>
-            <g className={closing ? "vdg-l vdg-close-l-outer" : runEnt ? "vdg-l vdg-anim-l-outer" : "vdg-l"} opacity={0.45}>
-              <path d={toSvgPath(outerLeftPts)} fill="url(#vdGridCyanWing)" />
-            </g>
-            <g className={closing ? "vdg-l vdg-close-l-inner" : runEnt ? "vdg-l vdg-anim-l-inner" : "vdg-l"}>
+            <g className={closing ? "vdg-l vdg-close-l" : runEnt ? "vdg-l vdg-anim-l" : "vdg-l"}>
               <path d={toSvgPath(shell.alcPts)} fill="url(#vdGridCyanWing)" />
             </g>
-            <g className={closing ? "vdg-r vdg-close-r-inner" : runEnt ? "vdg-r vdg-anim-r-inner" : "vdg-r"}>
+            <g className={closing ? "vdg-r vdg-close-r" : runEnt ? "vdg-r vdg-anim-r" : "vdg-r"}>
               <path d={toSvgPath(shell.arcPts)} fill="url(#vdGridCyanWing)" />
-            </g>
-            <g className={closing ? "vdg-r vdg-close-r-outer" : runEnt ? "vdg-r vdg-anim-r-outer" : "vdg-r"} opacity={0.45}>
-              <path d={toSvgPath(outerRightPts)} fill="url(#vdGridCyanWing)" />
             </g>
           </svg>
 

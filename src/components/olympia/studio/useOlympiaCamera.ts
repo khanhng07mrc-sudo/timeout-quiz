@@ -184,7 +184,7 @@ export function evaluateVeDichCameraState(
           vdBuzzedAtRef.current = now;
         }
         const elapsedSinceBuzz = (now - vdBuzzedAtRef.current) / 1000;
-        if (elapsedSinceBuzz < 0.7) {
+        if (elapsedSinceBuzz < 0.25) {
           return {
             camAngle: 10,
             transitionMode: "CUT",
@@ -302,20 +302,17 @@ export function evaluateVeDichCameraState(
       push = 0.12;
     }
 
-    // Creative TV Broadcast Choreography during Về Đích:
-    // - 0.0s -> 3.8s: Sweeping OTS behind contestant looking up at 16:9 LED screen (CAM 15)
-    // - 3.8s -> 8.5s: Hero front 3/4 contestant shot centered safely above overlay (CAM 17)
-    // - 8.5s -> 11.5s (for >= 14s questions): Tense cutaway to seated rivals watching buzzers (CAM 10)
-    // - 11.5s -> 14.0s (for >= 16s questions): Brief MC observation reaction (CAM 3)
-    // - Remainder / final countdown: Contestant medium portrait (CAM 17)
+    // Authentic VTV3 Broadcast Choreography during Về Đích:
+    // - 0.0s -> 3.5s: Medium 3/4 shot showing contestant + 16:9 LED screen (CAM 15)
+    // - 3.5s -> 9.0s: Direct front medium-close on contestant thinking/answering (CAM 17)
+    // - 9.0s -> 12.0s (for >= 14s questions): Wide studio crane shot (CAM 1)
+    // - Remainder / final countdown: Direct front medium-close on contestant (CAM 17)
     let cam = 15;
-    if (elapsedSec >= 3.8 && elapsedSec < 8.5) {
+    if (elapsedSec >= 3.5 && elapsedSec < 9.0) {
       cam = 17;
-    } else if (duration >= 14000 && elapsedSec >= 8.5 && elapsedSec < 11.5) {
-      cam = 10;
-    } else if (duration >= 16000 && elapsedSec >= 11.5 && elapsedSec < 14.0) {
-      cam = 3;
-    } else if (elapsedSec >= 8.5) {
+    } else if (duration >= 14000 && elapsedSec >= 9.0 && elapsedSec < 12.0) {
+      cam = 1;
+    } else if (elapsedSec >= 9.0) {
       cam = 17;
     }
 

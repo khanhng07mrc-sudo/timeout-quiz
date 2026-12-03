@@ -872,6 +872,8 @@ export interface OlympiaAwardsState {
   };
   cameraMode: "auto" | "mc" | "podium_wide" | "podium_close";
   laurelCrowned: boolean;
+  concluded?: boolean;
+  concludedAt?: number;
 }
 
 export interface OlympiaSummaryState {

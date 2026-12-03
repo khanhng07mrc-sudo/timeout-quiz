@@ -144,57 +144,57 @@ export const MRC_EXTRA_KD: { solo: Record<string, QA[]>; shared: QA[] } = {
     "1": [
       { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong bảng hỏi khảo sát, câu hỏi yêu cầu xếp hạng 3 thương hiệu theo thứ tự yêu thích từ 1 đến 3 thuộc thang đo gì?", a: "Thang đo thứ bậc" },
       { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Chiến dịch quảng cáo chỉ trả tiền khi người dùng thực hiện một hành động chuyển đổi cụ thể gọi tắt là gì?", a: "CPA" },
-      { subject: "MRC FTU", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Hai kỹ năng mềm quan trọng thường được rèn luyện trong các buổi training của MRC FTU là làm việc nhóm và kỹ năng nào?", a: "Thuyết trình" },
+      { subject: "Xu hướng", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Hình thức phát sóng trực tiếp giới thiệu và chốt đơn sản phẩm ngay trên TikTok Shop, Shopee hay Facebook gọi là gì?", a: "Livestream bán hàng" },
       { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Hàm trong Excel dùng để đếm số ô thỏa mãn một điều kiện cụ thể (ví dụ đếm số đáp viên chọn 'Có') là hàm gì?", a: "COUNTIF" }
     ],
     "2": [
       { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Bảng hỏi trực tuyến gửi qua liên kết mạng xã hội nhưng không kiểm soát được tỷ lệ đại diện tổng thể thuộc chọn mẫu gì?", a: "Chọn mẫu thuận tiện" },
       { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Nếu 25% trong tổng số 800 đáp viên đánh giá 'Rất hài lòng', số lượng đáp viên đó là bao nhiêu?", a: "200" },
-      { subject: "Kinh tế số", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Chỉ số đo lường tổng số người dùng duy nhất đã nhìn thấy bài đăng hoặc quảng cáo ít nhất một lần là gì?", a: "Reach" },
+      { subject: "Kinh tế số", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Chỉ số đo lường tổng số người dùng duy nhất đã nhìn thấy bài đăng hoặc quảng cáo ít nhất một lần gọi là độ gì?", a: "Độ tiếp cận" },
       { subject: "Hành vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Giai đoạn đầu tiên trong mô hình 5 bước ra quyết định mua hàng của người tiêu dùng là gì?", a: "Nhận biết nhu cầu" }
     ],
     "3": [
       { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nhóm sản phẩm bán chạy nhanh, giá thành thấp và khách hàng ít cân nhắc trước khi mua gọi là hàng hóa gì?", a: "Hàng tiện lợi" },
       { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Biểu đồ thanh ngang hoặc cột dọc thường dùng để so sánh tần suất giữa các nhóm phân loại khác nhau gọi là gì?", a: "Biểu đồ cột" },
-      { subject: "MRC FTU", kdZone: "GENERAL", vdZone: "HBC", q: "Sự kiện chia sẻ kiến thức thực tế từ diễn giả ngành Research & Marketing do MRC FTU tổ chức thường được gọi là gì?", a: "Talkshow / Workshop" },
+      { subject: "Thương hiệu", kdZone: "GENERAL", vdZone: "HBC", q: "Chiến lược tiếp thị gắn liền với bao bì thân thiện môi trường và phát triển bền vững được gọi là tiếp thị gì?", a: "Tiếp thị xanh" },
       { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Giá trị trung bình cộng của 4 điểm đánh giá 6, 8, 9, 9 là bao nhiêu?", a: "8" }
     ],
     "4": [
       { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Lỗi xảy ra khi đáp viên bỏ qua không trả lời một số câu hỏi nhạy cảm về thu nhập trong bảng hỏi gọi là lỗi gì?", a: "Lỗi không phản hồi" },
-      { subject: "Kinh tế số", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Thuật ngữ chỉ tỷ lệ khách hàng rời bỏ giỏ hàng mà không hoàn tất thanh toán trên trang thương mại điện tử là gì?", a: "Cart Abandonment" },
+      { subject: "Kinh tế số", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Tình trạng khách hàng đã thêm sản phẩm vào giỏ trên sàn thương mại điện tử nhưng thoát ra không thanh toán gọi là gì?", a: "Bỏ giỏ hàng" },
       { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong Python, thư viện trực quan hóa dữ liệu phổ biến đi kèm với Matplotlib là gì?", a: "Seaborn" },
-      { subject: "Thương hiệu", kdZone: "ARTS_SPORTS", vdZone: "KHXH", q: "Khẩu hiệu ngắn gọn truyền tải thông điệp cốt lõi của một thương hiệu trong quảng cáo gọi là gì?", a: "Slogan" }
+      { subject: "Thương hiệu", kdZone: "ARTS_SPORTS", vdZone: "KHXH", q: "Khẩu hiệu ngắn gọn truyền tải thông điệp cốt lõi của một thương hiệu trong quảng cáo gọi là gì?", a: "Khẩu hiệu" }
     ],
     "5": [
       { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong kiểm định giả thuyết, giả thuyết khẳng định 'không có sự khác biệt' hoặc 'không có mối liên hệ' ký hiệu là gì?", a: "H0" },
-      { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hình thức tiếp thị dựa trên nội dung hữu ích để thu hút khách hàng tự nhiên thay vì quảng cáo gián đoạn gọi là gì?", a: "Inbound Marketing" },
-      { subject: "Nghiên cứu TT", kdZone: "GENERAL", vdZone: "HBC", q: "Thời lượng lý tưởng cho một buổi thảo luận nhóm tập trung (Focus Group) thường kéo dài khoảng bao nhiêu phút?", a: "60 đến 90 phút" },
-      { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Tập hợp các dữ liệu có khối lượng cực lớn, tốc độ tạo sinh nhanh và đa dạng định dạng gọi là gì?", a: "Big Data" }
+      { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hình thức tiếp thị thu hút khách hàng tự nhiên bằng bài viết, video hữu ích thay vì quảng cáo chen ngang gọi là tiếp thị gì?", a: "Tiếp thị nội dung" },
+      { subject: "Nghiên cứu TT", kdZone: "GENERAL", vdZone: "HBC", q: "Thời lượng lý tưởng cho một buổi thảo luận nhóm tập trung thường kéo dài khoảng bao nhiêu phút?", a: "60 đến 90 phút" },
+      { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Tập hợp các dữ liệu có khối lượng cực lớn, tốc độ tạo sinh nhanh và đa dạng định dạng gọi là gì?", a: "Dữ liệu lớn" }
     ],
     "6": [
       { subject: "Hành vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Cảm giác băn khoăn, tiếc nuối của khách hàng ngay sau khi vừa quyết định mua một món đồ đắt tiền gọi là gì?", a: "Bất hòa nhận thức sau mua" },
-      { subject: "Kinh tế số", kdZone: "MATH_IT", vdZone: "KHTN", q: "Chỉ số đo lường số lượt chia sẻ, bình luận, thích trên tổng lượt tiếp cận mạng xã hội gọi là tỷ lệ gì?", a: "Engagement Rate" },
-      { subject: "MRC FTU", kdZone: "GENERAL", vdZone: "HBC", q: "Hoạt động kết hợp giữa nghiên cứu thị trường định tính và định lượng trong cùng một dự án gọi là phương pháp gì?", a: "Mixed Methods" },
-      { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "KHXH", q: "Chuỗi chữ cái viết tắt của mô hình truyền thông Sở hữu - Trả phí - Lan truyền tự nhiên là PESO hoặc POE, chữ E đại diện cho kênh nào?", a: "Earned Media" }
+      { subject: "Kinh tế số", kdZone: "MATH_IT", vdZone: "KHTN", q: "Chỉ số đo lường tổng lượt thích, bình luận, chia sẻ trên tổng lượt tiếp cận bài đăng mạng xã hội gọi là tỷ lệ gì?", a: "Tỷ lệ tương tác" },
+      { subject: "Nghiên cứu TT", kdZone: "GENERAL", vdZone: "HBC", q: "Phương pháp kết hợp song song cả nghiên cứu định tính và nghiên cứu định lượng trong cùng một dự án gọi là gì?", a: "Phương pháp hỗn hợp" },
+      { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hiệu ứng truyền miệng tự nhiên khi khách hàng tự khen ngợi và lan tỏa thương hiệu không cần trả phí gọi là kênh truyền thông gì?", a: "Truyền thông lan truyền" }
     ],
     "7": [
       { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Đại lượng đo mức độ phân tán của dữ liệu quanh giá trị trung bình bằng căn bậc hai của phương sai là gì?", a: "Độ lệch chuẩn" },
       { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Phỏng vấn trực tiếp mặt đối mặt bằng máy tính bảng tại điểm bán viết tắt là gì?", a: "CAPI" },
-      { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Thị trường ngách có quy mô nhỏ nhưng nhu cầu chuyên biệt chưa được đối thủ lớn phục vụ gọi là gì?", a: "Niche Market" },
-      { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong bảng dữ liệu, một hàng (row) đại diện cho một đối tượng quan sát, còn một cột (column) đại diện cho yếu tố nào?", a: "Một biến số" }
+      { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Phân khúc nhỏ có nhu cầu chuyên biệt mà các đối thủ lớn thường bỏ ngỏ gọi là thị trường gì?", a: "Thị trường ngách" },
+      { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong bảng dữ liệu, một hàng đại diện cho một đối tượng quan sát, còn một cột đại diện cho yếu tố nào?", a: "Một biến số" }
     ],
     "8": [
       { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Chiến lược định giá sản phẩm mới ở mức cao ngay khi ra mắt để thu lợi nhuận từ nhóm khách hàng sẵn sàng chi trả gọi là gì?", a: "Định giá hớt váng" },
-      { subject: "Nghiên cứu TT", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Phỏng vấn qua điện thoại có sự hỗ trợ của máy tính viết tắt là gì?", a: "CATI" },
-      { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Biểu đồ dùng để hiển thị phân phối tần suất của một biến liên tục qua các khoảng chia liền kề gọi là gì?", a: "Histogram" },
-      { subject: "MRC FTU", kdZone: "GENERAL", vdZone: "HBC", q: "Trong một báo cáo nghiên cứu thị trường, phần trình bày giới hạn cỡ mẫu và sai số tiềm ẩn nằm ở mục nào?", a: "Phương pháp nghiên cứu" }
+      { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Phỏng vấn qua điện thoại có sự hỗ trợ của máy tính viết tắt là gì?", a: "CATI" },
+      { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Biểu đồ cột liền nhau dùng để hiển thị phân phối tần suất của một biến liên tục qua các khoảng chia gọi là biểu đồ gì?", a: "Biểu đồ tần suất" },
+      { subject: "Nghiên cứu TT", kdZone: "GENERAL", vdZone: "HBC", q: "Trong một báo cáo nghiên cứu thị trường, phần trình bày giới hạn cỡ mẫu và sai số tiềm ẩn nằm ở mục nào?", a: "Phương pháp nghiên cứu" }
     ]
   },
   shared: [
     { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Khảo sát trực tuyến qua Internet có sự hỗ trợ của máy tính viết tắt là gì?", a: "CAWI" },
     { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Khi phân phối dữ liệu có nhiều giá trị ngoại lai quá lớn làm sai lệch trung bình cộng, đại lượng nào phản ánh phân tán bằng hiệu giữa tứ phân vị thứ ba và thứ nhất?", a: "Khoảng tứ phân vị" },
-    { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Trong mô hình tiếp thị tăng trưởng AARRR (Phễu hải tặc), chữ R cuối cùng viết tắt của từ nào?", a: "Referral" },
-    { subject: "MRC FTU", kdZone: "GENERAL", vdZone: "HBC", q: "Đối tượng sinh viên năm mấy tại ĐH Ngoại thương thường xuyên tham gia đợt tuyển thành viên (Recruitment) hàng năm của MRC FTU?", a: "Sinh viên năm nhất và năm hai" }
+    { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Trong mô hình tiếp thị tăng trưởng AARRR, chữ R cuối cùng biểu thị việc khách hàng cũ giới thiệu bạn bè gọi là gì?", a: "Giới thiệu" },
+    { subject: "Xu hướng", kdZone: "GENERAL", vdZone: "HBC", q: "Các đợt giảm giá chớp nhoáng diễn ra trong khung giờ vàng ngày đôi (như 9/9, 11/11, 12/12) trên sàn thương mại điện tử thường gọi là gì?", a: "Flash Sale" }
   ]
 };
 

@@ -4115,8 +4115,11 @@ test("M3 R8: Awards state machine (2-8 seats, cauHoiPhu.winner priority, tiers t
   assert.equal(aw.seatWalkStartedAt[3], 4000);
 
   act(g, "awards:stop", {}, 5000);
-  assert.equal(aw.active, false);
-  assert.equal(g.state.cue?.kind, "stop");
+  assert.equal(aw.active, true);
+  assert.equal(aw.concluded, true);
+  assert.equal(aw.cameraMode, "podium_wide");
+  assert.equal(g.state.studioCamera, 30);
+  assert.equal(g.state.cue?.sound, "6_NhacKhac/prize_award");
 });
 
 test("M3: Question explanation propagation, player view redaction, and Excel/JSON round-trip", () => {

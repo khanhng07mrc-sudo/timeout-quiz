@@ -3156,11 +3156,16 @@ export default function DisplayScreen({ code }: { code: string }) {
           </div>
         )}
 
-        {/* In-Game Round Overlays */}
-        {state.stage === "playing" && !state.banner && !isOverlayHidden && !state.summaryState?.active && !state.awardsState?.active && activeRoundContent && !(state.currentRound === "vcnv" && isVcnvPureStudio) && (
+        {/* In-Game Round Overlays (Kept mounted & toggled via CSS visibility so manual H hide/show NEVER restarts animations) */}
+        {state.stage === "playing" && !state.banner && !state.summaryState?.active && !state.awardsState?.active && activeRoundContent && !(state.currentRound === "vcnv" && isVcnvPureStudio) && (
           isLowerThird ? (
             /* ── LOWER-THIRD BROADCAST OVERLAY (20 - 25% BOTTOM) ── */
-            <div className={`w-full px-2 sm:px-6 pb-3.5 sm:pb-5 pt-1 pointer-events-auto flex flex-col justify-end z-20 ${state.themeMode === "o26_classic" ? "font-classic-arial" : "font-v3-avo"}`}>
+            <div
+              aria-hidden={isOverlayHidden}
+              className={`w-full px-2 sm:px-6 pb-3.5 sm:pb-5 pt-1 flex flex-col justify-end z-20 transition-opacity duration-150 ${
+                isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible pointer-events-auto"
+              } ${state.themeMode === "o26_classic" ? "font-classic-arial" : "font-v3-avo"}`}
+            >
               <div className="w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto flex flex-col justify-end">
                 {state.currentRound === "khoiDong" && <KhoiDong state={state} serverNow={serverNow} />}
                 {state.currentRound === "vcnv" && <Vcnv state={state} serverNow={serverNow} isLowerThird={true} />}
@@ -3171,7 +3176,12 @@ export default function DisplayScreen({ code }: { code: string }) {
             </div>
           ) : (
             /* ── FULLSCREEN BROADCAST OVERLAY (AUTHENTIC VTV3 GRAPHICS) ── */
-            <div className={`absolute inset-0 pointer-events-auto z-30 flex items-center justify-center overflow-hidden bg-[#070b14] ${state.themeMode === "o26_classic" ? "font-classic-arial" : "font-v3-avo"}`}>
+            <div
+              aria-hidden={isOverlayHidden}
+              className={`absolute inset-0 z-30 flex items-center justify-center overflow-hidden bg-[#070b14] transition-opacity duration-150 ${
+                isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible pointer-events-auto"
+              } ${state.themeMode === "o26_classic" ? "font-classic-arial" : "font-v3-avo"}`}
+            >
               {/* Opaque Broadcast Backdrop: Chalkboard with formulas for Classic, or Olympia22 for V3 */}
               {state.themeMode === "o26_classic" ? (
                 <Vtv3ChalkboardBackdrop className="opacity-95" />
@@ -3190,17 +3200,27 @@ export default function DisplayScreen({ code }: { code: string }) {
         )}
 
         {/* ── 6. SUMMARY LOWER-THIRD / FULLSCREEN GRAPHIC (Suppressed in cinematic_o27 mode) ── */}
-        {state.summaryState?.active && !isOverlayHidden && state.summaryState.mode !== "cinematic_o27" && state.summaryMode !== "cinematic_o27" && (
-          state.themeMode === "o26_classic" ? (
-            <Vtv3ClassicSummaryGraphic state={state} />
-          ) : (
-            <SummaryLowerThirdGraphic state={state} />
-          )
+        {state.summaryState?.active && state.summaryState.mode !== "cinematic_o27" && state.summaryMode !== "cinematic_o27" && (
+          <div
+            aria-hidden={isOverlayHidden}
+            className={`transition-opacity duration-150 ${isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible"}`}
+          >
+            {state.themeMode === "o26_classic" ? (
+              <Vtv3ClassicSummaryGraphic state={state} />
+            ) : (
+              <SummaryLowerThirdGraphic state={state} />
+            )}
+          </div>
         )}
 
         {/* ── 7. AWARDS LOWER-THIRD GRAPHIC (LỄ TRAO GIẢI THƯỞNG) ── */}
-        {state.awardsState?.active && !isOverlayHidden && (
-          <AwardsCeremonyLowerThird state={state} />
+        {state.awardsState?.active && (
+          <div
+            aria-hidden={isOverlayHidden}
+            className={`transition-opacity duration-150 ${isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible"}`}
+          >
+            <AwardsCeremonyLowerThird state={state} />
+          </div>
         )}
       </div>
     </div>
@@ -3579,12 +3599,12 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
     } else if (isPackageReady) {
       const readyAt = vd.packageReadyAt || serverNow();
       const elapsed = Math.max(0, serverNow() - readyAt);
-      if (elapsed >= 3200) {
+      if (elapsed >= 3050) {
         setClosing(false);
         setClosed(true);
       } else {
-        const closeStartDelay = Math.max(0, 2450 - elapsed);
-        const remainingVisible = Math.max(0, 3200 - elapsed);
+        const closeStartDelay = Math.max(0, 2500 - elapsed);
+        const remainingVisible = Math.max(0, 3050 - elapsed);
         const closeTimer = setTimeout(() => {
           setClosing(true);
         }, closeStartDelay);
@@ -3713,9 +3733,9 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
             timerKey={vdTimerKey}
             hopeStarActive={vd.hopeStarActive}
             showScoreTab={true}
-            runAnim={!hadPackageGridThisTurnRef.current}
-            arrowFromCenter={!hadPackageGridThisTurnRef.current}
-            expandFromCenter={!hadPackageGridThisTurnRef.current}
+            runAnim={true}
+            arrowFromCenter={hadPackageGridThisTurnRef.current}
+            expandFromCenter={hadPackageGridThisTurnRef.current}
           />
         ) : null}
     </div>

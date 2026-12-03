@@ -6,7 +6,11 @@ import * as THREE from "three";
 import type { OlympiaState } from "@/lib/olympia/types";
 import { isSeatBuzzedIn3D, computeTargetLightingMode } from "./useOlympiaLightingState";
 import { getContestantArcParams } from "./CameraController";
-import { getVictoryPodiumSlotWorldPos } from "./VictoryPodium3D";
+import {
+  getVictoryPodiumSlotWorldPos,
+  getVictoryPodiumSlotRotationY,
+  OlympiaAwardPlaqueBoard,
+} from "./VictoryPodium3D";
 import {
   DESK_STAND_RADIUS,
   ENTRANCE_CORRIDOR_RADIUS,
@@ -3612,8 +3616,8 @@ export function McPresenters({
     if (isAwardsActive) {
       const awStart = state?.awardsState?.startedAt || now;
       const elapsedAw = Math.max(0, now - awStart);
-      const kvTarget = [-2.35, 0.22, -0.35];
-      const nhTarget = [2.35, 0.22, -0.35];
+      const kvTarget = [-2.68, 0.22, -0.15];
+      const nhTarget = [2.78, 0.22, -0.15];
       if (elapsedAw < 4000) {
         const u = Math.min(1.0, elapsedAw / 4000);
         const s = u * u * (3 - 2 * u);
@@ -6752,7 +6756,81 @@ export function PersistentContestantEntity({
     const isVeDich = state?.currentRound === "veDich" || state?.roundsPlan?.[state?.roundIdx ?? 0] === "veDich";
     const vd = state?.veDich;
     const activeVdSeat = vd ? (vd.order?.[vd.turnIdx] ?? 0) : 0;
-    const isVdActive = Boolean(isVeDich && vd?.phase && (vd.phase !== "idle" || vd.onStage));
+    // ── 1. AWARDS CEREMONY (Highest priority when active — never blocked by finished Về Đích turn) ──
+    if (state?.awardsState?.active) {
+      root.visible = true;
+      const aw = state.awardsState;
+      const walkStart = aw.seatWalkStartedAt?.[seatId];
+      const isCalled = walkStart != null && now >= walkStart;
+      const slotPos = getVictoryPodiumSlotWorldPos(seatId, aw, totalSeats);
+      const slotRotY = getVictoryPodiumSlotRotationY(seatId, aw, totalSeats);
+
+      if (isCalled) {
+        setPostureSafe("standing");
+        const elapsed = Math.max(0, (now - walkStart) / 1000);
+        const WALK_DUR = 3.2;
+        if (elapsed < WALK_DUR) {
+          const rawT = elapsed / WALK_DUR;
+          const u = rawT * rawT * (3 - 2 * rawT);
+          const bounce = Math.abs(Math.sin(u * Math.PI * 14)) * 0.024;
+          const midX = THREE.MathUtils.lerp(deskWorldX, slotPos[0], 0.44);
+          const midZ = Math.max(deskWorldZ, slotPos[2]) + 1.05;
+          const oneMinusU = 1 - u;
+          const curX = oneMinusU * oneMinusU * deskWorldX + 2 * oneMinusU * u * midX + u * u * slotPos[0];
+          const curY = THREE.MathUtils.lerp(deskWorldY, slotPos[1], u) + bounce;
+          const curZ = oneMinusU * oneMinusU * deskWorldZ + 2 * oneMinusU * u * midZ + u * u * slotPos[2];
+          const dx = 2 * oneMinusU * (midX - deskWorldX) + 2 * u * (slotPos[0] - midX);
+          const dz = 2 * oneMinusU * (midZ - deskWorldZ) + 2 * u * (slotPos[2] - midZ);
+          const walkAngle = Math.atan2(dx, dz);
+          root.position.set(curX, curY, curZ);
+          root.rotation.y = u > 0.78 ? THREE.MathUtils.lerp(walkAngle, slotRotY, (u - 0.78) / 0.22) : walkAngle;
+          if (!lastWalkingRef.current) {
+            lastWalkingRef.current = true;
+            setIsWalking(true);
+          }
+          walkPhaseRef.current = u * Math.PI * 14;
+        } else {
+          // Standing on curved arc podium step
+          root.position.set(slotPos[0], slotPos[1], slotPos[2]);
+          root.rotation.y = slotRotY;
+          if (lastWalkingRef.current) {
+            lastWalkingRef.current = false;
+            setIsWalking(false);
+          }
+          const isChampion = aw.tiers.first.includes(seatId);
+          const targetG: "none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow" = isChampion
+            ? (aw.laurelCrowned ? "fist_pump" : "wave")
+            : "wave";
+          if (lastGestureRef.current !== targetG) {
+            lastGestureRef.current = targetG;
+            setGesture(targetG);
+          }
+          gestureProgressRef.current = 1.0;
+        }
+      } else {
+        // Still at booth waiting to be called
+        setPostureSafe("desk");
+        root.position.set(deskWorldX, deskWorldY, deskWorldZ);
+        root.rotation.y = deskRotY;
+        if (lastWalkingRef.current) {
+          lastWalkingRef.current = false;
+          setIsWalking(false);
+        }
+        if (lastGestureRef.current !== "none") {
+          lastGestureRef.current = "none";
+          setGesture("none");
+        }
+      }
+      return;
+    }
+
+    const isVdActive = Boolean(
+      !state?.awardsState?.active &&
+      isVeDich &&
+      state?.roundStatus?.veDich !== "done" &&
+      vd?.phase &&
+      (vd.phase !== "idle" || vd.onStage)
+    );
     const isThisContestantInVeDichTurn = isVdActive && seatId === activeVdSeat;
 
     if (isThisContestantInVeDichTurn) {
@@ -6864,74 +6942,6 @@ export function PersistentContestantEntity({
       return;
     }
 
-    // ── 2.5 AWARDS CEREMONY (Walk from booth to Victory Podium) ──
-    if (state?.awardsState?.active) {
-      root.visible = true;
-      const aw = state.awardsState;
-      const walkStart = aw.seatWalkStartedAt?.[seatId];
-      const isCalled = walkStart != null && now >= walkStart;
-      const slotPos = getVictoryPodiumSlotWorldPos(seatId, aw, totalSeats);
-
-      if (isCalled) {
-        setPostureSafe("standing");
-        const elapsed = Math.max(0, (now - walkStart) / 1000);
-        const WALK_DUR = 3.6;
-        if (elapsed < WALK_DUR) {
-          const rawT = elapsed / WALK_DUR;
-          const u = rawT * rawT * (3 - 2 * rawT);
-          const bounce = Math.abs(Math.sin(u * Math.PI * 14)) * 0.024;
-          // Natural curved path: step out from podium desk toward center aisle, then approach victory podium step
-          const midX = THREE.MathUtils.lerp(deskWorldX, slotPos[0], 0.42);
-          const midZ = Math.max(deskWorldZ, slotPos[2]) + 1.05;
-          const oneMinusU = 1 - u;
-          const curX = oneMinusU * oneMinusU * deskWorldX + 2 * oneMinusU * u * midX + u * u * slotPos[0];
-          const curY = THREE.MathUtils.lerp(deskWorldY, slotPos[1], u) + bounce;
-          const curZ = oneMinusU * oneMinusU * deskWorldZ + 2 * oneMinusU * u * midZ + u * u * slotPos[2];
-          const dx = 2 * oneMinusU * (midX - deskWorldX) + 2 * u * (slotPos[0] - midX);
-          const dz = 2 * oneMinusU * (midZ - deskWorldZ) + 2 * u * (slotPos[2] - midZ);
-          const walkAngle = Math.atan2(dx, dz);
-          root.position.set(curX, curY, curZ);
-          root.rotation.y = u > 0.78 ? THREE.MathUtils.lerp(walkAngle, 0.0, (u - 0.78) / 0.22) : walkAngle;
-          if (!lastWalkingRef.current) {
-            lastWalkingRef.current = true;
-            setIsWalking(true);
-          }
-          walkPhaseRef.current = u * Math.PI * 14;
-        } else {
-          // Standing on podium step
-          root.position.set(slotPos[0], slotPos[1], slotPos[2]);
-          root.rotation.y = 0.0;
-          if (lastWalkingRef.current) {
-            lastWalkingRef.current = false;
-            setIsWalking(false);
-          }
-          const isChampion = aw.tiers.first.includes(seatId);
-          const targetG: "none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow" = isChampion
-            ? (aw.laurelCrowned ? "fist_pump" : "wave")
-            : "desk_bow";
-          if (lastGestureRef.current !== targetG) {
-            lastGestureRef.current = targetG;
-            setGesture(targetG);
-          }
-          gestureProgressRef.current = 1.0;
-        }
-      } else {
-        // Still at booth waiting to be called
-        setPostureSafe("desk");
-        root.position.set(deskWorldX, deskWorldY, deskWorldZ);
-        root.rotation.y = deskRotY;
-        if (lastWalkingRef.current) {
-          lastWalkingRef.current = false;
-          setIsWalking(false);
-        }
-        if (lastGestureRef.current !== "none") {
-          lastGestureRef.current = "none";
-          setGesture("none");
-        }
-      }
-      return;
-    }
-
     // ── 3. COMPETITION ROUND ACTIVE OR ENTRANCE COMPLETED (In Podium Desk Posture) ──
     const hasEntranceCompleted = Boolean(state?.entranceCompleted);
     const isCompetitionRound = Boolean(
@@ -6987,6 +6997,26 @@ export function PersistentContestantEntity({
     walkPhaseRef.current = traj.walkPhase;
   });
 
+  const awardsState = state?.awardsState;
+  const awardTier: "first" | "second" | "third" | null = awardsState?.active
+    ? awardsState.tiers.first.includes(seatId)
+      ? "first"
+      : awardsState.tiers.second.includes(seatId)
+      ? "second"
+      : awardsState.tiers.third.includes(seatId)
+      ? "third"
+      : null
+    : null;
+  const hasArrivedOnAwardPodium = Boolean(
+    awardsState?.active &&
+    awardTier != null &&
+    awardsState.seatWalkStartedAt?.[seatId] != null &&
+    !isWalking
+  );
+  const showChampionLaurel = Boolean(
+    hasArrivedOnAwardPodium && awardTier === "first" && awardsState?.laurelCrowned
+  );
+
   return (
     <group ref={rootRef}>
       <ContestantFigure
@@ -7001,6 +7031,19 @@ export function PersistentContestantEntity({
         isBuzzed={isBuzzed}
         posture={posture}
       />
+      {/* Authentic Olympia Award Board held by contestant once on Victory Podium */}
+      {hasArrivedOnAwardPodium && awardTier && (
+        <OlympiaAwardPlaqueBoard
+          tier={awardTier}
+          position={[0, 1.07, 0.22]}
+          rotation={[-0.14, 0, 0]}
+          scale={0.95}
+        />
+      )}
+      {/* Golden Olympia Laurel Wreath crowned on the Champion's head */}
+      {showChampionLaurel && (
+        <ContestantHeadLaurelWreath position={[0, 1.635, 0.015]} />
+      )}
     </group>
   );
 }

@@ -433,12 +433,40 @@ export function OlympiaStudio3DScene({
     touchStartDistRef.current = 0;
   }, []);
 
+  const [isFullscreenViewport, setIsFullscreenViewport] = useState<boolean>(() =>
+    typeof window !== "undefined" ? Boolean(document.fullscreenElement || window.innerWidth >= 1440) : false
+  );
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const syncViewport = () => {
+      setIsFullscreenViewport(Boolean(document.fullscreenElement || window.innerWidth >= 1440));
+    };
+    syncViewport();
+    window.addEventListener("resize", syncViewport, { passive: true });
+    document.addEventListener("fullscreenchange", syncViewport);
+    return () => {
+      window.removeEventListener("resize", syncViewport);
+      document.removeEventListener("fullscreenchange", syncViewport);
+    };
+  }, []);
+
   const isPtzActive =
     Math.abs(ptzZoom - 1.0) > 0.02 ||
     Math.abs(ptzYaw) > 0.02 ||
     Math.abs(ptzPitch) > 0.02 ||
     Math.abs(ptzPanX) > 0.02 ||
     Math.abs(ptzPanY) > 0.02;
+
+  const computedDpr = isSandboxEnv
+    ? 0.5
+    : quality === "LIGHT"
+    ? 0.5
+    : isIframe
+    ? 0.75
+    : isFullscreenViewport
+    ? Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 0.9)
+    : Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.0);
 
   return (
     <div
@@ -457,19 +485,19 @@ export function OlympiaStudio3DScene({
     >
       {/* ── 1. THREE.JS R3F CANVAS ── */}
       <Canvas
-        shadows="soft"
+        shadows={!isSandboxEnv && quality !== "LIGHT"}
         frameloop={isPaused ? "never" : "always"}
         performance={{ min: 0.5 }}
         camera={{ position: [0.0, 3.2, 6.8], fov: 46 }}
         gl={{
           powerPreference: isSandboxEnv || quality === "LIGHT" ? "low-power" : "high-performance",
-          antialias: !isSandboxEnv && quality === "HIGH",
+          antialias: !isSandboxEnv && quality === "HIGH" && !isFullscreenViewport,
           alpha: false,
           stencil: false,
           depth: true,
           precision: isSandboxEnv || quality === "LIGHT" ? "mediump" : "highp",
         }}
-        dpr={isSandboxEnv ? 0.5 : quality === "LIGHT" ? 0.5 : isIframe ? 0.75 : quality === "HIGH" ? (typeof window !== "undefined" ? (window.innerWidth >= 3840 || window.innerHeight >= 2160 ? Math.min(window.devicePixelRatio || 1, 1.0) : Math.min(window.devicePixelRatio || 1, 1.25)) : 1) : 1}
+        dpr={computedDpr}
       >
         <CameraController
           camAngle={effectiveCam}

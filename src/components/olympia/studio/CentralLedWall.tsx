@@ -926,6 +926,117 @@ function getScreenFontFamily(isClassic: boolean): string {
  * Mirrors the exact DisplayScreen visual layout & content visibility rules so Stage Right Screen
  * stays 1:1 synchronized with what the audience sees.
  */
+function drawHexV3Panel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  cut: number,
+  opts: {
+    isClassic: boolean;
+    fillTop?: string;
+    fillBottom?: string;
+    stroke?: string;
+    lineWidth?: number;
+    drawWings?: boolean;
+  }
+): void {
+  const midY = y + h / 2;
+  const c = Math.min(cut, w * 0.12, h * 0.48);
+
+  if (opts.drawWings && !opts.isClassic) {
+    const wingGap = Math.max(6, Math.round(c * 0.35));
+    const wingThick = Math.max(8, Math.round(c * 0.42));
+    ctx.save();
+    ctx.fillStyle = "#22d3ee";
+    // Left chevron wing <
+    ctx.beginPath();
+    ctx.moveTo(x - wingGap, y);
+    ctx.lineTo(x - wingGap - wingThick, y);
+    ctx.lineTo(x - wingGap - wingThick - c, midY);
+    ctx.lineTo(x - wingGap - wingThick, y + h);
+    ctx.lineTo(x - wingGap, y + h);
+    ctx.lineTo(x - wingGap - c, midY);
+    ctx.closePath();
+    ctx.fill();
+    // Right chevron wing >
+    ctx.beginPath();
+    ctx.moveTo(x + w + wingGap, y);
+    ctx.lineTo(x + w + wingGap + wingThick, y);
+    ctx.lineTo(x + w + wingGap + wingThick + c, midY);
+    ctx.lineTo(x + w + wingGap + wingThick, y + h);
+    ctx.lineTo(x + w + wingGap, y + h);
+    ctx.lineTo(x + w + wingGap + c, midY);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, opts.fillTop || (opts.isClassic ? "rgba(26, 30, 40, 0.96)" : "rgba(11, 42, 94, 0.96)"));
+  grad.addColorStop(1, opts.fillBottom || (opts.isClassic ? "rgba(11, 14, 21, 0.98)" : "rgba(4, 16, 48, 0.98)"));
+  ctx.fillStyle = grad;
+  ctx.strokeStyle = opts.stroke || (opts.isClassic ? "#d4af37" : "#38bdf8");
+  ctx.lineWidth = opts.lineWidth ?? 2.5;
+
+  ctx.beginPath();
+  ctx.moveTo(x + c, y);
+  ctx.lineTo(x + w - c, y);
+  ctx.lineTo(x + w, midY);
+  ctx.lineTo(x + w - c, y + h);
+  ctx.lineTo(x + c, y + h);
+  ctx.lineTo(x, midY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+
+function drawVcnvBellBadgesOnRightScreen(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  state: OlympiaState,
+  fontFam: string
+): void {
+  const bells = state.vcnv?.bells;
+  if (!bells || bells.length === 0) return;
+  const sorted = [...bells].sort((a, b) => (a.atMs ?? 0) - (b.atMs ?? 0));
+  ctx.save();
+  const badgeH = Math.round(height * 0.056);
+  const badgeY = Math.round(height * 0.024);
+  let curX = Math.round(width * 0.04);
+  const maxX = Math.round(width * 0.96);
+
+  ctx.font = `700 ${Math.round(badgeH * 0.56)}px ${fontFam}`;
+  ctx.textAlign = "left";
+  ctx.textBaseline = "middle";
+
+  for (const b of sorted) {
+    const s = state.seats?.[b.seat];
+    const label = `🔔 ${(s?.name || `TS ${b.seat + 1}`).toUpperCase()}`;
+    const textW = Math.ceil(ctx.measureText(label).width);
+    const bw = Math.min(textW + 26, Math.round(width * 0.28));
+    if (curX + bw > maxX) break;
+
+    const bgGrad = ctx.createLinearGradient(curX, badgeY, curX + bw, badgeY + badgeH);
+    bgGrad.addColorStop(0, "#dc2626");
+    bgGrad.addColorStop(1, "#be123c");
+    ctx.fillStyle = bgGrad;
+    ctx.strokeStyle = "#fca5a5";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(curX, badgeY, bw, badgeH, 8);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillText(label, curX + 12, badgeY + badgeH / 2, bw - 24);
+    curX += bw + 10;
+  }
+  ctx.restore();
+}
+
 function renderAudienceLowerThirdMirrorToCanvas(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -976,33 +1087,25 @@ function renderAudienceLowerThirdMirrorToCanvas(
     ctx.fillText(opts.badgeLabel.toUpperCase(), panelX + 12 + bw / 2, panelY - bh / 2 + 2, bw - 14);
   }
 
-  // Main Lower-Third Body Frame
-  const bodyGrad = ctx.createLinearGradient(0, panelY, 0, panelY + panelH);
-  if (isClassic) {
-    bodyGrad.addColorStop(0, "rgba(26, 30, 38, 0.95)");
-    bodyGrad.addColorStop(1, "rgba(12, 15, 22, 0.98)");
-  } else {
-    bodyGrad.addColorStop(0, "rgba(10, 34, 107, 0.94)");
-    bodyGrad.addColorStop(1, "rgba(3, 13, 48, 0.98)");
-  }
-  ctx.fillStyle = bodyGrad;
-  ctx.strokeStyle = isClassic ? "#d4af37" : "#cbd5e1";
-  ctx.lineWidth = isClassic ? 3.5 : 3;
-  ctx.beginPath();
-  ctx.roundRect(panelX, panelY, panelW, panelH, 16);
-  ctx.fill();
-  ctx.stroke();
+  // Main Lower-Third Body Frame (Hexagonal V3 Broadcast Shell)
+  drawHexV3Panel(ctx, panelX, panelY, panelW, panelH, isClassic ? 10 : 28, {
+    isClassic,
+    stroke: isClassic ? "#d4af37" : "#38bdf8",
+    lineWidth: 3,
+    drawWings: !isClassic,
+  });
 
-  // Top Shelf: Contestant Tabs matching audience screen
-  const shelfH = Math.round(panelH * 0.19);
-  const shelfY = panelY + 8;
+  // Top Shelf: Compact Contestant Tabs matching audience screen (slim height, never overly tall)
+  const shelfH = Math.round(panelH * 0.135);
+  const shelfY = panelY + 10;
+  const insetX = isClassic ? 10 : 26;
   const clusterW = isVeDich ? Math.round(panelW * 0.21) : 0;
-  const tabsTotalW = panelW - 16 - (clusterW > 0 ? clusterW + 10 : 0);
+  const tabsTotalW = panelW - insetX * 2 - (clusterW > 0 ? clusterW + 10 : 0);
   const tabGap = 6;
   const tabW = (tabsTotalW - tabGap * (n - 1)) / n;
 
   seats.forEach((seat, idx) => {
-    const tx = panelX + 8 + idx * (tabW + tabGap);
+    const tx = panelX + insetX + idx * (tabW + tabGap);
     const isBuzzed = opts.buzzedSeatId === seat.id;
     const isTurn = opts.activeSeatId === seat.id;
     const isLocked = opts.lockedSeats?.includes(seat.id);
@@ -1166,10 +1269,17 @@ function renderVeDichPackageGridMirrorToCanvas(
     width * 0.88
   );
 
-  const gridW = width * 0.72;
+  const gridW = width * 0.78;
   const gridH = height * 0.56;
   const gx = (width - gridW) / 2;
   const gy = height * 0.24;
+  drawHexV3Panel(ctx, gx - 22, gy - 14, gridW + 44, gridH + 28, isClassic ? 10 : 32, {
+    isClassic,
+    stroke: isClassic ? "#d4af37" : "#22d3ee",
+    lineWidth: 3,
+    drawWings: !isClassic,
+  });
+
   const rows = pointOptions.length;
   const cols = qCount;
   const cellGap = 12;
@@ -1182,22 +1292,24 @@ function renderVeDichPackageGridMirrorToCanvas(
       const x = gx + c * (cellW + cellGap);
       const y = gy + r * (cellH + cellGap);
       const picked = selectedPkg[c]?.points === ptsVal;
-      ctx.fillStyle = picked
-        ? isClassic
-          ? "#b45309"
-          : "#dc2626"
-        : isClassic
-        ? "rgba(24, 28, 36, 0.90)"
-        : "rgba(7, 27, 71, 0.90)";
+      const cellGrad = ctx.createLinearGradient(x, y, x, y + cellH);
+      if (picked) {
+        cellGrad.addColorStop(0, isClassic ? "#d97706" : "#ef4444");
+        cellGrad.addColorStop(1, isClassic ? "#92400e" : "#991b1b");
+      } else {
+        cellGrad.addColorStop(0, isClassic ? "rgba(30, 36, 48, 0.94)" : "rgba(12, 46, 102, 0.94)");
+        cellGrad.addColorStop(1, isClassic ? "rgba(15, 19, 28, 0.96)" : "rgba(5, 22, 62, 0.96)");
+      }
+      ctx.fillStyle = cellGrad;
       ctx.strokeStyle = picked ? "#fde047" : isClassic ? "#d4af37" : "#38bdf8";
       ctx.lineWidth = picked ? 3.5 : 2;
       ctx.beginPath();
-      ctx.roundRect(x, y, cellW, cellH, 12);
+      ctx.roundRect(x, y, cellW, cellH, 10);
       ctx.fill();
       ctx.stroke();
 
-      ctx.font = `700 ${Math.round(height * 0.068)}px ${fontFam}`;
-      ctx.fillStyle = "#ffffff";
+      ctx.font = `700 ${Math.round(height * 0.072)}px ${fontFam}`;
+      ctx.fillStyle = picked ? "#fef08a" : "#ffffff";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(`${ptsVal}`, x + cellW / 2, y + cellH / 2);
@@ -1224,59 +1336,61 @@ function renderRoundGraphicsToCanvas(
   const fontFam = getScreenFontFamily(isClassic);
   const seats = (state.seats || []).slice(0, 8);
 
-  // 1. VCNV Answers Revealed -> Vertical Brass/Arrow Plaques supporting ALL 2..8 contestants
+  // 1. VCNV Answers Revealed -> Sleek V3 Hexagonal Answer Bars supporting ALL 2..8 contestants + CNV bell signal
   if (round === "vcnv" && (state.vcnv?.answersRevealed || state.vcnv?.phase === "answers")) {
     ctx.save();
-    ctx.font = `700 ${Math.round(height * 0.056)}px ${fontFam}`;
+    drawVcnvBellBadgesOnRightScreen(ctx, width, height, state, fontFam);
+
+    ctx.font = `700 ${Math.round(height * 0.048)}px ${fontFam}`;
     ctx.fillStyle = isClassic ? "#fbbf24" : "#67e8f9";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("VƯỢT CHƯỚNG NGẠI VẬT — ĐÁP ÁN THÍ SINH", cx, height * 0.085, width * 0.90);
-
-    const rodW = 14;
-    const rodGrad = ctx.createLinearGradient(cx - rodW / 2, 0, cx + rodW / 2, 0);
-    rodGrad.addColorStop(0, "#78350f");
-    rodGrad.addColorStop(0.5, "#fef08a");
-    rodGrad.addColorStop(1, "#451a03");
-    ctx.fillStyle = rodGrad;
-    ctx.fillRect(cx - rodW / 2, height * 0.14, rodW, height * 0.80);
+    ctx.fillText("VƯỢT CHƯỚNG NGẠI VẬT — ĐÁP ÁN THÍ SINH", cx, height * 0.125, width * 0.90);
 
     const count = Math.max(1, seats.length);
-    const startY = height * 0.155;
-    const availH = height * 0.78;
+    const startY = height * 0.19;
+    const availH = height * 0.72;
     const isTwoSide = count > 4;
     const rowsPerSide = isTwoSide ? Math.ceil(count / 2) : count;
-    const gapY = Math.round(height * 0.02);
-    const plaqueH = Math.min(Math.round((availH - gapY * (rowsPerSide - 1)) / rowsPerSide), Math.round(height * 0.16));
-    const plaqueW = isTwoSide ? width * 0.42 : width * 0.72;
+    const gapY = Math.round(height * 0.024);
+    const plaqueH = Math.min(Math.round((availH - gapY * (rowsPerSide - 1)) / rowsPerSide), Math.round(height * 0.118));
+    const plaqueW = isTwoSide ? width * 0.43 : width * 0.80;
 
     seats.forEach((s, idx) => {
       const rowIdx = isTwoSide ? Math.floor(idx / 2) : idx;
       const py = startY + rowIdx * (plaqueH + gapY);
       const px = isTwoSide
         ? idx % 2 === 0
-          ? cx - 18 - plaqueW
-          : cx + 18
+          ? cx - 14 - plaqueW
+          : cx + 14
         : cx - plaqueW / 2;
       const ans = state.vcnv?.answers?.[s.id]?.text || "";
 
-      ctx.fillStyle = isClassic ? "#141821" : "#071b47";
-      ctx.strokeStyle = isClassic ? "#d4af37" : "#38bdf8";
-      ctx.lineWidth = 2.5;
+      drawHexV3Panel(ctx, px, py, plaqueW, plaqueH, isClassic ? 8 : 20, {
+        isClassic,
+        stroke: isClassic ? "#d4af37" : "#38bdf8",
+        lineWidth: 2.2,
+        drawWings: !isClassic && !isTwoSide,
+      });
+
+      // Two-column horizontal split: Name (left 38%) | Answer (right 62%) so bars stay slim and legible
+      const splitX = px + Math.round(plaqueW * 0.38);
+      ctx.strokeStyle = isClassic ? "rgba(212, 175, 55, 0.45)" : "rgba(56, 189, 248, 0.45)";
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.roundRect(px, py, plaqueW, plaqueH, 16);
-      ctx.fill();
+      ctx.moveTo(splitX, py + 8);
+      ctx.lineTo(splitX, py + plaqueH - 8);
       ctx.stroke();
 
       ctx.fillStyle = isClassic ? "#fde047" : "#67e8f9";
-      ctx.font = `700 ${Math.round(plaqueH * 0.28)}px ${fontFam}`;
+      ctx.font = `700 ${Math.round(plaqueH * 0.36)}px ${fontFam}`;
       ctx.textAlign = "left";
       ctx.textBaseline = "middle";
-      ctx.fillText(s.name || `TS ${idx + 1}`, px + 18, py + plaqueH * 0.30, plaqueW - 36);
+      ctx.fillText(s.name || `TS ${idx + 1}`, px + 24, py + plaqueH / 2, plaqueW * 0.34);
 
       ctx.fillStyle = "#ffffff";
-      ctx.font = `700 ${Math.round(plaqueH * 0.38)}px ${fontFam}`;
-      ctx.fillText(ans || "—", px + 18, py + plaqueH * 0.68, plaqueW - 36);
+      ctx.font = `700 ${Math.round(plaqueH * 0.44)}px ${fontFam}`;
+      ctx.fillText((ans || "—").toUpperCase(), splitX + 18, py + plaqueH / 2, plaqueW * 0.56);
     });
     ctx.restore();
     return;
@@ -1334,59 +1448,94 @@ function renderRoundGraphicsToCanvas(
     return;
   }
 
-  // 3. VCNV Crossword / 4 Rows + Wrapped Active Row Hint (mirrors audience board)
+  // 3. VCNV Crossword / 4 Rows + Wrapped Active Row Hint + CNV Bell Signals (mirrors audience board with exact letterCount)
   if (round === "vcnv" && state.vcnv?.rows) {
     ctx.save();
-    ctx.font = `700 ${Math.round(height * 0.056)}px ${fontFam}`;
+    drawVcnvBellBadgesOnRightScreen(ctx, width, height, state, fontFam);
+
+    ctx.font = `700 ${Math.round(height * 0.05)}px ${fontFam}`;
     ctx.fillStyle = isClassic ? "#fbbf24" : "#67e8f9";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("VƯỢT CHƯỚNG NGẠI VẬT", cx, height * 0.085);
+    ctx.fillText("VƯỢT CHƯỚNG NGẠI VẬT", cx, height * 0.115);
 
     const vcnv = state.vcnv;
     const isQuestionOpen = vcnv.phase === "question";
-    const startY = height * 0.175;
-    const rowStep = isQuestionOpen ? height * 0.115 : height * 0.165;
-    const btnR = isQuestionOpen ? Math.round(height * 0.036) : Math.round(height * 0.044);
+    const startY = height * 0.205;
+    const rowStep = isQuestionOpen ? height * 0.108 : height * 0.155;
+    const btnR = isQuestionOpen ? Math.round(height * 0.034) : Math.round(height * 0.042);
 
     vcnv.rows.forEach((r, rIdx) => {
       const y = startY + rIdx * rowStep;
       const isCur = vcnv.currentRow === rIdx;
       const cleanLetters = cleanVcnvWord(parseVcnvAnswer(r.answer || "").primary || r.answer || "").toUpperCase();
-      const count = cleanLetters.length || 7;
+      // Always honor server-provided r.letterCount (r.answer is redacted on display view before row opens!)
+      const count = r.letterCount || cleanLetters.length || 7;
       const btnGap = Math.max(5, Math.round(width * 0.008));
       const maxRowW = width * 0.78;
       const effR = Math.min(btnR, Math.floor((maxRowW / Math.max(1, count) - btnGap) / 2));
       const totalW = count * (effR * 2 + btnGap);
       let btnX = cx - totalW / 2 + effR;
 
+      // Subtle active row highlight bar
+      if (isCur) {
+        ctx.fillStyle = isClassic ? "rgba(245, 158, 11, 0.18)" : "rgba(14, 165, 233, 0.22)";
+        ctx.strokeStyle = isClassic ? "#f59e0b" : "#38bdf8";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(cx - totalW / 2 - 14, y - effR - 8, totalW + effR * 2 + 44, effR * 2 + 16, 12);
+        ctx.fill();
+        ctx.stroke();
+      }
+
       // Row number badge
-      ctx.fillStyle = isCur ? "#0284c7" : "#0369a1";
+      ctx.fillStyle = isCur ? "#0284c7" : "#0b2e5e";
       ctx.strokeStyle = isCur ? "#fde047" : "#38bdf8";
       ctx.lineWidth = 2;
       const numSize = effR * 1.9;
       ctx.beginPath();
-      ctx.roundRect(cx + totalW / 2 + 16, y - numSize / 2, numSize, numSize, 8);
+      ctx.roundRect(cx + totalW / 2 + 14, y - numSize / 2, numSize, numSize, 8);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = "#ffffff";
       ctx.font = `700 ${Math.round(effR * 1.05)}px ${fontFam}`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText(`${rIdx + 1}`, cx + totalW / 2 + 16 + numSize / 2, y);
+      ctx.fillText(`${rIdx + 1}`, cx + totalW / 2 + 14 + numSize / 2, y);
 
       for (let c = 0; c < count; c++) {
-        ctx.fillStyle = r.wrong ? "#3f1018" : r.opened ? "#064e3b" : "#0f172a";
-        ctx.strokeStyle = r.wrong ? "#ef4444" : isCur ? "#f59e0b" : r.opened ? "#34d399" : "#64748b";
-        ctx.lineWidth = isCur ? 3 : 2;
+        const domeGrad = ctx.createRadialGradient(
+          btnX - effR * 0.28,
+          y - effR * 0.28,
+          effR * 0.12,
+          btnX,
+          y,
+          effR
+        );
+        if (r.wrong) {
+          domeGrad.addColorStop(0, "#7f1d1d");
+          domeGrad.addColorStop(1, "#2a090d");
+        } else if (r.opened) {
+          domeGrad.addColorStop(0, "#e0f2fe");
+          domeGrad.addColorStop(1, "#38bdf8");
+        } else if (isCur) {
+          domeGrad.addColorStop(0, "#38bdf8");
+          domeGrad.addColorStop(1, "#0369a1");
+        } else {
+          domeGrad.addColorStop(0, "#1d4ed8");
+          domeGrad.addColorStop(1, "#0b1f4d");
+        }
+        ctx.fillStyle = domeGrad;
+        ctx.strokeStyle = r.wrong ? "#ef4444" : isCur ? "#fde047" : r.opened ? "#ffffff" : "#60a5fa";
+        ctx.lineWidth = isCur ? 2.8 : 1.8;
         ctx.beginPath();
         ctx.arc(btnX, y, effR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
 
         if (r.opened) {
-          ctx.fillStyle = "#fde047";
-          ctx.font = `700 ${Math.round(effR * 1.05)}px ${fontFam}`;
+          ctx.fillStyle = "#08203f";
+          ctx.font = `800 ${Math.round(effR * 1.1)}px ${fontFam}`;
           ctx.fillText(cleanLetters[c] || "", btnX, y);
         }
         btnX += effR * 2 + btnGap;
@@ -3931,8 +4080,8 @@ export function CentralLedWall({
         quality === "LIGHT"
           ? { w: 256, h: 144, intervalMs: 70, slots: 4 }
           : quality === "MEDIUM"
-          ? { w: 384, h: 216, intervalMs: 45, slots: 6 }
-          : { w: 512, h: 288, intervalMs: 33, slots: 8 };
+          ? { w: 320, h: 180, intervalMs: 60, slots: 5 }
+          : { w: 384, h: 216, intervalMs: 55, slots: 5 };
 
       if (!camRingRef.current) {
         const created = Array.from({ length: spec.slots }, () => ({
@@ -3968,11 +4117,13 @@ export function CentralLedWall({
         const prevMap = mat.map;
         const prevRt = gl.getRenderTarget();
         const prevXr = gl.xr.enabled;
+        const prevShadowEnabled = gl.shadowMap.enabled;
         try {
           if (textureRef.current) {
             mat.map = textureRef.current;
           }
           gl.xr.enabled = false;
+          gl.shadowMap.enabled = false;
           gl.setRenderTarget(slot.rt);
           gl.clear();
           gl.render(scene, camera);
@@ -3980,6 +4131,7 @@ export function CentralLedWall({
         } finally {
           gl.setRenderTarget(prevRt);
           gl.xr.enabled = prevXr;
+          gl.shadowMap.enabled = prevShadowEnabled;
           mat.map = prevMap;
         }
       }

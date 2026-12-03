@@ -1728,13 +1728,22 @@ export const HostConsole = React.memo(function HostConsole({
                         <span>👑</span> Đã Trao Vòng Nguyệt Quế & Pháo Giấy
                       </span>
                     )}
+                    {state.awardsState.concluded && (
+                      <span className="text-xs font-black px-2 py-0.5 rounded bg-amber-500/30 text-amber-200 border border-amber-400/50 flex items-center gap-1">
+                        <span>🏁</span> Đã Kết Thúc Trận — Giữ Hiện Trường & Nhạc Kết
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"
                     onClick={() => call("awards:stop")}
-                    className="px-2.5 py-1 rounded bg-rose-600 hover:bg-rose-500 text-xs font-black text-white shadow cursor-pointer"
+                    className={`px-2.5 py-1 rounded text-xs font-black text-white shadow cursor-pointer ${
+                      state.awardsState.concluded
+                        ? "bg-emerald-600 hover:bg-emerald-500"
+                        : "bg-rose-600 hover:bg-rose-500"
+                    }`}
                   >
-                    ⏹ Kết thúc Trao Giải
+                    {state.awardsState.concluded ? "🎵 Phát Lại Nhạc Kết Trận" : "🏁 Kết thúc Trao Giải (Giữ Hiện Trường)"}
                   </button>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2">

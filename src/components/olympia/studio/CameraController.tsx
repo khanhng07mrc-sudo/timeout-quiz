@@ -375,20 +375,20 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
   },
   15: {
     id: 15,
-    label: "Về Đích - OTS Quay Về Màn LED 16:9",
-    // Over-The-Shoulder behind active candidate [-0.20, 0.188, -0.25] framing the Stage Right 16:9 LED screen [6.65, 3.25, -2.10] cleanly
-    pos: [-1.56, 1.56, -0.40],
-    target: [5.40, 2.68, -1.55],
-    fov: 40,
+    label: "Về Đích - Trung 3/4 Thí Sinh & Màn LED Phải (VTV3)",
+    // Authentic VTV3 Về Đích 3/4 shot: frames contestant at center dais on left third + Stage Right 16:9 LED screen on right
+    pos: [-2.15, 1.72, 2.35],
+    target: [1.65, 1.85, -0.85],
+    fov: 44,
   },
   16: getContestantScreenCameraPreset(0, 4),
   17: {
     id: 17,
-    label: "Về Đích - Chính Diện / 3/4 Mặt Thí Sinh",
-    // Medium-bust portrait framing well above 1/3 bottom graphic, never over-zoomed
-    pos: [1.95, 1.58, 0.72],
-    target: [-0.20, 1.30, -0.25],
-    fov: 38,
+    label: "Về Đích - Cận Trung Trực Diện Thí Sinh (VTV3)",
+    // Direct front VTV3 hero medium-close framing contestant face & chest cleanly above 1/3 lower-third
+    pos: [0.35, 1.62, 1.95],
+    target: [-0.20, 1.38, -0.25],
+    fov: 34,
   },
   19: {
     id: 19,
@@ -414,17 +414,17 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
   30: {
     id: 30,
     label: "Toàn Cảnh Bục Vinh Quang & 2 MC",
-    pos: [0.00, 2.20, 5.20],
-    target: [0.00, 1.20, -0.60],
+    pos: [0.00, 2.25, 5.55],
+    target: [0.00, 1.25, -0.60],
     fov: 46,
   },
   31: {
     id: 31,
     label: "Cận Cảnh Bục Vinh Quang",
-    // Close portrait shot tightly framing the Tier-1 Champion's chest/trophy, face & golden laurel wreath
-    pos: [0.16, 1.96, 1.45],
-    target: [0.00, 1.90, -0.64],
-    fov: 32,
+    // Close portrait shot tightly framing the Tier-1 Champion's award board, face & golden laurel wreath
+    pos: [0.12, 2.02, 1.35],
+    target: [0.00, 1.92, -0.65],
+    fov: 30,
   },
 };
 

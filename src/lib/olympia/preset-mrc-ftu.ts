@@ -30,55 +30,55 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
       "1": [
         { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "CLB Nhà nghiên cứu Thị trường ĐH Ngoại thương (MRC FTU) được thành lập vào năm nào?", a: "2012" },
         { subject: "Nghiên cứu TT", kdZone: "MATH_IT", vdZone: "KHTN", q: "Phương pháp nghiên cứu thu thập số liệu thống kê với cỡ mẫu lớn được gọi là nghiên cứu gì?", a: "Nghiên cứu định lượng" },
-        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong mô hình 4P truyền thống, chữ P thứ tư đại diện cho yếu tố nào?", a: "Promotion" },
+        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong mô hình 4P truyền thống, chữ P thứ tư (Promotion) tương ứng với hoạt động nào bằng tiếng Việt?", a: "Xúc tiến thương mại" },
         { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Dữ liệu do chính nhà nghiên cứu trực tiếp thu thập lần đầu cho mục tiêu hiện tại gọi là dữ liệu gì?", a: "Dữ liệu sơ cấp" },
         { subject: "Thương hiệu", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Chỉ số đo lường mức độ sẵn sàng giới thiệu thương hiệu của khách hàng viết tắt là gì?", a: "NPS" },
-        { subject: "Kinh tế số", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Thuật ngữ tiếng Anh chỉ hành trình trải nghiệm của khách hàng từ nhận biết đến mua lại là gì?", a: "Customer Journey" }
+        { subject: "Kinh tế số", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Toàn bộ các điểm chạm trải nghiệm của khách hàng từ lúc biết tới sản phẩm đến khi mua lại gọi là gì?", a: "Hành trình khách hàng" }
       ],
       "2": [
         { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Fanpage chính thức trên Facebook của CLB Nhà nghiên cứu Thị trường ĐH Ngoại thương có địa chỉ tên người dùng là gì?", a: "mrc.ftu" },
         { subject: "Nghiên cứu TT", kdZone: "NATURAL_SCI", vdZone: "KHTN", q: "Phương pháp phỏng vấn sâu và thảo luận nhóm thuộc loại hình nghiên cứu nào?", a: "Nghiên cứu định tính" },
         { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Thang đo 5 mức độ từ 'Rất không đồng ý' đến 'Rất đồng ý' mang tên nhà tâm lý học nào?", a: "Likert" },
-        { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "KHXH", q: "Chữ B trong mô hình phân tích khách hàng B2C là viết tắt của từ tiếng Anh nào?", a: "Business" },
+        { subject: "Xu hướng", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nhóm người tiêu dùng thông thường nhưng có sức ảnh hưởng nhờ review chân thực trên TikTok/Facebook được viết tắt là gì?", a: "KOC" },
         { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Dữ liệu có sẵn từ báo cáo chính phủ, tạp chí ngành hoặc nội bộ doanh nghiệp gọi là dữ liệu gì?", a: "Dữ liệu thứ cấp" },
         { subject: "Truyền thông", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Tỷ lệ người dùng nhấp vào liên kết trên tổng số lượt hiển thị quảng cáo viết tắt là gì?", a: "CTR" }
       ],
       "3": [
         { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Công ty nghiên cứu thị trường toàn cầu nổi tiếng với báo cáo đo lường bán lẻ FMCG tại Việt Nam có tên viết tắt mới là NIQ, tiền thân là gì?", a: "Nielsen" },
-        { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong thử nghiệm kiểm tra hai phiên bản giao diện hoặc thông điệp với hai nhóm ngẫu nhiên, phương pháp này gọi là gì?", a: "A/B Testing" },
+        { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Kỹ thuật chạy song song hai phiên bản tiêu đề hoặc hình ảnh cho hai nhóm ngẫu nhiên để chọn bản hiệu quả hơn gọi là thử nghiệm gì?", a: "Thử nghiệm A/B" },
         { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "CLB Nhà nghiên cứu Thị trường MRC trực thuộc trường đại học nào tại Hà Nội?", a: "Đại học Ngoại thương" },
-        { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "KHXH", q: "Tổng quy mô thị trường khả dụng tối đa nếu đạt 100% thị phần được viết tắt là gì?", a: "TAM" },
+        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Tổng quy mô thị trường khả dụng tối đa nếu đạt 100% thị phần được viết tắt là gì?", a: "TAM" },
         { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Công cụ bảng tính phổ biến nhất trong doanh nghiệp để lập Pivot Table và làm sạch dữ liệu là gì?", a: "Excel" },
         { subject: "Hành vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong tháp nhu cầu Maslow, nhu cầu ăn uống, nghỉ ngơi nằm ở bậc thứ mấy từ dưới lên?", a: "Bậc 1" }
       ],
       "4": [
-        { subject: "Nghiên cứu TT", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Thuật ngữ tiếng Anh chỉ sự thật ngầm hiểu đằng sau hành vi của người tiêu dùng là gì?", a: "Consumer Insight" },
+        { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Sự thật ngầm hiểu ẩn sau hành vi và cảm xúc của người tiêu dùng thường được gọi ngắn gọn là gì?", a: "Insight" },
         { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Phương pháp chọn mẫu trong đó mọi phần tử của tổng thể đều có xác suất được chọn khác 0 và biết trước gọi là gì?", a: "Chọn mẫu xác suất" },
         { subject: "Kinh doanh", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nhóm hàng tiêu dùng nhanh như nước giải khát, mì gói, dầu gội thường được viết tắt bằng 4 chữ cái nào?", a: "FMCG" },
         { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Nếu khảo sát 400 người và có 120 người chọn sản phẩm X thì tỷ lệ lựa chọn sản phẩm X là bao nhiêu phần trăm?", a: "30%" },
-        { subject: "MRC FTU", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Hoạt động tuyển thành viên mới định kỳ của MRC FTU thường gọi là tuyển thành viên theo từng đợt viết tắt là gì?", a: "Gen" },
-        { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong mô hình 4P mở rộng thành 7P cho ngành dịch vụ, 3 chữ P bổ sung gồm People, Process và yếu tố nào?", a: "Physical Evidence" }
+        { subject: "Xu hướng", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Trào lưu mua các hộp đồ chơi hoặc mô hình không biết trước nhân vật bên trong (như Baby Three, Labubu) gọi là gì?", a: "Hộp mù" },
+        { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Chiến dịch Tết nổi tiếng nhiều năm liền của thương hiệu giày Biti's Hunter gắn liền với thông điệp 'Đi để...' gì?", a: "Trở về" }
       ],
       "5": [
         { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Giá trị nằm chính giữa một dãy số liệu đã được sắp xếp theo thứ tự tăng dần gọi là gì?", a: "Trung vị" },
-        { subject: "Nghiên cứu TT", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Người trực tiếp điều phối buổi thảo luận nhóm tập trung (Focus Group) trong tiếng Anh gọi là gì?", a: "Moderator" },
+        { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Người trực tiếp dẫn dắt và điều phối buổi thảo luận nhóm tập trung gọi là gì?", a: "Điều phối viên" },
         { subject: "Kinh tế số", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong phân tích dữ liệu, việc gán mã số cho các câu trả lời mở của bảng hỏi gọi là bước gì?", a: "Mã hóa dữ liệu" },
-        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Chân dung đại diện hư cấu của nhóm khách hàng mục tiêu dựa trên dữ liệu nghiên cứu gọi là gì?", a: "Buyer Persona" },
-        { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Nền tảng thương mại điện tử kết hợp giải trí (Shoppertainment) phát triển bùng nổ tại Việt Nam từ 2022 đến nay là nền tảng nào?", a: "TikTok Shop" },
+        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Bản phác thảo chân dung đại diện cho nhóm khách hàng mục tiêu dựa trên dữ liệu nghiên cứu gọi là gì?", a: "Chân dung khách hàng" },
+        { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Nền tảng thương mại điện tử kết hợp giải trí phát triển bùng nổ tại Việt Nam từ năm 2022 đến nay là nền tảng nào?", a: "TikTok Shop" },
         { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Hệ số tương quan Pearson (r) nhận giá trị nằm trong đoạn nào?", a: "Từ -1 đến 1" }
       ],
       "6": [
         { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Phương pháp thu thập dữ liệu bằng cách ghi nhận hành vi thực tế tại điểm bán mà không hỏi trực tiếp gọi là gì?", a: "Quan sát" },
-        { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Khách hàng trung gian mua sản phẩm để phân phối lại hoặc doanh nghiệp mua để sản xuất thuộc mô hình nào?", a: "B2B" },
+        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Khách hàng trung gian mua sản phẩm để phân phối lại hoặc doanh nghiệp mua để sản xuất thuộc mô hình nào?", a: "B2B" },
         { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Ngôn ngữ truy vấn cơ sở dữ liệu quan hệ chuẩn dùng để trích xuất dữ liệu khách hàng viết tắt là gì?", a: "SQL" },
-        { subject: "Thương hiệu", kdZone: "ARTS_SPORTS", vdZone: "KHXH", q: "Mức độ nhận biết tự nhiên của khách hàng khi nhắc tên ngành hàng mà nhớ ngay đến thương hiệu đầu tiên gọi là gì?", a: "Top of Mind" },
+        { subject: "Thương hiệu", kdZone: "ARTS_SPORTS", vdZone: "KHXH", q: "Việc lắng nghe, thu thập và phân tích thảo luận của cộng đồng mạng về thương hiệu trên Facebook, TikTok, diễn đàn gọi là gì?", a: "Lắng nghe mạng xã hội" },
         { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Sai số do chọn mẫu sẽ tăng hay giảm khi ta tăng kích thước mẫu nghiên cứu?", a: "Giảm" },
-        { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Tên tiếng Anh đầy đủ của cụm viết tắt MRC tại Đại học Ngoại thương là gì?", a: "Market Research Club" }
+        { subject: "Xu hướng", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Hình thức nội dung do chính người dùng tự sáng tạo để chia sẻ trải nghiệm thật về sản phẩm được viết tắt bằng 3 chữ cái nào?", a: "UGC" }
       ],
       "7": [
         { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong mô hình STP, ba chữ cái S - T - P tương ứng với Phân khúc, Lựa chọn mục tiêu và yếu tố nào?", a: "Định vị" },
         { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Biểu đồ hình tròn thể hiện cơ cấu tỷ trọng phần trăm từng thành phần trong tổng thể gọi là biểu đồ gì?", a: "Biểu đồ tròn" },
-        { subject: "Nghiên cứu TT", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Phương pháp nghiên cứu mà người đóng vai khách hàng bí mật đến trải nghiệm dịch vụ để đánh giá chất lượng gọi là gì?", a: "Mystery Shopping" },
+        { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Phương pháp nghiên cứu mà người đánh giá đóng vai khách hàng bình thường đến trải nghiệm dịch vụ thực tế gọi là gì?", a: "Khách hàng bí mật" },
         { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Số xuất hiện với tần suất nhiều nhất trong một tập dữ liệu khảo sát gọi là gì?", a: "Mốt" },
         { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Thế hệ người tiêu dùng sinh từ khoảng năm 1997 đến 2012 hiện là nhóm khách hàng trẻ trọng tâm trên nền tảng số gọi là thế hệ nào?", a: "Gen Z" },
         { subject: "Kinh tế số", kdZone: "MATH_IT", vdZone: "KHTN", q: "Công cụ trực quan hóa dữ liệu doanh nghiệp phổ biến của Microsoft bên cạnh Tableau là gì?", a: "Power BI" }
@@ -86,24 +86,24 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
       "8": [
         { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Giai đoạn đầu tiên bắt buộc phải thực hiện trước khi thiết kế bảng hỏi là xác định điều gì?", a: "Vấn đề nghiên cứu" },
         { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Mức độ tin cậy phổ biến nhất thường dùng trong khảo sát thị trường học thuật và doanh nghiệp là bao nhiêu phần trăm?", a: "95%" },
-        { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Chỉ số đo lường tỷ suất lợi nhuận trên chi phí đầu tư viết tắt là gì?", a: "ROI" },
+        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Chỉ số đo lường tỷ suất lợi nhuận trên chi phí đầu tư viết tắt là gì?", a: "ROI" },
         { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Những điểm dữ liệu có giá trị bất thường, tách biệt hẳn so với phần còn lại của mẫu gọi là gì?", a: "Giá trị ngoại lai" },
-        { subject: "Hành vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hành vi khách hàng tìm hiểu kỹ sản phẩm tại cửa hàng vật lý rồi đặt mua online với giá rẻ hơn gọi là gì?", a: "Showrooming" },
-        { subject: "MRC FTU", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Hai mảng chuyên môn cốt lõi thường được nhắc tới cùng nhau tại MRC FTU là Market Research và mảng nào?", a: "Data Analytics" }
+        { subject: "Hành vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hành vi khách hàng đến xem và thử sản phẩm trực tiếp tại cửa hàng nhưng sau đó lên sàn thương mại điện tử đặt mua giá rẻ hơn gọi là gì?", a: "Xem trực tiếp mua trực tuyến" },
+        { subject: "Xu hướng", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Hình thức quảng bá sản phẩm qua đường dẫn giới thiệu để nhận hoa hồng trên mỗi đơn hàng thành công gọi là gì?", a: "Tiếp thị liên kết" }
       ]
     },
     shared: [
-      { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "CLB Nhà nghiên cứu Thị trường ĐH Ngoại thương (MRC FTU) trực thuộc cơ sở nào?", a: "Cơ sở 1 Hà Nội" },
+      { subject: "Xu hướng", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Trải nghiệm bán hàng kết nối liền mạch giữa cửa hàng vật lý, website, ứng dụng và mạng xã hội gọi là bán hàng gì?", a: "Bán hàng đa kênh" },
       { subject: "Nghiên cứu TT", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong công thức tính cỡ mẫu Cochran cho tổng thể lớn, mức sai số cho phép phổ biến nhất thường chọn là bao nhiêu?", a: "5%" },
-      { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "KHXH", q: "Mô hình phễu AIDA gồm Attention, Interest, Desire và chữ A cuối cùng là gì?", a: "Action" },
+      { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong mô hình phễu AIDA (Chú ý - Thích thú - Mong muốn - Hành động), chữ cái cuối cùng đại diện cho bước nào bằng tiếng Việt?", a: "Hành động" },
       { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Thư viện Python nổi tiếng dùng để thao tác bảng dữ liệu DataFrame trong phân tích thị trường là gì?", a: "Pandas" },
-      { subject: "Thương hiệu", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Tập đoàn nghiên cứu thị trường toàn cầu có trụ sở tại London nổi tiếng với báo cáo BrandZ là tập đoàn nào?", a: "Kantar" },
-      { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Khảo sát thử nghiệm bảng hỏi trên một nhóm nhỏ (15–30 người) trước khi phát rộng rãi gọi là bước gì?", a: "Pilot Test" },
+      { subject: "Thương hiệu", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Tập đoàn nghiên cứu thị trường toàn cầu nổi tiếng tại Việt Nam với báo cáo hành vi hộ gia đình Worldpanel và BrandZ là tập đoàn nào?", a: "Kantar" },
+      { subject: "Thị trường", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Việc khảo sát thử nghiệm bảng hỏi trên một nhóm nhỏ 15 đến 30 người trước khi phát rộng rãi gọi là bước gì?", a: "Khảo sát thử nghiệm" },
       { subject: "Kinh tế số", kdZone: "MATH_IT", vdZone: "KHTN", q: "Chỉ số chi phí bỏ ra để có được một khách hàng mới viết tắt là gì?", a: "CAC" },
-      { subject: "Hành vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Khoảnh khắc người tiêu dùng tìm kiếm thông tin đánh giá trên Google/TikTok trước khi mua gọi là ZMOT — viết tắt của cụm từ nào?", a: "Zero Moment of Truth" },
+      { subject: "Hành vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Khoảnh khắc người tiêu dùng chủ động lên Google, TikTok hoặc hội nhóm đọc review trước khi quyết định mua gọi tắt là gì?", a: "ZMOT" },
       { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Khi kiểm định giả thuyết thống kê với mức ý nghĩa alpha = 0,05, ta bác bỏ giả thuyết H0 khi giá trị p-value như thế nào?", a: "Nhỏ hơn 0,05" },
-      { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Giá trị vòng đời của một khách hàng mang lại cho doanh nghiệp viết tắt là gì?", a: "CLV" },
-      { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Kỹ thuật phỏng vấn liên tục đặt câu hỏi 'Tại sao?' (thường 5 lần) để chạm tới động cơ gốc rễ gọi là gì?", a: "5 Whys" },
+      { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Giá trị vòng đời của một khách hàng mang lại cho doanh nghiệp viết tắt là gì?", a: "CLV" },
+      { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Kỹ thuật phỏng vấn liên tục đặt câu hỏi 'Tại sao?' (thường 5 lần) để chạm tới động cơ gốc rễ gọi là kỹ thuật gì?", a: "5 tại sao" },
       { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong chọn mẫu phi xác suất, kỹ thuật nhờ đáp viên ban đầu giới thiệu thêm người quen phù hợp gọi là chọn mẫu gì?", a: "Chọn mẫu quả cầu tuyết" }
     ]
   },

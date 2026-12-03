@@ -1110,23 +1110,27 @@ function renderAudienceLowerThirdMirrorToCanvas(
     const isTurn = opts.activeSeatId === seat.id;
     const isLocked = opts.lockedSeats?.includes(seat.id);
 
-    ctx.fillStyle = isBuzzed
-      ? "#b91c1c"
-      : isTurn
-      ? isVeDich
-        ? "#d97706"
-        : isClassic
-        ? "#92400e"
-        : "#dc2626"
-      : isLocked
-      ? "rgba(0,0,0,0.68)"
-      : isClassic
-      ? "rgba(24, 28, 36, 0.92)"
-      : "rgba(5, 20, 51, 0.85)";
+    if (isBuzzed) {
+      ctx.fillStyle = "#b91c1c";
+    } else if (isTurn && isVeDich) {
+      const vdTabGrad = ctx.createLinearGradient(tx, shelfY, tx + tabW, shelfY);
+      vdTabGrad.addColorStop(0, "#0a2e7a");
+      vdTabGrad.addColorStop(0.55, "#1d4ed8");
+      vdTabGrad.addColorStop(1, "#38bdf8");
+      ctx.fillStyle = vdTabGrad;
+    } else if (isTurn) {
+      ctx.fillStyle = isClassic ? "#92400e" : "#dc2626";
+    } else if (isLocked) {
+      ctx.fillStyle = "rgba(0,0,0,0.68)";
+    } else {
+      ctx.fillStyle = isClassic ? "rgba(24, 28, 36, 0.92)" : "rgba(5, 20, 51, 0.85)";
+    }
     ctx.strokeStyle = isBuzzed
       ? "#f87171"
       : isTurn
-      ? "#fde047"
+      ? isVeDich
+        ? "#7dd3fc"
+        : "#fde047"
       : isClassic
       ? "rgba(212, 175, 55, 0.55)"
       : "rgba(56, 189, 248, 0.45)";
@@ -1136,7 +1140,10 @@ function renderAudienceLowerThirdMirrorToCanvas(
     ctx.fill();
     ctx.stroke();
 
-    const label = `${seat.name || `TS ${seat.id + 1}`} (${seat.score})`;
+    const label =
+      isVeDich && isTurn
+        ? (seat.name || `TS ${seat.id + 1}`)
+        : `${seat.name || `TS ${seat.id + 1}`} (${seat.score})`;
     ctx.font = `700 ${Math.round(height * (n <= 4 ? 0.032 : 0.024))}px ${fontFam}`;
     ctx.fillStyle = isLocked ? "#64748b" : "#ffffff";
     ctx.textAlign = "center";

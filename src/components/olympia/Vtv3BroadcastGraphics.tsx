@@ -1901,29 +1901,33 @@ export function ClassicUnifiedLowerThird({
                       ? "ring-2 ring-red-500 bg-red-950/95 border border-red-500 text-white shadow-[0_0_16px_rgba(239,68,68,0.95)] animate-pulse"
                       : isTurn
                       ? round === "veDich"
-                        ? "ring-2 ring-yellow-400 bg-amber-500/30 border border-yellow-400 text-yellow-100 shadow-[0_0_14px_rgba(250,204,21,0.9)]"
+                        ? "ring-2 ring-cyan-300 bg-gradient-to-r from-[#0a2e7a] via-[#1d4ed8] to-[#0ea5e9] border border-cyan-300 text-white shadow-[0_0_14px_rgba(14,165,233,0.75)]"
                         : "ring-2 ring-amber-400 bg-amber-950/90 text-white shadow-[0_0_10px_rgba(245,158,11,0.6)]"
                       : isLocked
                       ? "bg-slate-900/60 border border-slate-700/50 text-slate-500 opacity-60"
                       : "bg-[#181c24]/90 border border-amber-500/40 text-slate-100 shadow-inner"
                   }`}
                 >
-                  <span className="font-black truncate text-xs sm:text-sm md:text-base tracking-tight">
-                    {seat.name || `TS ${seat.id + 1}`}
+                  <span className={`font-black truncate text-xs sm:text-sm md:text-base tracking-tight ${round === "veDich" && isTurn ? "mx-auto" : ""}`}>
+                    {round === "veDich"
+                      ? isTurn
+                        ? (seat.name || `TS ${seat.id + 1}`)
+                        : `${seat.name || `TS ${seat.id + 1}`} (${seat.score})`
+                      : (seat.name || `TS ${seat.id + 1}`)}
                   </span>
-                  <span
-                    className={`font-black shrink-0 text-xs sm:text-sm md:text-base font-mono ${
-                      isBuzzed
-                        ? "text-red-200"
-                        : isTurn
-                        ? round === "veDich"
-                          ? "text-yellow-300"
-                          : "text-amber-200"
-                        : "text-amber-300"
-                    }`}
-                  >
-                    {seat.score}
-                  </span>
+                  {round !== "veDich" && (
+                    <span
+                      className={`font-black shrink-0 text-xs sm:text-sm md:text-base font-mono ${
+                        isBuzzed
+                          ? "text-red-200"
+                          : isTurn
+                          ? "text-amber-200"
+                          : "text-amber-300"
+                      }`}
+                    >
+                      {seat.score}
+                    </span>
+                  )}
                 </div>
               );
             })}
@@ -5548,9 +5552,10 @@ export function EconovaLowerThirdV3({
                   <stop offset="0%" stopColor="#e74c3c" />
                   <stop offset="100%" stopColor="#c0392b" />
                 </linearGradient>
-                <linearGradient id="ltTabActiveVd" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0%" stopColor="#f59e0b" />
-                  <stop offset="100%" stopColor="#eab308" />
+                <linearGradient id="ltTabActiveVd" x1="0" y1="0" x2="1" y2="0">
+                  <stop offset="0%" stopColor="#0a2e7a" />
+                  <stop offset="55%" stopColor="#1d4ed8" />
+                  <stop offset="100%" stopColor="#38bdf8" />
                 </linearGradient>
                 <linearGradient id="ltTabBuzzed" x1="0" y1="0" x2="1" y2="1">
                   <stop offset="0%" stopColor="#ff3838" />
@@ -5574,7 +5579,8 @@ export function EconovaLowerThirdV3({
                   else if (isActive) fillUrl = isVeDich ? "url(#ltTabActiveVd)" : "url(#ltTabActiveKd)";
                   else if (isLocked) fillUrl = "rgba(0, 0, 0, 0.7)";
 
-                  const displayText = `${seat.name} (${seat.score})`;
+                  const displayText =
+                    isVeDich && isActive ? seat.name : `${seat.name} (${seat.score})`;
 
                   const tabSafeW = tab.width;
                   const maxLabelW = Math.max(16, tabSafeW - (n <= 4 ? 14 : 10));

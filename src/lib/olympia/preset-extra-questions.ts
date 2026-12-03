@@ -102,7 +102,7 @@ export const BAC_AI_EXTRA_VEDICH: Record<"10" | "20" | "30" | "40", VeDichQuesti
     { subject: "Dự án Bác Ái", vdZone: "KHTN", type: "theory", q: "Trong Gói thầu 01TB-BA, bên cạnh tuabin bơm thuận nghịch và máy phát - động cơ đồng bộ, thiết bị đóng cắt cách điện khí SF6 viết tắt là gì?", a: "GIS" },
     { subject: "Quản lý dự án", vdZone: "HBC", type: "theory", q: "Theo quy định đấu thầu quốc tế (ICB), ngôn ngữ chính thức lập hồ sơ mời thầu và hồ sơ dự thầu thường là tiếng Việt kèm theo ngôn ngữ nào?", a: "Tiếng Anh" },
     { subject: "Luật Đấu thầu", vdZone: "KHXH", type: "theory", q: "Phương pháp đánh giá hồ sơ dự thầu kết hợp cả điểm kỹ thuật và giá dự thầu thành một thước đo thống nhất gọi là phương pháp gì?", a: "Phương pháp kết hợp giữa kỹ thuật và giá" },
-    { subject: "Kỹ thuật điện", vdZone: "KHTN", type: "theory", q: "Hiệu suất chu trình khép kín (bơm lên rồi phát điện lại) của một nhà máy thủy điện tích năng hiện đại thường đạt khoảng bao nhiêu phần trăm?", a: "Khoảng 70% đến 80%" },
+    { subject: "Kỹ thuật điện", vdZone: "KHTN", type: "theory", q: "Thiết bị điện từ nào dùng để nâng điện áp đầu ra của máy phát điện nhà máy thủy điện lên cấp điện áp truyền tải 500 kV nhằm giảm tổn thất trên đường dây?", a: "Máy biến áp tăng áp" },
     { subject: "Luật Đấu thầu", vdZone: "KHXH", type: "theory", q: "Trong trường hợp chỉ có một nhà thầu vượt qua bước đánh giá kỹ thuật ở phương thức một giai đoạn hai túi hồ sơ, bước tiếp theo có mở hồ sơ đề xuất tài chính của nhà thầu đó không?", a: "Có" },
     { subject: "Dự án Bác Ái", vdZone: "HBC", type: "theory", q: "Hồ trên của Thủy điện Tích năng Bác Ái được xây dựng trên đỉnh núi nào thuộc huyện Bác Ái cũ (nay thuộc tỉnh Khánh Hòa/Ninh Thuận)?", a: "Đỉnh núi Hòn Cò" },
     { subject: "Quản lý dự án", vdZone: "KHXH", type: "theory", q: "Các điều kiện thương mại, thanh toán, phạt vi phạm và giải quyết tranh chấp trong hợp đồng EPC/thiết bị được quy định ở phần nào của hợp đồng?", a: "Điều kiện chung và Điều kiện cụ thể của hợp đồng" },
@@ -168,7 +168,7 @@ export const MRC_EXTRA_KD: { solo: Record<string, QA[]>; shared: QA[] } = {
     "5": [
       { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong kiểm định giả thuyết, giả thuyết khẳng định 'không có sự khác biệt' hoặc 'không có mối liên hệ' ký hiệu là gì?", a: "H0" },
       { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hình thức tiếp thị thu hút khách hàng tự nhiên bằng bài viết, video hữu ích thay vì quảng cáo chen ngang gọi là tiếp thị gì?", a: "Tiếp thị nội dung" },
-      { subject: "Nghiên cứu TT", kdZone: "GENERAL", vdZone: "HBC", q: "Thời lượng lý tưởng cho một buổi thảo luận nhóm tập trung thường kéo dài khoảng bao nhiêu phút?", a: "60 đến 90 phút" },
+      { subject: "Nghiên cứu TT", kdZone: "GENERAL", vdZone: "HBC", q: "Trong bảng hỏi nghiên cứu thị trường, loại câu hỏi chỉ cho phép đáp viên chọn một trong hai phương án đối lập như 'Có' hoặc 'Không' gọi là câu hỏi gì?", a: "Câu hỏi nhị phân" },
       { subject: "Dữ liệu", kdZone: "MATH_IT", vdZone: "KHTN", q: "Tập hợp các dữ liệu có khối lượng cực lớn, tốc độ tạo sinh nhanh và đa dạng định dạng gọi là gì?", a: "Dữ liệu lớn" }
     ],
     "6": [

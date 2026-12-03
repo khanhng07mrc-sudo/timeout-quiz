@@ -1915,6 +1915,8 @@ function clearActivePauseTimer(): void {
   }
 }
 let stopRequested = false;
+let advanceRequested = false;
+let lastAdvanceAtMs = 0;
 let boundaryCleanupTimer: any = null;
 let buzzerPauseTimer: any = null;
 let dramaticStealTimer: any = null;
@@ -2285,7 +2287,70 @@ export function resumeOlympiaTTS(): void {
 }
 
 export function skipOlympiaTTS(): void {
+  advanceRequested = false;
   smoothStopOlympiaTTS(30, 80);
+}
+
+/**
+ * Advances past ONLY the currently speaking MC line (or inter-line pause) so the next
+ * queued segment / default MC dialogue begins immediately without aborting the queue.
+ */
+export function advanceOlympiaTTS(): boolean {
+  const nowMs = Date.now();
+  if (nowMs - lastAdvanceAtMs < 150) {
+    return true;
+  }
+  lastAdvanceAtMs = nowMs;
+  isOlympiaTtsPausedState = false;
+  if (typeof window === "undefined") return false;
+  try {
+    const ctx = getOrCreateAudioContext();
+    if (ctx && ctx.state === "suspended" && typeof ctx.resume === "function") {
+      void ctx.resume().catch(() => {});
+    }
+  } catch {}
+  if (boundaryCleanupTimer) {
+    clearTimeout(boundaryCleanupTimer);
+    boundaryCleanupTimer = null;
+  }
+  stopRequested = false;
+
+  if (activePauseTimer || activePauseResolver) {
+    if (activePauseTimer) {
+      clearTimeout(activePauseTimer);
+      activePauseTimer = null;
+    }
+    if (activePauseResolver) {
+      const r = activePauseResolver;
+      activePauseResolver = null;
+      try {
+        r(true);
+      } catch {}
+    }
+    return true;
+  }
+
+  if (activeAudioCleanup) {
+    const cleanup = activeAudioCleanup;
+    activeAudioCleanup = null;
+    advanceRequested = true;
+    try {
+      cleanup();
+    } catch {}
+    advanceRequested = false;
+    return true;
+  }
+
+  if ("speechSynthesis" in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+    advanceRequested = true;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {}
+    advanceRequested = false;
+    return true;
+  }
+
+  return Boolean(activePlaybackPromise);
 }
 
 export function replayCurrentQuestionTTS(): void {
@@ -2627,7 +2692,11 @@ function speakWebSpeechSegmentSync(
       }
     };
 
-    cleanupFn = () => finish(false);
+    cleanupFn = () => {
+      const wasAdvance = advanceRequested;
+      advanceRequested = false;
+      finish(wasAdvance);
+    };
     activeAudioCleanup = cleanupFn;
 
     activeFadeStopper = (fadeMs: number, maxWaitMs: number) => {
@@ -2996,10 +3065,12 @@ async function playAudioBufferWithWebAudio(
     };
 
     activeAudioCleanup = () => {
+      const wasAdvance = advanceRequested;
+      advanceRequested = false;
       try {
         source.stop();
       } catch {}
-      cleanup(false);
+      cleanup(wasAdvance);
     };
 
     activeFadeStopper = (fadeMs: number, maxWaitMs: number) => {
@@ -3092,7 +3163,11 @@ async function playAudioBufferWithHtmlAudio(
       resolve(completed);
     };
 
-    activeAudioCleanup = () => cleanup(false);
+    activeAudioCleanup = () => {
+      const wasAdvance = advanceRequested;
+      advanceRequested = false;
+      cleanup(wasAdvance);
+    };
 
     activeFadeStopper = (fadeMs: number, maxWaitMs: number) => {
       const elapsedMs = (audio.currentTime || 0) * 1000;
@@ -4733,13 +4808,11 @@ export function buildVeDichBridgeSegment(options: {
   const labelName = getContestantSpokenName(options.name || "") || `Thí sinh ${options.seatId + 1}`;
   if (options.kind === "pre_stage") {
     const scoreClause =
-      options.score === 0
-        ? "hiện chưa ghi được điểm, hãy thật nỗ lực nhé!"
-        : `hiện đang có ${options.score} điểm!`;
+      options.score === 0 ? "hiện chưa có điểm" : `đang có ${options.score} điểm`;
     const text =
       options.turnIdx === 0
-        ? `Xin mời thí sinh đầu tiên bước lên vị trí thi đấu Về Đích: bạn ${labelName}, ${scoreClause}`
-        : `Xin mời thí sinh tiếp theo chuẩn bị bước lên vị trí thi đấu Về Đích: bạn ${labelName}, ${scoreClause}`;
+        ? `Xin mời thí sinh đầu tiên bước lên Về Đích: bạn ${labelName}, ${scoreClause}.`
+        : `Xin mời thí sinh tiếp theo bước lên Về Đích: bạn ${labelName}, ${scoreClause}.`;
     return {
       role,
       kind: "round_transition",
@@ -4749,36 +4822,13 @@ export function buildVeDichBridgeSegment(options: {
     };
   }
   if (options.kind === "on_stage") {
-    if (options.turnIdx === 0) {
-      const scoreClause =
-        options.score === 0
-          ? "hiện chưa ghi được điểm, hãy cố gắng hết mình nhé!"
-          : `hiện đang có ${options.score} điểm!`;
-      return {
-        role,
-        kind: "round_transition",
-        seatId: options.seatId,
-        pauseAfterMs: 0,
-        text: `Xin mời thí sinh đầu tiên bước lên vị trí thi đấu Về Đích: bạn ${labelName}, ${scoreClause}`,
-      };
-    }
-    if (options.totalTurns > 1 && options.turnIdx >= options.totalTurns - 1) {
-      const text =
-        options.score === 0
-          ? `Và nhà leo núi cuối cùng bước lên sân khấu Về Đích hôm nay là bạn ${labelName}, bạn hiện chưa ghi được điểm nhưng hãy nỗ lực bứt phá nhé!`
-          : `Và nhà leo núi cuối cùng bước lên sân khấu Về Đích hôm nay là bạn ${labelName} với số điểm hiện có là ${options.score} điểm!`;
-      return {
-        role,
-        kind: "round_transition",
-        seatId: options.seatId,
-        pauseAfterMs: 0,
-        text,
-      };
-    }
+    const scoreClause = options.score === 0 ? "chưa có điểm" : `${options.score} điểm`;
     const text =
-      options.score === 0
-        ? `Thí sinh tiếp theo bước vào phần thi Về Đích là bạn ${labelName}, bạn hiện chưa ghi được điểm, hãy thật tự tin và cố gắng nhé!`
-        : `Thí sinh tiếp theo bước vào phần thi Về Đích là bạn ${labelName}, hiện đang có ${options.score} điểm!`;
+      options.turnIdx === 0
+        ? `Mời bạn ${labelName} (${scoreClause}) bước vào lượt thi Về Đích đầu tiên.`
+        : options.totalTurns > 1 && options.turnIdx >= options.totalTurns - 1
+          ? `Lượt thi cuối cùng: bạn ${labelName} (${scoreClause}).`
+          : `Tiếp theo là bạn ${labelName} (${scoreClause}).`;
     return {
       role,
       kind: "round_transition",
@@ -4793,7 +4843,7 @@ export function buildVeDichBridgeSegment(options: {
       kind: "breather",
       seatId: options.seatId,
       pauseAfterMs: 0,
-      text: `Xin mời bạn ${labelName} hãy lựa chọn gói câu hỏi Về Đích của mình!`,
+      text: `Mời bạn ${labelName} chọn gói câu hỏi Về Đích.`,
     };
   }
   if (options.kind === "package_ready") {
@@ -4804,8 +4854,8 @@ export function buildVeDichBridgeSegment(options: {
       seatId: options.seatId,
       pauseAfterMs: 0,
       text: pkgText
-        ? `Bạn ${labelName} đã lựa chọn gói câu hỏi ${pkgText} điểm. Chúc bạn thi đấu thật tự tin!`
-        : `Gói câu hỏi của bạn ${labelName} đã sẵn sàng. Chúc bạn thi đấu thật tự tin!`,
+        ? `Bạn ${labelName} chọn gói ${pkgText} điểm.`
+        : `Gói câu hỏi của bạn ${labelName} đã sẵn sàng.`,
     };
   }
   return {
@@ -4815,8 +4865,8 @@ export function buildVeDichBridgeSegment(options: {
     pauseAfterMs: 0,
     text:
       options.score === 0
-        ? `Bạn ${labelName} đã hoàn thành phần thi Về Đích, dù chưa ghi được điểm nhưng hãy tiếp tục cố gắng nhé. Xin mời bạn trở về vị trí!`
-        : `Bạn ${labelName} đã hoàn thành phần thi Về Đích với ${options.score} điểm. Xin mời bạn trở về vị trí!`,
+        ? `Bạn ${labelName} hoàn thành Về Đích, hãy tiếp tục cố gắng nhé. Mời bạn về vị trí.`
+        : `Bạn ${labelName} hoàn thành Về Đích với ${options.score} điểm. Mời bạn về vị trí.`,
   };
 }
 
@@ -6931,13 +6981,10 @@ export function buildVeDichHopeStarPrompt(options: {
   const cleanName = getContestantSpokenName(options.ownerName || "") || "bạn";
   const pts = Math.max(10, Math.round(options.points || 20));
   const role = options.role ?? "khanh_vy";
-  const prefix =
-    options.qIdx === 0
-      ? `Câu hỏi đầu tiên của bạn ${cleanName} có mức điểm ${pts} điểm.`
-      : `Câu hỏi tiếp theo dành cho bạn ${cleanName} trị giá ${pts} điểm.`;
+  const prefix = options.qIdx === 0 ? `Câu ${pts} điểm đầu tiên:` : `Câu ${pts} điểm tiếp theo:`;
   return {
     role,
-    text: `${prefix} Bạn có muốn lựa chọn Ngôi sao hy vọng cho câu hỏi này không?`,
+    text: `${prefix} bạn ${cleanName} có chọn Ngôi sao hy vọng không?`,
   };
 }
 
@@ -6947,7 +6994,7 @@ export function buildVeDichHopeStarActivatedCallout(options: {
 }): string {
   const cleanName = getContestantSpokenName(options.ownerName || "") || "bạn";
   const pts = Math.max(10, Math.round(options.points || 20));
-  return `Bạn ${cleanName} đã quyết định đặt Ngôi sao hy vọng cho câu hỏi ${pts} điểm! Nếu trả lời chính xác bạn sẽ được nhân đôi thành ${pts * 2} điểm.`;
+  return `Bạn ${cleanName} đặt Ngôi sao hy vọng cho câu ${pts} điểm!`;
 }
 
 export function buildVeDichNoHopeStarPreQuestion(options: {
@@ -6956,7 +7003,7 @@ export function buildVeDichNoHopeStarPreQuestion(options: {
 }): string {
   const cleanName = getContestantSpokenName(options.ownerName || "") || "bạn";
   const pts = Math.max(10, Math.round(options.points || 20));
-  return `Không chọn Ngôi sao hy vọng. Mời bạn ${cleanName} lắng nghe câu hỏi trị giá ${pts} điểm ngay sau đây:`;
+  return `Không chọn Ngôi sao hy vọng. Câu ${pts} điểm cho bạn ${cleanName}:`;
 }
 
 export function buildVeDichDetailedVerdict(options: {
@@ -6987,76 +7034,53 @@ export function buildVeDichDetailedVerdict(options: {
     round: "veDich",
     allowSafeFallback: false,
   });
+  const expPart = exp ? ` ${exp.replace(/[.!?]+$/, "")}.` : "";
 
   if (options.verdict === "correct") {
     const gained = options.hopeStarActive ? pts * 2 : pts;
     const scorePart =
-      typeof options.ownerScoreAfter === "number"
-        ? `, nâng tổng số điểm lên ${options.ownerScoreAfter} điểm`
-        : "";
+      typeof options.ownerScoreAfter === "number" ? `, lên ${options.ownerScoreAfter} điểm` : "";
     const starPart = options.hopeStarActive ? " với Ngôi sao hy vọng" : "";
-    const lead = `Chúc mừng bạn ${owner}! Câu trả lời hoàn toàn chính xác${
-      cleanAns ? ` với đáp án ${cleanAns}` : ""
-    }! Bạn xuất sắc ghi thêm ${gained} điểm${starPart}${scorePart}.`;
-    const expPart = exp ? ` ${exp.replace(/[.!?]+$/, "")}.` : "";
-    const bridgePart = options.hasMoreQuestions
-      ? " Chúng ta hãy giữ vững tâm lý tốt cho câu hỏi tiếp theo nhé."
-      : " Phần trả lời quá ấn tượng để khép lại lượt thi của mình!";
-    return { role, text: `${lead}${expPart}${bridgePart}`.trim() };
+    return {
+      role,
+      text: `Chính xác${cleanAns ? `, đáp án ${cleanAns}` : ""}! Bạn ${owner} ghi ${gained} điểm${starPart}${scorePart}.${expPart}`.trim(),
+    };
   }
 
   if (options.verdict === "stealCorrect") {
-    const lead = `Chúc mừng bạn ${stealer || "cướp điểm"}! Câu trả lời hoàn toàn chính xác${
-      cleanAns ? `: ${cleanAns}` : ""
-    }! Bạn ${stealer || "bạn"} giành được ${pts} điểm ở tình huống cướp điểm này${
-      typeof options.stealerScoreAfter === "number" ? `, đạt tổng ${options.stealerScoreAfter} điểm` : ""
-    }.`;
-    const expPart = exp ? ` Giải thích thêm: ${exp.replace(/[.!?]+$/, "")}.` : "";
-    const bridgePart = options.hasMoreQuestions
-      ? ` Bạn ${owner} hãy thật bình tĩnh tập trung cho phần thi còn lại.`
-      : "";
-    return { role, text: `${lead}${expPart}${bridgePart}`.trim() };
+    const scorePart =
+      typeof options.stealerScoreAfter === "number" ? `, đạt ${options.stealerScoreAfter} điểm` : "";
+    return {
+      role,
+      text: `Chính xác${cleanAns ? `, đáp án ${cleanAns}` : ""}! Bạn ${stealer || "cướp điểm"} giành ${pts} điểm${scorePart}.${expPart}`.trim(),
+    };
   }
 
   if (options.verdict === "stealWrong") {
     const lost = Math.floor(pts / 2);
-    const ansClause = cleanAns
-      ? ` Đáp án chính xác của câu hỏi này phải là ${cleanAns}.`
-      : " Đáp án chưa trùng khớp với chương trình.";
-    const expPart = exp ? ` Cụ thể: ${exp.replace(/[.!?]+$/, "")}.` : "";
-    const bridgePart = options.hasMoreQuestions
-      ? ` Chúng ta hãy cùng tiếp tục cổ vũ cho bạn ${owner} ở câu hỏi kế tiếp.`
-      : "";
+    const ansClause = cleanAns ? ` Đáp án đúng là ${cleanAns}.` : "";
     return {
       role,
-      text: `Rất tiếc câu trả lời của bạn ${stealer || "cướp điểm"} chưa chính xác và bị trừ ${lost} điểm.${ansClause}${expPart}${bridgePart}`.trim(),
+      text: `Chưa chính xác, bạn ${stealer || "cướp điểm"} bị trừ ${lost} điểm.${ansClause}${expPart}`.trim(),
     };
   }
 
   if (options.verdict === "noSteal") {
-    const ansClause = cleanAns
-      ? ` Đáp án chính xác của chương trình là: ${cleanAns}.`
-      : "";
-    const starPenalty = options.hopeStarActive
-      ? ` Do có Ngôi sao hy vọng nên bạn ${owner} bị trừ ${pts} điểm.`
-      : "";
-    const expPart = exp ? ` Theo kiến thức chuyên môn: ${exp.replace(/[.!?]+$/, "")}.` : "";
-    const bridgePart = options.hasMoreQuestions
-      ? ` Đừng nản lòng nhé ${owner}, phía trước vẫn còn cơ hội ghi điểm!`
-      : "";
+    const ansClause = cleanAns ? ` Đáp án đúng là: ${cleanAns}.` : "";
+    const starPenalty = options.hopeStarActive ? ` Bạn ${owner} bị trừ ${pts} điểm.` : "";
     return {
       role,
-      text: `Không có thí sinh nào giành quyền trả lời trong 5 giây vừa qua.${starPenalty}${ansClause}${expPart}${bridgePart}`.trim(),
+      text: `Hết 5 giây giành quyền trả lời.${starPenalty}${ansClause}${expPart}`.trim(),
     };
   }
 
   // Wrong before steal window
   const starNote = options.hopeStarActive
-    ? ` Chưa chính xác rồi! Do đặt Ngôi sao hy vọng, bạn ${owner} đã bị trừ ${pts} điểm.`
-    : ` Rất tiếc, câu trả lời của bạn ${owner} chưa chính xác.`;
+    ? `Chưa chính xác! Bạn ${owner} bị trừ ${pts} điểm.`
+    : `Câu trả lời chưa chính xác.`;
   return {
     role,
-    text: `${starNote} Các bạn thí sinh còn lại hãy nhanh tay bấm chuông giành quyền trả lời!`.trim(),
+    text: `${starNote} Mời các bạn còn lại bấm chuông!`.trim(),
   };
 }
 

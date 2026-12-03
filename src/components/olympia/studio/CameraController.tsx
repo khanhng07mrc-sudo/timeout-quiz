@@ -385,10 +385,10 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
   17: {
     id: 17,
     label: "Về Đích - Chính Diện / 3/4 Mặt Thí Sinh",
-    // Upper chest & portrait bust-up shot tilted slightly down so face sits safely above the 1/3 bottom overlay
-    pos: [1.38, 1.58, 0.34],
-    target: [-0.20, 1.24, -0.22],
-    fov: 34,
+    // Medium-bust portrait framing well above 1/3 bottom graphic, never over-zoomed
+    pos: [1.95, 1.58, 0.72],
+    target: [-0.20, 1.30, -0.25],
+    fov: 38,
   },
   19: {
     id: 19,
@@ -421,9 +421,10 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
   31: {
     id: 31,
     label: "Cận Cảnh Bục Vinh Quang",
-    pos: [0.00, 1.65, 3.20],
-    target: [0.00, 1.35, -0.60],
-    fov: 38,
+    // Close portrait shot tightly framing the Tier-1 Champion's chest/trophy, face & golden laurel wreath
+    pos: [0.16, 1.96, 1.45],
+    target: [0.00, 1.90, -0.64],
+    fov: 32,
   },
 };
 
@@ -900,12 +901,14 @@ export function CameraController({
 
       // True Optical Zoom: Narrow/widen field of view (focal length change)
       const opticalFov = calculatedFov / Math.max(0.25, effZoom);
-      // Optical zoom: For CAM 18 (Score Summary) and CAM 31 (Podium Close), zoom from 0.75x (wide) to 1.25x (close)
+      // Optical zoom: For CAM 18 (Score Summary), zoom from 0.75x (wide) to 1.25x (close); CAM 31 starts at 1.0x -> 1.25x
       const activePush = Math.max(0, Math.min(1.0, smoothPushRef.current));
-      const isDynamicZoomCam = camAngle === 18 || camAngle === 31;
-      const zoomFactor = isDynamicZoomCam
-        ? 0.75 + activePush * 0.50
-        : 1.0 + activePush * 0.12;
+      const zoomFactor =
+        camAngle === 18
+          ? 0.75 + activePush * 0.50
+          : camAngle === 31
+            ? 1.0 + activePush * 0.25
+            : 1.0 + activePush * 0.12;
       const pushFov = opticalFov / zoomFactor;
       if (transitionMode === "CUT" && (isCamChanged || isNewQuestion || (pushInProgress === 0 && smoothPushRef.current === 0))) {
         camera.fov = Math.min(85, Math.max(12, pushFov));
@@ -1058,26 +1061,26 @@ export function CameraController({
       const nowVd = serverNow ? serverNow() : Date.now();
       if (veDichChoreo.onStage && (veDichChoreo.phase === "idle" || veDichChoreo.phase === "choosing") && camAngle === 1 && veDichChoreo.onStageAt) {
         const elSec = Math.max(0, (nowVd - veDichChoreo.onStageAt) / 1000);
-        if (elSec < 3.8) {
-          const u = Math.min(1, elSec / 3.8);
+        if (elSec < 4.5) {
+          const u = Math.min(1, elSec / 4.5);
           const sm = u * u * (3 - 2 * u);
-          // Graceful sweeping dolly arc gliding down from stage left aisle following contestant to lectern
+          // Sweep smoothly from the Golden Laurel Vitrine ([1.8, 0.75, 2.6]) out across center stage right into CAM 17 ([1.95, 1.58, 0.72])
           _curPos.set(
-            THREE.MathUtils.lerp(-1.45, 0.95, sm) + 0.35 * Math.sin(Math.PI * sm),
-            THREE.MathUtils.lerp(2.45, 1.72, sm),
-            THREE.MathUtils.lerp(5.20, 1.65, sm)
+            THREE.MathUtils.lerp(-0.20, 1.95, sm),
+            THREE.MathUtils.lerp(1.55, 1.58, sm),
+            THREE.MathUtils.lerp(5.50, 0.72, sm)
           );
           _curTarget.set(
-            THREE.MathUtils.lerp(0.10, -0.20, sm),
-            THREE.MathUtils.lerp(1.45, 1.24, sm),
-            THREE.MathUtils.lerp(1.80, -0.22, sm)
+            THREE.MathUtils.lerp(0.85, -0.20, sm),
+            THREE.MathUtils.lerp(1.05, 1.30, sm),
+            THREE.MathUtils.lerp(1.60, -0.25, sm)
           );
           currentPos.current.copy(_curPos);
           currentTarget.current.copy(_curTarget);
           camera.position.copy(_curPos);
           camera.lookAt(_curTarget);
           if (camera instanceof THREE.PerspectiveCamera) {
-            const nextFov = THREE.MathUtils.lerp(45, 36, sm);
+            const nextFov = THREE.MathUtils.lerp(46, 38, sm);
             if (Math.abs(camera.fov - nextFov) > 1e-4) {
               camera.fov = nextFov;
               camera.updateProjectionMatrix();
@@ -1103,13 +1106,9 @@ export function CameraController({
         return;
       }
       if (camAngle === 17) {
-        const orbitTheta = Math.sin(nowVd * 0.00048) * 0.11;
+        const orbitTheta = Math.sin(nowVd * 0.00042) * 0.04;
         _offset.copy(targetPos).sub(targetLookAt);
         _offset.applyAxisAngle(_axisY, orbitTheta);
-        if (veDichChoreo.hopeStarActive) {
-          _offset.multiplyScalar(0.92);
-          _offset.y -= 0.06;
-        }
         _effectivePos.copy(targetLookAt).add(_offset);
         currentPos.current.copy(_effectivePos);
         currentTarget.current.copy(targetLookAt);

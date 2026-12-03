@@ -1564,6 +1564,7 @@ const CONTESTANT_STYLES: ContestantStyleConfig[] = [
 
 export function ContestantFigure({
   seatId,
+  gender,
   position = [0, 0, 0],
   isWalking = false,
   walkPhase,
@@ -1576,6 +1577,7 @@ export function ContestantFigure({
   posture = "desk",
 }: {
   seatId: number;
+  gender?: "male" | "female";
   position?: [number, number, number];
   isWalking?: boolean;
   walkPhase?: number;
@@ -1587,7 +1589,11 @@ export function ContestantFigure({
   isBuzzed?: boolean;
   posture?: "standing" | "desk";
 }) {
-  const style = CONTESTANT_STYLES[seatId % CONTESTANT_STYLES.length];
+  const defaultStyle = CONTESTANT_STYLES[seatId % CONTESTANT_STYLES.length];
+  const style =
+    gender === "male" || gender === "female"
+      ? (CONTESTANT_STYLES.filter((s) => s.gender === gender)[seatId % 4] ?? defaultStyle)
+      : defaultStyle;
   const chestRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
   const leftLegRef = useRef<THREE.Group>(null);
@@ -6455,8 +6461,12 @@ export function CenterFloorStage({
         )}
       </group>
 
-      {/* ── 4. BỤC ĐỨNG THÍ SINH Ở SÂN KHẤU VỀ ĐÍCH (Chỉ hiện khi vòng Về Đích, đồng bộ màu đèn sân khấu) ── */}
-      {isVeDich && <VeDichCenterPodium isRed={isRed} />}
+      {/* ── 4. BỤC ĐỨNG THÍ SINH Ở SÂN KHẤU VỀ ĐÍCH (Chỉ hiện khi đang chơi Về Đích, bỏ ngay khi hết vòng/tổng kết/trao giải) ── */}
+      {isVeDich &&
+        state?.roundStatus?.veDich !== "done" &&
+        state?.stage === "playing" &&
+        !state?.summaryState?.active &&
+        !state?.awardsState?.active && <VeDichCenterPodium isRed={isRed} />}
     </group>
   );
 }
@@ -6768,6 +6778,7 @@ export function PersistentContestantEntity({
     <group ref={rootRef}>
       <ContestantFigure
         seatId={seatId}
+        gender={state?.seats?.[seatId]?.gender}
         quality={quality}
         position={[0, 0, 0]}
         isWalking={isWalking}

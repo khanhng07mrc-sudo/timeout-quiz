@@ -30,7 +30,7 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
       "1": [
         { subject: "Chương 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo giáo trình Quản lý học NEU, quản lý có mấy chức năng cơ bản trong chu trình quản lý?", a: "4 chức năng" },
         { subject: "Chương 2", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Nhà nghiên cứu phân loại 10 vai trò của nhà quản lý thành 3 nhóm (Liên kết con người, Thông tin, Quyết định) là ai?", a: "Henry Mintzberg" },
-        { subject: "Chương 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ai được mệnh danh là 'Cha đẻ của trường phái Quản trị khoa học' với phương pháp nghiên cứu thời gian và động tác?", a: "Frederick Taylor" },
+        { subject: "Chương 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nhà quản lý chuyên môn hóa thao tác lao động và định mức công việc bằng đồng hồ bấm giờ thuộc trường phái nào?", a: "Quản trị cổ điển" },
         { subject: "Chương 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Quy trình ra quyết định quản lý chuẩn gồm bao nhiêu bước?", a: "6 bước" },
         { subject: "Chương 5", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Trong tiêu chuẩn đặt mục tiêu SMART, chữ cái M đại diện cho yếu tố nào?", a: "Measurable" },
         { subject: "Chương 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Số lượng nhân viên cấp dưới mà một nhà quản lý có thể điều hành trực tiếp một cách hiệu quả gọi là gì?", a: "Tầm hạn quản trị" }
@@ -49,7 +49,7 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
         { subject: "Chương 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Loại cơ cấu tổ chức kết hợp giữa tuyến chức năng và các dự án hoặc sản phẩm theo chiều ngang gọi là cơ cấu gì?", a: "Cơ cấu ma trận" },
         { subject: "Chương 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Tác giả của thuyết X và thuyết Y về bản chất con người trong lao động là ai?", a: "Douglas McGregor" },
         { subject: "Chương 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "Kiểm soát được thực hiện ngay trong quá trình hoạt động đang diễn ra gọi là kiểm soát gì?", a: "Kiểm soát đồng thời" },
-        { subject: "Chương 5", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Chức năng nào được xem là chức năng nền tảng, mở đầu cho mọi hoạt động quản lý?", a: "Hoạch định" }
+        { subject: "Chương 5", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Quá trình xác định sứ mệnh, tầm nhìn và lộ trình dài hạn cho doanh nghiệp thuộc hoạt động nào?", a: "Xây dựng chiến lược" }
       ],
       "4": [
         { subject: "Chương 2", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nhóm kỹ năng đòi hỏi nhà quản lý phải nhìn nhận tổ chức như một chỉnh thể thống nhất gọi là kỹ năng gì?", a: "Kỹ năng tư duy" },
@@ -85,7 +85,7 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
       ],
       "8": [
         { subject: "Chương 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Chủ thể quản lý và đối tượng bị quản lý tác động qua lại thông qua công cụ nào để đạt mục tiêu?", a: "Quyết định quản lý" },
-        { subject: "Chương 4", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Môi trường ra quyết định mà nhà quản lý biết rõ các khả năng xảy ra cùng xác suất của từng khả năng gọi là điều kiện gì?", a: "Điều kiện rủi ro" },
+        { subject: "Chương 4", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Loại quyết định do cấp quản lý cao nhất ban hành nhằm định hướng phát triển lâu dài cho toàn doanh nghiệp gọi là quyết định gì?", a: "Quyết định chiến lược" },
         { subject: "Chương 5", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong ma trận BCG, đơn vị kinh doanh có thị phần cao nhưng tốc độ tăng trưởng thị trường thấp gọi là gì?", a: "Bò sữa" },
         { subject: "Chương 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Sự tập trung quyền ra quyết định vào tay các nhà quản lý cấp cao trong tổ chức gọi là xu hướng gì?", a: "Tập quyền" },
         { subject: "Chương 7", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Theo Herzberg, sự công nhận, cơ hội thăng tiến và bản thân công việc thú vị thuộc nhóm yếu tố nào?", a: "Yếu tố động viên" },
@@ -93,7 +93,7 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
       ]
     },
     shared: [
-      { subject: "Chương 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hiệu lực (Effectiveness) trong quản lý phản ánh mức độ đạt được yếu tố nào của tổ chức?", a: "Mục tiêu" },
+      { subject: "Chương 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hiệu lực (Effectiveness) trong quản lý phản ánh mức độ hoàn thành yếu tố nào của tổ chức?", a: "Kết quả đầu ra dự kiến" },
       { subject: "Chương 2", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Trong 3 nhóm vai trò của Mintzberg, vai trò Người phát ngôn và Người giám sát thuộc nhóm vai trò nào?", a: "Vai trò thông tin" },
       { subject: "Chương 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trường phái quản lý coi tổ chức là một tập hợp các bộ phận có quan hệ phụ thuộc lẫn nhau và tương tác với môi trường gọi là trường phái gì?", a: "Trường phái hệ thống" },
       { subject: "Chương 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Cây quyết định (Decision Tree) là công cụ định lượng thường dùng khi ra quyết định trong điều kiện nào?", a: "Điều kiện rủi ro" },
@@ -110,25 +110,25 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
     answer: "QUẢN TRỊ",
     rows: [
       {
-        hint: "Chức năng đầu tiên của quản lý học: xác định mục tiêu và xây dựng kế hoạch hành động.",
+        hint: "Chức năng đầu tiên của quản lý học nhằm xác định mục tiêu và xây dựng kế hoạch hành động cho tổ chức được gọi là gì?",
         answer: "HOẠCH ĐỊNH",
         letterCount: 9,
         explanation: "Hoạch định định hướng mục tiêu và phương thức thực hiện cho toàn tổ chức."
       },
       {
-        hint: "Chức năng thiết kế cơ cấu bộ máy, phân công nhiệm vụ và phân quyền trong doanh nghiệp.",
+        hint: "Chức năng thiết kế cơ cấu bộ máy, phân công nhiệm vụ và phân quyền trong doanh nghiệp được gọi là gì?",
         answer: "TỔ CHỨC",
         letterCount: 6,
         explanation: "Chức năng Tổ chức đảm bảo nguồn lực và cơ cấu phù hợp để triển khai kế hoạch."
       },
       {
-        hint: "Chức năng tạo động lực, dẫn dắt, truyền cảm hứng và điều phối hành vi con người.",
-        answer: "LÃNH ĐẠO",
+        hint: "Yếu tố tâm lý thúc đẩy nhân viên tự nguyện nỗ lực làm việc để đạt thành tích cao hơn được gọi là gì?",
+        answer: "ĐỘNG LỰC",
         letterCount: 7,
-        explanation: "Chức năng Lãnh đạo gắn kết và thúc đẩy nhân viên hướng tới mục tiêu chung."
+        explanation: "Tạo động lực là nội dung cốt lõi trong chức năng Lãnh đạo."
       },
       {
-        hint: "Chức năng cuối cùng trong chu trình quản lý: đo lường kết quả, so sánh chuẩn và điều chỉnh sai lệch.",
+        hint: "Chức năng cuối cùng trong chu trình quản lý nhằm đo lường kết quả, so sánh chuẩn và điều chỉnh sai lệch được gọi là gì?",
         answer: "KIỂM SOÁT",
         letterCount: 8,
         explanation: "Kiểm soát khép kín chu trình quản lý và tạo cơ sở cho vòng hoạch định tiếp theo."
@@ -136,8 +136,8 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
     ],
     centerQuestion: {
       subject: "Quản lý học",
-      q: "Thuật ngữ gồm 7 chữ cái chỉ quá trình hoạch định, tổ chức, lãnh đạo và kiểm soát các nguồn lực nhằm đạt mục tiêu của tổ chức là gì?",
-      a: "QUẢN TRỊ"
+      q: "Đích đến cụ thể mà một tổ chức mong muốn đạt được trong một khoảng thời gian xác định được gọi là gì?",
+      a: "MỤC TIÊU"
     }
   },
   tangToc: [
@@ -147,39 +147,39 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
       duration: 20,
       media: "/olympia/presets/quan_ly_hoc/tt_q1.png",
       answerImage: "/olympia/presets/quan_ly_hoc/tt_q1_ans.png",
-      q: "Quan sát ma trận tỷ trọng 3 nhóm kỹ năng quản trị theo Robert Katz và điền giá trị còn thiếu ở dấu '?'",
+      q: "Quan sát ma trận tỷ trọng ba nhóm kỹ năng quản trị theo Robert Katz và hãy cho biết giá trị còn thiếu ở dấu '?' là bao nhiêu?",
       answer: "15%",
       acceptedAnswers: ["15%", "15"],
       explanation: "Tổng tỷ trọng 3 nhóm kỹ năng ở mỗi cấp bằng 100%: 100% - 50% - 35% = 15%."
     },
     {
       type: "image",
-      category: "data",
+      category: "arrange",
       duration: 30,
       media: "/olympia/presets/quan_ly_hoc/tt_q2.png",
       answerImage: "/olympia/presets/quan_ly_hoc/tt_q2_ans.png",
-      q: "Dựa vào 4 dữ kiện lịch sử quản trị trên màn hình, hãy cho biết tên nhà quản trị kinh điển này là ai?",
-      answer: "FREDERICK TAYLOR",
-      acceptedAnswers: ["TAYLOR", "FREDERICK TAYLOR", "F. TAYLOR", "FREDERICK WINSLOW TAYLOR"],
-      explanation: "Frederick Winslow Taylor (1856–1915) là cha đẻ của trường phái Quản trị khoa học."
-    },
-    {
-      type: "image",
-      category: "arrange",
-      duration: 30,
-      media: "/olympia/presets/quan_ly_hoc/tt_q3.png",
-      answerImage: "/olympia/presets/quan_ly_hoc/tt_q3_ans.png",
-      q: "Hãy sắp xếp 6 bước của quy trình Ra quyết định quản lý (Chương 4 Qlh-250) theo đúng thứ tự (nhập dãy 6 chữ số).",
+      q: "Hãy sắp xếp sáu bước của quy trình Ra quyết định quản lý (Chương 4 Quản lý học) theo đúng thứ tự bằng cách nhập dãy sáu chữ số từ 1 đến 6?",
       answer: "241653",
       acceptedAnswers: ["241653", "2-4-1-6-5-3", "2 4 1 6 5 3"],
       explanation: "Thứ tự đúng: (2) Xác định vấn đề -> (4) Tiêu chuẩn đánh giá -> (1) Xây dựng phương án -> (6) Đánh giá phương án -> (5) Lựa chọn phương án -> (3) Thực hiện & kiểm tra."
+    },
+    {
+      type: "image",
+      category: "data",
+      duration: 30,
+      media: "/olympia/presets/quan_ly_hoc/tt_q3.png",
+      answerImage: "/olympia/presets/quan_ly_hoc/tt_q3_ans.png",
+      q: "Dựa vào bốn dữ kiện suy luận lịch sử quản trị trên màn hình, hãy cho biết tên nhà quản trị kinh điển này là ai?",
+      answer: "FREDERICK TAYLOR",
+      acceptedAnswers: ["TAYLOR", "FREDERICK TAYLOR", "F. TAYLOR", "FREDERICK WINSLOW TAYLOR"],
+      explanation: "Frederick Winslow Taylor (1856–1915) là cha đẻ của trường phái Quản trị khoa học."
     },
     {
       type: "video",
       category: "data",
       duration: 40,
       media: "/olympia/presets/quan_ly_hoc/tt_q4_40s.mp4",
-      q: "Xem video dữ kiện mở dần (40s) và cho biết đây là công cụ phân tích chiến lược nào?",
+      q: "Xem video dữ kiện mở dần trong 40 giây và hãy cho biết đây là công cụ phân tích chiến lược nào?",
       answer: "SWOT",
       acceptedAnswers: ["SWOT", "MA TRAN SWOT"],
       explanation: "Ma trận SWOT (Strengths - Weaknesses - Opportunities - Threats) dùng trong chức năng Hoạch định."
@@ -200,13 +200,13 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
   veDich: {
     "10": [
       { subject: "Chương 1", vdZone: "KHXH", q: "Trong 3 yếu tố cấu thành tổ chức (Mục tiêu chung, Tập hợp nhiều người và yếu tố thứ ba), yếu tố thứ ba là gì?", a: "Cơ cấu tổ chức" },
-      { subject: "Chương 2", vdZone: "HBC", q: "Nhà quản lý làm công việc giám sát trực tiếp công nhân tại phân xưởng hoặc nhân viên bán hàng thuộc cấp quản lý nào?", a: "Cấp cơ sở" },
+      { subject: "Chương 2", vdZone: "HBC", q: "Nhà quản lý trực tiếp điều hành công nhân tại phân xưởng hoặc nhân viên bán hàng thuộc nhóm chức danh nào?", a: "Tổ trưởng sản xuất" },
       { subject: "Chương 5", vdZone: "KHTN", q: "Theo quy tắc SMART, chữ R viết tắt của từ tiếng Anh nào?", a: "Realistic" },
       { subject: "Chương 6", vdZone: "KHXH", q: "Việc mở rộng quyền ra quyết định cho các cấp quản lý thấp hơn trong tổ chức gọi là xu hướng gì?", a: "Phân quyền" },
       { subject: "Chương 7", vdZone: "HBC", q: "Bậc nhu cầu thứ hai trong tháp Maslow nằm ngay trên nhu cầu sinh lý là nhu cầu gì?", a: "An toàn" },
       { subject: "Chương 8", vdZone: "KHTN", q: "Hoạt động kiểm soát diễn ra ở giai đoạn kết thúc chu trình sản xuất kinh doanh gọi là kiểm soát gì?", a: "Kiểm soát đầu ra" },
       { subject: "Chương 1", vdZone: "KHXH", q: "Theo quan điểm hệ thống, một tổ chức tiếp nhận các yếu tố đầu vào từ môi trường bên ngoài và chuyển hóa thành sản phẩm hoặc dịch vụ gọi là yếu tố gì?", a: "Đầu ra" },
-      { subject: "Chương 2", vdZone: "HBC", q: "Các trưởng phòng chuyên môn, quản đốc phân xưởng hoặc trưởng chi nhánh thường thuộc cấp quản lý nào?", a: "Cấp trung" },
+      { subject: "Chương 2", vdZone: "HBC", q: "Các trưởng phòng chức năng, quản đốc phân xưởng hoặc trưởng chi nhánh thuộc nhóm nhà quản lý nào?", a: "Quản trị viên cấp trung" },
       { subject: "Chương 3", vdZone: "KHXH", q: "Trường phái quản trị định lượng ứng dụng toán học và thống kê vào ra quyết định còn được gọi là khoa học gì?", a: "Khoa học quản lý" },
       { subject: "Chương 4", vdZone: "KHTN", q: "Quyết định quản lý được ban hành dưới dạng văn bản quy phạm hoặc văn bản hành chính chính thức gọi là quyết định gì?", a: "Quyết định bằng văn bản" },
       { subject: "Chương 5", vdZone: "HBC", q: "Hình ảnh lý tưởng về tương lai lâu dài mà tổ chức mong muốn vươn tới gọi là gì?", a: "Tầm nhìn" },
@@ -214,12 +214,12 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
       { subject: "Chương 7", vdZone: "HBC", q: "Phong cách lãnh đạo trong đó người đứng đầu tự mình ra mọi quyết định và đòi hỏi cấp dưới phục tùng tuyệt đối là phong cách gì?", a: "Độc đoán" },
       { subject: "Chương 8", vdZone: "KHTN", q: "Việc thiết lập các chỉ tiêu định lượng như doanh số 10 tỷ đồng/tháng để làm thước đo kiểm soát gọi là tiêu chuẩn gì?", a: "Tiêu chuẩn định lượng" },
       { subject: "Chương 1", vdZone: "KHXH", q: "Quản lý vừa mang tính khoa học vừa mang tính chất gì do phụ thuộc vào kinh nghiệm, sự linh hoạt và nhạy bén của nhà quản lý?", a: "Tính nghệ thuật" },
-      { subject: "Chương 2", vdZone: "HBC", q: "Theo Henry Mintzberg, vai trò Người đại diện (Figurehead) thuộc nhóm vai trò lớn nào?", a: "Liên kết con người" },
+      { subject: "Chương 2", vdZone: "HBC", q: "Theo Henry Mintzberg, vai trò Người đại diện và Người liên lạc thuộc nhóm vai trò lớn nào?", a: "Quan hệ con người" },
       { subject: "Chương 3", vdZone: "KHXH", q: "Tác giả của thuyết 14 nguyên tắc quản trị chung thuộc trường phái Quản trị hành chính là ai?", a: "Henri Fayol" },
       { subject: "Chương 4", vdZone: "KHTN", q: "Điều kiện ra quyết định lý tưởng khi nhà quản lý có đầy đủ thông tin và biết chắc chắn kết quả của từng phương án là điều kiện gì?", a: "Điều kiện chắc chắn" },
       { subject: "Chương 5", vdZone: "HBC", q: "Kế hoạch ngắn hạn dưới 1 năm cụ thể hóa cách thức triển khai từng bộ phận gọi là kế hoạch gì?", a: "Kế hoạch tác nghiệp" },
       { subject: "Chương 6", vdZone: "KHXH", q: "Quá trình chia nhỏ công việc tổng thể thành các nhiệm vụ chuyên môn cụ thể cho từng cá nhân đảm nhận gọi là gì?", a: "Chuyên môn hóa" },
-      { subject: "Chương 7", vdZone: "HBC", q: "Phong cách lãnh đạo giao quyền tự quyết rộng rãi cho nhân viên và ít can thiệp trực tiếp vào quá trình thực hiện gọi là phong cách gì?", a: "Tự do" },
+      { subject: "Chương 7", vdZone: "HBC", q: "Phong cách lãnh đạo giao quyền tự quyết rộng rãi cho nhân viên và ít can thiệp trực tiếp vào quá trình thực hiện gọi là phong cách gì?", a: "Lãnh đạo tự do" },
       { subject: "Chương 8", vdZone: "KHTN", q: "Kiểm soát tài chính thông qua báo cáo kết quả kinh doanh và bảng cân đối kế toán thuộc loại kiểm soát nào?", a: "Kiểm soát tài chính" },
       { subject: "Bổ sung", vdZone: "HBC", q: "Hệ thống giá trị, niềm tin và chuẩn mực chung chi phối hành vi của các thành viên trong doanh nghiệp gọi là gì?", a: "Văn hóa doanh nghiệp" },
       { subject: "Bổ sung", vdZone: "KHXH", q: "Thuật ngữ tiếng Anh chỉ trách nhiệm đạo đức của doanh nghiệp đối với cộng đồng và môi trường viết tắt là gì?", a: "CSR" },
@@ -239,30 +239,30 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
       { subject: "Chương 6", vdZone: "KHXH", q: "Nhược điểm lớn nhất của cơ cấu tổ chức chức năng là có thể dẫn đến hiện tượng gì giữa các phòng ban chuyên môn?", a: "Cục bộ chức năng" },
       { subject: "Chương 7", vdZone: "HBC", q: "Trong mô hình phong cách lãnh đạo theo tình huống của Hersey và Blanchard, nhà lãnh đạo điều chỉnh phong cách dựa trên yếu tố nào của nhân viên?", a: "Mức độ trưởng thành" },
       { subject: "Bổ sung", vdZone: "KHTN", q: "Trong quản trị tinh gọn (Lean Management), thuật ngữ tiếng Nhật chỉ sự lãng phí không tạo ra giá trị cho khách hàng là gì?", a: "Muda" },
-      { subject: "Chương 1", vdZone: "KHXH", q: "Một doanh nghiệp đạt được mục tiêu doanh thu đề ra nhưng tiêu tốn chi phí vượt mức gấp đôi ngân sách thì được đánh giá là có hiệu lực nhưng thiếu yếu tố gì?", a: "Hiệu quả" },
-      { subject: "Chương 2", vdZone: "HBC", q: "Theo mô hình 3 nhóm kỹ năng của Robert Katz, kỹ năng nào tăng dần tỷ trọng tầm quan trọng khi nhà quản lý thăng tiến từ cấp cơ sở lên cấp cao?", a: "Kỹ năng tư duy" },
+      { subject: "Chương 1", vdZone: "KHXH", q: "Một doanh nghiệp đạt được mục tiêu doanh thu đề ra nhưng tiêu tốn chi phí vượt mức gấp đôi ngân sách thì được đánh giá là có hiệu lực nhưng kém yếu tố nào?", a: "Tính tiết kiệm chi phí" },
+      { subject: "Chương 2", vdZone: "HBC", q: "Theo mô hình ba nhóm kỹ năng của Robert Katz, kỹ năng nào tăng dần tỷ trọng tầm quan trọng khi nhà quản lý thăng tiến lên ban giám đốc?", a: "Nhận thức chiến lược" },
       { subject: "Chương 3", vdZone: "KHXH", q: "Kết luận cốt lõi của thí nghiệm Hawthorne do Elton Mayo thực hiện cho thấy năng suất lao động chịu ảnh hưởng mạnh mẽ bởi yếu tố nào?", a: "Tâm lý và quan hệ xã hội" },
       { subject: "Chương 4", vdZone: "KHTN", q: "Khi áp dụng phương pháp Brainstorming (Não công) trong ra quyết định nhóm, nguyên tắc quan trọng nhất trong giai đoạn phát biểu ý tưởng là gì?", a: "Không phê phán chỉ trích" },
       { subject: "Chương 5", vdZone: "HBC", q: "Trong ma trận SWOT, chiến lược khắc phục Điểm yếu (W) để né tránh Nguy cơ từ môi trường bên ngoài (T) gọi là chiến lược gì?", a: "Chiến lược WT" },
       { subject: "Chương 6", vdZone: "KHXH", q: "Mô hình cơ cấu tổ chức chia bộ phận theo miền Bắc, miền Trung, miền Nam gọi là chuyên môn hóa theo tiêu chí nào?", a: "Theo địa lý" },
       { subject: "Chương 7", vdZone: "HBC", q: "Trong tháp nhu cầu Maslow, nhu cầu kết bạn, gia nhập đội nhóm và được tập thể chấp nhận nằm ở bậc thứ mấy?", a: "Bậc 3" },
-      { subject: "Chương 8", vdZone: "KHTN", q: "Hệ thống kiểm soát chất lượng sản phẩm theo thời gian thực ngay trên dây chuyền lắp ráp thuộc loại kiểm soát nào?", a: "Kiểm soát đồng thời" },
+      { subject: "Chương 8", vdZone: "KHTN", q: "Hệ thống đo lường và điều chỉnh chất lượng sản phẩm ngay trên dây chuyền lắp ráp khi đang vận hành thuộc hình thức kiểm soát nào?", a: "Kiểm soát trong khi thực hiện" },
       { subject: "Chương 1", vdZone: "KHXH", q: "Môi trường vĩ mô tác động gián tiếp tới mọi doanh nghiệp thường được phân tích qua mô hình 6 yếu tố viết tắt là gì?", a: "PESTEL" },
-      { subject: "Chương 2", vdZone: "HBC", q: "Trong 10 vai trò quản lý của Mintzberg, vai trò Người giải quyết xung đột và Người khởi xướng đổi mới thuộc nhóm vai trò nào?", a: "Vai trò quyết định" },
+      { subject: "Chương 2", vdZone: "HBC", q: "Trong 10 vai trò quản lý của Mintzberg, vai trò Người khởi xướng đổi mới và Người giải quyết xung đột gắn với trách nhiệm gì của nhà quản trị?", a: "Đưa ra quyết định chiến lược" },
       { subject: "Chương 3", vdZone: "KHXH", q: "Theo thuyết X của Douglas McGregor, nhà quản lý tin rằng bản chất người lao động lười biếng và cần biện pháp gì để hoàn thành công việc?", a: "Kiểm soát và ép buộc" },
       { subject: "Chương 4", vdZone: "KHTN", q: "Phương pháp định lượng tính toán mức sản lượng mà tại đó tổng doanh thu vừa đủ bù đắp tổng chi phí gọi là phân tích gì?", a: "Phân tích điểm hòa vốn" },
       { subject: "Chương 5", vdZone: "HBC", q: "Trong phân tích môi trường vi mô (ngành), mô hình 5 lực lượng cạnh tranh do học giả nào đề xuất?", a: "Michael Porter" },
-      { subject: "Chương 6", vdZone: "KHXH", q: "Trong cơ cấu tổ chức trực tuyến - tham mưu, bộ phận tham mưu có quyền ra mệnh lệnh trực tiếp cho nhân viên tuyến dưới không?", a: "Không" },
+      { subject: "Chương 6", vdZone: "KHXH", q: "Trong cơ cấu tổ chức trực tuyến - tham mưu, bộ phận tham mưu có thẩm quyền ban hành mệnh lệnh trực tiếp cho công nhân tuyến dưới hay chỉ tư vấn?", a: "Chỉ có chức năng tư vấn" },
       { subject: "Chương 7", vdZone: "HBC", q: "Theo lưới quản trị của Blake và Mouton, phong cách lãnh đạo lý tưởng nhất (9,9) là sự kết hợp mức độ quan tâm cao tới cả hai yếu tố nào?", a: "Con người và công việc" },
       { subject: "Chương 8", vdZone: "KHTN", q: "Nguyên nhân phổ biến khiến nhân viên phản kháng hệ thống kiểm soát của tổ chức là do tiêu chuẩn đặt ra thiếu tính khả thi hoặc kiểm soát quá mức gây mất yếu tố gì?", a: "Tính tự chủ" },
       { subject: "Bổ sung", vdZone: "KHXH", q: "Quá trình chuyển đổi cơ cấu, quy trình và văn hóa doanh nghiệp để thích ứng với biến động thị trường gọi là quản trị gì?", a: "Quản trị sự thay đổi" },
-      { subject: "Bổ sung", vdZone: "KHTN", q: "Kỹ thuật lập biểu đồ thanh ngang theo trục thời gian để lập kế hoạch và theo dõi tiến độ dự án mang tên nhà quản trị nào?", a: "Henry Gantt" }
+      { subject: "Bổ sung", vdZone: "KHTN", q: "Biểu đồ thanh ngang theo trục thời gian để lập kế hoạch và theo dõi tiến độ từng đầu việc trong dự án được gọi là biểu đồ gì?", a: "Biểu đồ Gantt" }
     ],
     "30": [
-      { subject: "Chương 2", vdZone: "HBC", q: "Trong 10 vai trò của Henry Mintzberg, vai trò Người phân bổ nguồn lực và Người đàm phán thuộc nhóm vai trò lớn nào?", a: "Vai trò quyết định" },
+      { subject: "Chương 2", vdZone: "HBC", q: "Trong mười vai trò của Henry Mintzberg, vai trò Người phân bổ nguồn lực và Người xử lý xáo trộn đòi hỏi nhà quản lý thực hiện quyền hạn gì?", a: "Phân bổ nguồn lực và xử lý sự cố" },
       { subject: "Chương 3", vdZone: "KHXH", q: "Hạn chế lớn nhất của các lý thuyết quản trị cổ điển (Taylor, Fayol, Weber) khi nhìn nhận về con người lao động là gì?", a: "Coi con người như cỗ máy kinh tế" },
       { subject: "Chương 5", vdZone: "KHTN", q: "Trong ma trận BCG, khi tốc độ tăng trưởng thị trường thấp và thị phần tương đối của đơn vị kinh doanh cũng thấp, đơn vị đó nằm ở ô nào?", a: "Con chó" },
-      { subject: "Chương 6", vdZone: "KHXH", q: "Nguyên tắc trong phân công lao động và tổ chức đòi hỏi quyền hạn giao cho một vị trí phải tương xứng với yếu tố nào?", a: "Trách nhiệm" },
+      { subject: "Chương 6", vdZone: "KHXH", q: "Nguyên tắc trong phân công lao động và tổ chức đòi hỏi quyền hạn giao cho một vị trí phải tương xứng với yếu tố nào?", a: "Nghĩa vụ và quyền hạn tương xứng" },
       { subject: "Chương 8", vdZone: "KHTN", q: "Trong quy trình kiểm soát 4 bước, nếu đo lường thấy kết quả thực tế đạt chuẩn thì nhà quản lý thực hiện bước hành động nào?", a: "Duy trì hiện trạng" },
       { subject: "Bổ sung", vdZone: "HBC", q: "Trong mô hình 7S của McKinsey, 3 yếu tố 'cứng' gồm Chiến lược (Strategy), Cơ cấu (Structure) và yếu tố nào?", a: "Hệ thống" },
       { subject: "Chương 1", vdZone: "KHXH", q: "Theo thuyết Ngẫu nhiên (Contingency Approach), không có một mô hình quản lý duy nhất đúng cho mọi tổ chức mà cách quản lý tốt nhất phụ thuộc vào yếu tố nào?", a: "Hoàn cảnh cụ thể" },
@@ -279,7 +279,7 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
       { subject: "Chương 5", vdZone: "KHXH", q: "Quá trình quản trị theo mục tiêu MBO đề cao cơ chế thiết lập mục tiêu theo chiều hướng nào giữa cấp trên và cấp dưới?", a: "Thỏa thuận hai chiều" },
       { subject: "Chương 6", vdZone: "HBC", q: "Khi doanh nghiệp mở rộng quy mô đa ngành với các dòng sản phẩm hoàn toàn khác biệt, mô hình phân chia bộ phận phù hợp nhất thường là theo tiêu chí nào?", a: "Theo sản phẩm" },
       { subject: "Chương 7", vdZone: "KHXH", q: "Theo thuyết Công bằng của J. Stacy Adams, khi nhân viên cảm thấy tỷ lệ đãi ngộ/đóng góp của mình thấp hơn đồng nghiệp, họ có xu hướng điều chỉnh hành vi như thế nào?", a: "Giảm nỗ lực hoặc đòi tăng đãi ngộ" },
-      { subject: "Chương 8", vdZone: "KHTN", q: "Việc tuyển chọn kỹ nguồn nhân lực đầu vào và kiểm tra nguyên vật liệu trước khi đưa vào sản xuất là ví dụ điển hình của hình thức kiểm soát nào?", a: "Kiểm soát lường trước" },
+      { subject: "Chương 8", vdZone: "KHTN", q: "Việc tuyển chọn kỹ nguồn nhân lực đầu vào và kiểm tra nguyên vật liệu trước khi đưa vào sản xuất là ví dụ điển hình của hình thức kiểm soát nào?", a: "Kiểm soát đầu vào" },
       { subject: "Bổ sung", vdZone: "HBC", q: "Trong quản trị dự án và rủi ro, đường găng (Critical Path) trên sơ đồ PERT/CPM là chuỗi công việc có đặc điểm thời gian như thế nào?", a: "Dài nhất" },
       { subject: "Bổ sung", vdZone: "KHXH", q: "Trong mô hình 5 giai đoạn phát triển nhóm của Bruce Tuckman (Forming, Storming, Norming, Performing, Adjourning), giai đoạn dễ phát sinh xung đột nội bộ nhất là gì?", a: "Storming" },
       { subject: "Bổ sung", vdZone: "KHTN", q: "Chỉ số đo lường hiệu quả sử dụng vốn chủ sở hữu bằng Lợi nhuận sau thuế chia cho Vốn chủ sở hữu bình quân viết tắt là gì?", a: "ROE" }
@@ -304,7 +304,7 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
     ]
   },
   cauHoiPhu: [
-    { subject: "Chương 1", q: "Bốn chức năng cốt lõi của quản lý theo thứ tự chu trình là Hoạch định, Tổ chức, Lãnh đạo và gì?", a: "Kiểm soát" },
+    { subject: "Chương 1", q: "Quá trình tác động có tổ chức và có hướng đích của chủ thể quản lý lên đối tượng bị quản lý nhằm đạt mục tiêu chung được gọi là gì?", a: "Hoạt động quản lý" },
     { subject: "Chương 3", q: "Ai là tác giả của thuyết quản trị theo mục tiêu MBO?", a: "Peter Drucker" },
     { subject: "Chương 5", q: "Chữ O trong ma trận phân tích SWOT đại diện cho yếu tố nào?", a: "Cơ hội" },
     { subject: "Chương 7", q: "Nhà tâm lý học đề xuất tháp nhu cầu 5 bậc nổi tiếng tên là gì?", a: "Abraham Maslow" },

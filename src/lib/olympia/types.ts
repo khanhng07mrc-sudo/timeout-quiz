@@ -282,6 +282,7 @@ export interface Seat {
   id: number; // 0..7
   name: string;
   school?: string; // Tên trường THPT / Tên đội
+  gender?: "male" | "female"; // Giới tính thí sinh (mặc định xen kẽ theo ghế nếu bỏ trống)
   playerKey: string | null; // reconnect token owner
   connected: boolean;
   score: number;
@@ -340,7 +341,7 @@ export interface OlympiaConfig {
   /** Number of contestants / seats (2..8). Defaults to 8 if not specified. */
   seatCount?: number;
   /** Pre-configured teams / contestants (for Sandbox or preset matches) */
-  teams?: Array<{ name: string; color?: string }>;
+  teams?: Array<{ name: string; color?: string; gender?: "male" | "female" }>;
   /** Olympia 22 Quarter selection (1 = Quý 1, 2 = Quý 2, 3 = Quý 3 - CKN) */
   o22Quarter?: O22Quarter;
   /** Maximum questions in Câu hỏi phụ (3 or "unlimited"), independent of season (unlimited native from O27+) */
@@ -444,6 +445,10 @@ export interface VcnvState {
   centerQuestion?: QA;
   centerOpened?: boolean;
   centerWrong?: boolean;
+  /** Tracks whether each horizontal row (0..3) has actually had its question revealed */
+  questionRevealedRows?: boolean[];
+  /** Tracks whether the center question (row 4) has actually had its question revealed */
+  centerQuestionRevealed?: boolean;
   currentRow: number; // -1 none, 0..3 row, 4 = center question (#5)
   phase: "grid" | "selecting" | "question" | "waitingAnswer" | "answers" | "done";
   timer: TimerState;
@@ -747,6 +752,7 @@ export type TtsCommandAction =
   | "closing_farewell"
   | "test_voices"
   | "custom"
+  | "advance"
   | "stop";
 
 export type McVoiceCloneProvider =

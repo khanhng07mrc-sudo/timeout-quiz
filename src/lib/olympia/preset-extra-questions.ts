@@ -44,7 +44,7 @@ export const SAMPLE_EXTRA_VEDICH: Record<"10" | "20" | "30" | "40", VeDichQuesti
     { subject: "Vật lý", vdZone: "KHTN", type: "theory", q: "Hiện tượng ánh sáng trắng khi đi qua lăng kính bị tách thành dải màu cầu vồng liên tục gọi là hiện tượng gì?", a: "Tán sắc ánh sáng" }
   ],
   "30": [
-    { subject: "Toán", vdZone: "KHTN", type: "theory", q: "Tìm giá trị nguyên dương nhỏ nhất của n sao cho tổng 1 + 2 + ... + n lớn hơn 50.", a: "10" },
+    { subject: "Toán", vdZone: "KHTN", type: "theory", q: "Giá trị nguyên dương nhỏ nhất của n sao cho tổng 1 + 2 + ... + n lớn hơn 50 là bao nhiêu?", a: "10" },
     { subject: "Vật lý", vdZone: "KHTN", type: "theory", q: "Một bóng đèn ghi 220V - 100W hoạt động bình thường ở hiệu điện thế 220V trong 10 giờ. Điện năng tiêu thụ của bóng đèn là bao nhiêu kWh?", a: "1 kWh" },
     { subject: "Hóa học", vdZone: "KHTN", type: "theory", q: "Hòa tan hoàn toàn 5,6 gam sắt (Fe = 56) trong dung dịch HCl dư thu được bao nhiêu lít khí H2 ở điều kiện tiêu chuẩn cũ (22,4 lít/mol)?", a: "2,24 lít" },
     { subject: "Sinh học", vdZone: "KHTN", type: "theory", q: "Một đoạn phân tử ADN có 3.000 nucleotit, trong đó số nucleotit loại A chiếm 20%. Số nucleotit loại G của đoạn ADN đó là bao nhiêu?", a: "900" },
@@ -192,7 +192,7 @@ export const MRC_EXTRA_KD: { solo: Record<string, QA[]>; shared: QA[] } = {
   },
   shared: [
     { subject: "Nghiên cứu TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Khảo sát trực tuyến qua Internet có sự hỗ trợ của máy tính viết tắt là gì?", a: "CAWI" },
-    { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Khi phân phối dữ liệu bị lệch mạnh do có nhiều giá trị ngoại lai quá lớn, ta nên dùng Trung bình cộng hay Trung vị để đại diện?", a: "Trung vị" },
+    { subject: "Thống kê", kdZone: "MATH_IT", vdZone: "KHTN", q: "Khi phân phối dữ liệu có nhiều giá trị ngoại lai quá lớn làm sai lệch trung bình cộng, đại lượng nào phản ánh phân tán bằng hiệu giữa tứ phân vị thứ ba và thứ nhất?", a: "Khoảng tứ phân vị" },
     { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Trong mô hình tiếp thị tăng trưởng AARRR (Phễu hải tặc), chữ R cuối cùng viết tắt của từ nào?", a: "Referral" },
     { subject: "MRC FTU", kdZone: "GENERAL", vdZone: "HBC", q: "Đối tượng sinh viên năm mấy tại ĐH Ngoại thương thường xuyên tham gia đợt tuyển thành viên (Recruitment) hàng năm của MRC FTU?", a: "Sinh viên năm nhất và năm hai" }
   ]
@@ -204,35 +204,35 @@ export const QLH_EXTRA_KD: { solo: Record<string, QA[]>; shared: QA[] } = {
       { subject: "Chương 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo giáo trình Quản lý học NEU, đối tượng trực tiếp chịu sự tác động của chủ thể quản lý gọi là gì?", a: "Đối tượng bị quản lý" },
       { subject: "Chương 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trường phái nào coi xí nghiệp là một cỗ máy và tập trung tăng năng suất lao động cá nhân thông qua định mức kỹ thuật?", a: "Quản trị khoa học" },
       { subject: "Chương 5", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Trong mô hình SMART, chữ S đầu tiên viết tắt của từ tiếng Anh nào?", a: "Specific" },
-      { subject: "Chương 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "Hoạt động kiểm soát giúp phát hiện sai lệch khi sản phẩm đang được gia công để sửa ngay trước khi thành phế phẩm là kiểm soát gì?", a: "Kiểm soát đồng thời" }
+      { subject: "Chương 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "Hệ thống báo cáo kết quả tài chính phản ánh doanh thu, chi phí và lợi nhuận của doanh nghiệp trong một kỳ kế toán được gọi là gì?", a: "Báo cáo kết quả kinh doanh" }
     ],
     "2": [
-      { subject: "Chương 2", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Cấp quản lý chịu trách nhiệm xây dựng chiến lược dài hạn và định hướng phát triển toàn tổ chức là cấp nào?", a: "Cấp cao" },
+      { subject: "Chương 2", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nhà quản lý chịu trách nhiệm điều phối trực tiếp giữa ban giám đốc và các tổ đội sản xuất thuộc cấp quản lý nào?", a: "Cấp trung" },
       { subject: "Chương 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Sản lượng hòa vốn bằng Định phí chia cho hiệu số giữa Giá bán đơn vị và đại lượng nào?", a: "Biến phí đơn vị" },
       { subject: "Chương 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Cơ cấu tổ chức trong đó các chuyên gia theo từng lĩnh vực như Nhân sự, Kế toán, Marketing được gom về một phòng ban gọi là cơ cấu gì?", a: "Cơ cấu chức năng" },
       { subject: "Chương 7", kdZone: "GENERAL", vdZone: "HBC", q: "Quyền lực có được nhờ chức vụ chính thức trong cơ cấu tổ chức gọi là quyền lực gì?", a: "Quyền lực vị trí" }
     ],
     "3": [
-      { subject: "Chương 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hai tiêu chí cốt lõi dùng để đánh giá sự thành công của hoạt động quản lý là Hiệu lực và tiêu chí nào?", a: "Hiệu quả" },
+      { subject: "Chương 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Quá trình sử dụng nguồn lực tiết kiệm nhất để tạo ra một đơn vị sản phẩm đầu ra phản ánh tiêu chí nào trong quản lý?", a: "Hiệu suất sử dụng nguồn lực" },
       { subject: "Chương 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo Max Weber, tổ chức lý tưởng vận hành dựa trên hệ thống quy tắc thành văn, phân công rõ ràng và tuyển dụng theo năng lực gọi là gì?", a: "Quan liêu bàn giấy" },
       { subject: "Chương 5", kdZone: "GENERAL", vdZone: "HBC", q: "Chữ T trong ma trận SWOT viết tắt của từ tiếng Anh nào?", a: "Threats" },
       { subject: "Chương 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "Bước cuối cùng trong quy trình kiểm soát 4 bước là gì?", a: "Điều chỉnh sai lệch" }
     ],
     "4": [
-      { subject: "Chương 2", kdZone: "MATH_IT", vdZone: "KHTN", q: "Khả năng giao tiếp, động viên, phối hợp và làm việc hiệu quả với con người thuộc nhóm kỹ năng nào của Robert Katz?", a: "Kỹ năng nhân sự" },
+      { subject: "Chương 2", kdZone: "MATH_IT", vdZone: "KHTN", q: "Kỹ năng giúp nhà quản lý kết nối các bộ phận, truyền đạt thông tin và giải quyết xung đột nội bộ hiệu quả được gọi là gì?", a: "Kỹ năng giao tiếp" },
       { subject: "Chương 4", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Phương pháp ra quyết định tập thể yêu cầu mọi thành viên viết ý kiến ra giấy độc lập trước khi thảo luận gọi là kỹ thuật gì?", a: "Kỹ thuật nhóm danh nghĩa" },
       { subject: "Chương 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Mối quan hệ giữa số lượng cấp dưới trực tiếp và số tầng quản lý trong một tổ chức có quy mô cố định là quan hệ tỷ lệ gì?", a: "Tỷ lệ nghịch" },
       { subject: "Chương 7", kdZone: "GENERAL", vdZone: "HBC", q: "Quyền lực xuất phát từ kiến thức chuyên môn và tài năng vượt trội của nhà lãnh đạo gọi là quyền lực gì?", a: "Quyền lực chuyên môn" }
     ],
     "5": [
       { subject: "Chương 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Thí nghiệm tại nhà máy Hawthorne của công ty Western Electric kéo dài trong giai đoạn nào (thập niên 1920–1930)?", a: "1924 - 1932" },
-      { subject: "Chương 5", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Quá trình xây dựng mục tiêu và xác định phương thức hành động để đạt mục tiêu đó gọi là chức năng gì?", a: "Hoạch định" },
+      { subject: "Chương 5", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Quá trình xác định trước các phương án dự phòng để ứng phó khi tình huống bất ngờ xảy ra gọi là lập kế hoạch gì?", a: "Lập kế hoạch tình huống" },
       { subject: "Chương 6", kdZone: "GENERAL", vdZone: "HBC", q: "Khái niệm chỉ việc trao quyền hạn chính thức gắn với trách nhiệm giải trình cho cấp dưới gọi là gì?", a: "Giao quyền / Ủy quyền" },
       { subject: "Chương 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "Bảng cân đối kế toán phản ánh tình hình tài sản và nguồn vốn của doanh nghiệp tại một thời điểm hay một thời kỳ?", a: "Tại một thời điểm" }
     ],
     "6": [
       { subject: "Chương 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Môi trường bên ngoài tác động trực tiếp hàng ngày tới doanh nghiệp gồm khách hàng, nhà cung cấp, đối thủ cạnh tranh gọi là môi trường gì?", a: "Môi trường vi mô / đặc thù" },
-      { subject: "Chương 2", kdZone: "GENERAL", vdZone: "HBC", q: "Theo Mintzberg, vai trò Người phân bổ nguồn lực thuộc nhóm vai trò nào?", a: "Vai trò quyết định" },
+      { subject: "Chương 2", kdZone: "GENERAL", vdZone: "HBC", q: "Theo Henry Mintzberg, vai trò Người giám sát thông tin và Người phổ biến thông tin thuộc nhóm vai trò nào?", a: "Vai trò truyền tin" },
       { subject: "Chương 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong ma trận lợi ích dưới điều kiện bất định, tiêu chuẩn lạc quan Maximax chọn phương án có giá trị gì lớn nhất?", a: "Giá trị kỳ vọng tốt nhất lớn nhất" },
       { subject: "Chương 7", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Tác giả của thuyết Công bằng (Equity Theory) trong tạo động lực là ai?", a: "John Stacey Adams" }
     ],
@@ -243,10 +243,10 @@ export const QLH_EXTRA_KD: { solo: Record<string, QA[]>; shared: QA[] } = {
       { subject: "Chương 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "Nếu kết quả thực tế thấp hơn tiêu chuẩn kiểm soát đặt ra, nhà quản lý cần thực hiện hành động nào?", a: "Điều chỉnh" }
     ],
     "8": [
-      { subject: "Chương 2", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Cấp quản lý trực tiếp thực thi các kế hoạch tác nghiệp hàng ngày tại tổ đội sản xuất là cấp nào?", a: "Cấp cơ sở" },
+      { subject: "Chương 2", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Cấp quản lý trực tiếp thực thi các kế hoạch tác nghiệp hàng ngày tại tổ đội sản xuất là cấp nào?", a: "Quản trị viên tuyến đầu" },
       { subject: "Chương 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong cây quyết định, nút hình tròn thường biểu diễn loại nút nào (Nút quyết định hay Nút sự kiện ngẫu nhiên)?", a: "Nút sự kiện ngẫu nhiên" },
       { subject: "Chương 5", kdZone: "GENERAL", vdZone: "HBC", q: "Trong ma trận BCG, trục hoành biểu diễn yếu tố nào của đơn vị kinh doanh?", a: "Thị phần tương đối" },
-      { subject: "Chương 7", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo Kurt Lewin, ba phong cách lãnh đạo cơ bản gồm Độc đoán, Dân chủ và phong cách nào?", a: "Tự do" }
+      { subject: "Chương 7", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Phong cách lãnh đạo trong đó nhà quản lý vừa chú trọng kết quả công việc vừa quan tâm hỗ trợ nhân viên theo mô hình hiện đại gọi là phong cách gì?", a: "Lãnh đạo hỗ trợ" }
     ]
   },
   shared: [

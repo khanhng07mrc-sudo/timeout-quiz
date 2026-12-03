@@ -156,7 +156,7 @@ export function evaluateVeDichCameraState(
 ): OlympiaCameraState {
   if (vd.phase === "result") {
     const resultElapsed = Math.max(0, (now - phaseEnteredAt) / 1000);
-    if (resultElapsed < 1.5) {
+    if (resultElapsed < 2.0) {
       const reactionCam =
         vd.steal?.buzzedSeat != null
           ? getCameraForSeat(vd.steal.buzzedSeat, activeCount)
@@ -165,7 +165,7 @@ export function evaluateVeDichCameraState(
         camAngle: reactionCam,
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0.25,
+        pushInProgress: 0.10,
       };
     }
     return {
@@ -197,7 +197,7 @@ export function evaluateVeDichCameraState(
         camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),
         transitionMode: "CUT",
         isOverlayHidden: true,
-        pushInProgress: 0.28,
+        pushInProgress: 0.12,
       };
     }
     if (lastVdBuzzedSeatRef) lastVdBuzzedSeatRef.current = null;
@@ -206,14 +206,14 @@ export function evaluateVeDichCameraState(
       camAngle: 10,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: 0.15,
+      pushInProgress: 0.08,
     };
   }
 
   if (vd.phase === "idle") {
     if (vd.onStage) {
       const onStageElapsed = Math.max(0, (now - (vd.onStageAt ?? onStageEnteredAt)) / 1000);
-      if (onStageElapsed < 3.8) {
+      if (onStageElapsed < 4.5) {
         return {
           camAngle: 1,
           transitionMode: "CUT",
@@ -225,7 +225,7 @@ export function evaluateVeDichCameraState(
         camAngle: 17,
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0.1,
+        pushInProgress: 0.04,
       };
     }
     return {
@@ -238,7 +238,7 @@ export function evaluateVeDichCameraState(
 
   if (vd.phase === "choosing") {
     const onStageElapsed = Math.max(0, (now - (vd.onStageAt ?? onStageEnteredAt)) / 1000);
-    if (onStageElapsed < 3.0) {
+    if (onStageElapsed < 4.5) {
       return {
         camAngle: 1,
         transitionMode: "CUT",
@@ -250,7 +250,7 @@ export function evaluateVeDichCameraState(
       camAngle: 17,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: 0.08,
+      pushInProgress: 0.04,
     };
   }
 
@@ -261,14 +261,14 @@ export function evaluateVeDichCameraState(
         camAngle: 17,
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0.14,
+        pushInProgress: 0.06,
       };
     }
     return {
       camAngle: 15,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: Math.min(0.45, readyElapsed / 6.0),
+      pushInProgress: Math.min(0.25, readyElapsed / 8.0),
     };
   }
 
@@ -297,17 +297,17 @@ export function evaluateVeDichCameraState(
       ? Math.max(0, (now - vd.timer.startedAt) / 1000)
       : Math.max(0, (now - phaseEnteredAt) / 1000);
     if (vd.timer?.startedAt) {
-      push = Math.min(1.0, (now - vd.timer.startedAt) / duration);
+      push = Math.min(0.25, ((now - vd.timer.startedAt) / duration) * 0.25);
     } else if (vd.hopeStarActive) {
-      push = 0.25;
+      push = 0.12;
     }
 
     // Creative TV Broadcast Choreography during Về Đích:
     // - 0.0s -> 3.8s: Sweeping OTS behind contestant looking up at 16:9 LED screen (CAM 15)
-    // - 3.8s -> 8.5s: Hero front 3/4 contestant shot with gentle studio arc & push-in (CAM 17, closer if Hope Star active)
+    // - 3.8s -> 8.5s: Hero front 3/4 contestant shot centered safely above overlay (CAM 17)
     // - 8.5s -> 11.5s (for >= 14s questions): Tense cutaway to seated rivals watching buzzers (CAM 10)
     // - 11.5s -> 14.0s (for >= 16s questions): Brief MC observation reaction (CAM 3)
-    // - Remainder / final countdown: Dramatic tight push on contestant (CAM 17)
+    // - Remainder / final countdown: Contestant medium portrait (CAM 17)
     let cam = 15;
     if (elapsedSec >= 3.8 && elapsedSec < 8.5) {
       cam = 17;
@@ -323,7 +323,7 @@ export function evaluateVeDichCameraState(
       camAngle: cam,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: vd.hopeStarActive ? Math.max(0.32, push) : push,
+      pushInProgress: vd.hopeStarActive ? Math.max(0.15, push) : push,
     };
   }
 
@@ -610,9 +610,18 @@ export function useOlympiaCameraState(
       if (!aw.activeTier) {
         return { camAngle: 30, transitionMode: "CUT", isOverlayHidden: false, pushInProgress: 0 };
       }
-      const callStart = aw.startedAt || now;
+      const tierSeats = aw.tiers?.[aw.activeTier] ?? [];
+      const callStart =
+        tierSeats.reduce((maxT, sid) => Math.max(maxT, aw.seatWalkStartedAt?.[sid] ?? 0), 0) ||
+        aw.startedAt ||
+        now;
       const elapsedCall = Math.max(0, (now - callStart) / 1000);
-      const push = Math.min(1.0, elapsedCall / 2.0);
+      // Hold wide Victory Podium shot for the first 3.0s while the called tier walks onto their podium steps,
+      // then for Tier 1 ("first"), zoom into CAM 31 tightly framing the Champion's face & trophy.
+      if (aw.activeTier !== "first" || elapsedCall < 3.0) {
+        return { camAngle: 30, transitionMode: "CUT", isOverlayHidden: false, pushInProgress: 0 };
+      }
+      const push = Math.min(1.0, (elapsedCall - 3.0) / 1.8);
       const easedPush = push * push * (3 - 2 * push);
       return {
         camAngle: 31,

@@ -24,31 +24,31 @@ export function getVictoryPodiumSlotWorldPos(
 
   const { first, second, third } = awardsState.tiers;
 
-  // 1st place (Center step)
+  // 1st place (Center step, curved /-\ arc back at z = -0.64)
   if (first.includes(seatId)) {
     const idx = first.indexOf(seatId);
     const count = first.length;
     const xOffset = count > 1 ? (idx - (count - 1) / 2) * 0.45 : 0;
-    return [+(xOffset).toFixed(3), 0.70, -0.60];
+    return [+(xOffset).toFixed(3), 0.70, -0.64];
   }
 
-  // 2nd place (Left step)
+  // 2nd place (Left angled wing /, brought forward to z = -0.44)
   if (second.includes(seatId)) {
     const idx = second.indexOf(seatId);
     const count = second.length;
-    const xBase = -1.25;
+    const xBase = -1.26;
     const xOffset = count > 1 ? (idx - (count - 1) / 2) * 0.40 : 0;
-    return [+(xBase + xOffset).toFixed(3), 0.52, -0.60];
+    return [+(xBase + xOffset).toFixed(3), 0.52, -0.44];
   }
 
-  // 3rd place / Đồng Giải Ba (Right step)
+  // 3rd place / Đồng Giải Ba (Right angled wing \, brought forward to z = -0.44)
   if (third.includes(seatId)) {
     const idx = third.indexOf(seatId);
     const count = Math.max(1, third.length);
-    const xBase = 1.35;
+    const xBase = 1.32;
     const spacing = count > 2 ? 0.38 : 0.45;
     const xOffset = (idx - (count - 1) / 2) * spacing;
-    return [+(xBase + xOffset).toFixed(3), 0.38, -0.60];
+    return [+(xBase + xOffset).toFixed(3), 0.38, -0.44];
   }
 
   return [0, 0.22, -0.6];
@@ -100,10 +100,8 @@ function LaurelConfettiParticles({ active = false }: { active?: boolean }) {
     meshRef.current.instanceMatrix.needsUpdate = true;
   });
 
-  if (!active) return null;
-
   return (
-    <instancedMesh ref={meshRef} args={[undefined, undefined, count]} castShadow={false}>
+    <instancedMesh ref={meshRef} args={[undefined, undefined, count]} castShadow={false} visible={active}>
       <planeGeometry args={[1, 1]} />
       <meshStandardMaterial
         color="#fbbf24"
@@ -147,7 +145,7 @@ export function VictoryPodium3D({ awardsState, totalSeats = 4 }: VictoryPodium3D
   return (
     <group ref={rootRef} position={[0, -1.0, -0.6]} visible={false}>
       {/* ── 1. CENTER TIER: 1ST PLACE (QUÁN QUÂN) ── */}
-      <group position={[0, 0.24, 0]}>
+      <group position={[0, 0.24, -0.04]} rotation={[0, 0, 0]}>
         {/* Main Step Body: width 1.15m, height 0.48m, depth 0.95m */}
         <mesh position={[0, 0, 0]} castShadow receiveShadow>
           <boxGeometry args={[1.15, 0.48, 0.95]} />
@@ -188,8 +186,8 @@ export function VictoryPodium3D({ awardsState, totalSeats = 4 }: VictoryPodium3D
         </mesh>
       </group>
 
-      {/* ── 2. LEFT TIER: 2ND PLACE (GIẢI NHÌ) ── */}
-      <group position={[-1.25, 0.15, 0]}>
+      {/* ── 2. LEFT TIER: 2ND PLACE (GIẢI NHÌ) — Angled inward / ── */}
+      <group position={[-1.26, 0.15, 0.16]} rotation={[0, 0.22, 0]}>
         {/* Main Step Body: width 1.05m, height 0.30m, depth 0.90m */}
         <mesh position={[0, 0, 0]} castShadow receiveShadow>
           <boxGeometry args={[1.05, 0.30, 0.90]} />
@@ -219,8 +217,8 @@ export function VictoryPodium3D({ awardsState, totalSeats = 4 }: VictoryPodium3D
         </mesh>
       </group>
 
-      {/* ── 3. RIGHT TIER: 3RD PLACE / ĐỒNG GIẢI BA ── */}
-      <group position={[1.35, 0.08, 0]}>
+      {/* ── 3. RIGHT TIER: 3RD PLACE / ĐỒNG GIẢI BA — Angled inward \ ── */}
+      <group position={[1.32, 0.08, 0.16]} rotation={[0, -0.22, 0]}>
         {/* Main Step Body: width tier3Width, height 0.16m, depth 0.90m */}
         <mesh position={[0, 0, 0]} castShadow receiveShadow>
           <boxGeometry args={[tier3Width, 0.16, 0.90]} />
@@ -253,7 +251,7 @@ export function VictoryPodium3D({ awardsState, totalSeats = 4 }: VictoryPodium3D
       {/* ── 4. CONFETTI, TIER AURA RINGS & LAUREL HALO CELEBRATION EFFECTS ── */}
       {active && (awardsState?.revealedTiers?.length ?? 0) > 0 && (
         <>
-          <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <mesh position={[0, 0.02, -0.04]} rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.7, 0.92, 48]} />
             <meshBasicMaterial
               color="#fbbf24"
@@ -262,7 +260,7 @@ export function VictoryPodium3D({ awardsState, totalSeats = 4 }: VictoryPodium3D
               side={THREE.DoubleSide}
             />
           </mesh>
-          <mesh position={[-1.25, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <mesh position={[-1.26, 0.02, 0.16]} rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.58, 0.76, 40]} />
             <meshBasicMaterial
               color="#60a5fa"
@@ -271,7 +269,7 @@ export function VictoryPodium3D({ awardsState, totalSeats = 4 }: VictoryPodium3D
               side={THREE.DoubleSide}
             />
           </mesh>
-          <mesh position={[1.35, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+          <mesh position={[1.32, 0.02, 0.16]} rotation={[-Math.PI / 2, 0, 0]}>
             <ringGeometry args={[0.72, 0.92, 40]} />
             <meshBasicMaterial
               color="#38bdf8"
@@ -282,21 +280,19 @@ export function VictoryPodium3D({ awardsState, totalSeats = 4 }: VictoryPodium3D
           </mesh>
         </>
       )}
-      {laurelCrowned && (
-        <group position={[0, 2.35, 0]}>
-          <mesh rotation={[Math.PI / 2.4, 0, 0]}>
-            <torusGeometry args={[0.38, 0.028, 16, 48]} />
-            <meshStandardMaterial
-              color="#fde047"
-              emissive="#f59e0b"
-              emissiveIntensity={1.6}
-              metalness={0.92}
-              roughness={0.12}
-            />
-          </mesh>
-          <pointLight position={[0, 0.2, 0.3]} intensity={3.2} distance={5} color="#fde047" />
-        </group>
-      )}
+      <group position={[0, 2.06, -0.04]} visible={laurelCrowned}>
+        <mesh rotation={[Math.PI / 2.4, 0, 0]}>
+          <torusGeometry args={[0.38, 0.028, 16, 48]} />
+          <meshStandardMaterial
+            color="#fde047"
+            emissive="#f59e0b"
+            emissiveIntensity={1.6}
+            metalness={0.92}
+            roughness={0.12}
+          />
+        </mesh>
+      </group>
+      <pointLight position={[0, 2.55, 0.3]} intensity={laurelCrowned ? 3.0 : 0} distance={5} color="#fde047" />
       <LaurelConfettiParticles active={laurelCrowned || (active && (awardsState?.revealedTiers?.length ?? 0) > 0)} />
     </group>
   );

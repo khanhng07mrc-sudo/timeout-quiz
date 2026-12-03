@@ -35,22 +35,28 @@ def draw_gradient_bg(img: Image.Image, top_rgb=(7, 22, 54), bot_rgb=(13, 56, 118
         b = int(top_rgb[2] * (1 - t) + bot_rgb[2] * t)
         draw.line([(0, y), (W, y)], fill=(r, g, b))
     for x in range(0, W, 64):
-        draw.line([(x, 0), (x, H)], fill=(26, 86, 158), width=1)
+        draw.line([(x, 0), (x, H)], fill=(24, 78, 146), width=1)
     for y in range(0, H, 64):
-        draw.line([(0, y), (W, y)], fill=(26, 86, 158), width=1)
+        draw.line([(0, y), (W, y)], fill=(24, 78, 146), width=1)
     return draw
 
 
 def draw_header(draw: ImageDraw.ImageDraw, badge: str, title: str, accent=(56, 232, 255)):
     f_badge = load_font(22, bold=True)
-    f_title = load_font(34, bold=True)
-    draw.rounded_rectangle([44, 30, 360, 76], radius=14, fill=(14, 48, 98), outline=accent, width=2)
-    draw.text((64, 40), badge, font=f_badge, fill=accent)
-    draw.text((385, 34), title, font=f_title, fill=(245, 250, 255))
-    draw.line([(44, 92), (W - 44, 92)], fill=accent, width=3)
+    f_title = load_font(30, bold=True)
+    draw.rounded_rectangle([44, 28, 310, 74], radius=14, fill=(14, 48, 98), outline=accent, width=2)
+    draw.text((64, 38), badge, font=f_badge, fill=accent)
+    # Fit title cleanly within remaining width
+    max_title_w = W - 380
+    size = 30
+    while size > 20 and draw.textlength(title, font=f_title) > max_title_w:
+        size -= 2
+        f_title = load_font(size, bold=True)
+    draw.text((334, 36), title, font=f_title, fill=(245, 250, 255))
+    draw.line([(44, 90), (W - 44, 90)], fill=accent, width=3)
 
 
-def draw_wrapped(draw: ImageDraw.ImageDraw, text: str, x: int, y: int, max_w: int, font: ImageFont.FreeTypeFont, fill=(240, 248, 255), line_h: int = 38):
+def draw_wrapped(draw: ImageDraw.ImageDraw, text: str, x: int, y: int, max_w: int, font: ImageFont.FreeTypeFont, fill=(240, 248, 255), line_h: int = 34):
     words = text.split()
     lines = []
     cur = ""
@@ -70,40 +76,46 @@ def draw_wrapped(draw: ImageDraw.ImageDraw, text: str, x: int, y: int, max_w: in
 
 
 def make_mrc_vcnv_mystery():
+    """Pure visual illustration for THỊ TRƯỜNG — zero text or letters."""
     img = Image.new("RGB", (W, H))
-    draw = draw_gradient_bg(img, (8, 24, 62), (16, 74, 138))
-    draw_header(draw, "VCNV · MRC FTU", "BIỂU ĐỒ HÀNH VI & THẤU HIỂU KHÁCH HÀNG", (56, 232, 255))
+    draw = draw_gradient_bg(img, (8, 26, 66), (16, 78, 148))
 
-    draw.rounded_rectangle([90, 130, 720, 620], radius=24, fill=(12, 34, 78), outline=(56, 232, 255), width=3)
-    bars = [150, 230, 195, 310, 275, 360]
+    # Left visual: Market supply-demand & growth chart + globe network
+    draw.rounded_rectangle([72, 72, 620, 648], radius=28, fill=(12, 38, 86), outline=(56, 232, 255), width=3)
+    # Rising bar chart
+    bars = [130, 210, 175, 290, 250, 345]
     colors = [(56, 189, 248), (34, 211, 238), (56, 189, 248), (250, 204, 21), (34, 211, 238), (52, 211, 153)]
     for i, bh in enumerate(bars):
-        bx = 140 + i * 88
-        by = 540 - bh
-        draw.rounded_rectangle([bx, by, bx + 56, 540], radius=8, fill=colors[i])
-    pts = [(168 + i * 88, 540 - bh - 28) for i, bh in enumerate(bars)]
+        bx = 122 + i * 76
+        by = 560 - bh
+        draw.rounded_rectangle([bx, by, bx + 48, 560], radius=8, fill=colors[i])
+    pts = [(146 + i * 76, 560 - bh - 26) for i, bh in enumerate(bars)]
     draw.line(pts, fill=(250, 204, 21), width=5)
     for px, py in pts:
         draw.ellipse([px - 8, py - 8, px + 8, py + 8], fill=(255, 255, 255), outline=(250, 204, 21), width=3)
 
-    draw.rounded_rectangle([760, 130, 1190, 620], radius=24, fill=(15, 42, 92), outline=(250, 204, 21), width=3)
-    cx, cy = 975, 340
-    draw.ellipse([cx - 115, cy - 115, cx + 115, cy + 115], fill=(22, 65, 130), outline=(56, 232, 255), width=8)
-    draw.line([(cx + 80, cy + 80), (cx + 165, cy + 165)], fill=(56, 232, 255), width=18)
-    draw.ellipse([cx - 46, cy - 62, cx + 46, cy + 30], fill=(250, 204, 21))
-    draw.rectangle([cx - 22, cy + 25, cx + 22, cy + 56], fill=(226, 232, 240))
-    for ang in range(0, 360, 45):
-        rad = math.radians(ang)
-        x1, y1 = cx + int(62 * math.cos(rad)), cy - 16 + int(62 * math.sin(rad))
-        x2, y2 = cx + int(85 * math.cos(rad)), cy - 16 + int(85 * math.sin(rad))
-        draw.line([(x1, y1), (x2, y2)], fill=(253, 224, 71), width=4)
+    # Right visual: Stylized Shopping Cart + Globe / Magnifying Glass (zero text)
+    draw.rounded_rectangle([660, 72, 1208, 648], radius=28, fill=(15, 44, 98), outline=(250, 204, 21), width=3)
+    # Globe circle top-right
+    gx, gy, gr = 934, 250, 118
+    draw.ellipse([gx - gr, gy - gr, gx + gr, gy + gr], fill=(20, 68, 138), outline=(56, 232, 255), width=5)
+    draw.arc([gx - 58, gy - gr, gx + 58, gy + gr], 0, 360, fill=(56, 232, 255), width=3)
+    draw.line([(gx - gr, gy), (gx + gr, gy)], fill=(56, 232, 255), width=3)
+    draw.line([(gx - 95, gy - 55), (gx + 95, gy - 55)], fill=(56, 232, 255), width=2)
+    draw.line([(gx - 95, gy + 55), (gx + 95, gy + 55)], fill=(56, 232, 255), width=2)
 
-    f_sub = load_font(26, bold=True)
-    draw.text((825, 535), "KHÁM PHÁ SỰ THẬT NGẦM HIỂU", font=f_sub, fill=(253, 224, 71))
+    # Shopping cart silhouette bottom-right
+    cx, cy = 934, 495
+    draw.polygon([(cx - 110, cy - 65), (cx + 100, cy - 65), (cx + 76, cy + 25), (cx - 82, cy + 25)], outline=(250, 204, 21), fill=(26, 78, 152))
+    draw.line([(cx - 145, cy - 95), (cx - 110, cy - 65)], fill=(250, 204, 21), width=10)
+    draw.ellipse([cx - 72, cy + 40, cx - 34, cy + 78], fill=(250, 204, 21))
+    draw.ellipse([cx + 42, cy + 40, cx + 80, cy + 78], fill=(250, 204, 21))
+
     img.save(MRC_DIR / "vcnv_mystery.png")
 
 
 def make_mrc_tt_q1():
+    """Q1 (20s): Quick calculation / pattern question (no MRC FTU text)."""
     for is_ans in (False, True):
         img = Image.new("RGB", (W, H))
         draw = draw_gradient_bg(img, (8, 22, 54), (16, 62, 120))
@@ -132,41 +144,16 @@ def make_mrc_tt_q1():
         if is_ans:
             f_exp = load_font(24, bold=True)
             draw.rounded_rectangle([70, 648, W - 70, 702], radius=12, fill=(10, 82, 62), outline=(52, 211, 153), width=2)
-            draw.text((96, 660), "ĐÁP ÁN: 22.5  |  Quy luật: (Mua hàng / Tiếp cận) × 50 = Tỷ lệ (%) ÷ 2", font=f_exp, fill=(255, 255, 255))
+            draw.text((96, 660), "ĐÁP ÁN: 22.5  |  Quy luật: (Mua hàng / Tiếp cận) × 50", font=f_exp, fill=(255, 255, 255))
         img.save(MRC_DIR / ("tt_q1_ans.png" if is_ans else "tt_q1.png"))
 
 
 def make_mrc_tt_q2():
-    for is_ans in (False, True):
-        img = Image.new("RGB", (W, H))
-        draw = draw_gradient_bg(img, (10, 26, 66), (20, 66, 130))
-        draw_header(draw, "TĂNG TỐC · CÂU 2", "NHẬN DIỆN TỔ CHỨC NGHIÊN CỨU THỊ TRƯỜNG SINH VIÊN", (250, 204, 21))
-        f_title = load_font(26, bold=True)
-        f_body = load_font(24, bold=False)
-        clues = [
-            ("DỮ KIỆN 1", "Thành lập năm 2012 tại Trường Đại học Ngoại thương (FTU) Hà Nội."),
-            ("DỮ KIỆN 2", "Trực thuộc CLB chuyên môn định hướng Nghiên cứu Thị trường & Phân tích dữ liệu."),
-            ("DỮ KIỆN 3", "Sở hữu fanpage mrc.ftu, tổ chức chuỗi talkshow, training và hợp tác dự án doanh nghiệp."),
-            ("DỮ KIỆN 4", "Tên viết tắt tiếng Anh gồm 3 chữ cái: Market Research Club."),
-        ]
-        for idx, (label, text) in enumerate(clues):
-            y0 = 122 + idx * 124
-            draw.rounded_rectangle([64, y0, W - 64, y0 + 106], radius=16, fill=(16, 46, 98), outline=(56, 232, 255), width=2)
-            draw.text((90, y0 + 14), label, font=f_title, fill=(250, 204, 21))
-            draw_wrapped(draw, text, 90, y0 + 50, W - 190, f_body, fill=(242, 248, 255), line_h=30)
-
-        if is_ans:
-            f_ans = load_font(30, bold=True)
-            draw.rounded_rectangle([64, 626, W - 64, 696], radius=14, fill=(10, 82, 62), outline=(52, 211, 153), width=3)
-            draw.text((95, 644), "ĐÁP ÁN: MRC FTU (CLB Nhà nghiên cứu Thị trường ĐH Ngoại thương)", font=f_ans, fill=(255, 255, 255))
-        img.save(MRC_DIR / ("tt_q2_ans.png" if is_ans else "tt_q2.png"))
-
-
-def make_mrc_tt_q3():
+    """Q2 (30s): Arrange 6 steps of Market Research Process."""
     for is_ans in (False, True):
         img = Image.new("RGB", (W, H))
         draw = draw_gradient_bg(img, (8, 24, 58), (18, 60, 122))
-        draw_header(draw, "TĂNG TỐC · CÂU 3", "SẮP XẾP QUY TRÌNH NGHIÊN CỨU THỊ TRƯỜNG (6 BƯỚC)", (56, 232, 255))
+        draw_header(draw, "TĂNG TỐC · CÂU 2", "SẮP XẾP QUY TRÌNH NGHIÊN CỨU THỊ TRƯỜNG", (56, 232, 255))
         f_num = load_font(34, bold=True)
         f_txt = load_font(24, bold=True)
         items_scrambled = [
@@ -174,7 +161,7 @@ def make_mrc_tt_q3():
             ("2", "Xác định vấn đề và mục tiêu nghiên cứu"),
             ("3", "Báo cáo kết quả và đề xuất giải pháp"),
             ("4", "Thiết kế bảng hỏi và kế hoạch chọn mẫu"),
-            ("5", "Phân tích dữ liệu và tìm kiếm Insight"),
+            ("5", "Phân tích dữ liệu và tìm kiếm thông tin giá trị"),
             ("6", "Làm sạch, mã hóa và xử lý dữ liệu thô"),
         ]
         items_sorted = [
@@ -182,7 +169,7 @@ def make_mrc_tt_q3():
             ("4", "Bước 2: Thiết kế bảng hỏi và kế hoạch chọn mẫu"),
             ("1", "Bước 3: Thu thập dữ liệu sơ cấp & thứ cấp"),
             ("6", "Bước 4: Làm sạch, mã hóa và xử lý dữ liệu thô"),
-            ("5", "Bước 5: Phân tích dữ liệu và tìm kiếm Insight"),
+            ("5", "Bước 5: Phân tích dữ liệu và tìm kiếm thông tin giá trị"),
             ("3", "Bước 6: Báo cáo kết quả và đề xuất giải pháp"),
         ]
         items = items_sorted if is_ans else items_scrambled
@@ -198,37 +185,83 @@ def make_mrc_tt_q3():
         if is_ans:
             f_ans = load_font(28, bold=True)
             draw.text((74, 656), "THỨ TỰ ĐÚNG: 2 - 4 - 1 - 6 - 5 - 3", font=f_ans, fill=(52, 211, 153))
+        img.save(MRC_DIR / ("tt_q2_ans.png" if is_ans else "tt_q2.png"))
+
+
+def make_mrc_tt_q3():
+    """Q3 (30s): Logic / Data deduction question (Philip Kotler — zero MRC FTU text)."""
+    for is_ans in (False, True):
+        img = Image.new("RGB", (W, H))
+        draw = draw_gradient_bg(img, (10, 26, 66), (20, 66, 130))
+        draw_header(draw, "TĂNG TỐC · CÂU 3", "SUY LUẬN LOGIC: HỌC GIẢ KINH ĐIỂN MARKETING", (250, 204, 21))
+        f_title = load_font(26, bold=True)
+        f_body = load_font(24, bold=False)
+        clues = [
+            ("DỮ KIỆN 1", "Giáo sư người Mỹ sinh năm 1931 tại Chicago, giảng dạy lâu năm tại Trường Kellogg."),
+            ("DỮ KIỆN 2", "Tác giả cuốn sách giáo khoa kinh điển 'Marketing Management' được dịch ra nhiều thứ tiếng."),
+            ("DỮ KIỆN 3", "Góp phần hệ thống hóa mô hình STP và phổ biến rộng rãi mô hình 4P trong tiếp thị."),
+            ("DỮ KIỆN 4", "Được giới học thuật và doanh nghiệp toàn cầu tôn vinh là 'Cha đẻ của Marketing hiện đại'."),
+        ]
+        for idx, (label, text) in enumerate(clues):
+            y0 = 122 + idx * 124
+            draw.rounded_rectangle([64, y0, W - 64, y0 + 106], radius=16, fill=(16, 46, 98), outline=(56, 232, 255), width=2)
+            draw.text((90, y0 + 14), label, font=f_title, fill=(250, 204, 21))
+            draw_wrapped(draw, text, 90, y0 + 50, W - 190, f_body, fill=(242, 248, 255), line_h=30)
+
+        if is_ans:
+            f_ans = load_font(30, bold=True)
+            draw.rounded_rectangle([64, 626, W - 64, 696], radius=14, fill=(10, 82, 62), outline=(52, 211, 153), width=3)
+            draw.text((95, 644), "ĐÁP ÁN: PHILIP KOTLER", font=f_ans, fill=(255, 255, 255))
         img.save(MRC_DIR / ("tt_q3_ans.png" if is_ans else "tt_q3.png"))
 
 
 def make_qlh_vcnv_mystery():
+    """Pure visual illustration for QUẢN TRỊ — zero text or letters."""
     img = Image.new("RGB", (W, H))
     draw = draw_gradient_bg(img, (10, 24, 58), (18, 68, 128))
-    draw_header(draw, "VCNV · QUẢN LÝ HỌC", "HỆ THỐNG BỐN CHỨC NĂNG CỐT LÕI CỦA TỔ CHỨC", (56, 232, 255))
 
-    cx, cy = W // 2, 405
-    draw.ellipse([cx - 110, cy - 110, cx + 110, cy + 110], fill=(250, 204, 21), outline=(255, 255, 255), width=4)
-    f_center = load_font(30, bold=True)
-    draw.text((cx - 72, cy - 18), "MỤC TIÊU", font=f_center, fill=(12, 26, 56))
+    cx, cy = W // 2, H // 2
+    # Outer ring connecting 4 colored quadrants
+    draw.ellipse([cx - 235, cy - 235, cx + 235, cy + 235], outline=(56, 232, 255), width=6)
 
-    nodes = [
-        (cx - 330, cy - 170, "HOẠCH ĐỊNH", "Định hướng & kế hoạch", (56, 189, 248)),
-        (cx + 120, cy - 170, "TỔ CHỨC", "Cơ cấu & phân quyền", (52, 211, 153)),
-        (cx - 330, cy + 60, "LÃNH ĐẠO", "Động viên & truyền cảm hứng", (251, 146, 60)),
-        (cx + 120, cy + 60, "KIỂM SOÁT", "Đo lường & điều chỉnh", (167, 139, 250)),
-    ]
-    f_node = load_font(26, bold=True)
-    f_sub = load_font(20, bold=False)
-    for nx, ny, title, sub, col in nodes:
-        draw.rounded_rectangle([nx, ny, nx + 240, ny + 110], radius=18, fill=(15, 42, 92), outline=col, width=4)
-        draw.text((nx + 24, ny + 22), title, font=f_node, fill=col)
-        draw.text((nx + 24, ny + 62), sub, font=f_sub, fill=(235, 245, 255))
+    # Center target / compass core
+    draw.ellipse([cx - 96, cy - 96, cx + 96, cy + 96], fill=(250, 204, 21), outline=(255, 255, 255), width=5)
+    draw.ellipse([cx - 50, cy - 50, cx + 50, cy + 50], fill=(15, 42, 92), outline=(255, 255, 255), width=3)
+    draw.ellipse([cx - 18, cy - 18, cx + 18, cy + 18], fill=(56, 232, 255))
 
-    draw.arc([cx - 210, cy - 210, cx + 210, cy + 210], start=0, end=360, fill=(56, 232, 255), width=4)
+    # 4 symbolic visual nodes (no text): Planning calendar, Org chart, Leadership star, Control gauge
+    # Top-left: Org Hierarchy icon
+    lx, ty = cx - 350, cy - 185
+    draw.rounded_rectangle([lx, ty, lx + 190, ty + 140], radius=22, fill=(15, 42, 92), outline=(56, 189, 248), width=4)
+    draw.rectangle([lx + 75, ty + 24, lx + 115, ty + 52], fill=(56, 189, 248))
+    draw.line([(lx + 95, ty + 52), (lx + 95, ty + 74), (lx + 45, ty + 74), (lx + 145, ty + 74)], fill=(56, 189, 248), width=4)
+    draw.rectangle([lx + 28, ty + 78, lx + 64, ty + 108], fill=(56, 189, 248))
+    draw.rectangle([lx + 126, ty + 78, lx + 162, ty + 108], fill=(56, 189, 248))
+
+    # Top-right: Gear icon
+    rx = cx + 160
+    draw.rounded_rectangle([rx, ty, rx + 190, ty + 140], radius=22, fill=(15, 42, 92), outline=(52, 211, 153), width=4)
+    gx, gy = rx + 95, ty + 70
+    draw.ellipse([gx - 38, gy - 38, gx + 38, gy + 38], outline=(52, 211, 153), width=10)
+    draw.ellipse([gx - 14, gy - 14, gx + 14, gy + 14], fill=(52, 211, 153))
+
+    # Bottom-left: Leadership crown/star icon
+    by = cy + 45
+    draw.rounded_rectangle([lx, by, lx + 190, by + 140], radius=22, fill=(15, 42, 92), outline=(251, 146, 60), width=4)
+    sx, sy = lx + 95, by + 72
+    draw.polygon([(sx, sy - 42), (sx + 14, sy - 12), (sx + 46, sy - 10), (sx + 20, sy + 12), (sx + 28, sy + 42), (sx, sy + 24), (sx - 28, sy + 42), (sx - 20, sy + 12), (sx - 46, sy - 10), (sx - 14, sy - 12)], fill=(251, 146, 60))
+
+    # Bottom-right: Checkmark shield icon
+    draw.rounded_rectangle([rx, by, rx + 190, by + 140], radius=22, fill=(15, 42, 92), outline=(167, 139, 250), width=4)
+    kx, ky = rx + 95, by + 72
+    draw.ellipse([kx - 40, ky - 40, kx + 40, ky + 40], outline=(167, 139, 250), width=6)
+    draw.line([(kx - 18, ky), (kx - 4, ky + 16), (kx + 22, ky - 16)], fill=(167, 139, 250), width=7)
+
     img.save(QLH_DIR / "vcnv_mystery.png")
 
 
 def make_qlh_tt_q1():
+    """Q1 (20s): Quick calculation / Robert Katz skill matrix."""
     for is_ans in (False, True):
         img = Image.new("RGB", (W, H))
         draw = draw_gradient_bg(img, (8, 22, 54), (16, 62, 120))
@@ -260,35 +293,11 @@ def make_qlh_tt_q1():
 
 
 def make_qlh_tt_q2():
-    for is_ans in (False, True):
-        img = Image.new("RGB", (W, H))
-        draw = draw_gradient_bg(img, (10, 26, 66), (20, 66, 130))
-        draw_header(draw, "TĂNG TỐC · CÂU 2", "NHÂN VẬT KINH ĐIỂN TRONG LỊCH SỬ QUẢN TRỊ", (250, 204, 21))
-        f_title = load_font(26, bold=True)
-        f_body = load_font(24, bold=False)
-        clues = [
-            ("DỮ KIỆN 1", "Kỹ sư cơ khí người Mỹ (1856–1915), khởi xướng phong trào Quản trị khoa học."),
-            ("DỮ KIỆN 2", "Nổi tiếng với phương pháp nghiên cứu thời gian và động tác (Time & Motion Study)."),
-            ("DỮ KIỆN 3", "Đề xuất trả lương theo sản phẩm và chuyên môn hóa thao tác lao động."),
-            ("DỮ KIỆN 4", "Tác giả cuốn 'Các nguyên lý quản trị khoa học' (1911) - tên thường gọi: F. Taylor."),
-        ]
-        for idx, (label, text) in enumerate(clues):
-            y0 = 122 + idx * 124
-            draw.rounded_rectangle([64, y0, W - 64, y0 + 106], radius=16, fill=(16, 46, 98), outline=(56, 232, 255), width=2)
-            draw.text((90, y0 + 14), label, font=f_title, fill=(250, 204, 21))
-            draw_wrapped(draw, text, 90, y0 + 50, W - 190, f_body, fill=(242, 248, 255), line_h=30)
-        if is_ans:
-            f_ans = load_font(30, bold=True)
-            draw.rounded_rectangle([64, 626, W - 64, 696], radius=14, fill=(10, 82, 62), outline=(52, 211, 153), width=3)
-            draw.text((95, 644), "ĐÁP ÁN: FREDERICK WINSLOW TAYLOR (Cha đẻ Quản trị khoa học)", font=f_ans, fill=(255, 255, 255))
-        img.save(QLH_DIR / ("tt_q2_ans.png" if is_ans else "tt_q2.png"))
-
-
-def make_qlh_tt_q3():
+    """Q2 (30s): Arrange 6 steps of Management Decision Process."""
     for is_ans in (False, True):
         img = Image.new("RGB", (W, H))
         draw = draw_gradient_bg(img, (8, 24, 58), (18, 60, 122))
-        draw_header(draw, "TĂNG TỐC · CÂU 3", "SẮP XẾP QUY TRÌNH RA QUYẾT ĐỊNH QUẢN TRỊ (6 BƯỚC)", (56, 232, 255))
+        draw_header(draw, "TĂNG TỐC · CÂU 2", "SẮP XẾP QUY TRÌNH RA QUYẾT ĐỊNH QUẢN LÝ", (56, 232, 255))
         f_num = load_font(34, bold=True)
         f_txt = load_font(24, bold=True)
         items_scrambled = [
@@ -319,6 +328,32 @@ def make_qlh_tt_q3():
         if is_ans:
             f_ans = load_font(28, bold=True)
             draw.text((74, 656), "THỨ TỰ ĐÚNG: 2 - 4 - 1 - 6 - 5 - 3", font=f_ans, fill=(52, 211, 153))
+        img.save(QLH_DIR / ("tt_q2_ans.png" if is_ans else "tt_q2.png"))
+
+
+def make_qlh_tt_q3():
+    """Q3 (30s): Logic / Data deduction question (Frederick Taylor)."""
+    for is_ans in (False, True):
+        img = Image.new("RGB", (W, H))
+        draw = draw_gradient_bg(img, (10, 26, 66), (20, 66, 130))
+        draw_header(draw, "TĂNG TỐC · CÂU 3", "SUY LUẬN LOGIC: NHÀ QUẢN TRỊ KINH ĐIỂN", (250, 204, 21))
+        f_title = load_font(26, bold=True)
+        f_body = load_font(24, bold=False)
+        clues = [
+            ("DỮ KIỆN 1", "Kỹ sư cơ khí người Mỹ (1856–1915), khởi xướng phong trào Quản trị khoa học."),
+            ("DỮ KIỆN 2", "Nổi tiếng với phương pháp nghiên cứu thời gian và động tác (Time & Motion Study)."),
+            ("DỮ KIỆN 3", "Đề xuất trả lương theo sản phẩm và chuyên môn hóa thao tác lao động."),
+            ("DỮ KIỆN 4", "Tác giả cuốn 'Các nguyên lý quản trị khoa học' (1911)."),
+        ]
+        for idx, (label, text) in enumerate(clues):
+            y0 = 122 + idx * 124
+            draw.rounded_rectangle([64, y0, W - 64, y0 + 106], radius=16, fill=(16, 46, 98), outline=(56, 232, 255), width=2)
+            draw.text((90, y0 + 14), label, font=f_title, fill=(250, 204, 21))
+            draw_wrapped(draw, text, 90, y0 + 50, W - 190, f_body, fill=(242, 248, 255), line_h=30)
+        if is_ans:
+            f_ans = load_font(30, bold=True)
+            draw.rounded_rectangle([64, 626, W - 64, 696], radius=14, fill=(10, 82, 62), outline=(52, 211, 153), width=3)
+            draw.text((95, 644), "ĐÁP ÁN: FREDERICK WINSLOW TAYLOR", font=f_ans, fill=(255, 255, 255))
         img.save(QLH_DIR / ("tt_q3_ans.png" if is_ans else "tt_q3.png"))
 
 
@@ -378,7 +413,7 @@ def main():
         "Là một phương pháp nghiên cứu định tính kinh điển trong Nghiên cứu thị trường.",
         "Thường quy tụ từ 6 đến 10 người tham gia có đặc điểm phù hợp với nhóm khách hàng mục tiêu.",
         "Buổi thảo luận được dẫn dắt bởi một Điều phối viên (Moderator) theo kịch bản bán cấu trúc.",
-        "Mục tiêu là khai thác thái độ, động cơ, cảm xúc và phản ứng tương tác nhóm về sản phẩm/chiến dịch.",
+        "Mục tiêu là khai thác thái độ, động cơ, cảm xúc và phản ứng tương tác nhóm về sản phẩm.",
     ]
     for dur in (30, 40):
         build_clue_video(
@@ -410,7 +445,7 @@ def main():
             dur,
             "qlh_q4",
         )
-    print("ALL MEDIA GENERATED SUCCESSFULLY!")
+    print("ALL MEDIA REGENERATED SUCCESSFULLY!")
 
 
 if __name__ == "__main__":

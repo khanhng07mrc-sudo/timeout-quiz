@@ -264,7 +264,7 @@ export const HostConsole = React.memo(function HostConsole({
 
   // Dual Dispatcher for TTS commands: Socket + window.postMessage
   const dispatchTtsCommand = useCallback(
-    (command: "pause" | "resume" | "skip" | "stop" | "reread_question" | "set_volume", extra: Record<string, unknown> = {}) => {
+    (command: "pause" | "resume" | "skip" | "advance" | "stop" | "reread_question" | "set_volume", extra: Record<string, unknown> = {}) => {
       // 1. Socket emit to remote display
       call("tts:command", { command, action: command === "skip" ? "stop" : command === "pause" || command === "resume" ? "custom" : command, ...extra });
       // 2. PostMessage to local iframe displays (PiP and Sandbox)
@@ -274,6 +274,7 @@ export const HostConsole = React.memo(function HostConsole({
             pause: "TTS_PAUSE",
             resume: "TTS_RESUME",
             skip: "TTS_SKIP",
+            advance: "TTS_ADVANCE",
             stop: "TTS_STOP",
             reread_question: "TTS_REPLAY",
             set_volume: "TTS_VOLUME",
@@ -399,9 +400,6 @@ export const HostConsole = React.memo(function HostConsole({
         } else if (canStartScoreSummary(state)) {
           call("summary:start");
         }
-      } else if (e.key === "h" || e.key === "H") {
-        e.preventDefault();
-        call("studio:toggle");
       } else if (e.key === "n" || e.key === "N") {
         e.preventDefault();
         if (state?.currentRound === "khoiDong") {
@@ -940,18 +938,18 @@ export const HostConsole = React.memo(function HostConsole({
             type="button"
             onClick={() => {
               setTtsPaused(false);
-              dispatchTtsCommand("skip");
+              dispatchTtsCommand("advance");
             }}
             disabled={!ttsActive}
             className={`rounded px-2 py-0.5 font-bold cursor-pointer border transition flex items-center gap-1 ${
               ttsActive
-                ? "bg-rose-500/20 border-rose-400/50 text-rose-200 hover:bg-rose-500/30"
+                ? "bg-sky-500/20 border-sky-400/50 text-sky-200 hover:bg-sky-500/30"
                 : "bg-white/5 border-white/10 text-slate-500 cursor-not-allowed"
             }`}
-            title="Bỏ qua phần đọc của MC hiện tại (dừng đọc ngay lập tức)"
+            title="Chuyển tiếp sang lời thoại MC kế tiếp (kết thúc câu hiện tại và đọc ngay lời tiếp theo)"
           >
             <span>⏭️</span>
-            <span>Bỏ qua</span>
+            <span>Chuyển tiếp</span>
           </button>
 
           <button
@@ -2569,6 +2567,23 @@ export const HostConsole = React.memo(function HostConsole({
                                   </div>
 
                                   <div className="flex items-center gap-1 shrink-0">
+                                    {s.name && (() => {
+                                      const effG = s.gender ?? (s.id % 2 === 0 ? "female" : "male");
+                                      return (
+                                        <button
+                                          type="button"
+                                          onClick={() => call("seat:setGender", { seat: s.id, gender: effG === "female" ? "male" : "female" })}
+                                          className={`py-0.5 px-1.5 rounded-md text-[10px] font-bold border transition cursor-pointer whitespace-nowrap ${
+                                            effG === "female"
+                                              ? "bg-pink-500/20 border-pink-400/40 text-pink-200 hover:bg-pink-500/35"
+                                              : "bg-sky-500/20 border-sky-400/40 text-sky-200 hover:bg-sky-500/35"
+                                          }`}
+                                          title="Đổi mẫu nhân vật 3D (Nam / Nữ)"
+                                        >
+                                          {effG === "female" ? "♀ Nữ" : "♂ Nam"}
+                                        </button>
+                                      );
+                                    })()}
                                     <button
                                       type="button"
                                       onClick={() => {

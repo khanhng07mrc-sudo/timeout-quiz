@@ -393,7 +393,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
   const activeTeamIdRef = useRef<string>("");
   const initialTeamOrderRef = useRef<string[]>([]);
   // Customizable Sandbox Teams (2 to 8 teams)
-  const [sandboxCustomTeams, setSandboxCustomTeams] = useState<Array<{ name: string; color: string }>>(() => {
+  const [sandboxCustomTeams, setSandboxCustomTeams] = useState<Array<{ name: string; color: string; gender?: "male" | "female" }>>(() => {
     try {
       if (typeof window !== "undefined") {
         const saved = localStorage.getItem("sandbox_custom_teams");
@@ -404,10 +404,10 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       }
     } catch {}
     return [
-      { name: "Thí sinh 1", color: "#38bdf8" },
-      { name: "Thí sinh 2", color: "#38bdf8" },
-      { name: "Thí sinh 3", color: "#38bdf8" },
-      { name: "Thí sinh 4", color: "#38bdf8" },
+      { name: "Thí sinh 1", color: "#38bdf8", gender: "female" },
+      { name: "Thí sinh 2", color: "#38bdf8", gender: "male" },
+      { name: "Thí sinh 3", color: "#38bdf8", gender: "female" },
+      { name: "Thí sinh 4", color: "#38bdf8", gender: "male" },
     ];
   });
 
@@ -420,6 +420,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
         updated.push({
           name: `Thí sinh ${i + 1}`,
           color: palette[i % palette.length],
+          gender: i % 2 === 0 ? "female" : "male",
         });
       }
     } else if (clamped < updated.length) {
@@ -436,6 +437,18 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
     const updated = [...sandboxCustomTeams];
     if (updated[index]) {
       updated[index] = { ...updated[index], name: newName };
+      setSandboxCustomTeams(updated);
+      try {
+        localStorage.setItem("sandbox_custom_teams", JSON.stringify(updated));
+      } catch {}
+    }
+  };
+
+  const handleToggleSandboxTeamGender = (index: number) => {
+    const updated = [...sandboxCustomTeams];
+    if (updated[index]) {
+      const curGender = updated[index].gender ?? (index % 2 === 0 ? "female" : "male");
+      updated[index] = { ...updated[index], gender: curGender === "female" ? "male" : "female" };
       setSandboxCustomTeams(updated);
       try {
         localStorage.setItem("sandbox_custom_teams", JSON.stringify(updated));
@@ -11842,23 +11855,40 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
 
             {/* Editable Team Names List */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-              {sandboxCustomTeams.map((team, idx) => (
-                <div key={idx} className="flex items-center gap-2 p-2 rounded-xl bg-black/40 border border-white/10">
+              {sandboxCustomTeams.map((team, idx) => {
+                const effGender = team.gender ?? (idx % 2 === 0 ? "female" : "male");
+                return (
+                <div key={idx} className="flex items-center gap-1.5 p-2 rounded-xl bg-black/40 border border-white/10">
                   <span className="w-3 h-3 rounded-full shrink-0 shadow-sm" style={{ backgroundColor: team.color }} />
                   <input
                     type="text"
                     value={team.name}
                     onChange={(e) => handleUpdateSandboxTeamName(idx, e.target.value)}
-                    className="flex-1 bg-transparent text-xs font-bold text-white focus:outline-none focus:ring-1 focus:ring-purple-400 rounded px-1"
+                    className="flex-1 min-w-0 bg-transparent text-xs font-bold text-white focus:outline-none focus:ring-1 focus:ring-purple-400 rounded px-1"
                     placeholder={`Đội ${idx + 1}`}
                   />
+                  {effectiveActiveMode === "OLYMPIA" && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSandboxTeamGender(idx)}
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded border shrink-0 cursor-pointer transition ${
+                        effGender === "female"
+                          ? "bg-pink-500/20 border-pink-400/50 text-pink-200 hover:bg-pink-500/35"
+                          : "bg-sky-500/20 border-sky-400/50 text-sky-200 hover:bg-sky-500/35"
+                      }`}
+                      title="Đổi giới tính mẫu 3D thí sinh (Nam / Nữ)"
+                    >
+                      {effGender === "female" ? "♀ Nữ" : "♂ Nam"}
+                    </button>
+                  )}
                   {idx === 0 ? (
                     <span className="text-[9px] font-bold text-cyan-300 px-1 py-0.5 rounded bg-cyan-500/20 shrink-0">Bạn</span>
                   ) : (
                     <span className="text-[9px] font-bold text-purple-300 px-1 py-0.5 rounded bg-purple-500/20 shrink-0">Bot</span>
                   )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -14995,17 +15025,34 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                         </div>
 
                         <div className="grid grid-cols-2 gap-1.5 pt-1 max-h-36 overflow-y-auto no-scrollbar">
-                          {sandboxCustomTeams.map((team, idx) => (
+                          {sandboxCustomTeams.map((team, idx) => {
+                            const effGender = team.gender ?? (idx % 2 === 0 ? "female" : "male");
+                            return (
                             <div key={idx} className="flex items-center gap-1.5 p-1 rounded-lg bg-black/40 border border-white/10">
                               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: team.color }} />
                               <input
                                 type="text"
                                 value={team.name}
                                 onChange={(e) => handleUpdateSandboxTeamName(idx, e.target.value)}
-                                className="flex-1 bg-transparent text-[10px] font-bold text-white focus:outline-none"
+                                className="flex-1 min-w-0 bg-transparent text-[10px] font-bold text-white focus:outline-none"
                               />
+                              {effectiveActiveMode === "OLYMPIA" && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleSandboxTeamGender(idx)}
+                                  className={`text-[9px] font-bold px-1 py-0.2 rounded border shrink-0 cursor-pointer ${
+                                    effGender === "female"
+                                      ? "bg-pink-500/20 border-pink-400/50 text-pink-200"
+                                      : "bg-sky-500/20 border-sky-400/50 text-sky-200"
+                                  }`}
+                                  title="Đổi giới tính mẫu 3D (Nam/Nữ)"
+                                >
+                                  {effGender === "female" ? "♀" : "♂"}
+                                </button>
+                              )}
                             </div>
-                          ))}
+                            );
+                          })}
                         </div>
 
                         <button

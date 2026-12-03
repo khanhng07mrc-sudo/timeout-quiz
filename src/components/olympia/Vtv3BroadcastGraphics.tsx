@@ -702,7 +702,8 @@ function Vtv3BottomEdgeTimerBar({
       }
     };
 
-    rafId = requestAnimationFrame(tick);
+    tick();
+
     return () => {
       active = false;
       cancelAnimationFrame(rafId);
@@ -843,7 +844,7 @@ export function EconovaSpecializedTimerBar({
       }
     };
 
-    rafId = requestAnimationFrame(tick);
+    tick();
     return () => {
       active = false;
       cancelAnimationFrame(rafId);
@@ -1489,6 +1490,7 @@ export interface ClassicUnifiedLowerThirdProps {
     actorName?: string;
   } | null;
   serverNow: () => number;
+  timerKey?: string;
   timerBadge?: TimerState | null;
   tiedSeats?: number[];
   isFullscreen?: boolean;
@@ -1704,6 +1706,7 @@ export function ClassicUnifiedLowerThird({
   hopeStarActive = false,
   answerReveal,
   serverNow,
+  timerKey,
   timerBadge,
   tiedSeats,
   isFullscreen = false,
@@ -1969,7 +1972,7 @@ export function ClassicUnifiedLowerThird({
         {/* ── BOTTOM FLUSH TIMER BAR (Dedicated unclipped container with guaranteed clearance) ── */}
         {timer && (
           <div className="w-full shrink-0 h-[18px] px-4 pb-2.5 pt-0.5 relative z-20 flex items-center">
-            <Vtv3BottomEdgeTimerBar timer={timer} serverNow={serverNow} />
+            <Vtv3BottomEdgeTimerBar key={timerKey} timer={timer} serverNow={serverNow} />
           </div>
         )}
         </div>
@@ -2305,7 +2308,8 @@ export function VcnvCountdownGraphic({
       }
     };
 
-    rafId = requestAnimationFrame(tick);
+    tick();
+
     return () => {
       active = false;
       cancelAnimationFrame(rafId);
@@ -2468,8 +2472,8 @@ export function VcnvCountdownGraphic({
         <div
           className={`relative w-full h-full rounded-2xl overflow-hidden border-2 ${
             !isV3Arrow
-              ? "border-amber-400/80 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-gradient-to-br from-[#1e222a] via-[#15181f] to-[#0d0f14]"
-              : "border-cyan-400/60 shadow-[0_0_25px_rgba(6,182,212,0.3)] bg-gradient-to-br from-[#071a3d] via-[#05132d] to-[#030c1d]"
+              ? "border-amber-300/90 shadow-[0_0_28px_rgba(245,158,11,0.35),inset_0_0_24px_rgba(245,158,11,0.12)] bg-gradient-to-br from-[#232834] via-[#151922] to-[#0a0c12]"
+              : "border-cyan-300/80 shadow-[0_0_28px_rgba(6,182,212,0.4),inset_0_0_24px_rgba(56,189,248,0.14)] bg-gradient-to-br from-[#092454] via-[#06183a] to-[#030d21]"
           } flex flex-col justify-between p-2 sm:p-2.5 md:p-3`}
         >
           {/* Header Badge: CHƯỚNG NGẠI VẬT CÓ X CHỮ CÁI */}
@@ -5160,6 +5164,7 @@ export function EconovaLowerThirdV3({
   extraTopBanner,
   showScoreTab = true,
   showTimerClock = false,
+  timerKey,
   timerBadge,
   runAnim = true,
   arrowFromCenter = false,
@@ -5183,6 +5188,7 @@ export function EconovaLowerThirdV3({
   extraTopBanner?: React.ReactNode;
   showScoreTab?: boolean;
   showTimerClock?: boolean;
+  timerKey?: string;
   timerBadge?: TimerState | null;
   runAnim?: boolean;
   arrowFromCenter?: boolean;
@@ -5681,6 +5687,7 @@ export function EconovaLowerThirdV3({
             {/* Exact Econova Show Silver Trapezoid Timer Housing (screen.html: 22px height, #d1d5db->#6b7280 housing, 8px black track, red left-to-right progress bar + pulsing white handle) */}
             {shouldShowTimerBar && (
               <EconovaSpecializedTimerBar
+                key={timerKey}
                 timer={timer || { totalMs: 15000, remainingMs: 15000, startedAt: null }}
                 serverNow={serverNow}
                 defaultTotalMs={5000}
@@ -6093,12 +6100,13 @@ export function VeDichSlantedGridGraphic({
     openEndPercent: 80,
     timingFunction: "cubic-bezier(0.25, 1, 0.5, 1)",
   });
-  const outerOffset = Math.round(cThick * 0.9);
+  const outerOffset = Math.round(cThick * 0.65);
   const outerLeftPts: Pt[] = shell.alcPts.map(([x, y]) => [x - outerOffset, y]);
   const outerRightPts: Pt[] = shell.arcPts.map(([x, y]) => [x + outerOffset, y]);
 
   return (
     <div
+      key={`vd-pkg-${resolvedOwnerId}`}
       className="w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto px-1 sm:px-2 pb-2 pt-1 z-20 pointer-events-auto relative font-v3-avo select-none"
       style={{ fontFamily: "'UTM Avo', 'Montserrat', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif" }}
     >
@@ -6111,17 +6119,33 @@ export function VeDichSlantedGridGraphic({
       >
         <style>{`
           .vdg-l, .vdg-r { transform-box: fill-box; transform-origin: center; }
-          @keyframes vdg-in-l {
-            0%   { transform: translateX(calc(var(--dc) + var(--v3-travel))) scale(0.15); opacity: 0; }
-            8%   { opacity: 1; }
+          @keyframes vdg-in-l-outer {
+            0%   { transform: translateX(calc(var(--dc) + var(--v3-travel))) scale(0.12); opacity: 0; }
+            6%   { opacity: 0.45; }
+            38%  { transform: translateX(var(--dc)) scale(1.16); opacity: 0.45; }
+            45%  { transform: translateX(var(--dc)) scale(1.10); opacity: 0.45; }
+            80%  { transform: translateX(0) scale(1); opacity: 0.45; }
+            100% { transform: translateX(0) scale(1); opacity: 0.45; }
+          }
+          @keyframes vdg-in-l-inner {
+            0%   { transform: translateX(calc(var(--dc) + var(--v3-travel))) scale(0.18); opacity: 0; }
+            10%  { opacity: 1; }
             38%  { transform: translateX(var(--dc)) scale(1.08); opacity: 1; }
             45%  { transform: translateX(var(--dc)) scale(1.03); opacity: 1; }
             80%  { transform: translateX(0) scale(1); opacity: 1; }
             100% { transform: translateX(0) scale(1); opacity: 1; }
           }
-          @keyframes vdg-in-r {
-            0%   { transform: translateX(calc(var(--dc) * -1 - var(--v3-travel))) scale(0.15); opacity: 0; }
-            8%   { opacity: 1; }
+          @keyframes vdg-in-r-outer {
+            0%   { transform: translateX(calc(var(--dc) * -1 - var(--v3-travel))) scale(0.12); opacity: 0; }
+            6%   { opacity: 0.45; }
+            38%  { transform: translateX(calc(var(--dc) * -1)) scale(1.16); opacity: 0.45; }
+            45%  { transform: translateX(calc(var(--dc) * -1)) scale(1.10); opacity: 0.45; }
+            80%  { transform: translateX(0) scale(1); opacity: 0.45; }
+            100% { transform: translateX(0) scale(1); opacity: 0.45; }
+          }
+          @keyframes vdg-in-r-inner {
+            0%   { transform: translateX(calc(var(--dc) * -1 - var(--v3-travel))) scale(0.18); opacity: 0; }
+            10%  { opacity: 1; }
             38%  { transform: translateX(calc(var(--dc) * -1)) scale(1.08); opacity: 1; }
             45%  { transform: translateX(calc(var(--dc) * -1)) scale(1.03); opacity: 1; }
             80%  { transform: translateX(0) scale(1); opacity: 1; }
@@ -6143,10 +6167,10 @@ export function VeDichSlantedGridGraphic({
             100% { clip-path: polygon(${closedClip}); opacity: 0; }
           }
           ${gridHexCss}
-          .vdg-anim-l-outer { animation: vdg-in-l 1.75s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
-          .vdg-anim-r-outer { animation: vdg-in-r 1.75s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
-          .vdg-anim-l-inner { animation: vdg-in-l 1.75s 0.16s both cubic-bezier(0.25, 1, 0.5, 1); }
-          .vdg-anim-r-inner { animation: vdg-in-r 1.75s 0.16s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-l-outer { animation: vdg-in-l-outer 1.75s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-r-outer { animation: vdg-in-r-outer 1.75s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-l-inner { animation: vdg-in-l-inner 1.75s 0.14s both cubic-bezier(0.25, 1, 0.5, 1); }
+          .vdg-anim-r-inner { animation: vdg-in-r-inner 1.75s 0.14s both cubic-bezier(0.25, 1, 0.5, 1); }
           .vdg-anim-body { animation: v3-vdgrid-hex-body 1.85s 0.08s both; }
           .vdg-close-l-inner { animation: vdg-out-l 0.65s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
           .vdg-close-r-inner { animation: vdg-out-r 0.65s 0s both cubic-bezier(0.4, 0, 0.2, 1); }

@@ -109,37 +109,37 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
   },
   vcnv: {
     mysteryImage: "/olympia/presets/mrc_ftu/vcnv_mystery.png",
-    answer: "INSIGHT",
+    answer: "THỊ TRƯỜNG",
     rows: [
       {
-        hint: "Phương pháp thu thập dữ liệu phổ biến nhất bằng bảng hỏi có cấu trúc gửi tới nhóm đáp viên.",
+        hint: "Phương pháp thu thập dữ liệu phổ biến bằng bảng hỏi có cấu trúc gửi tới nhóm đáp viên được gọi là gì?",
         answer: "KHẢO SÁT",
         letterCount: 7,
         explanation: "Khảo sát (Survey) giúp thu thập dữ liệu trên diện rộng một cách hệ thống."
       },
       {
-        hint: "Nhánh nghiên cứu tập trung vào số liệu thống kê, cỡ mẫu lớn và đo lường tỷ lệ phần trăm.",
+        hint: "Nhánh nghiên cứu tập trung vào số liệu thống kê, cỡ mẫu lớn và đo lường tỷ lệ phần trăm được gọi là gì?",
         answer: "ĐỊNH LƯỢNG",
         letterCount: 9,
         explanation: "Nghiên cứu định lượng trả lời câu hỏi 'Bao nhiêu?' và kiểm định giả thuyết."
       },
       {
-        hint: "Nhánh nghiên cứu khai thác sâu động cơ, thái độ, cảm xúc thông qua phỏng vấn sâu hoặc thảo luận nhóm.",
+        hint: "Nhánh nghiên cứu khai thác sâu động cơ, thái độ và cảm xúc thông qua phỏng vấn sâu hoặc thảo luận nhóm được gọi là gì?",
         answer: "ĐỊNH TÍNH",
         letterCount: 8,
         explanation: "Nghiên cứu định tính trả lời câu hỏi 'Tại sao?' và 'Như thế nào?'."
       },
       {
-        hint: "Đối tượng trung tâm mà mọi chiến dịch và nghiên cứu thị trường đều hướng tới để giải mã hành vi mua sắm.",
-        answer: "NGƯỜI TIÊU DÙNG",
-        letterCount: 13,
-        explanation: "Người tiêu dùng là trung tâm của mọi phân tích thị trường."
+        hint: "Yếu tố hàng hóa hoặc dịch vụ mà doanh nghiệp cung cấp nhằm thỏa mãn nhu cầu của khách hàng được gọi là gì?",
+        answer: "SẢN PHẨM",
+        letterCount: 7,
+        explanation: "Sản phẩm (Product) là một trong bốn trụ cột của mô hình Marketing Mix."
       }
     ],
     centerQuestion: {
-      subject: "MRC FTU",
-      q: "Tại CLB Nhà nghiên cứu Thị trường (MRC FTU), cụm từ tiếng Anh gồm 7 chữ cái chỉ 'sự thật ngầm hiểu' ẩn sau hành vi của khách hàng là gì?",
-      a: "INSIGHT"
+      subject: "Nghiên cứu TT",
+      q: "Cảm giác thiếu hụt một điều gì đó mà con người mong muốn được thỏa mãn khi mua sắm được gọi là gì?",
+      a: "NHU CẦU"
     }
   },
   tangToc: [
@@ -149,39 +149,39 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
       duration: 20,
       media: "/olympia/presets/mrc_ftu/tt_q1.png",
       answerImage: "/olympia/presets/mrc_ftu/tt_q1_ans.png",
-      q: "Quan sát bảng số liệu hiệu suất chuyển đổi của 4 khu vực khảo sát và tìm giá trị còn thiếu ở dấu '?'",
+      q: "Quan sát bảng số liệu hiệu suất chuyển đổi của bốn khu vực khảo sát và hãy cho biết giá trị còn thiếu ở dấu '?' là bao nhiêu?",
       answer: "22.5",
       acceptedAnswers: ["22.5", "22,5"],
       explanation: "Quy luật: Điểm hiệu suất = (Mua hàng / Tiếp cận) × 50. Với Khu vực D: (180 / 400) × 50 = 22.5."
     },
     {
       type: "image",
-      category: "data",
+      category: "arrange",
       duration: 30,
       media: "/olympia/presets/mrc_ftu/tt_q2.png",
       answerImage: "/olympia/presets/mrc_ftu/tt_q2_ans.png",
-      q: "Dựa vào 4 dữ kiện trên màn hình, hãy cho biết tên viết tắt của câu lạc bộ chuyên môn này là gì?",
-      answer: "MRC FTU",
-      acceptedAnswers: ["MRC FTU", "MRC", "CLB Nha nghien cuu Thi truong"],
-      explanation: "MRC FTU (Market Research Club - ĐH Ngoại thương), thành lập năm 2012, fanpage mrc.ftu."
+      q: "Hãy sắp xếp sáu bước của quy trình Nghiên cứu thị trường chuẩn theo đúng thứ tự bằng cách nhập dãy sáu chữ số từ 1 đến 6?",
+      answer: "241653",
+      acceptedAnswers: ["241653", "2-4-1-6-5-3", "2 4 1 6 5 3"],
+      explanation: "Thứ tự đúng: (2) Xác định vấn đề -> (4) Thiết kế bảng hỏi/mẫu -> (1) Thu thập dữ liệu -> (6) Làm sạch & mã hóa -> (5) Phân tích dữ liệu -> (3) Báo cáo & đề xuất."
     },
     {
       type: "image",
-      category: "arrange",
+      category: "data",
       duration: 30,
       media: "/olympia/presets/mrc_ftu/tt_q3.png",
       answerImage: "/olympia/presets/mrc_ftu/tt_q3_ans.png",
-      q: "Hãy sắp xếp 6 bước của quy trình Nghiên cứu thị trường chuẩn theo đúng thứ tự (nhập dãy 6 chữ số từ 1 đến 6).",
-      answer: "241653",
-      acceptedAnswers: ["241653", "2-4-1-6-5-3", "2 4 1 6 5 3"],
-      explanation: "Thứ tự đúng: (2) Xác định vấn đề -> (4) Thiết kế bảng hỏi/mẫu -> (1) Thu thập dữ liệu -> (6) Làm sạch & mã hóa -> (5) Phân tích & Insight -> (3) Báo cáo & đề xuất."
+      q: "Dựa vào bốn dữ kiện suy luận trên màn hình, hãy cho biết tên của học giả kinh điển ngành Marketing này là ai?",
+      answer: "PHILIP KOTLER",
+      acceptedAnswers: ["PHILIP KOTLER", "KOTLER"],
+      explanation: "Philip Kotler (sinh năm 1931) là tác giả cuốn 'Marketing Management' và được mệnh danh là Cha đẻ của Marketing hiện đại."
     },
     {
       type: "video",
       category: "data",
       duration: 40,
       media: "/olympia/presets/mrc_ftu/tt_q4_40s.mp4",
-      q: "Xem video dữ kiện mở dần (40s) và cho biết đây là phương pháp nghiên cứu thị trường nào?",
+      q: "Xem video dữ kiện mở dần trong 40 giây và hãy cho biết đây là phương pháp nghiên cứu thị trường nào?",
       answer: "FOCUS GROUP",
       acceptedAnswers: ["FOCUS GROUP", "THAO LUAN NHOM TAP TRUNG", "THAO LUAN NHOM"],
       explanation: "Focus Group (Thảo luận nhóm tập trung) gồm 6-10 người tham gia dưới sự dẫn dắt của Moderator."
@@ -201,7 +201,7 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
   ],
   veDich: {
     "10": [
-      { subject: "Nghiên cứu TT", vdZone: "KHXH", q: "Trong nghiên cứu thị trường, từ viết tắt 'Desk Research' dùng để chỉ hoạt động tìm kiếm và tổng hợp loại dữ liệu nào?", a: "Dữ liệu thứ cấp" },
+      { subject: "Nghiên cứu TT", vdZone: "KHXH", q: "Trong nghiên cứu thị trường, cụm từ tiếng Anh 'Desk Research' dùng để chỉ hoạt động tìm kiếm và tổng hợp dữ liệu theo hình thức nào?", a: "Nghiên cứu tại bàn" },
       { subject: "Thống kê", vdZone: "KHTN", q: "Một khảo sát có 200 đáp viên, trong đó 45% hài lòng. Hỏi có bao nhiêu đáp viên hài lòng?", a: "90" },
       { subject: "Marketing", vdZone: "HBC", q: "Trong ma trận Ansoff, chiến lược bán sản phẩm hiện tại vào thị trường hiện tại gọi là chiến lược gì?", a: "Thâm nhập thị trường" },
       { subject: "MRC FTU", vdZone: "HBC", q: "Ba mảng chuyên môn gắn liền với fanpage mrc.ftu là Nghiên cứu thị trường, Phân tích dữ liệu và định hướng nào?", a: "Marketing" },
@@ -214,7 +214,7 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
       { subject: "Hành vi", vdZone: "KHXH", q: "Người tiêu dùng mua sản phẩm vì sợ bỏ lỡ cơ hội khuyến mãi giới hạn thường chịu tác động của hội chứng tâm lý viết tắt nào?", a: "FOMO" },
       { subject: "Kinh tế số", vdZone: "HBC", q: "Chỉ số đo lường tổng số tiền trung bình thu được trên mỗi lượt hiển thị hoặc nhấp chuột quảng cáo trên mỗi 1.000 lượt hiển thị gọi là gì?", a: "CPM" },
       { subject: "Nghiên cứu TT", vdZone: "KHXH", q: "Câu hỏi khảo sát cho phép đáp viên tự do viết câu trả lời bằng ngôn từ của mình gọi là câu hỏi gì?", a: "Câu hỏi mở" },
-      { subject: "Thống kê", vdZone: "KHTN", q: "Khoảng biến thiên (Range) của tập dữ liệu {12, 18, 25, 30, 42} bằng bao nhiêu?", a: "30" },
+      { subject: "Thống kê", vdZone: "KHTN", q: "Khoảng biến thiên (Range) của tập dữ liệu {12, 18, 25, 30, 37} bằng bao nhiêu?", a: "25" },
       { subject: "Marketing", vdZone: "HBC", q: "Trong mô hình marketing truyền miệng hiện đại, người có sức ảnh hưởng lớn tới cộng đồng mạng gọi tắt là gì?", a: "KOL" },
       { subject: "Dữ liệu", vdZone: "KHTN", q: "Định dạng tệp văn bản phân tách các cột dữ liệu bằng dấu phẩy rất phổ biến khi xuất từ bảng khảo sát viết tắt là gì?", a: "CSV" },
       { subject: "Thị trường", vdZone: "KHXH", q: "Kênh bán hàng truyền thống gồm tạp hóa, chợ dân sinh tại Việt Nam thường được gọi tắt là kênh gì?", a: "GT" },
@@ -238,7 +238,7 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
       { subject: "Thống kê", vdZone: "KHTN", q: "Trong thang đo Likert 5 mức độ, điểm trung bình cộng của 5 mức (1, 2, 3, 4, 5) là bao nhiêu?", a: "3" },
       { subject: "Nghiên cứu TT", vdZone: "KHXH", q: "Khi người trả lời khảo sát cố tình chọn đáp án sao cho đẹp lòng người hỏi thay vì suy nghĩ thật, hiện tượng sai lệch này gọi là gì?", a: "Thiên kiến mong muốn xã hội" },
       { subject: "Marketing", vdZone: "HBC", q: "Trong mô hình 3 vòng tròn quy mô thị trường TAM - SAM - SOM, chữ SOM đại diện cho phần thị trường nào?", a: "Thị trường có thể chiếm lĩnh thực tế" },
-      { subject: "Kinh tế số", vdZone: "KHTN", q: "Nếu một chiến dịch quảng cáo số có 50.000 lượt hiển thị và 1.500 lượt nhấp chuột, chỉ số CTR bằng bao nhiêu phần trăm?", a: "3%" },
+      { subject: "Kinh tế số", vdZone: "KHTN", q: "Nếu một chiến dịch quảng cáo số có 50.000 lượt hiển thị và 2.000 lượt nhấp chuột, chỉ số CTR bằng bao nhiêu phần trăm?", a: "4%" },
       { subject: "Hành vi", vdZone: "KHXH", q: "Hiệu ứng tâm lý khi người tiêu dùng đánh giá cao một sản phẩm đắt tiền chỉ vì mức giá cao tạo cảm giác chất lượng tốt gọi là hiệu ứng gì?", a: "Hiệu ứng giá - chất lượng" },
       { subject: "Dữ liệu", vdZone: "KHTN", q: "Để kiểm tra sự khác biệt có ý nghĩa thống kê giữa giá trị trung bình của 3 nhóm khách hàng trở lên, ta dùng phép kiểm định nào?", a: "ANOVA" },
       { subject: "Nghiên cứu TT", vdZone: "KHXH", q: "Phương pháp nghiên cứu theo dõi cùng một nhóm người tiêu dùng lặp đi lặp lại qua nhiều thời điểm khác nhau gọi là nghiên cứu gì?", a: "Nghiên cứu dọc" },
@@ -299,10 +299,10 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
       { subject: "Thống kê", vdZone: "KHTN", q: "Một khảo sát thu được 250 phiếu hợp lệ trong tổng số 400 phiếu phát ra, trong đó có 50 phiếu từ chối ngay từ đầu và 100 phiếu bỏ dở giữa chừng. Tỷ lệ hoàn thành hợp lệ là bao nhiêu phần trăm?", a: "62,5%" },
       { subject: "Hành vi", vdZone: "KHXH", q: "Theo thuyết Khuếch tán Đổi mới (Diffusion of Innovations) của Everett Rogers, nhóm người tiêu dùng chấp nhận sản phẩm mới đầu tiên (chiếm khoảng 2,5%) gọi là nhóm nào?", a: "Người tiên phong" },
       { subject: "Kinh tế số", vdZone: "HBC", q: "Trong phân tích giữ chân người dùng theo nhóm gia nhập cùng thời điểm (ví dụ cùng đăng ký tháng 1/2026), kỹ thuật phân tích này gọi là gì?", a: "Cohort Analysis" },
-      { subject: "Dữ liệu", vdZone: "KHTN", q: "Nếu chỉ số độ co giãn của cầu theo giá (Price Elasticity of Demand) có giá trị tuyệt đối bằng 2, khi giá tăng 10% thì lượng cầu dự kiến giảm bao nhiêu phần trăm?", a: "20%" },
+      { subject: "Dữ liệu", vdZone: "KHTN", q: "Nếu chỉ số độ co giãn của cầu theo giá (Price Elasticity of Demand) có giá trị tuyệt đối bằng 2, khi giá tăng 12% thì lượng cầu dự kiến giảm bao nhiêu phần trăm?", a: "24%" },
       { subject: "Nghiên cứu TT", vdZone: "KHXH", q: "Để kiểm soát chất lượng phỏng vấn thực địa tránh tình trạng phỏng vấn viên tự điền phiếu giả, công ty nghiên cứu thị trường thường thực hiện bước hậu kiểm nào tối thiểu 10–15% số phiếu?", a: "Gọi điện hoặc kiểm tra lại đáp viên" },
       { subject: "Marketing", vdZone: "HBC", q: "Trong nghiên cứu phát triển sản phẩm mới, phương pháp đo lường mức độ chênh lệch giữa hiệu năng mong muốn và mức độ hài lòng hiện tại trong khung ODI viết tắt là mô hình gì?", a: "Opportunity Score" },
-      { subject: "MRC FTU", vdZone: "HBC", q: "Khi thực hiện một dự án nghiên cứu thị trường hoàn chỉnh theo chuẩn MRC FTU cho doanh nghiệp, ba trụ cột dữ liệu cần kết hợp để ra khuyến nghị chiến lược gồm Dữ liệu sơ cấp, Dữ liệu thứ cấp và yếu tố nào từ phía khách hàng?", a: "Consumer Insight" }
+      { subject: "Nghiên cứu TT", vdZone: "HBC", q: "Khi hoàn thiện một báo cáo nghiên cứu thị trường chuyên nghiệp cho doanh nghiệp, phần cuối cùng chuyển hóa các phát hiện dữ liệu thành giải pháp kinh doanh cụ thể gọi là gì?", a: "Khuyến nghị hành động" }
     ]
   },
   cauHoiPhu: [

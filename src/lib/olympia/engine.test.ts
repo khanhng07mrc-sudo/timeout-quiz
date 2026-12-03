@@ -4940,6 +4940,57 @@ test("Zero-lag Sandbox panel/countdown isolation, concise VCNV TTS, DoubleSide M
   assert.ok(!hostSrc.includes('if (e.code === "Space")') && hostSrc.includes('if (e.key === "t" || e.key === "T")'), "HostConsole must use T for Play/Pause so Space is reserved for contestant buzzer");
 });
 
+test("VCNV O24+: CNV points step down strictly when row question appears (selectRow row 2 = 60, openQuestion row 2 = 50)", () => {
+  // Highlighting row 2 keeps 60 pts; revealing row 2 question drops to 50 pts
+  const g1 = game("O24", ["vcnv"], 4);
+  act(g1, "game:start");
+  act(g1, "vcnv:selectRow", { row: 0 });
+  act(g1, "vcnv:openQuestion");
+  act(g1, "vcnv:wrong", { row: 0 });
+  act(g1, "vcnv:selectRow", { row: 1 }); // Highlight row 2 only
+  g1.playerBuzz(0, 5000);
+  act(g1, "vcnv:correctCNV", { seat: 0 });
+  assert.equal(g1.state.seats[0].score, 60);
+
+  // After row 2 openQuestion -> 50 pts
+  const g2 = game("O24", ["vcnv"], 4);
+  act(g2, "game:start");
+  act(g2, "vcnv:selectRow", { row: 0 });
+  act(g2, "vcnv:openQuestion");
+  act(g2, "vcnv:wrong", { row: 0 });
+  act(g2, "vcnv:selectRow", { row: 1 });
+  act(g2, "vcnv:openQuestion"); // Row 2 question appears -> drops to 50
+  g2.playerBuzz(1, 6000);
+  act(g2, "vcnv:correctCNV", { seat: 1 });
+  assert.equal(g2.state.seats[1].score, 50);
+
+  // Center row (row 4): selectRow stays 30 pts, openQuestion drops to 20 pts
+  const g3 = game("O24", ["vcnv"], 4);
+  act(g3, "game:start");
+  for (let r = 0; r < 4; r++) {
+    act(g3, "vcnv:selectRow", { row: r });
+    act(g3, "vcnv:openQuestion");
+    act(g3, "vcnv:wrong", { row: r });
+  }
+  act(g3, "vcnv:selectRow", { row: 4 });
+  g3.playerBuzz(2, 7000);
+  act(g3, "vcnv:correctCNV", { seat: 2 });
+  assert.equal(g3.state.seats[2].score, 30);
+
+  const g4 = game("O24", ["vcnv"], 4);
+  act(g4, "game:start");
+  for (let r = 0; r < 4; r++) {
+    act(g4, "vcnv:selectRow", { row: r });
+    act(g4, "vcnv:openQuestion");
+    act(g4, "vcnv:wrong", { row: r });
+  }
+  act(g4, "vcnv:selectRow", { row: 4 });
+  act(g4, "vcnv:openQuestion");
+  g4.playerBuzz(3, 8000);
+  act(g4, "vcnv:correctCNV", { seat: 3 });
+  assert.equal(g4.state.seats[3].score, 20);
+});
+
 // Import Smart TTS test suite
 import "./tts.test";
 

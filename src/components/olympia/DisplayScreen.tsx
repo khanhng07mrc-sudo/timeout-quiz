@@ -89,6 +89,7 @@ import {
   pauseOlympiaTTS,
   resumeOlympiaTTS,
   skipOlympiaTTS,
+  advanceOlympiaTTS,
   setOlympiaTtsVolume,
   replayCurrentQuestionTTS,
   getTtsBaseRate,
@@ -605,6 +606,13 @@ export default function DisplayScreen({ code }: { code: string }) {
       } else if (type === "TTS_RESUME") {
         if (isExplicitMuteParam) return;
         resumeOlympiaTTS();
+      } else if (type === "TTS_ADVANCE") {
+        if (isExplicitMuteParam) return;
+        const advanced = advanceOlympiaTTS();
+        if (!advanced && latestStateRef.current?.stage === "playing") {
+          lastQuestionRef.current = "";
+          replayCurrentQuestionTTS();
+        }
       } else if (type === "TTS_SKIP") {
         if (isExplicitMuteParam) return;
         explicitStopSeqRef.current += 1;
@@ -646,6 +654,12 @@ export default function DisplayScreen({ code }: { code: string }) {
           kdBridgeNeedsRecoveryRef.current = false;
           kdBridgeInFlightKeyRef.current = null;
           skipOlympiaTTS();
+        } else if (cmd === "advance") {
+          const advanced = advanceOlympiaTTS();
+          if (!advanced && latestStateRef.current?.stage === "playing") {
+            lastQuestionRef.current = "";
+            replayCurrentQuestionTTS();
+          }
         }
         else if (cmd === "set_volume" && typeof e.data.volume === "number") setOlympiaTtsVolume(e.data.volume);
         else if (cmd === "reread_question" || cmd === "replay") {
@@ -896,6 +910,14 @@ export default function DisplayScreen({ code }: { code: string }) {
         lastQuestionRef.current = "";
         replayCurrentQuestionTTS();
         break;
+      case "advance": {
+        const advanced = advanceOlympiaTTS();
+        if (!advanced && state.stage === "playing") {
+          lastQuestionRef.current = "";
+          replayCurrentQuestionTTS();
+        }
+        break;
+      }
       case "custom": {
         const customText = typeof cmd.text === "string" ? cmd.text.trim() : "";
         if (ttsActive && customText) {
@@ -1120,6 +1142,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           season: effectiveAudioSeason,
           baseRate: summaryBaseRate,
           preferServer: true,
+          queueAfterActive: true,
         });
       }
       return;
@@ -1145,6 +1168,7 @@ export default function DisplayScreen({ code }: { code: string }) {
       season: effectiveAudioSeason,
       baseRate: summaryBaseRate,
       preferServer: true,
+      queueAfterActive: true,
     });
   }, [
     isExplicitMuteParam,
@@ -1687,38 +1711,39 @@ export default function DisplayScreen({ code }: { code: string }) {
           void speakDualMcScriptAsync(segs, {
             season: effectiveAudioSeason,
             preferServer: true,
-            queueAfterActive: hasPendingIntroOrBridgeSpeech(),
+            queueAfterActive: false,
           });
         }
       } else if (vd.phase === "choosing") {
-        speakBridgeOnce(
-          `vd-choose-${vd.turnIdx}-${ownerSeat}`,
-          buildVeDichBridgeSegment({
-            kind: "choosing",
-            seatId: ownerSeat,
-            name,
-            score,
-            turnIdx: vd.turnIdx,
-            totalTurns,
-          })
-        );
+        const seg = buildVeDichBridgeSegment({
+          kind: "choosing",
+          seatId: ownerSeat,
+          name,
+          score,
+          turnIdx: vd.turnIdx,
+          totalTurns,
+        });
+        const key = `vd-choose-${vd.turnIdx}-${ownerSeat}`;
+        if (!spokenBridgeKeysRef.current.has(key)) {
+          spokenBridgeKeysRef.current.add(key);
+          void speakDualMcScriptAsync([seg], { season: effectiveAudioSeason, preferServer: true, queueAfterActive: false });
+        }
       } else if (vd.onStage && vd.qIdx < 0) {
         const onStageKey = `vd-onstage-${vd.turnIdx}-${ownerSeat}`;
         const preStageKey = `vd-prestage-${vd.turnIdx}-${ownerSeat}`;
         if (vd.turnIdx === 0 && spokenBridgeKeysRef.current.has(preStageKey)) {
           spokenBridgeKeysRef.current.add(onStageKey);
-        } else {
-          speakBridgeOnce(
-            onStageKey,
-            buildVeDichBridgeSegment({
-              kind: "on_stage",
-              seatId: ownerSeat,
-              name,
-              score,
-              turnIdx: vd.turnIdx,
-              totalTurns,
-            })
-          );
+        } else if (!spokenBridgeKeysRef.current.has(onStageKey)) {
+          spokenBridgeKeysRef.current.add(onStageKey);
+          const seg = buildVeDichBridgeSegment({
+            kind: "on_stage",
+            seatId: ownerSeat,
+            name,
+            score,
+            turnIdx: vd.turnIdx,
+            totalTurns,
+          });
+          void speakDualMcScriptAsync([seg], { season: effectiveAudioSeason, preferServer: true, queueAfterActive: false });
         }
       } else if (vd.turnIdx === 0 && vd.phase === "idle" && !vd.onStage && vd.qIdx < 0) {
         speakBridgeOnce(
@@ -2492,10 +2517,12 @@ export default function DisplayScreen({ code }: { code: string }) {
   const prevVerdictRef = useRef<string | null>(null);
   const prevVcnvRowGradeSeqRef = useRef<number>(0);
   const prevTtGradedKeyRef = useRef<string | null>(null);
+  const prevTtRoundDoneRef = useRef<boolean>(false);
   useEffect(() => {
     if (!state) {
       prevVcnvRowGradeSeqRef.current = 0;
       prevTtGradedKeyRef.current = null;
+      prevTtRoundDoneRef.current = false;
       return;
     }
     if (!ttsActive) return;
@@ -2542,8 +2569,31 @@ export default function DisplayScreen({ code }: { code: string }) {
       }
     }
 
-    // Tăng Tốc grading grouped score callout
-    if (state.currentRound === "tangToc" && state.tangToc?.phase === "graded") {
+    if (state.currentRound === "tangToc" && state.roundStatus?.tangToc === "done") {
+      if (!prevTtRoundDoneRef.current && !state.summaryState?.active) {
+        prevTtRoundDoneRef.current = true;
+        speakOlympiaTTS(
+          "Như vậy bốn câu hỏi của phần thi Tăng tốc đã khép lại! Xin mời quý vị và các bạn thí sinh cùng đến với phần tổng kết điểm sau vòng thi Tăng tốc.",
+          {
+            round: "tangToc",
+            role: "ngoc_huy",
+            segment: "round_transition",
+            season: effectiveAudioSeason,
+            queueAfterActive: true,
+          }
+        );
+      }
+    } else {
+      prevTtRoundDoneRef.current = false;
+    }
+    const ttLen = state.tangToc?.questions?.length ?? 4;
+    if (
+      state.currentRound === "tangToc" &&
+      state.roundStatus?.tangToc !== "done" &&
+      state.tangToc?.phase === "graded" &&
+      (state.tangToc.qIdx ?? -1) >= 0 &&
+      (state.tangToc.qIdx ?? 0) < ttLen
+    ) {
       const tt = state.tangToc;
       const gKey = `tt-grade-${tt.qIdx}`;
       if (gKey !== prevTtGradedKeyRef.current) {
@@ -2697,7 +2747,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           });
           void speakDualMcScriptAsync(
             [
-              { role: detailed.role, kind: "narration", pauseAfterMs: 320, text: detailed.text },
+              { role: detailed.role, kind: "narration", pauseAfterMs: 100, text: detailed.text },
               { role: starPrompt.role, kind: "breather", pauseAfterMs: 0, text: starPrompt.text },
             ],
             { season: effectiveAudioSeason, preferServer: true }
@@ -2784,7 +2834,10 @@ export default function DisplayScreen({ code }: { code: string }) {
     state.overlayMode === "FULLSCREEN";
 
   const isLowerThird = !showFullscreen;
-  const isOverlayHidden = state.manualHideOverlay !== undefined ? Boolean(state.manualHideOverlay) : cameraState.isOverlayHidden;
+  const isOverlayHidden =
+    state.manualHideOverlay !== undefined
+      ? Boolean(state.manualHideOverlay)
+      : (state.currentRound === "tangToc" && Boolean(state.tangToc?.hideOverlay)) || cameraState.isOverlayHidden;
   const activeRoundContent = hasActiveRoundContent(state);
   const isVcnvUnrevealedStudio =
     state.currentRound === "vcnv" &&
@@ -3104,7 +3157,7 @@ export default function DisplayScreen({ code }: { code: string }) {
         )}
 
         {/* In-Game Round Overlays */}
-        {state.stage === "playing" && !state.banner && !isOverlayHidden && !state.summaryState?.active && activeRoundContent && !(state.currentRound === "vcnv" && isVcnvPureStudio) && (
+        {state.stage === "playing" && !state.banner && !isOverlayHidden && !state.summaryState?.active && !state.awardsState?.active && activeRoundContent && !(state.currentRound === "vcnv" && isVcnvPureStudio) && (
           isLowerThird ? (
             /* ── LOWER-THIRD BROADCAST OVERLAY (20 - 25% BOTTOM) ── */
             <div className={`w-full px-2 sm:px-6 pb-3.5 sm:pb-5 pt-1 pointer-events-auto flex flex-col justify-end z-20 ${state.themeMode === "o26_classic" ? "font-classic-arial" : "font-v3-avo"}`}>
@@ -3137,7 +3190,7 @@ export default function DisplayScreen({ code }: { code: string }) {
         )}
 
         {/* ── 6. SUMMARY LOWER-THIRD / FULLSCREEN GRAPHIC (Suppressed in cinematic_o27 mode) ── */}
-        {state.summaryState?.active && state.summaryState.mode !== "cinematic_o27" && state.summaryMode !== "cinematic_o27" && (
+        {state.summaryState?.active && !isOverlayHidden && state.summaryState.mode !== "cinematic_o27" && state.summaryMode !== "cinematic_o27" && (
           state.themeMode === "o26_classic" ? (
             <Vtv3ClassicSummaryGraphic state={state} />
           ) : (
@@ -3146,7 +3199,7 @@ export default function DisplayScreen({ code }: { code: string }) {
         )}
 
         {/* ── 7. AWARDS LOWER-THIRD GRAPHIC (LỄ TRAO GIẢI THƯỞNG) ── */}
-        {state.awardsState?.active && (
+        {state.awardsState?.active && !isOverlayHidden && (
           <AwardsCeremonyLowerThird state={state} />
         )}
       </div>
@@ -3581,6 +3634,9 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
   const showQuestionFrame =
     isEarlyLowerThird ||
     Boolean(cur && (vd.phase === "thinking" || vd.phase === "stealing"));
+  const vdTimerKey = `vd-${owner}-${vd.qIdx}-${vd.phase}-${
+    vd.phase === "stealing" ? (vd.steal?.timer?.startedAt ?? 0) : (vd.timer?.startedAt ?? 0)
+  }`;
 
   return (
     <div key={`vd-turn-${owner}-${vd.turnIdx}`} className={isFullscreen ? "w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto flex flex-col justify-center items-center my-auto animate-fade-in" : "w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto flex flex-col justify-end"}>
@@ -3623,6 +3679,7 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
                 ? vd.timer
                 : null
             }
+            timerKey={vdTimerKey}
             serverNow={serverNow}
             answerReveal={null}
           />
@@ -3653,6 +3710,7 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
                 ? vd.timer
                 : null
             }
+            timerKey={vdTimerKey}
             hopeStarActive={vd.hopeStarActive}
             showScoreTab={true}
             runAnim={!hadPackageGridThisTurnRef.current}

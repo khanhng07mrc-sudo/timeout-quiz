@@ -19,19 +19,34 @@ export function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-export function findBrowserExecutable() {
-  const candidates = [
+export function getBrowserCandidates() {
+  return [
     process.env.BROWSER_PATH,
     "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
     "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
     "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
+    "/usr/bin/google-chrome",
+    "/usr/bin/google-chrome-stable",
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/snap/bin/chromium",
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
   ].filter(Boolean);
+}
 
-  for (const p of candidates) {
+export function hasBrowserExecutable() {
+  for (const p of getBrowserCandidates()) {
     if (fs.existsSync(p)) return p;
   }
-  throw new Error(`No supported browser executable found. Checked: ${candidates.join(", ")}`);
+  return null;
+}
+
+export function findBrowserExecutable() {
+  const found = hasBrowserExecutable();
+  if (found) return found;
+  throw new Error(`No supported browser executable found. Checked: ${getBrowserCandidates().join(", ")}`);
 }
 
 export async function launchBrowser(opts = {}) {
@@ -107,14 +122,17 @@ export async function createTrackedPage(browserOrContext, baseUrl, label, opts =
     if (shortUrl.startsWith("/olympia-audio/")) {
       collector.audioAssetResponses.push({ page: label, url: shortUrl, status });
     }
-    if (shortUrl.startsWith("/api/olympia/tts")) {
+    if (shortUrl.startsWith("/api/olympia/tts") && !shortUrl.startsWith("/api/olympia/tts/voices")) {
       collector.ttsApiResponses.push({
         page: label,
         url: shortUrl,
         status,
         engine: ev.response.headers?.["x-tts-engine"] || ev.response.headers?.["X-TTS-Engine"] || null,
         voice: ev.response.headers?.["x-tts-voice"] || ev.response.headers?.["X-TTS-Voice"] || null,
+        role: ev.response.headers?.["x-tts-role"] || ev.response.headers?.["X-TTS-Role"] || null,
         lang: ev.response.headers?.["x-tts-lang"] || ev.response.headers?.["X-TTS-Lang"] || null,
+        cloneUsed: ev.response.headers?.["x-tts-clone-used"] || ev.response.headers?.["X-TTS-Clone-Used"] || null,
+        fallbackReason: ev.response.headers?.["x-tts-fallback-reason"] || ev.response.headers?.["X-TTS-Fallback-Reason"] || null,
       });
     }
 
@@ -319,7 +337,7 @@ export function connectOlympiaSocket(baseUrl, joinPayload, opts = {}) {
   });
 }
 
-export async function adminAuth(baseUrl, password = MASTER_KEY) {
+export async function adminAuth(baseUrl, password = process.env.E2E_ADMIN_PASSWORD || MASTER_KEY) {
   const res = await fetch(`${baseUrl}/api/admin/auth`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -331,7 +349,147 @@ export async function adminAuth(baseUrl, password = MASTER_KEY) {
   }
   const setCookie = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
   const cookieHeader = setCookie.map((c) => c.split(";")[0]).join("; ");
-  return { token: body.token || null, cookieHeader, user: body.user || null };
+  const headers = {};
+  if (body.token) headers["Authorization"] = `Bearer ${body.token}`;
+  if (cookieHeader) headers["Cookie"] = cookieHeader;
+  return { token: body.token || null, cookieHeader, user: body.user || null, headers };
+}
+
+export async function adminLogin(baseUrl, password = process.env.E2E_ADMIN_PASSWORD || MASTER_KEY) {
+  return adminAuth(baseUrl, password);
+}
+
+export async function createRoom(baseUrl, opts = {}) {
+  return createOfficialRoom(baseUrl, opts);
+}
+
+export async function uploadVoiceSample(baseUrl, opts = {}) {
+  const {
+    buffer,
+    filename = "sample.wav",
+    mimeType = "audio/wav",
+    name = `E2E Voice ${Date.now()}`,
+    roleHint = "khanh_vy",
+    provider = "local_profile",
+    voiceId,
+    endpointUrl,
+    apiKey,
+    roomCode,
+    hostKey,
+    auth,
+    targetPitchHz,
+    pitchRatio,
+  } = opts;
+
+  const form = new FormData();
+  if (buffer != null) {
+    const blob = new Blob([buffer], { type: mimeType });
+    form.append("file", blob, filename);
+  }
+  if (name != null) form.append("name", String(name));
+  if (roleHint != null) form.append("roleHint", String(roleHint));
+  if (provider != null) form.append("provider", String(provider));
+  if (voiceId != null) form.append("voiceId", String(voiceId));
+  if (endpointUrl != null) form.append("endpointUrl", String(endpointUrl));
+  if (apiKey != null) form.append("apiKey", String(apiKey));
+  if (roomCode != null) form.append("roomCode", String(roomCode));
+  if (hostKey != null) form.append("hostKey", String(hostKey));
+  if (targetPitchHz != null) form.append("targetPitchHz", String(targetPitchHz));
+  if (pitchRatio != null) form.append("pitchRatio", String(pitchRatio));
+
+  const headers = {};
+  if (auth?.token) headers["Authorization"] = `Bearer ${auth.token}`;
+  if (auth?.cookieHeader) headers["Cookie"] = auth.cookieHeader;
+  if (hostKey) headers["x-host-key"] = hostKey;
+
+  const res = await fetch(`${baseUrl}/api/olympia/tts/voices`, {
+    method: "POST",
+    headers,
+    body: form,
+  });
+  const body = await res.json().catch(() => ({}));
+  return { status: res.status, ok: res.ok, body, profile: body?.profile ?? null };
+}
+
+export async function listVoiceProfiles(baseUrl, opts = {}) {
+  const headers = {};
+  if (opts.auth?.token) headers["Authorization"] = `Bearer ${opts.auth.token}`;
+  if (opts.auth?.cookieHeader) headers["Cookie"] = opts.auth.cookieHeader;
+  if (opts.hostKey) headers["x-host-key"] = opts.hostKey;
+
+  const res = await fetch(`${baseUrl}/api/olympia/tts/voices`, {
+    method: "GET",
+    headers,
+  });
+  const body = await res.json().catch(() => ({}));
+  return { status: res.status, ok: res.ok, body, profiles: Array.isArray(body?.profiles) ? body.profiles : [] };
+}
+
+export async function deleteVoiceProfile(baseUrl, profileId, opts = {}) {
+  const headers = {};
+  if (opts.auth?.token) headers["Authorization"] = `Bearer ${opts.auth.token}`;
+  if (opts.auth?.cookieHeader) headers["Cookie"] = opts.auth.cookieHeader;
+  if (opts.hostKey) headers["x-host-key"] = opts.hostKey;
+
+  const params = new URLSearchParams({ id: String(profileId) });
+  if (opts.roomCode) params.set("roomCode", String(opts.roomCode));
+  if (opts.hostKey) params.set("hostKey", String(opts.hostKey));
+
+  const res = await fetch(`${baseUrl}/api/olympia/tts/voices?${params.toString()}`, {
+    method: "DELETE",
+    headers,
+  });
+  const body = await res.json().catch(() => ({}));
+  return { status: res.status, ok: res.ok, body };
+}
+
+export async function postTtsApi(baseUrl, payload, opts = {}) {
+  const res = await fetch(`${baseUrl}/api/olympia/tts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+    body: typeof payload === "string" ? payload : JSON.stringify(payload),
+  });
+  const contentType = res.headers.get("content-type") || "";
+  const engine = res.headers.get("x-tts-engine") || null;
+  const voice = res.headers.get("x-tts-voice") || null;
+  const role = res.headers.get("x-tts-role") || null;
+  const lang = res.headers.get("x-tts-lang") || null;
+  const cache = res.headers.get("x-tts-cache") || null;
+  const cloneUsed = res.headers.get("x-tts-clone-used");
+  const fallbackReason = res.headers.get("x-tts-fallback-reason") || null;
+  const arrayBuf = await res.arrayBuffer();
+  const buffer = Buffer.from(arrayBuf);
+  let json = null;
+  if (contentType.includes("application/json")) {
+    try {
+      json = JSON.parse(buffer.toString("utf8"));
+    } catch {}
+  }
+  return {
+    status: res.status,
+    ok: res.ok,
+    contentType,
+    headers: {
+      "content-type": contentType,
+      "x-tts-engine": engine,
+      "x-tts-voice": voice,
+      "x-tts-role": role,
+      "x-tts-lang": lang,
+      "x-tts-cache": cache,
+      "x-tts-clone-used": cloneUsed,
+      "x-tts-fallback-reason": fallbackReason,
+    },
+    engine,
+    voice,
+    role,
+    lang,
+    cache,
+    cloneUsed,
+    fallbackReason,
+    buffer,
+    bytes: buffer.byteLength,
+    json,
+  };
 }
 
 export async function createOfficialRoom(baseUrl, opts = {}) {
@@ -654,6 +812,28 @@ export async function getPlayerFrame(page, seatIdx = null, timeoutMs = 15000) {
   throw new Error(`Player iframe (/olympia/play/${seatIdx != null ? `?seat=${seatIdx}` : ""}) not found`);
 }
 
+export function shouldSkipBrowser(ctx) {
+  return Boolean(ctx?.apiOnly || ctx?.skipBrowser || !ctx?.browser);
+}
+
+export function skipCase(id, name, area, reason = "Browser skipped (--api-only / no Chromium)") {
+  return {
+    id,
+    name,
+    area,
+    status: "skipped",
+    durationMs: 0,
+    metrics: { skippedReason: reason },
+  };
+}
+
+export async function runBrowserCase(ctx, id, name, area, fn) {
+  if (shouldSkipBrowser(ctx)) {
+    return skipCase(id, name, area);
+  }
+  return runCase(id, name, area, fn);
+}
+
 export async function runCase(id, name, area, fn) {
   const t0 = Date.now();
   try {
@@ -900,7 +1080,7 @@ export async function setupOlympiaMatchSession(ctx, opts = {}) {
 
   let displayPage = null;
   let displayCollector = null;
-  if (openDisplay) {
+  if (openDisplay && ctx?.browser) {
     const tracked = await createTrackedPage(ctx.browser, ctx.baseUrl, `display_${code}`, {
       allowTts503,
       allowOfflineDbErrors: !official,

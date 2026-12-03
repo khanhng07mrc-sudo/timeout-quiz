@@ -1818,6 +1818,32 @@ export const HostConsole = React.memo(function HostConsole({
                     </button>
                   </div>
                 </div>
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-amber-500/20">
+                  <span className="text-[11px] font-bold text-slate-400 mr-1">Gọi từng thí sinh lên bục:</span>
+                  {(["third", "second", "first"] as const).flatMap((tierKey) =>
+                    (state.awardsState?.tiers[tierKey] ?? []).map((sid) => {
+                      const called = state.awardsState?.seatWalkStartedAt?.[sid] != null;
+                      const tierBadge = tierKey === "first" ? "🥇" : tierKey === "second" ? "🥈" : "🥉";
+                      const sName = state.seats[sid]?.name || `TS ${sid + 1}`;
+                      return (
+                        <button
+                          key={`aw-seat-${sid}`}
+                          type="button"
+                          onClick={() => call("awards:callSeat", { seatId: sid })}
+                          className={`px-2 py-0.5 rounded text-[11px] font-bold border transition cursor-pointer flex items-center gap-1 ${
+                            called
+                              ? "bg-emerald-600/35 text-emerald-100 border-emerald-400/60"
+                              : "bg-slate-800/80 text-slate-200 border-white/15 hover:bg-slate-700"
+                          }`}
+                        >
+                          <span>{tierBadge}</span>
+                          <span>{sName}</span>
+                          {called && <span className="text-emerald-300">✓</span>}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
             )}
 

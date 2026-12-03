@@ -1,11 +1,12 @@
 import {
-  buildCustomQuestionSet,
+  runBrowserCase,
   runCase,
   setupOlympiaMatchSession,
   sleep,
   summarizeCases,
 } from "./lib/harness.mjs";
 import { clearTtsProbe, readTtsProbe, waitForTtsCall } from "./lib/tts-probes.mjs";
+import { TIER2_UPGRADE_CATALOG, runTier2UpgradeCases } from "./tier2-upgrade.mjs";
 
 const CATALOG = [
   // B1: API & Name boundaries
@@ -41,7 +42,7 @@ const CATALOG = [
 ];
 
 export function getCatalog() {
-  return CATALOG.slice();
+  return [...CATALOG, ...TIER2_UPGRADE_CATALOG];
 }
 
 function getAllSpokenTexts(snap) {
@@ -56,7 +57,7 @@ export async function runTier(ctx) {
 
   // ── B1: API & Name boundaries ──
   cases.push(
-    await runCase("T2-B1-1", CATALOG[0].name, "F7", async () => {
+    await runBrowserCase(ctx, "T2-B1-1", CATALOG[0].name, "F7", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b1_blank" });
       try {
         await clearTtsProbe(session.displayPage);
@@ -134,7 +135,7 @@ export async function runTier(ctx) {
 
   // ── B2: 2 vs 8 contestants ──
   cases.push(
-    await runCase("T2-B2-1", CATALOG[5].name, "F8", async () => {
+    await runBrowserCase(ctx, "T2-B2-1", CATALOG[5].name, "F8", async () => {
       const session = await setupOlympiaMatchSession(ctx, {
         seats: 2,
         contestants: [
@@ -167,7 +168,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B2-2", CATALOG[6].name, "F8", async () => {
+    await runBrowserCase(ctx, "T2-B2-2", CATALOG[6].name, "F8", async () => {
       const contestants = Array.from({ length: 8 }, (_, i) => ({
         name: `Bạn Số ${i + 1}`,
         school: i % 2 === 0 ? `THPT ${i + 1}` : "",
@@ -200,7 +201,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B2-3", CATALOG[7].name, "F9", async () => {
+    await runBrowserCase(ctx, "T2-B2-3", CATALOG[7].name, "F9", async () => {
       const session = await setupOlympiaMatchSession(ctx, { seats: 8, allowTts503: true, tag: "t2b2_pitch" });
       try {
         for (let i = 0; i < 8; i++) {
@@ -230,7 +231,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B2-4", CATALOG[8].name, "F9", async () => {
+    await runBrowserCase(ctx, "T2-B2-4", CATALOG[8].name, "F9", async () => {
       const session = await setupOlympiaMatchSession(ctx, { seats: 8, allowTts503: true, tag: "t2b2_nog4" });
       try {
         await session.hostSock.action({ type: "game:end" });
@@ -254,7 +255,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B2-5", CATALOG[9].name, "F17", async () => {
+    await runBrowserCase(ctx, "T2-B2-5", CATALOG[9].name, "F17", async () => {
       const session = await setupOlympiaMatchSession(ctx, { seats: 8, allowTts503: true, tag: "t2b2_aw8" });
       try {
         await session.hostSock.action({ type: "game:end" });
@@ -281,7 +282,7 @@ export async function runTier(ctx) {
 
   // ── B3: Gibberish / typos / grouping / blank ──
   cases.push(
-    await runCase("T2-B3-1", CATALOG[10].name, "F14", async () => {
+    await runBrowserCase(ctx, "T2-B3-1", CATALOG[10].name, "F14", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b3_mash" });
       try {
         await session.hostSock.action({ type: "round:force", round: "tangToc" });
@@ -305,7 +306,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B3-2", CATALOG[11].name, "F14", async () => {
+    await runBrowserCase(ctx, "T2-B3-2", CATALOG[11].name, "F14", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b3_nodia" });
       try {
         await session.hostSock.action({ type: "round:force", round: "vcnv" });
@@ -325,7 +326,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B3-3", CATALOG[12].name, "F14", async () => {
+    await runBrowserCase(ctx, "T2-B3-3", CATALOG[12].name, "F14", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b3_typo" });
       try {
         await session.hostSock.action({ type: "round:force", round: "vcnv" });
@@ -349,7 +350,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B3-4", CATALOG[13].name, "F14", async () => {
+    await runBrowserCase(ctx, "T2-B3-4", CATALOG[13].name, "F14", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b3_grp" });
       try {
         await session.hostSock.action({ type: "round:force", round: "tangToc" });
@@ -376,7 +377,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B3-5", CATALOG[14].name, "F14", async () => {
+    await runBrowserCase(ctx, "T2-B3-5", CATALOG[14].name, "F14", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b3_empty" });
       try {
         await session.hostSock.action({ type: "round:force", round: "tangToc" });
@@ -401,7 +402,7 @@ export async function runTier(ctx) {
 
   // ── B4: TT timing & CHP winner boundaries ──
   cases.push(
-    await runCase("T2-B4-1", CATALOG[15].name, "F14", async () => {
+    await runBrowserCase(ctx, "T2-B4-1", CATALOG[15].name, "F14", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b4_fast" });
       try {
         await session.hostSock.action({ type: "round:force", round: "tangToc" });
@@ -426,7 +427,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B4-2", CATALOG[16].name, "F14", async () => {
+    await runBrowserCase(ctx, "T2-B4-2", CATALOG[16].name, "F14", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b4_tie" });
       try {
         await session.hostSock.action({ type: "round:force", round: "tangToc" });
@@ -447,7 +448,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B4-3", CATALOG[17].name, "F14", async () => {
+    await runBrowserCase(ctx, "T2-B4-3", CATALOG[17].name, "F14", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b4_slow" });
       try {
         await session.hostSock.action({ type: "round:force", round: "tangToc" });
@@ -468,7 +469,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B4-4", CATALOG[18].name, "F15", async () => {
+    await runBrowserCase(ctx, "T2-B4-4", CATALOG[18].name, "F15", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b4_chpnull" });
       try {
         await session.hostSock.action({ type: "round:force", round: "cauHoiPhu" });
@@ -493,7 +494,7 @@ export async function runTier(ctx) {
   );
 
   cases.push(
-    await runCase("T2-B4-5", CATALOG[19].name, "F15", async () => {
+    await runBrowserCase(ctx, "T2-B4-5", CATALOG[19].name, "F15", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b4_chp0" });
       try {
         await session.hostSock.action({ type: "round:force", round: "cauHoiPhu" });
@@ -519,7 +520,7 @@ export async function runTier(ctx) {
 
   // ── B5: VCNV elimination & Post-match manual order ──
   cases.push(
-    await runCase("T2-B5-1", CATALOG[20].name, "F13", async () => {
+    await runBrowserCase(ctx, "T2-B5-1", CATALOG[20].name, "F13", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t2b5_elim" });
       try {
         await session.hostSock.action({ type: "round:force", round: "vcnv" });
@@ -623,6 +624,9 @@ export async function runTier(ctx) {
       }
     })
   );
+
+  const upgradeCases = await runTier2UpgradeCases(ctx);
+  cases.push(...upgradeCases);
 
   return summarizeCases(2, "Boundary & Corner Cases", cases);
 }

@@ -250,8 +250,54 @@ export function VictoryPodium3D({ awardsState, totalSeats = 4 }: VictoryPodium3D
         </mesh>
       </group>
 
-      {/* ── 4. CONFETTI & CELEBRATION EFFECTS ── */}
-      <LaurelConfettiParticles active={laurelCrowned} />
+      {/* ── 4. CONFETTI, TIER AURA RINGS & LAUREL HALO CELEBRATION EFFECTS ── */}
+      {active && (awardsState?.revealedTiers?.length ?? 0) > 0 && (
+        <>
+          <mesh position={[0, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.7, 0.92, 48]} />
+            <meshBasicMaterial
+              color="#fbbf24"
+              transparent
+              opacity={laurelCrowned ? 0.55 : 0.22}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          <mesh position={[-1.25, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.58, 0.76, 40]} />
+            <meshBasicMaterial
+              color="#60a5fa"
+              transparent
+              opacity={awardsState?.revealedTiers?.includes("second") ? 0.45 : 0.14}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+          <mesh position={[1.35, 0.02, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+            <ringGeometry args={[0.72, 0.92, 40]} />
+            <meshBasicMaterial
+              color="#38bdf8"
+              transparent
+              opacity={awardsState?.revealedTiers?.includes("third") ? 0.42 : 0.14}
+              side={THREE.DoubleSide}
+            />
+          </mesh>
+        </>
+      )}
+      {laurelCrowned && (
+        <group position={[0, 2.35, 0]}>
+          <mesh rotation={[Math.PI / 2.4, 0, 0]}>
+            <torusGeometry args={[0.38, 0.028, 16, 48]} />
+            <meshStandardMaterial
+              color="#fde047"
+              emissive="#f59e0b"
+              emissiveIntensity={1.6}
+              metalness={0.92}
+              roughness={0.12}
+            />
+          </mesh>
+          <pointLight position={[0, 0.2, 0.3]} intensity={3.2} distance={5} color="#fde047" />
+        </group>
+      )}
+      <LaurelConfettiParticles active={laurelCrowned || (active && (awardsState?.revealedTiers?.length ?? 0) > 0)} />
     </group>
   );
 }

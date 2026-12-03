@@ -1,6 +1,8 @@
 import * as XLSX from "xlsx";
 import type { OlympiaState, OlympiaTranscriptEntry, QA, QuestionSet, VeDichQuestion } from "./types";
 import { SAMPLE_QUESTION_SET, BAC_AI_QUESTION_SET } from "./sample-questions";
+import { MRC_FTU_QUESTION_SET } from "./preset-mrc-ftu";
+import { QLH_QUESTION_SET } from "./preset-qlh";
 import { autoTagEntireOlympiaSet, KD_ZONES, VD_ZONES } from "./ai-classifier";
 import { exportOlympiaSetToSheets } from "./excel-import";
 import { buildStyledOlympiaExcelWorkbook } from "./excel-styler";
@@ -25,7 +27,31 @@ function cloneSet(set: QuestionSet): QuestionSet {
 export function getPresetOlympiaBanks(): OlympiaBankItem[] {
   const taggedSample = autoTagEntireOlympiaSet(cloneSet(SAMPLE_QUESTION_SET), false);
   const taggedBacAi = autoTagEntireOlympiaSet(cloneSet(BAC_AI_QUESTION_SET), false);
+  const taggedMrcFtu = autoTagEntireOlympiaSet(cloneSet(MRC_FTU_QUESTION_SET), false);
+  const taggedQlh = autoTagEntireOlympiaSet(cloneSet(QLH_QUESTION_SET), false);
   return [
+    {
+      id: "olympia_preset_mrc_ftu",
+      name: "Nghiên cứu Thị trường · MRC FTU (Đề Olympia chuyên đề)",
+      description:
+        "Bộ đề Olympia chuyên đề Nghiên cứu Thị trường & CLB Nhà nghiên cứu Thị trường ĐH Ngoại thương (MRC FTU), tổng hợp từ báo chí, fanpage mrc.ftu và nền tảng số (Khởi động 60 câu, VCNV 'INSIGHT', Tăng tốc 4 câu kèm ảnh & video 30s/40s, Về đích 18 câu và 6 Câu hỏi phụ).",
+      seasonHint: "O13 – O27 (2–8 thí sinh)",
+      createdAt: "2026-12-03T00:00:00.000Z",
+      updatedAt: "2026-12-03T00:00:00.000Z",
+      isPreset: true,
+      set: taggedMrcFtu,
+    },
+    {
+      id: "olympia_preset_quan_ly_hoc",
+      name: "Quản lý học · NEU (Qlh-250 & Bổ sung)",
+      description:
+        "Bộ đề Olympia môn Quản lý học (ĐH Kinh tế Quốc dân), tổng hợp từ ngân hàng 8 chương Qlh-250 kết hợp câu hỏi thực tiễn quản trị (Khởi động 58 câu, VCNV 'QUẢN TRỊ', Tăng tốc 4 câu kèm ảnh & video 30s/40s, Về đích 18 câu và 6 Câu hỏi phụ).",
+      seasonHint: "O13 – O27 (2–8 thí sinh)",
+      createdAt: "2026-12-03T00:00:00.000Z",
+      updatedAt: "2026-12-03T00:00:00.000Z",
+      isPreset: true,
+      set: taggedQlh,
+    },
     {
       id: "olympia_preset_dauthau_bacai",
       name: "Đấu thầu Gói thầu 01TB-BA - Thủy điện Tích năng Bác Ái",

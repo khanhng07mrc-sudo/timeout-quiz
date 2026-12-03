@@ -1,0 +1,78 @@
+{
+  "commit": "c983038",
+  "target": "https://quizorra.ddns.net",
+  "recordedAt": "2026-11-26",
+  "notes": "Baseline commit c983038 on VPS where POST /api/olympia/tts falls back to google-translate-tts, ignores rate, and outputs identical female audio (~204-210 Hz mean F0) for khanh_vy and ngoc_huy.",
+  "sentences": {
+    "VI-Q": {
+      "key": "VI-Q",
+      "text": "Câu hỏi dành cho bạn như sau: Thủ đô của nước Việt Nam là thành phố nào?",
+      "lang": "vi",
+      "baselineRates": [0.98, 1.04, 1.05, 1.08],
+      "bytes": 45888,
+      "durationSec": 5.736,
+      "meanF0Hz": 209.6,
+      "medianF0Hz": 206.9,
+      "sampleRate": 24000,
+      "channels": 1,
+      "codec": "mp3",
+      "bitrate": 64000
+    },
+    "VI-N": {
+      "key": "VI-N",
+      "text": "Xin chúc mừng bạn đã trả lời chính xác câu hỏi này và giành được mười điểm.",
+      "lang": "vi",
+      "baselineRates": [1.04, 1.05],
+      "bytes": 42432,
+      "durationSec": 5.304,
+      "meanF0Hz": 207.0,
+      "medianF0Hz": 194.6,
+      "sampleRate": 24000,
+      "channels": 1,
+      "codec": "mp3",
+      "bitrate": 64000
+    },
+    "EN-Q": {
+      "key": "EN-Q",
+      "text": "Question for you: Which planet in the solar system is closest to the Sun?",
+      "lang": "en",
+      "baselineRates": [1.08],
+      "bytes": 45504,
+      "durationSec": 5.688,
+      "meanF0Hz": 205.6,
+      "medianF0Hz": 198.0,
+      "sampleRate": 24000,
+      "channels": 1,
+      "codec": "mp3",
+      "bitrate": 64000
+    },
+    "EN-N": {
+      "key": "EN-N",
+      "text": "Congratulations, your answer is completely correct and you earn ten points.",
+      "lang": "en",
+      "baselineRates": [1.04, 1.05],
+      "bytes": 46848,
+      "durationSec": 5.856,
+      "meanF0Hz": 208.8,
+      "medianF0Hz": 201.0,
+      "sampleRate": 24000,
+      "channels": 1,
+      "codec": "mp3",
+      "bitrate": 64000
+    },
+    "VI-DEF": {
+      "key": "VI-DEF",
+      "text": "Xin chào quý vị khán giả đã đến với chương trình Đường lên đỉnh Olympia.",
+      "lang": "auto",
+      "baselineRates": [null],
+      "bytes": 44736,
+      "durationSec": 5.592,
+      "meanF0Hz": 204.0,
+      "medianF0Hz": 200.2,
+      "sampleRate": 24000,
+      "channels": 1,
+      "codec": "mp3",
+      "bitrate": 64000
+    }
+  }
+}

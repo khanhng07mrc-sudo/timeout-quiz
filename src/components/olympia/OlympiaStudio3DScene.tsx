@@ -533,6 +533,7 @@ export function OlympiaStudio3DScene({
           ptzYaw={ptzYaw}
           pushInProgress={pushInProgress}
           isEntranceActive={Boolean(state?.entranceState?.active)}
+          isAwardsActive={Boolean(state?.awardsState?.active)}
           kdStartCooldownUntil={state?.khoiDong?.startCooldownUntil ?? null}
           currentRound={state?.currentRound ?? null}
         />

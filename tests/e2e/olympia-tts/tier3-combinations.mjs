@@ -12,6 +12,7 @@ import {
   createSandboxCode,
   createTrackedPage,
   handleStartMatchModals,
+  runBrowserCase,
   runCase,
   setupOlympiaMatchSession,
   sleep,
@@ -27,6 +28,7 @@ import {
   setForceTts503,
   waitForTtsCall,
 } from "./lib/tts-probes.mjs";
+import { TIER3_UPGRADE_CATALOG, runTier3UpgradeCases } from "./tier3-upgrade.mjs";
 
 const CATALOG = [
   {
@@ -68,7 +70,7 @@ const CATALOG = [
 ];
 
 export function getCatalog() {
-  return CATALOG.slice();
+  return [...CATALOG, ...TIER3_UPGRADE_CATALOG];
 }
 
 function getAllSpokenTexts(snap) {
@@ -108,7 +110,7 @@ export async function runTier(ctx) {
 
   // ── T3-C1: HostConsole + DisplayScreen TTS toggle, baseRate slider, manual deck & Stop TTS ──
   cases.push(
-    await runCase("T3-C1", CATALOG[0].name, "F2,F3,F4,F12", async () => {
+    await runBrowserCase(ctx, "T3-C1", CATALOG[0].name, "F2,F3,F4,F12", async () => {
       const code = createSandboxCode(4, "t3c1");
       const hostCollector = createErrorCollector({ allowOfflineDbErrors: true, allowTts503: true });
       const dispCollector = createErrorCollector({ allowOfflineDbErrors: true, allowTts503: true });
@@ -182,7 +184,7 @@ export async function runTier(ctx) {
 
   // ── T3-C2: VCNV CNV win TTS ON (deferred) vs TTS OFF (immediate) ──
   cases.push(
-    await runCase("T3-C2", CATALOG[1].name, "F13", async () => {
+    await runBrowserCase(ctx, "T3-C2", CATALOG[1].name, "F13", async () => {
       // Part A: TTS ON -> deferred commit
       const sOn = await setupOlympiaMatchSession(ctx, { allowTts503: true, ttsEnabled: true, tag: "t3c2_on" });
       let deferredObserved = false;
@@ -232,7 +234,7 @@ export async function runTier(ctx) {
 
   // ── T3-C3: Ve Dich wrong -> 5s timeout (0 auto-steal) -> manual Host button -> Player pointer buzz -> ~2.5s callout ──
   cases.push(
-    await runCase("T3-C3", CATALOG[2].name, "F6,F12", async () => {
+    await runBrowserCase(ctx, "T3-C3", CATALOG[2].name, "F6,F12", async () => {
       const code = createSandboxCode(4, "t3c3");
       const { page: hostPage, collector: hostCol } = await createTrackedPage(browser, baseUrl, "host_t3c3", {
         allowOfflineDbErrors: true,
@@ -330,7 +332,7 @@ export async function runTier(ctx) {
 
   // ── T3-C4: Post-match summary + Awards ceremony + Camera & 3D integration ──
   cases.push(
-    await runCase("T3-C4", CATALOG[3].name, "F9,F16,F17", async () => {
+    await runBrowserCase(ctx, "T3-C4", CATALOG[3].name, "F9,F16,F17", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t3c4" });
       try {
         await setForceTts503(session.displayPage, true);
@@ -374,7 +376,7 @@ export async function runTier(ctx) {
 
   // ── T3-C5: Forced 503 Web Speech fallback + olympia:tts-speaker lip-sync ──
   cases.push(
-    await runCase("T3-C5", CATALOG[4].name, "F2,F18", async () => {
+    await runBrowserCase(ctx, "T3-C5", CATALOG[4].name, "F2,F18", async () => {
       const session = await setupOlympiaMatchSession(ctx, { allowTts503: true, tag: "t3c5" });
       try {
         await setForceTts503(session.displayPage, true);
@@ -405,7 +407,7 @@ export async function runTier(ctx) {
       let targetBaseUrl = baseUrl;
       let spawnedProc = null;
 
-      if (fs.existsSync(serverJsPath)) {
+      if (!ctx.externalUrl && fs.existsSync(serverJsPath)) {
         const smokePort = 3199;
         targetBaseUrl = `http://127.0.0.1:${smokePort}`;
         spawnedProc = spawn("node", ["--max-old-space-size=384", "server.js"], {
@@ -464,6 +466,9 @@ export async function runTier(ctx) {
       }
     })
   );
+
+  const upgradeCases = await runTier3UpgradeCases(ctx);
+  cases.push(...upgradeCases);
 
   return summarizeCases(3, "Cross-Feature Pairwise Combinations", cases);
 }

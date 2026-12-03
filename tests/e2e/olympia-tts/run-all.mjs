@@ -1,9 +1,8 @@
 import fs from "node:fs";
-import http from "node:http";
 import path from "node:path";
 import { execFileSync, execSync, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { ALL_AUDIO_SEASONS, WORKSPACE_DIR, launchBrowser, sleep } from "./lib/harness.mjs";
+import { ALL_AUDIO_SEASONS, WORKSPACE_DIR, hasBrowserExecutable, launchBrowser, sleep } from "./lib/harness.mjs";
 import * as tier1 from "./tier1-features.mjs";
 import * as tier2 from "./tier2-boundaries.mjs";
 import * as tier3 from "./tier3-combinations.mjs";
@@ -20,13 +19,18 @@ const TIER_MODULES = new Map([
 ]);
 
 function parseArgs(argv) {
+  const envUrl = process.env.TTS_E2E_BASE_URL ? process.env.TTS_E2E_BASE_URL.trim().replace(/\/$/, "") : null;
   const args = {
     tier: "1,2,3,4",
-    url: null,
+    url: envUrl || null,
     port: 3105,
     mode: "prod",
     headless: true,
     allowOfflineEdgeTts: false,
+    allowNoAudioTools: false,
+    apiOnly: false,
+    skipBrowser: false,
+    baselineCompare: false,
     dryRun: false,
     reportOut: null,
   };
@@ -36,6 +40,15 @@ function parseArgs(argv) {
       args.dryRun = true;
     } else if (raw === "--allow-offline-edge-tts") {
       args.allowOfflineEdgeTts = true;
+    } else if (raw === "--allow-no-audio-tools") {
+      args.allowNoAudioTools = true;
+    } else if (raw === "--api-only") {
+      args.apiOnly = true;
+      args.skipBrowser = true;
+    } else if (raw === "--skip-browser") {
+      args.skipBrowser = true;
+    } else if (raw === "--baseline-compare") {
+      args.baselineCompare = true;
     } else if (raw.startsWith("--tier=")) {
       args.tier = raw.slice("--tier=".length).trim();
     } else if (raw.startsWith("--url=")) {
@@ -78,18 +91,13 @@ function collectMjsFiles(dir) {
   return results.sort();
 }
 
-function checkHttp200(url) {
-  return new Promise((resolve) => {
-    const req = http.get(url, (res) => {
-      res.resume();
-      resolve(res.statusCode === 200);
-    });
-    req.on("error", () => resolve(false));
-    req.setTimeout(2000, () => {
-      req.destroy();
-      resolve(false);
-    });
-  });
+async function checkHttp200(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(3000) });
+    return res.status === 200;
+  } catch {
+    return false;
+  }
 }
 
 async function waitForHealthReady(url, timeoutMs = 45000) {
@@ -198,12 +206,17 @@ function runDryRun(selectedTiers, args) {
       throw new Error(`Missing feature coverage for F${n} across test catalogs`);
     }
   }
+  for (let n = 20; n <= 26; n++) {
+    if (!coveredFeatures.has(`F${n}`)) {
+      throw new Error(`Missing upgrade feature coverage for F${n} across test catalogs`);
+    }
+  }
   for (let r = 1; r <= 9; r++) {
     if (!coveredReqs.has(`R${r}`)) {
       throw new Error(`Missing requirement coverage for R${r} across test catalogs`);
     }
   }
-  console.log("  [COVERAGE OK] All features F1–F19 and requirements R1–R9 covered across Tiers 1–4");
+  console.log("  [COVERAGE OK] All features F1–F26 and requirements R1–R9 covered across Tiers 1–4");
 
   // 3. Verify AGENTS.md has 0 diffs
   const agentsDiff = execSync('git diff -- "AGENTS.md"', { cwd: WORKSPACE_DIR, encoding: "utf8" }).trim();
@@ -381,13 +394,27 @@ async function main() {
 
   let totals = { totalPassed: 0, totalFailed: 1, totalSkipped: 0 };
   try {
-    browser = await launchBrowser({ headless: args.headless });
+    if (!args.skipBrowser) {
+      if (hasBrowserExecutable()) {
+        browser = await launchBrowser({ headless: args.headless });
+      } else {
+        console.warn("[Runner] No browser executable found; browser-dependent cases will be skipped.");
+      }
+    } else {
+      console.log("[Runner] Browser launch skipped (--api-only / --skip-browser).");
+    }
+
     const ctx = {
       browser,
       baseUrl,
+      externalUrl: Boolean(args.url),
       mode: args.mode,
       headless: args.headless,
       allowOfflineEdgeTts: args.allowOfflineEdgeTts,
+      allowNoAudioTools: args.allowNoAudioTools,
+      apiOnly: args.apiOnly,
+      skipBrowser: args.skipBrowser,
+      baselineCompare: args.baselineCompare,
     };
 
     const results = [];
@@ -411,6 +438,8 @@ async function main() {
             mode: args.mode,
             headless: args.headless,
             allowOfflineEdgeTts: args.allowOfflineEdgeTts,
+            allowNoAudioTools: args.allowNoAudioTools,
+            baselineCompare: args.baselineCompare,
             totals,
             tiers: results,
           },

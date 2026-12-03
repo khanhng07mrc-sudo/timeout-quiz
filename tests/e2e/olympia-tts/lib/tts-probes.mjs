@@ -13,6 +13,7 @@ export function getTtsProbeScript() {
     const MAX_LOG = 500;
     const state = {
       fetchCalls: [],
+      voiceApiCalls: [],
       speechCalls: [],
       audioPlays: [],
       audioBufferSources: [],
@@ -65,7 +66,19 @@ export function getTtsProbeScript() {
     if (origFetch) {
       window.fetch = async function wrappedFetch(input, init) {
         const url = typeof input === "string" ? input : (input && input.url) || "";
-        const isTts = url.includes("/api/olympia/tts");
+        const isVoicesApi = url.includes("/api/olympia/tts/voices");
+        if (isVoicesApi) {
+          const method = ((init && init.method) || (input && input.method) || "GET").toUpperCase();
+          const res = await origFetch(input, init);
+          pushBounded(state.voiceApiCalls, {
+            ts: nowTs(),
+            url,
+            method,
+            status: res.status,
+          });
+          return res;
+        }
+        const isTts = url.includes("/api/olympia/tts") && !url.includes("/api/olympia/tts/ai-dialogue");
         if (!isTts) {
           return origFetch(input, init);
         }
@@ -88,10 +101,14 @@ export function getTtsProbeScript() {
           lang: reqBody.lang || null,
           rate: reqBody.rate ?? null,
           pitch: reqBody.pitch ?? null,
+          clone: reqBody.clone ?? null,
           status: 0,
           engine: null,
           voice: null,
+          respRole: null,
           respLang: null,
+          cloneUsed: null,
+          fallbackReason: null,
           contentType: null,
           bytes: 0,
           forced503: Boolean(window.__TTS_FORCE_503__),
@@ -116,7 +133,10 @@ export function getTtsProbeScript() {
           entry.status = res.status;
           entry.engine = res.headers.get("X-TTS-Engine");
           entry.voice = res.headers.get("X-TTS-Voice");
+          entry.respRole = res.headers.get("X-TTS-Role");
           entry.respLang = res.headers.get("X-TTS-Lang");
+          entry.cloneUsed = res.headers.get("X-TTS-Clone-Used");
+          entry.fallbackReason = res.headers.get("X-TTS-Fallback-Reason");
           entry.contentType = res.headers.get("Content-Type");
           try {
             const clone = res.clone();
@@ -379,6 +399,7 @@ export function getTtsProbeScript() {
       getSnapshot() {
         return {
           fetchCalls: state.fetchCalls.slice(),
+          voiceApiCalls: state.voiceApiCalls.slice(),
           speechCalls: state.speechCalls.slice(),
           audioPlays: state.audioPlays.slice(),
           audioBufferSources: state.audioBufferSources.slice(),
@@ -391,6 +412,7 @@ export function getTtsProbeScript() {
       },
       clear() {
         state.fetchCalls.length = 0;
+        state.voiceApiCalls.length = 0;
         state.speechCalls.length = 0;
         state.audioPlays.length = 0;
         state.audioBufferSources.length = 0;

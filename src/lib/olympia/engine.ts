@@ -510,7 +510,7 @@ export class OlympiaGame {
       rank <= 4 ? 1.0 : Math.max(0.92, +(1.0 - (rank - 4) * 0.02).toFixed(2));
     this.cue(
       `6_NhacKhac/summary_rank_${Math.min(4, rank)}`,
-      "bgm",
+      "sound",
       undefined,
       undefined,
       undefined,
@@ -2202,6 +2202,7 @@ export class OlympiaGame {
             lastAdvanceAt: now,
           };
           st.studioCamera = 3;
+          this.cue("6_NhacKhac/summary", "bgm");
           if (st.ttsSettings?.enabled !== false) {
             const seq = this.nextTtsSeq();
             st.ttsCommand = {
@@ -2429,8 +2430,12 @@ export class OlympiaGame {
         if (!aw.revealedTiers.includes(tier)) {
           aw.revealedTiers.push(tier);
         }
+        let staggerIdx = 0;
         for (const seatId of aw.tiers[tier]) {
-          aw.seatWalkStartedAt[seatId] = now;
+          if (aw.seatWalkStartedAt[seatId] == null) {
+            aw.seatWalkStartedAt[seatId] = now + staggerIdx * 1600;
+            staggerIdx++;
+          }
         }
         if (tier === "first") {
           aw.laurelCrowned = true;
@@ -2453,6 +2458,29 @@ export class OlympiaGame {
             },
           };
         }
+        return OK;
+      }
+      case "awards:callSeat": {
+        const aw = st.awardsState;
+        if (!aw || !aw.active) return fail("Chưa bắt đầu lễ Trao Giải Thưởng");
+        const seatId = Number(a.seatId);
+        if (!this.seat(seatId)) return fail("Thí sinh không hợp lệ");
+        const tier: OlympiaAwardTier = aw.tiers.first.includes(seatId)
+          ? "first"
+          : aw.tiers.second.includes(seatId)
+          ? "second"
+          : "third";
+        aw.activeTier = tier;
+        if (!aw.revealedTiers.includes(tier)) {
+          aw.revealedTiers.push(tier);
+        }
+        aw.seatWalkStartedAt[seatId] = now;
+        if (tier === "first") {
+          aw.laurelCrowned = true;
+        }
+        aw.cameraMode = "auto";
+        st.studioCameraManual = false;
+        st.studioCamera = undefined;
         return OK;
       }
       case "awards:setCamera": {

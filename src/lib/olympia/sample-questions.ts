@@ -1,5 +1,22 @@
-import type { OlympiaQuestionSet } from "./types";
+import type { OlympiaQuestionSet, VeDichQuestion } from "./types";
 import { autoTagOlympiaSet } from "./ai-classifier";
+import { SAMPLE_EXTRA_VEDICH, BAC_AI_EXTRA_VEDICH } from "./preset-extra-questions";
+
+function withExtraVeDich(
+  set: OlympiaQuestionSet,
+  extra: Record<"10" | "20" | "30" | "40", VeDichQuestion[]>
+): OlympiaQuestionSet {
+  return {
+    ...set,
+    veDich: {
+      ...set.veDich,
+      "10": [...(set.veDich["10"] ?? []), ...extra["10"]],
+      "20": [...(set.veDich["20"] ?? []), ...extra["20"]],
+      "30": [...(set.veDich["30"] ?? []), ...extra["30"]],
+      "40": [...(set.veDich["40"] ?? []), ...extra["40"]],
+    },
+  };
+}
 
 /**
  * Raw comprehensive Olympia Question Set (96 Khởi Động questions across 6 zones & 11 subjects,
@@ -1246,7 +1263,10 @@ const RAW_SAMPLE_QUESTION_SET: OlympiaQuestionSet = {
   ]
 };
 
-export const SAMPLE_QUESTION_SET: OlympiaQuestionSet = autoTagOlympiaSet(RAW_SAMPLE_QUESTION_SET, false);
+export const SAMPLE_QUESTION_SET: OlympiaQuestionSet = autoTagOlympiaSet(
+  withExtraVeDich(RAW_SAMPLE_QUESTION_SET, SAMPLE_EXTRA_VEDICH),
+  false
+);
 
 /**
  * Bộ đề Olympia Chuyên đề Đấu thầu Nhà nước & Gói thầu 01TB-BA Thủy điện Tích năng Bác Ái
@@ -2478,4 +2498,7 @@ const RAW_BAC_AI_QUESTION_SET: OlympiaQuestionSet = {
   ]
 };
 
-export const BAC_AI_QUESTION_SET: OlympiaQuestionSet = autoTagOlympiaSet(RAW_BAC_AI_QUESTION_SET, false);
+export const BAC_AI_QUESTION_SET: OlympiaQuestionSet = autoTagOlympiaSet(
+  withExtraVeDich(RAW_BAC_AI_QUESTION_SET, BAC_AI_EXTRA_VEDICH),
+  false
+);

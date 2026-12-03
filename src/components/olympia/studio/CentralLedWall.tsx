@@ -3711,17 +3711,31 @@ export function CentralLedWall({
           float maxCh = max(srgb.r, max(srgb.g, srgb.b));
           float chroma = max(0.0, maxCh - minCh);
 
+          // Brighten & saturate blue/cyan palette so math/science symbols and borders pop vividly (no muddy dark tones)
+          vec3 brightBlueSrgb = pow(srgb, vec3(0.82));
+          brightBlueSrgb = vec3(
+            clamp(brightBlueSrgb.r * 0.92, 0.0, 1.0),
+            clamp(brightBlueSrgb.g * 1.12 + chroma * 0.10, 0.0, 1.0),
+            clamp(brightBlueSrgb.b * 1.18 + chroma * 0.14, 0.0, 1.0)
+          );
+
           // Vibrant VTV3 S14 Ruby-Crimson neon palette matching stage red elements
           vec3 redSrgb = vec3(
-            clamp(minCh + chroma * 1.18, 0.0, 1.0),
-            clamp(minCh + chroma * 0.11, 0.0, 1.0),
-            clamp(minCh + chroma * 0.22, 0.0, 1.0)
+            clamp(minCh + chroma * 1.22, 0.0, 1.0),
+            clamp(minCh + chroma * 0.12, 0.0, 1.0),
+            clamp(minCh + chroma * 0.24, 0.0, 1.0)
           );
 
           // Luminance-preserving crossfade (subtle mid-transition glow prevents muddy gray dip at t=0.5)
-          vec3 mixedSrgb = mix(srgb, redSrgb, t);
+          vec3 mixedSrgb = mix(brightBlueSrgb, redSrgb, t);
           float midBoost = 1.0 + 0.14 * sin(3.14159265 * t) * clamp(chroma * 1.4, 0.0, 1.0);
           mixedSrgb = clamp(mixedSrgb * midBoost, 0.0, 1.0);
+
+          // Edge-only glow: slight concentration at upper border (never exceeding upper middle chevron) + subtle bottom glow
+          float topGlow = smoothstep(0.80, 1.0, vUv.y) * 0.26;
+          float bottomGlow = smoothstep(0.10, 0.0, vUv.y) * 0.08;
+          vec3 glowTint = mix(vec3(0.18, 0.86, 1.0), vec3(1.0, 0.24, 0.38), t);
+          mixedSrgb = clamp(mixedSrgb + glowTint * (topGlow + bottomGlow), 0.0, 1.0);
 
           vec3 outLinear = pow(mixedSrgb, vec3(2.2));
           gl_FragColor = vec4(outLinear, tex.a);

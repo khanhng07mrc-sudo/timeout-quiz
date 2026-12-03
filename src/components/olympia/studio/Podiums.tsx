@@ -6646,7 +6646,7 @@ export function PersistentContestantEntity({
       root.visible = true;
       const aw = state.awardsState;
       const walkStart = aw.seatWalkStartedAt?.[seatId];
-      const isCalled = walkStart != null;
+      const isCalled = walkStart != null && now >= walkStart;
       const slotPos = getVictoryPodiumSlotWorldPos(seatId, aw, totalSeats);
 
       if (isCalled) {
@@ -6657,12 +6657,18 @@ export function PersistentContestantEntity({
           const rawT = elapsed / WALK_DUR;
           const u = rawT * rawT * (3 - 2 * rawT);
           const bounce = Math.abs(Math.sin(u * Math.PI * 14)) * 0.024;
-          const curX = THREE.MathUtils.lerp(deskWorldX, slotPos[0], u);
+          // Natural curved path: step out from podium desk toward center aisle, then approach victory podium step
+          const midX = THREE.MathUtils.lerp(deskWorldX, slotPos[0], 0.42);
+          const midZ = Math.max(deskWorldZ, slotPos[2]) + 1.05;
+          const oneMinusU = 1 - u;
+          const curX = oneMinusU * oneMinusU * deskWorldX + 2 * oneMinusU * u * midX + u * u * slotPos[0];
           const curY = THREE.MathUtils.lerp(deskWorldY, slotPos[1], u) + bounce;
-          const curZ = THREE.MathUtils.lerp(deskWorldZ, slotPos[2], u);
-          const walkAngle = Math.atan2(slotPos[0] - deskWorldX, slotPos[2] - deskWorldZ);
+          const curZ = oneMinusU * oneMinusU * deskWorldZ + 2 * oneMinusU * u * midZ + u * u * slotPos[2];
+          const dx = 2 * oneMinusU * (midX - deskWorldX) + 2 * u * (slotPos[0] - midX);
+          const dz = 2 * oneMinusU * (midZ - deskWorldZ) + 2 * u * (slotPos[2] - midZ);
+          const walkAngle = Math.atan2(dx, dz);
           root.position.set(curX, curY, curZ);
-          root.rotation.y = THREE.MathUtils.lerp(walkAngle, 0.0, Math.min(1.0, u * 1.5));
+          root.rotation.y = u > 0.78 ? THREE.MathUtils.lerp(walkAngle, 0.0, (u - 0.78) / 0.22) : walkAngle;
           if (!lastWalkingRef.current) {
             lastWalkingRef.current = true;
             setIsWalking(true);

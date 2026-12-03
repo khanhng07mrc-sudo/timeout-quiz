@@ -30,6 +30,7 @@ interface StudioLightingProps {
   isGrandstandFullLit?: boolean;
   totalSeats?: number;
   isEntranceActive?: boolean;
+  isAwardsActive?: boolean;
   kdStartCooldownUntil?: number | null;
   currentRound?: string | null;
   ptzYaw?: number;
@@ -1101,6 +1102,7 @@ export function StudioCeilingRig({
   currentRound = null,
   stageFadeProgress = 0,
   screenFadeProgress = 0,
+  isAwardsActive = false,
 }: { 
   isDimmed?: boolean; 
   liveFactor?: number; 
@@ -1108,6 +1110,7 @@ export function StudioCeilingRig({
   currentRound?: string | null;
   stageFadeProgress?: number;
   screenFadeProgress?: number;
+  isAwardsActive?: boolean;
 }) {
   const roundLightingTheme = useMemo(() => {
     switch (currentRound) {
@@ -1368,7 +1371,7 @@ export function StudioCeilingRig({
       transitionHoldRef.current = Math.max(0, transitionHoldRef.current - dt);
     }
 
-    const targetSweep = transitionHoldRef.current > 0 ? 1.0 : 0.0;
+    const targetSweep = (isAwardsActive || transitionHoldRef.current > 0) ? 1.0 : 0.0;
     const rampSpeed = targetSweep > 0.5 ? 4.8 : 1.15;
     sweepWeightRef.current = THREE.MathUtils.lerp(
       sweepWeightRef.current,
@@ -3783,6 +3786,7 @@ export function StudioLighting({
   isGrandstandFullLit = false,
   totalSeats = 4,
   isEntranceActive = false,
+  isAwardsActive = false,
   kdStartCooldownUntil = null,
   currentRound = null,
   ptzYaw = 0,
@@ -4223,6 +4227,7 @@ export function StudioLighting({
         currentRound={currentRound}
         stageFadeProgress={stageFadeProgress}
         screenFadeProgress={screenFadeProgress}
+        isAwardsActive={isAwardsActive}
       />
       <AudienceAmphitheater
         audienceFadeProgress={audienceFadeProgress}

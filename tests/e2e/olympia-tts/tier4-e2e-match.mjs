@@ -9,7 +9,7 @@ import {
   createTrackedPage,
   deleteRoom,
   handleStartMatchModals,
-  runCase,
+  runBrowserCase,
   setupOlympiaMatchSession,
   sleep,
   summarizeCases,
@@ -24,6 +24,7 @@ import {
   setForceTts503,
   waitForTtsCall,
 } from "./lib/tts-probes.mjs";
+import { TIER4_UPGRADE_CATALOG, runTier4UpgradeCases } from "./tier4-upgrade.mjs";
 
 const CATALOG = [
   {
@@ -59,7 +60,7 @@ const CATALOG = [
 ];
 
 export function getCatalog() {
-  return CATALOG.slice();
+  return [...CATALOG, ...TIER4_UPGRADE_CATALOG];
 }
 
 function getAllSpokenTexts(snap) {
@@ -74,7 +75,7 @@ export async function runTier(ctx) {
 
   // ── Scenario 1: Full 4-contestant O26 match on real Host + Display + Player pages ──
   cases.push(
-    await runCase("T4-S1", CATALOG[0].name, "F1..F19", async () => {
+    await runBrowserCase(ctx, "T4-S1", CATALOG[0].name, "F1..F19", async () => {
       const roomTitle = "Chung kết Olympia E2E Toàn Trận";
       const qSet = buildCustomQuestionSet();
       let code;
@@ -243,7 +244,7 @@ export async function runTier(ctx) {
 
   // ── Scenario 2: 8-contestant match with missing schools, rank 5-8 pitch shift, never Giải Tư ──
   cases.push(
-    await runCase("T4-S2", CATALOG[1].name, "F8,F9,F16,F17", async () => {
+    await runBrowserCase(ctx, "T4-S2", CATALOG[1].name, "F8,F9,F16,F17", async () => {
       const contestants = Array.from({ length: 8 }, (_, i) => ({
         name: `Leo Núi ${i + 1}`,
         school: i % 2 === 0 ? `THPT Số ${i + 1}` : "",
@@ -298,7 +299,7 @@ export async function runTier(ctx) {
 
   // ── Scenario 3: O22 fast-tempo -> Top-Tie -> Cau Hoi Phu -> Post-match Summary & Awards ──
   cases.push(
-    await runCase("T4-S3", CATALOG[2].name, "F4,F10,F15,F17", async () => {
+    await runBrowserCase(ctx, "T4-S3", CATALOG[2].name, "F4,F10,F15,F17", async () => {
       const session = await setupOlympiaMatchSession(ctx, {
         rulesetId: "O22",
         o22Quarter: 3,
@@ -360,7 +361,7 @@ export async function runTier(ctx) {
 
   // ── Scenario 4: Offline /api/olympia/tts (503) Web Speech fallback + manual Host deck ──
   cases.push(
-    await runCase("T4-S4", CATALOG[3].name, "F2,F3,F12,F18", async () => {
+    await runBrowserCase(ctx, "T4-S4", CATALOG[3].name, "F2,F3,F12,F18", async () => {
       const code = createSandboxCode(4, "t4s4");
       const hostCol = createErrorCollector({ allowOfflineDbErrors: true, allowTts503: true });
       const dispCol = createErrorCollector({ allowOfflineDbErrors: true, allowTts503: true });
@@ -414,7 +415,7 @@ export async function runTier(ctx) {
 
   // ── Scenario 5: Sandbox / LIGHT quality 3D mode (?perf=light) unfrozen animations & 0 errors ──
   cases.push(
-    await runCase("T4-S5", CATALOG[4].name, "F16,F18,F19", async () => {
+    await runBrowserCase(ctx, "T4-S5", CATALOG[4].name, "F16,F18,F19", async () => {
       const session = await setupOlympiaMatchSession(ctx, {
         displayQuery: "perf=light&sandbox=1",
         allowTts503: true,
@@ -449,5 +450,8 @@ export async function runTier(ctx) {
     })
   );
 
-  return summarizeCases(4, "Real-World End-to-End Browser Scenarios", cases);
+  const upgradeCases = await runTier4UpgradeCases(ctx);
+  cases.push(...upgradeCases);
+
+  return summarizeCases(4, "Real-World End-to-End Scenarios", cases);
 }

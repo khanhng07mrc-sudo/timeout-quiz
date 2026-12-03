@@ -452,6 +452,7 @@ export function useOlympiaCameraState(
 
   const needsTimedCameraTicker = Boolean(
     state?.entranceState?.active ||
+      state?.awardsState?.active ||
       state?.introTimer ||
       Boolean(state?.roundIntroDoneAt && getNow() < state.roundIntroDoneAt + 4500) ||
       isRoundPostIntroStandby(state, getNow()) ||

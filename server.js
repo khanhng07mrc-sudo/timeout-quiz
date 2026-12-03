@@ -102998,7 +102998,274 @@ function pickBalancedVeDichPackage(veDichPool, pointsList, usedKeys, seatTurnIdx
   return result;
 }
 
+// src/lib/olympia/preset-extra-questions.ts
+var SAMPLE_EXTRA_VEDICH = {
+  "10": [
+    { subject: "To\xE1n", vdZone: "KHTN", type: "theory", q: "T\u1ED5ng c\xE1c g\xF3c trong c\u1EE7a m\u1ED9t t\u1EE9 gi\xE1c l\u1ED3i b\u1EB1ng bao nhi\xEAu \u0111\u1ED9?", a: "360 \u0111\u1ED9" },
+    { subject: "V\u1EADt l\xFD", vdZone: "KHTN", type: "theory", q: "Trong h\u1EC7 SI, \u0111\u01A1n v\u1ECB \u0111o c\xF4ng su\u1EA5t c\u01A1 h\u1ECDc v\xE0 c\xF4ng su\u1EA5t \u0111i\u1EC7n l\xE0 g\xEC?", a: "O\xE1t (W)" },
+    { subject: "H\xF3a h\u1ECDc", vdZone: "KHTN", type: "theory", q: "Nguy\xEAn t\u1ED1 h\xF3a h\u1ECDc n\xE0o nh\u1EB9 nh\u1EA5t trong b\u1EA3ng tu\u1EA7n ho\xE0n Mendeleev?", a: "Hydro" },
+    { subject: "Sinh h\u1ECDc", vdZone: "KHTN", type: "theory", q: "B\xE0o quan n\xE0o \u0111\u01B0\u1EE3c v\xED l\xE0 'nh\xE0 m\xE1y n\u0103ng l\u01B0\u1EE3ng' c\u1EE7a t\u1EBF b\xE0o nh\xE2n th\u1EF1c?", a: "Ti th\u1EC3" },
+    { subject: "Tin h\u1ECDc", vdZone: "KHTN", type: "theory", q: "M\u1ED9t Byte ti\xEAu chu\u1EA9n g\u1ED3m bao nhi\xEAu bit?", a: "8 bit" },
+    { subject: "\u0110\u1ECBa l\xFD", vdZone: "KHXH", type: "theory", q: "\u0110\u1EC9nh n\xFAi n\xE0o cao nh\u1EA5t Vi\u1EC7t Nam v\xE0 \u0111\u01B0\u1EE3c m\u1EC7nh danh l\xE0 'N\xF3c nh\xE0 \u0110\xF4ng D\u01B0\u01A1ng'?", a: "Fansipan" },
+    { subject: "L\u1ECBch s\u1EED", vdZone: "KHXH", type: "theory", q: "Chi\u1EBFn th\u1EAFng \u0110i\u1EC7n Bi\xEAn Ph\u1EE7 'l\u1EEBng l\u1EABy n\u0103m ch\xE2u, ch\u1EA5n \u0111\u1ED9ng \u0111\u1ECBa c\u1EA7u' di\u1EC5n ra v\xE0o ng\xE0y th\xE1ng n\u0103m n\xE0o?", a: "7/5/1954" },
+    { subject: "V\u0103n h\u1ECDc", vdZone: "KHXH", type: "theory", q: "T\u1EADp th\u01A1 'Nh\u1EADt k\xFD trong t\xF9' c\u1EE7a Ch\u1EE7 t\u1ECBch H\u1ED3 Ch\xED Minh \u0111\u01B0\u1EE3c vi\u1EBFt b\u1EB1ng ch\u1EEF g\xEC?", a: "Ch\u1EEF H\xE1n" },
+    { subject: "GDCD", vdZone: "KHXH", type: "theory", q: "Theo Hi\u1EBFn ph\xE1p Vi\u1EC7t Nam, c\xF4ng d\xE2n \u0111\u1EE7 bao nhi\xEAu tu\u1ED5i tr\u1EDF l\xEAn c\xF3 quy\u1EC1n b\u1EA7u c\u1EED \u0111\u1EA1i bi\u1EC3u Qu\u1ED1c h\u1ED9i?", a: "18 tu\u1ED5i" },
+    { subject: "\u0110\u1ECBa l\xFD", vdZone: "KHXH", type: "theory", q: "T\u1EC9nh n\xE0o c\u1EE7a Vi\u1EC7t Nam c\xF3 di\u1EC7n t\xEDch l\u1EDBn nh\u1EA5t c\u1EA3 n\u01B0\u1EDBc?", a: "Ngh\u1EC7 An" },
+    { subject: "Th\u1EC3 thao", vdZone: "HBC", type: "theory", q: "M\xF4n th\u1EC3 thao n\xE0o \u0111\u01B0\u1EE3c m\u1EC7nh danh l\xE0 'M\xF4n th\u1EC3 thao vua' tr\xEAn to\xE0n th\u1EBF gi\u1EDBi?", a: "B\xF3ng \u0111\xE1" },
+    { subject: "\xC2m nh\u1EA1c", vdZone: "HBC", type: "theory", q: "Nh\u1EA1c s\u0129 n\xE0o l\xE0 t\xE1c gi\u1EA3 c\u1EE7a ca kh\xFAc 'Ti\u1EBFn qu\xE2n ca' - Qu\u1ED1c ca n\u01B0\u1EDBc CHXHCN Vi\u1EC7t Nam?", a: "V\u0103n Cao" },
+    { subject: "Ti\u1EBFng Anh", vdZone: "HBC", type: "theory", q: "Trong ti\u1EBFng Anh, t\u1EEB 'Artificial Intelligence' th\u01B0\u1EDDng \u0111\u01B0\u1EE3c vi\u1EBFt t\u1EAFt b\u1EB1ng hai ch\u1EEF c\xE1i n\xE0o?", a: "AI" },
+    { subject: "HBC", vdZone: "HBC", type: "theory", q: "Qu\u1ED1c gia n\xE0o \u1EDF \u0110\xF4ng Nam \xC1 c\xF3 th\u1EE7 \u0111\xF4 l\xE0 Jakarta?", a: "Indonesia" },
+    { subject: "To\xE1n", vdZone: "KHTN", type: "theory", q: "S\u1ED1 th\u1EADp ph\xE2n 0,25 vi\u1EBFt d\u01B0\u1EDBi d\u1EA1ng ph\xE2n s\u1ED1 t\u1ED1i gi\u1EA3n l\xE0 g\xEC?", a: "1/4" },
+    { subject: "V\u1EADt l\xFD", vdZone: "KHTN", type: "theory", q: "\xC2m thanh kh\xF4ng th\u1EC3 truy\u1EC1n \u0111\u01B0\u1EE3c trong m\xF4i tr\u01B0\u1EDDng n\xE0o?", a: "Ch\xE2n kh\xF4ng" },
+    { subject: "H\xF3a h\u1ECDc", vdZone: "KHTN", type: "theory", q: "C\xF4ng th\u1EE9c h\xF3a h\u1ECDc c\u1EE7a kh\xED cacbonic (carbon dioxide) l\xE0 g\xEC?", a: "CO2" },
+    { subject: "Sinh h\u1ECDc", vdZone: "KHTN", type: "theory", q: "Nh\xF3m m\xE1u n\xE0o trong h\u1EC7 ABO \u0111\u01B0\u1EE3c g\u1ECDi l\xE0 nh\xF3m m\xE1u chuy\xEAn cho h\u1ED3ng c\u1EA7u?", a: "Nh\xF3m m\xE1u O" },
+    { subject: "L\u1ECBch s\u1EED", vdZone: "KHXH", type: "theory", q: "V\u1ECB vua n\xE0o \u0111\xE3 d\u1EDDi \u0111\xF4 t\u1EEB Hoa L\u01B0 v\u1EC1 Th\u0103ng Long v\xE0o n\u0103m 1010?", a: "L\xFD Th\xE1i T\u1ED5" },
+    { subject: "V\u0103n h\u1ECDc", vdZone: "KHXH", type: "theory", q: "B\xE0i th\u01A1 'S\xF3ng' n\u1ED5i ti\u1EBFng trong ch\u01B0\u01A1ng tr\xECnh Ng\u1EEF v\u0103n 12 l\xE0 s\xE1ng t\xE1c c\u1EE7a n\u1EEF s\u0129 n\xE0o?", a: "Xu\xE2n Qu\u1EF3nh" },
+    { subject: "\u0110\u1ECBa l\xFD", vdZone: "KHXH", type: "theory", q: "\u0110\u1EA1i d\u01B0\u01A1ng n\xE0o c\xF3 di\u1EC7n t\xEDch l\u1EDBn nh\u1EA5t tr\xEAn Tr\xE1i \u0110\u1EA5t?", a: "Th\xE1i B\xECnh D\u01B0\u01A1ng" },
+    { subject: "HBC", vdZone: "HBC", type: "theory", q: "Bi\u1EC3u t\u01B0\u1EE3ng Olympic g\u1ED3m n\u0103m v\xF2ng tr\xF2n l\u1ED3ng v\xE0o nhau t\u01B0\u1EE3ng tr\u01B0ng cho \u0111i\u1EC1u g\xEC?", a: "N\u0103m ch\xE2u l\u1EE5c" },
+    { subject: "Ngh\u1EC7 thu\u1EADt", vdZone: "HBC", type: "theory", q: "Lo\u1EA1i h\xECnh ngh\u1EC7 thu\u1EADt s\xE2n kh\u1EA5u truy\u1EC1n th\u1ED1ng n\xE0o c\u1EE7a v\xF9ng \u0110\u1ED3ng b\u1EB1ng B\u1EAFc B\u1ED9 s\u1EED d\u1EE5ng r\u1ED1i bi\u1EC3u di\u1EC5n tr\xEAn m\u1EB7t n\u01B0\u1EDBc?", a: "M\xFAa r\u1ED1i n\u01B0\u1EDBc" }
+  ],
+  "20": [
+    { subject: "To\xE1n", vdZone: "KHTN", type: "theory", q: "M\u1ED9t h\xECnh l\u1EADp ph\u01B0\u01A1ng c\xF3 di\u1EC7n t\xEDch to\xE0n ph\u1EA7n l\xE0 150 cm\xB2. Th\u1EC3 t\xEDch c\u1EE7a h\xECnh l\u1EADp ph\u01B0\u01A1ng \u0111\xF3 l\xE0 bao nhi\xEAu cm\xB3?", a: "125 cm\xB3" },
+    { subject: "V\u1EADt l\xFD", vdZone: "KHTN", type: "theory", q: "M\u1ED9t v\u1EADt r\u01A1i t\u1EF1 do t\u1EEB \u0111\u1ED9 cao 20 m v\u1EDBi gia t\u1ED1c tr\u1ECDng tr\u01B0\u1EDDng g = 10 m/s\xB2. Th\u1EDDi gian \u0111\u1EC3 v\u1EADt ch\u1EA1m \u0111\u1EA5t l\xE0 bao nhi\xEAu gi\xE2y?", a: "2 gi\xE2y" },
+    { subject: "H\xF3a h\u1ECDc", vdZone: "KHTN", type: "theory", q: "Kim lo\u1EA1i n\xE0o c\xF3 t\xEDnh d\u1EABn \u0111i\u1EC7n t\u1ED1t nh\u1EA5t trong t\u1EA5t c\u1EA3 c\xE1c kim lo\u1EA1i \u1EDF \u0111i\u1EC1u ki\u1EC7n th\u01B0\u1EDDng?", a: "B\u1EA1c (Ag)" },
+    { subject: "Sinh h\u1ECDc", vdZone: "KHTN", type: "theory", q: "Trong qu\xE1 tr\xECnh quang h\u1EE3p c\u1EE7a c\xE2y xanh, kh\xED n\xE0o \u0111\u01B0\u1EE3c gi\u1EA3i ph\xF3ng ra ngo\xE0i m\xF4i tr\u01B0\u1EDDng?", a: "Kh\xED oxy (O2)" },
+    { subject: "Tin h\u1ECDc", vdZone: "KHTN", type: "theory", q: "Trong l\u1EADp tr\xECnh, c\u1EA5u tr\xFAc d\u1EEF li\u1EC7u ho\u1EA1t \u0111\u1ED9ng theo nguy\xEAn t\u1EAFc LIFO (V\xE0o sau ra tr\u01B0\u1EDBc) g\u1ECDi l\xE0 g\xEC?", a: "Ng\u0103n x\u1EBFp (Stack)" },
+    { subject: "L\u1ECBch s\u1EED", vdZone: "KHXH", type: "theory", q: "Hi\u1EC7p \u0111\u1ECBnh Gi\u01A1-ne-v\u01A1 v\u1EC1 ch\u1EA5m d\u1EE9t chi\u1EBFn tranh, l\u1EADp l\u1EA1i h\xF2a b\xECnh \u1EDF \u0110\xF4ng D\u01B0\u01A1ng \u0111\u01B0\u1EE3c k\xFD k\u1EBFt v\xE0o ng\xE0y th\xE1ng n\u0103m n\xE0o?", a: "21/7/1954" },
+    { subject: "\u0110\u1ECBa l\xFD", vdZone: "KHXH", type: "theory", q: "V\xF9ng kinh t\u1EBF n\xE0o c\u1EE7a Vi\u1EC7t Nam d\u1EABn \u0111\u1EA7u c\u1EA3 n\u01B0\u1EDBc v\u1EC1 s\u1EA3n l\u01B0\u1EE3ng l\xFAa g\u1EA1o v\xE0 th\u1EE7y s\u1EA3n xu\u1EA5t kh\u1EA9u?", a: "\u0110\u1ED3ng b\u1EB1ng s\xF4ng C\u1EEDu Long" },
+    { subject: "V\u0103n h\u1ECDc", vdZone: "KHXH", type: "theory", q: "Trong 'Truy\u1EC7n Ki\u1EC1u' c\u1EE7a Nguy\u1EC5n Du, hai c\xE2u th\u01A1 'Tr\u0103m n\u0103m trong c\xF5i ng\u01B0\u1EDDi ta / Ch\u1EEF t\xE0i ch\u1EEF m\u1EC7nh kh\xE9o l\xE0 gh\xE9t nhau' vi\u1EBFt theo th\u1EC3 th\u01A1 n\xE0o?", a: "L\u1EE5c b\xE1t" },
+    { subject: "Kinh t\u1EBF", vdZone: "KHXH", type: "theory", q: "Ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng t\u1ED5ng gi\xE1 tr\u1ECB th\u1ECB tr\u01B0\u1EDDng c\u1EE7a t\u1EA5t c\u1EA3 h\xE0ng h\xF3a v\xE0 d\u1ECBch v\u1EE5 cu\u1ED1i c\xF9ng \u0111\u01B0\u1EE3c s\u1EA3n xu\u1EA5t ra trong ph\u1EA1m vi l\xE3nh th\u1ED5 m\u1ED9t qu\u1ED1c gia trong m\u1ED9t th\u1EDDi k\u1EF3 vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "GDP" },
+    { subject: "L\u1ECBch s\u1EED", vdZone: "KHXH", type: "theory", q: "Cu\u1ED9c kh\u1EDFi ngh\u0129a Lam S\u01A1n (1418\u20131427) ch\u1ED1ng qu\xE2n Minh x\xE2m l\u01B0\u1EE3c do ai l\xE3nh \u0111\u1EA1o?", a: "L\xEA L\u1EE3i" },
+    { subject: "HBC", vdZone: "HBC", type: "theory", q: "Qu\u1EA7n th\u1EC3 danh th\u1EAFng Tr\xE0ng An thu\u1ED9c t\u1EC9nh Ninh B\xECnh \u0111\u01B0\u1EE3c UNESCO c\xF4ng nh\u1EADn l\xE0 Di s\u1EA3n g\xEC \u0111\u1EA7u ti\xEAn t\u1EA1i Vi\u1EC7t Nam v\xE0 \u0110\xF4ng Nam \xC1?", a: "Di s\u1EA3n h\u1ED7n h\u1EE3p (V\u0103n h\xF3a v\xE0 Thi\xEAn nhi\xEAn th\u1EBF gi\u1EDBi)" },
+    { subject: "Th\u1EC3 thao", vdZone: "HBC", type: "theory", q: "V\u1EADn \u0111\u1ED9ng vi\xEAn b\u1EAFn s\xFAng n\xE0o \u0111\xE3 mang v\u1EC1 t\u1EA5m Huy ch\u01B0\u01A1ng V\xE0ng Olympic \u0111\u1EA7u ti\xEAn trong l\u1ECBch s\u1EED th\u1EC3 thao Vi\u1EC7t Nam t\u1EA1i Rio 2016?", a: "Ho\xE0ng Xu\xE2n Vinh" },
+    { subject: "\xC2m nh\u1EA1c", vdZone: "HBC", type: "theory", q: "H\u1EE3p \xE2m tr\u01B0\u1EDFng c\u01A1 b\u1EA3n trong \xE2m nh\u1EA1c ph\u01B0\u01A1ng T\xE2y g\u1ED3m ba n\u1ED1t: n\u1ED1t g\u1ED1c, qu\xE3ng ba tr\u01B0\u1EDFng v\xE0 qu\xE3ng n\xE0o?", a: "Qu\xE3ng n\u0103m \u0111\xFAng" },
+    { subject: "Ti\u1EBFng Anh", vdZone: "HBC", type: "theory", q: "Trong th\xE0nh ng\u1EEF ti\u1EBFng Anh 'Break a leg', ng\u01B0\u1EDDi n\xF3i mu\u1ED1n g\u1EEDi l\u1EDDi ch\xFAc g\xEC t\u1EDBi ngh\u1EC7 s\u0129 tr\u01B0\u1EDBc gi\u1EDD bi\u1EC3u di\u1EC5n?", a: "Ch\xFAc may m\u1EAFn" },
+    { subject: "V\u1EADt l\xFD", vdZone: "KHTN", type: "theory", q: "Hi\u1EC7n t\u01B0\u1EE3ng \xE1nh s\xE1ng tr\u1EAFng khi \u0111i qua l\u0103ng k\xEDnh b\u1ECB t\xE1ch th\xE0nh d\u1EA3i m\xE0u c\u1EA7u v\u1ED3ng li\xEAn t\u1EE5c g\u1ECDi l\xE0 hi\u1EC7n t\u01B0\u1EE3ng g\xEC?", a: "T\xE1n s\u1EAFc \xE1nh s\xE1ng" }
+  ],
+  "30": [
+    { subject: "To\xE1n", vdZone: "KHTN", type: "theory", q: "T\xECm gi\xE1 tr\u1ECB nguy\xEAn d\u01B0\u01A1ng nh\u1ECF nh\u1EA5t c\u1EE7a n sao cho t\u1ED5ng 1 + 2 + ... + n l\u1EDBn h\u01A1n 50.", a: "10" },
+    { subject: "V\u1EADt l\xFD", vdZone: "KHTN", type: "theory", q: "M\u1ED9t b\xF3ng \u0111\xE8n ghi 220V - 100W ho\u1EA1t \u0111\u1ED9ng b\xECnh th\u01B0\u1EDDng \u1EDF hi\u1EC7u \u0111i\u1EC7n th\u1EBF 220V trong 10 gi\u1EDD. \u0110i\u1EC7n n\u0103ng ti\xEAu th\u1EE5 c\u1EE7a b\xF3ng \u0111\xE8n l\xE0 bao nhi\xEAu kWh?", a: "1 kWh" },
+    { subject: "H\xF3a h\u1ECDc", vdZone: "KHTN", type: "theory", q: "H\xF2a tan ho\xE0n to\xE0n 5,6 gam s\u1EAFt (Fe = 56) trong dung d\u1ECBch HCl d\u01B0 thu \u0111\u01B0\u1EE3c bao nhi\xEAu l\xEDt kh\xED H2 \u1EDF \u0111i\u1EC1u ki\u1EC7n ti\xEAu chu\u1EA9n c\u0169 (22,4 l\xEDt/mol)?", a: "2,24 l\xEDt" },
+    { subject: "Sinh h\u1ECDc", vdZone: "KHTN", type: "theory", q: "M\u1ED9t \u0111o\u1EA1n ph\xE2n t\u1EED ADN c\xF3 3.000 nucleotit, trong \u0111\xF3 s\u1ED1 nucleotit lo\u1EA1i A chi\u1EBFm 20%. S\u1ED1 nucleotit lo\u1EA1i G c\u1EE7a \u0111o\u1EA1n ADN \u0111\xF3 l\xE0 bao nhi\xEAu?", a: "900" },
+    { subject: "Tin h\u1ECDc", vdZone: "KHTN", type: "theory", q: "\u0110\u1ED9 ph\u1EE9c t\u1EA1p th\u1EDDi gian trung b\xECnh c\u1EE7a thu\u1EADt to\xE1n s\u1EAFp x\u1EBFp nhanh (QuickSort) tr\xEAn m\u1EA3ng n ph\u1EA7n t\u1EED l\xE0 g\xEC?", a: "O(n log n)" },
+    { subject: "L\u1ECBch s\u1EED", vdZone: "KHXH", type: "theory", q: "S\u1EF1 ki\u1EC7n 'B\u1EAFc S\u01A1n - Nam K\u1EF3 - \u0110\xF4 L\u01B0\u01A1ng' n\u0103m 1940 \u0111\u01B0\u1EE3c xem l\xE0 nh\u1EEFng ti\u1EBFng s\xFAng b\xE1o hi\u1EC7u cho cu\u1ED9c \u0111\u1EA5u tranh n\xE0o c\u1EE7a nh\xE2n d\xE2n Vi\u1EC7t Nam?", a: "C\xE1ch m\u1EA1ng th\xE1ng T\xE1m 1945" },
+    { subject: "\u0110\u1ECBa l\xFD", vdZone: "KHXH", type: "theory", q: "Qu\u1ED1c gia n\xE0o tr\xEAn th\u1EBF gi\u1EDBi c\xF3 \u0111\u01B0\u1EDDng bi\xEAn gi\u1EDBi \u0111\u1EA5t li\u1EC1n gi\xE1p nhi\u1EC1u n\u01B0\u1EDBc l\xE1ng gi\u1EC1ng nh\u1EA5t (14 qu\u1ED1c gia)?", a: "Trung Qu\u1ED1c (v\xE0 Nga c\xF9ng 14 n\u01B0\u1EDBc)" },
+    { subject: "V\u0103n h\u1ECDc", vdZone: "KHXH", type: "theory", q: "Trong b\xE0i th\u01A1 '\u0110\u1EA5t N\u01B0\u1EDBc' c\u1EE7a Nguy\u1EC5n Khoa \u0110i\u1EC1m, hai c\xE2u th\u01A1 'Khi ta l\u1EDBn l\xEAn \u0110\u1EA5t N\u01B0\u1EDBc \u0111\xE3 c\xF3 r\u1ED3i / \u0110\u1EA5t N\u01B0\u1EDBc c\xF3 trong nh\u1EEFng c\xE1i ng\xE0y x\u1EEDa ng\xE0y x\u01B0a m\u1EB9 th\u01B0\u1EDDng hay k\u1EC3' tr\xEDch t\u1EEB tr\u01B0\u1EDDng ca n\xE0o?", a: "M\u1EB7t \u0111\u01B0\u1EDDng kh\xE1t v\u1ECDng" },
+    { subject: "Tri\u1EBFt h\u1ECDc", vdZone: "KHXH", type: "theory", q: "Trong ph\xE9p bi\u1EC7n ch\u1EE9ng duy v\u1EADt, quy lu\u1EADt n\xE0o ch\u1EC9 ra ngu\u1ED3n g\u1ED1c v\xE0 \u0111\u1ED9ng l\u1EF1c c\u1EE7a s\u1EF1 v\u1EADn \u0111\u1ED9ng v\xE0 ph\xE1t tri\u1EC3n?", a: "Quy lu\u1EADt m\xE2u thu\u1EABn (Th\u1ED1ng nh\u1EA5t v\xE0 \u0111\u1EA5u tranh gi\u1EEFa c\xE1c m\u1EB7t \u0111\u1ED1i l\u1EADp)" },
+    { subject: "L\u1ECBch s\u1EED", vdZone: "KHXH", type: "theory", q: "V\u0103n Mi\u1EBFu - Qu\u1ED1c T\u1EED Gi\xE1m \u0111\u01B0\u1EE3c x\xE2y d\u1EF1ng d\u01B0\u1EDBi th\u1EDDi hai v\u1ECB vua n\xE0o c\u1EE7a tri\u1EC1u \u0111\u1EA1i nh\xE0 L\xFD?", a: "L\xFD Th\xE1nh T\xF4ng v\xE0 L\xFD Nh\xE2n T\xF4ng" },
+    { subject: "HBC", vdZone: "HBC", type: "theory", q: "T\xE1c gi\u1EA3 b\u1EE9c h\u1ECDa n\u1ED5i ti\u1EBFng '\u0110\xEAm \u0111\u1EA7y sao' (The Starry Night) thu\u1ED9c tr\u01B0\u1EDDng ph\xE1i H\u1EADu \u1EA5n t\u01B0\u1EE3ng l\xE0 danh h\u1ECDa ng\u01B0\u1EDDi n\u01B0\u1EDBc n\xE0o?", a: "H\xE0 Lan (Vincent van Gogh)" },
+    { subject: "Thi\xEAn v\u0103n", vdZone: "HBC", type: "theory", q: "H\xE0nh tinh n\xE0o trong H\u1EC7 M\u1EB7t Tr\u1EDDi t\u1EF1 quay quanh tr\u1EE5c theo chi\u1EC1u t\u1EEB \u0110\xF4ng sang T\xE2y, ng\u01B0\u1EE3c chi\u1EC1u v\u1EDBi h\u1EA7u h\u1EBFt c\xE1c h\xE0nh tinh kh\xE1c?", a: "Sao Kim" },
+    { subject: "Kinh t\u1EBF", vdZone: "HBC", type: "theory", q: "Gi\u1EA3i th\u01B0\u1EDFng danh gi\xE1 th\u01B0\u1EDDng \u0111\u01B0\u1EE3c v\xED l\xE0 'Nobel c\u1EE7a ng\xE0nh To\xE1n h\u1ECDc' d\xE0nh cho c\xE1c nh\xE0 to\xE1n h\u1ECDc d\u01B0\u1EDBi 40 tu\u1ED5i c\xF3 t\xEAn l\xE0 g\xEC?", a: "Huy ch\u01B0\u01A1ng Fields" },
+    { subject: "Ti\u1EBFng Anh", vdZone: "HBC", type: "theory", q: "Trong v\u0103n h\u1ECDc th\u1EBF gi\u1EDBi, c\u1EE5m t\u1EEB 'To be, or not to be, that is the question' l\xE0 l\u1EDDi \u0111\u1ED9c tho\u1EA1i n\u1ED5i ti\u1EBFng trong v\u1EDF bi k\u1ECBch n\xE0o c\u1EE7a William Shakespeare?", a: "Hamlet" },
+    { subject: "HBC", vdZone: "HBC", type: "theory", q: "Nh\u1EADt th\u1EF1c to\xE0n ph\u1EA7n ch\u1EC9 c\xF3 th\u1EC3 x\u1EA3y ra v\xE0o pha n\xE0o c\u1EE7a M\u1EB7t Tr\u0103ng khi quan s\xE1t t\u1EEB Tr\xE1i \u0110\u1EA5t?", a: "Tr\u0103ng non (Kh\xF4ng tr\u0103ng)" }
+  ],
+  "40": [
+    { subject: "To\xE1n", vdZone: "KHTN", type: "theory", q: "C\xF3 bao nhi\xEAu s\u1ED1 t\u1EF1 nhi\xEAn c\xF3 3 ch\u1EEF s\u1ED1 kh\xE1c nhau \u0111\u01B0\u1EE3c l\u1EADp t\u1EEB c\xE1c ch\u1EEF s\u1ED1 1, 2, 3, 4, 5 v\xE0 chia h\u1EBFt cho 5?", a: "12 s\u1ED1" },
+    { subject: "V\u1EADt l\xFD", vdZone: "KHTN", type: "theory", q: "M\u1ED9t con l\u1EAFc \u0111\u01A1n c\xF3 chi\u1EC1u d\xE0i l dao \u0111\u1ED9ng \u0111i\u1EC1u h\xF2a t\u1EA1i n\u01A1i c\xF3 gia t\u1ED1c tr\u1ECDng tr\u01B0\u1EDDng g v\u1EDBi chu k\u1EF3 T = 2 gi\xE2y. N\u1EBFu t\u0103ng chi\u1EC1u d\xE0i d\xE2y l\xEAn g\u1EA5p 4 l\u1EA7n th\xEC chu k\u1EF3 m\u1EDBi l\xE0 bao nhi\xEAu gi\xE2y?", a: "4 gi\xE2y" },
+    { subject: "H\xF3a h\u1ECDc", vdZone: "KHTN", type: "theory", q: "Cho 13 gam k\u1EBDm (Zn = 65) t\xE1c d\u1EE5ng ho\xE0n to\xE0n v\u1EDBi dung d\u1ECBch axit sunfuric lo\xE3ng d\u01B0. Kh\u1ED1i l\u01B0\u1EE3ng mu\u1ED1i k\u1EBDm sunfat (ZnSO4 = 161) thu \u0111\u01B0\u1EE3c l\xE0 bao nhi\xEAu gam?", a: "32,2 gam" },
+    { subject: "Sinh h\u1ECDc", vdZone: "KHTN", type: "theory", q: "Trong c\u01A1 ch\u1EBF t\u1EF1 nh\xE2n \u0111\xF4i ADN, enzim n\xE0o l\xE0m nhi\u1EC7m v\u1EE5 t\u1ED5ng h\u1EE3p m\u1EA1ch m\u1EDBi theo chi\u1EC1u 5' -> 3' d\u1EF1a tr\xEAn m\u1EA1ch khu\xF4n?", a: "ADN polimeraza" },
+    { subject: "Tin h\u1ECDc", vdZone: "KHTN", type: "theory", q: "Trong m\u1EA1ng m\xE1y t\xEDnh, giao th\u1EE9c t\u1EA7ng giao v\u1EADn n\xE0o \u0111\u1EA3m b\u1EA3o truy\u1EC1n d\u1EEF li\u1EC7u tin c\u1EADy, \u0111\xFAng th\u1EE9 t\u1EF1 th\xF4ng qua c\u01A1 ch\u1EBF b\u1EAFt tay ba b\u01B0\u1EDBc?", a: "TCP" },
+    { subject: "L\u1ECBch s\u1EED", vdZone: "KHXH", type: "theory", q: "Trong chi\u1EBFn d\u1ECBch H\u1ED3 Ch\xED Minh l\u1ECBch s\u1EED th\xE1ng 4/1975, l\u1EF1c l\u01B0\u1EE3ng n\xE0o \u0111\xE3 m\u1EDF m\xE0n b\u1EB1ng tr\u1EADn \u0111\xE1nh v\xE0o th\u1ECB x\xE3 Xu\xE2n L\u1ED9c - 'c\xE1nh c\u1EEDa th\xE9p' ph\xEDa \u0110\xF4ng S\xE0i G\xF2n?", a: "Qu\xE2n \u0111o\xE0n 4" },
+    { subject: "\u0110\u1ECBa l\xFD", vdZone: "KHXH", type: "theory", q: "T\u1EA1i sao v\xF9ng \u0111\u1ED3ng b\u1EB1ng ven bi\u1EC3n mi\u1EC1n Trung Vi\u1EC7t Nam th\u01B0\u1EDDng c\xF3 m\xF9a m\u01B0a l\u1EC7ch h\u1EB3n sang thu \u0111\xF4ng thay v\xEC m\xF9a h\u1EA1 nh\u01B0 hai mi\u1EC1n B\u1EAFc - Nam?", a: "Do t\xE1c \u0111\u1ED9ng k\u1EBFt h\u1EE3p c\u1EE7a d\xE3y Tr\u01B0\u1EDDng S\u01A1n ch\u1EAFn gi\xF3 m\xF9a \u0110\xF4ng B\u1EAFc v\xE0 d\u1EA3i h\u1ED9i t\u1EE5 nhi\u1EC7t \u0111\u1EDBi" },
+    { subject: "V\u0103n h\u1ECDc", vdZone: "KHXH", type: "theory", q: "Trong 'V\u1EE3 nh\u1EB7t' c\u1EE7a Kim L\xE2n, chi ti\u1EBFt n\xE0o \u1EDF cu\u1ED1i t\xE1c ph\u1EA9m bi\u1EC3u t\u01B0\u1EE3ng cho ni\u1EC1m tin v\xE0 h\u01B0\u1EDBng \u0111i c\xE1ch m\u1EA1ng c\u1EE7a ng\u01B0\u1EDDi n\xF4ng d\xE2n trong n\u1EA1n \u0111\xF3i 1945?", a: "H\xECnh \u1EA3nh l\xE1 c\u1EDD \u0111\u1ECF sao v\xE0ng v\xE0 \u0111o\xE0n ng\u01B0\u1EDDi ph\xE1 kho th\xF3c Nh\u1EADt" },
+    { subject: "L\u1ECBch s\u1EED", vdZone: "KHXH", type: "theory", q: "H\u1ED9i ngh\u1ECB th\xE0nh l\u1EADp \u0110\u1EA3ng C\u1ED9ng s\u1EA3n Vi\u1EC7t Nam \u0111\u1EA7u n\u0103m 1930 do Nguy\u1EC5n \xC1i Qu\u1ED1c ch\u1EE7 tr\xEC \u0111\xE3 di\u1EC5n ra t\u1EA1i b\xE1n \u0111\u1EA3o n\xE0o?", a: "C\u1EEDu Long (H\u01B0\u01A1ng C\u1EA3ng / H\u1ED3ng K\xF4ng)" },
+    { subject: "Kinh t\u1EBF", vdZone: "KHXH", type: "theory", q: "Trong kinh t\u1EBF h\u1ECDc v\u0129 m\xF4, t\xECnh tr\u1EA1ng n\u1EC1n kinh t\u1EBF v\u1EEBa c\xF3 l\u1EA1m ph\xE1t cao v\u1EEBa suy gi\u1EA3m t\u0103ng tr\u01B0\u1EDFng v\xE0 th\u1EA5t nghi\u1EC7p t\u0103ng cao g\u1ECDi l\xE0 g\xEC?", a: "L\u1EA1m ph\xE1t \u0111\xECnh \u0111\u1ED1n (Stagflation)" },
+    { subject: "HBC", vdZone: "HBC", type: "theory", q: "Nh\xE0 v\u1EADt l\xFD l\xFD thuy\u1EBFt n\xE0o \u0111\xE3 \u0111\u1EC1 xu\u1EA5t thuy\u1EBFt T\u01B0\u01A1ng \u0111\u1ED1i h\u1EB9p n\u0103m 1905 v\xE0 nh\u1EADn gi\u1EA3i Nobel V\u1EADt l\xFD n\u0103m 1921 nh\u1EDD gi\u1EA3i th\xEDch hi\u1EC7u \u1EE9ng quang \u0111i\u1EC7n?", a: "Albert Einstein" },
+    { subject: "Ngh\u1EC7 thu\u1EADt", vdZone: "HBC", type: "theory", q: "Ki\u1EC7t t\xE1c ki\u1EBFn tr\xFAc Taj Mahal b\u1EB1ng \u0111\xE1 c\u1EA9m th\u1EA1ch tr\u1EAFng n\u1ED5i ti\u1EBFng t\u1EA1i th\xE0nh ph\u1ED1 Agra thu\u1ED9c qu\u1ED1c gia n\xE0o?", a: "\u1EA4n \u0110\u1ED9" },
+    { subject: "Thi\xEAn v\u0103n", vdZone: "HBC", type: "theory", q: "\u0110\u1ECBnh lu\u1EADt v\u1EA1n v\u1EADt h\u1EA5p d\u1EABn ph\xE1t bi\u1EC3u r\u1EB1ng l\u1EF1c h\xFAt gi\u1EEFa hai ch\u1EA5t \u0111i\u1EC3m t\u1EF7 l\u1EC7 thu\u1EADn v\u1EDBi t\xEDch hai kh\u1ED1i l\u01B0\u1EE3ng v\xE0 t\u1EF7 l\u1EC7 ngh\u1ECBch v\u1EDBi \u0111\u1EA1i l\u01B0\u1EE3ng n\xE0o?", a: "B\xECnh ph\u01B0\u01A1ng kho\u1EA3ng c\xE1ch gi\u1EEFa ch\xFAng" },
+    { subject: "To\xE1n", vdZone: "KHTN", type: "theory", q: "Trong m\u1ED9t gi\u1EA3i \u0111\u1EA5u c\u1EDD vua c\xF3 8 k\u1EF3 th\u1EE7 thi \u0111\u1EA5u v\xF2ng tr\xF2n m\u1ED9t l\u01B0\u1EE3t (m\u1ED7i c\u1EB7p \u0111\u1EA5u \u0111\xFAng 1 v\xE1n). T\u1ED5ng s\u1ED1 v\xE1n \u0111\u1EA5u c\u1EE7a c\u1EA3 gi\u1EA3i l\xE0 bao nhi\xEAu?", a: "28 v\xE1n" }
+  ]
+};
+var BAC_AI_EXTRA_VEDICH = {
+  "10": [
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "HBC", type: "theory", q: "Nh\xE0 m\xE1y Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i n\u1EB1m tr\xEAn \u0111\u1ECBa b\xE0n t\u1EC9nh n\xE0o c\u1EE7a Vi\u1EC7t Nam?", a: "Ninh Thu\u1EADn" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "KHTN", type: "theory", q: "Th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng B\xE1c \xC1i g\u1ED3m t\u1ED5ng c\u1ED9ng bao nhi\xEAu t\u1ED5 m\xE1y b\u01A1m - tuabin thu\u1EADn ngh\u1ECBch?", a: "4 t\u1ED5 m\xE1y" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Trong \u0111\u1EA5u th\u1EA7u qua m\u1EA1ng t\u1EA1i Vi\u1EC7t Nam, h\u1EC7 th\u1ED1ng c\u1ED5ng th\xF4ng tin \u0111i\u1EC7n t\u1EED qu\u1ED1c gia v\u1EC1 \u0111\u1EA5u th\u1EA7u g\u1ECDi l\xE0 g\xEC?", a: "H\u1EC7 th\u1ED1ng m\u1EA1ng \u0111\u1EA5u th\u1EA7u qu\u1ED1c gia" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Gi\xE1 tr\u1ECB b\u1EA3o \u0111\u1EA3m d\u1EF1 th\u1EA7u \u0111\u1ED1i v\u1EDBi g\xF3i th\u1EA7u quy m\xF4 l\u1EDBn th\xF4ng th\u01B0\u1EDDng \u0111\u01B0\u1EE3c quy \u0111\u1ECBnh trong kho\u1EA3ng bao nhi\xEAu ph\u1EA7n tr\u0103m gi\xE1 g\xF3i th\u1EA7u?", a: "T\u1EEB 1% \u0111\u1EBFn 3%" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "KHTN", type: "theory", q: "C\xF4ng su\u1EA5t m\u1ED7i t\u1ED5 m\xE1y c\u1EE7a Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i l\xE0 bao nhi\xEAu MW?", a: "300 MW" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "H\u1ED3 s\u01A1 do nh\xE0 th\u1EA7u l\u1EADp v\xE0 n\u1ED9p cho b\xEAn m\u1EDDi th\u1EA7u \u0111\u1EC3 tham gia d\u1EF1 th\u1EA7u g\u1ECDi l\xE0 g\xEC?", a: "H\u1ED3 s\u01A1 d\u1EF1 th\u1EA7u (HSDT)" },
+    { subject: "K\u1EF9 thu\u1EADt \u0111i\u1EC7n", vdZone: "KHTN", type: "theory", q: "Ch\u1EE9c n\u0103ng ch\xEDnh c\u1EE7a th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng trong h\u1EC7 th\u1ED1ng \u0111i\u1EC7n qu\u1ED1c gia l\xE0 t\xEDch tr\u1EEF n\u0103ng l\u01B0\u1EE3ng gi\u1EDD th\u1EA5p \u0111i\u1EC3m v\xE0 ph\xE1t \u0111i\u1EC7n v\xE0o khung gi\u1EDD n\xE0o?", a: "Gi\u1EDD cao \u0111i\u1EC3m" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Ph\u01B0\u01A1ng th\u1EE9c l\u1EF1a ch\u1ECDn nh\xE0 th\u1EA7u \xE1p d\u1EE5ng cho g\xF3i th\u1EA7u thi\u1EBFt b\u1ECB c\u01A1 \u0111i\u1EC7n ph\u1EE9c t\u1EA1p c\xF3 t\xE1ch ri\xEAng \u0111\u1EC1 xu\u1EA5t k\u1EF9 thu\u1EADt v\xE0 \u0111\u1EC1 xu\u1EA5t t\xE0i ch\xEDnh g\u1ECDi l\xE0 ph\u01B0\u01A1ng th\u1EE9c g\xEC?", a: "M\u1ED9t giai \u0111o\u1EA1n hai t\xFAi h\u1ED3 s\u01A1" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "HBC", type: "theory", q: "Li\xEAn danh nhi\u1EC1u nh\xE0 th\u1EA7u c\xF9ng \u0111\u1EE9ng t\xEAn tham gia m\u1ED9t g\xF3i th\u1EA7u l\u1EDBn g\u1ECDi l\xE0 g\xEC?", a: "Nh\xE0 th\u1EA7u li\xEAn danh" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "HBC", type: "theory", q: "Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i l\xE0 c\xF4ng tr\xECnh th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng quy m\xF4 l\u1EDBn \u0111\u1EA7u ti\xEAn t\u1EA1i qu\u1ED1c gia n\xE0o?", a: "Vi\u1EC7t Nam" },
+    { subject: "K\u1EF9 thu\u1EADt \u0111i\u1EC7n", vdZone: "KHTN", type: "theory", q: "Trong gi\u1EDD th\u1EA5p \u0111i\u1EC3m ban \u0111\xEAm, t\u1ED5 m\xE1y th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng ho\u1EA1t \u0111\u1ED9ng \u1EDF ch\u1EBF \u0111\u1ED9 b\u01A1m n\u01B0\u1EDBc t\u1EEB h\u1ED3 d\u01B0\u1EDBi l\xEAn \u0111\xE2u?", a: "H\u1ED3 tr\xEAn" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Th\u1EDDi gian c\xF3 hi\u1EC7u l\u1EF1c c\u1EE7a h\u1ED3 s\u01A1 d\u1EF1 th\u1EA7u t\xEDnh t\u1EEB th\u1EDDi \u0111i\u1EC3m n\xE0o?", a: "Th\u1EDDi \u0111i\u1EC3m \u0111\xF3ng th\u1EA7u" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "HBC", type: "theory", q: "Kho\u1EA3n ti\u1EC1n ho\u1EB7c ch\u1EE9ng th\u01B0 b\u1EA3o l\xE3nh nh\xE0 th\u1EA7u tr\xFAng th\u1EA7u ph\u1EA3i n\u1ED9p tr\u01B0\u1EDBc khi h\u1EE3p \u0111\u1ED3ng c\xF3 hi\u1EC7u l\u1EF1c g\u1ECDi l\xE0 b\u1EA3o \u0111\u1EA3m g\xEC?", a: "B\u1EA3o \u0111\u1EA3m th\u1EF1c hi\u1EC7n h\u1EE3p \u0111\u1ED3ng" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "KHTN", type: "theory", q: "\u0110\u01B0\u1EDDng \u1ED1ng d\u1EABn n\u01B0\u1EDBc \xE1p l\u1EF1c n\u1ED1i h\u1ED3 tr\xEAn v\xE0 h\u1ED3 d\u01B0\u1EDBi c\u1EE7a Th\u1EE7y \u0111i\u1EC7n B\xE1c \xC1i \u0111\u01B0\u1EE3c \u0111\u1EB7t l\u1ED9 thi\xEAn hay ng\u1EA7m trong l\xF2ng n\xFAi?", a: "Ng\u1EA7m trong l\xF2ng n\xFAi" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "H\xE0nh vi th\xF4ng \u0111\u1ED3ng gi\u1EEFa c\xE1c nh\xE0 th\u1EA7u ho\u1EB7c gi\u1EEFa b\xEAn m\u1EDDi th\u1EA7u v\xE0 nh\xE0 th\u1EA7u \u0111\u1EC3 d\xE0n x\u1EBFp k\u1EBFt qu\u1EA3 g\u1ECDi l\xE0 h\xE0nh vi b\u1ECB c\u1EA5m n\xE0o?", a: "Th\xF4ng th\u1EA7u" },
+    { subject: "K\u1EF9 thu\u1EADt \u0111i\u1EC7n", vdZone: "KHTN", type: "theory", q: "Tr\u1EA1m bi\u1EBFn \xE1p n\xE2ng \xE1p c\u1EE7a Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i k\u1EBFt n\u1ED1i v\xE0o l\u01B0\u1EDBi \u0111i\u1EC7n truy\u1EC1n t\u1EA3i c\u1EA5p \u0111i\u1EC7n \xE1p n\xE0o c\u1EE7a Vi\u1EC7t Nam?", a: "500 kV (ho\u1EB7c 220 kV)" }
+  ],
+  "20": [
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Khi m\u1EDF th\u1EA7u ph\u01B0\u01A1ng th\u1EE9c m\u1ED9t giai \u0111o\u1EA1n hai t\xFAi h\u1ED3 s\u01A1, t\xFAi h\u1ED3 s\u01A1 n\xE0o \u0111\u01B0\u1EE3c m\u1EDF c\xF4ng khai ngay t\u1EA1i l\u1EC5 m\u1EDF th\u1EA7u l\u1EA7n th\u1EE9 nh\u1EA5t?", a: "T\xFAi h\u1ED3 s\u01A1 \u0111\u1EC1 xu\u1EA5t k\u1EF9 thu\u1EADt" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "KHTN", type: "theory", q: "Trong G\xF3i th\u1EA7u 01TB-BA, b\xEAn c\u1EA1nh tuabin b\u01A1m thu\u1EADn ngh\u1ECBch v\xE0 m\xE1y ph\xE1t - \u0111\u1ED9ng c\u01A1 \u0111\u1ED3ng b\u1ED9, thi\u1EBFt b\u1ECB \u0111\xF3ng c\u1EAFt c\xE1ch \u0111i\u1EC7n kh\xED SF6 vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "GIS" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "HBC", type: "theory", q: "Theo quy \u0111\u1ECBnh \u0111\u1EA5u th\u1EA7u qu\u1ED1c t\u1EBF (ICB), ng\xF4n ng\u1EEF ch\xEDnh th\u1EE9c l\u1EADp h\u1ED3 s\u01A1 m\u1EDDi th\u1EA7u v\xE0 h\u1ED3 s\u01A1 d\u1EF1 th\u1EA7u th\u01B0\u1EDDng l\xE0 ti\u1EBFng Vi\u1EC7t k\xE8m theo ng\xF4n ng\u1EEF n\xE0o?", a: "Ti\u1EBFng Anh" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Ph\u01B0\u01A1ng ph\xE1p \u0111\xE1nh gi\xE1 h\u1ED3 s\u01A1 d\u1EF1 th\u1EA7u k\u1EBFt h\u1EE3p c\u1EA3 \u0111i\u1EC3m k\u1EF9 thu\u1EADt v\xE0 gi\xE1 d\u1EF1 th\u1EA7u th\xE0nh m\u1ED9t th\u01B0\u1EDBc \u0111o th\u1ED1ng nh\u1EA5t g\u1ECDi l\xE0 ph\u01B0\u01A1ng ph\xE1p g\xEC?", a: "Ph\u01B0\u01A1ng ph\xE1p k\u1EBFt h\u1EE3p gi\u1EEFa k\u1EF9 thu\u1EADt v\xE0 gi\xE1" },
+    { subject: "K\u1EF9 thu\u1EADt \u0111i\u1EC7n", vdZone: "KHTN", type: "theory", q: "Hi\u1EC7u su\u1EA5t chu tr\xECnh kh\xE9p k\xEDn (b\u01A1m l\xEAn r\u1ED3i ph\xE1t \u0111i\u1EC7n l\u1EA1i) c\u1EE7a m\u1ED9t nh\xE0 m\xE1y th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng hi\u1EC7n \u0111\u1EA1i th\u01B0\u1EDDng \u0111\u1EA1t kho\u1EA3ng bao nhi\xEAu ph\u1EA7n tr\u0103m?", a: "Kho\u1EA3ng 70% \u0111\u1EBFn 80%" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Trong tr\u01B0\u1EDDng h\u1EE3p ch\u1EC9 c\xF3 m\u1ED9t nh\xE0 th\u1EA7u v\u01B0\u1EE3t qua b\u01B0\u1EDBc \u0111\xE1nh gi\xE1 k\u1EF9 thu\u1EADt \u1EDF ph\u01B0\u01A1ng th\u1EE9c m\u1ED9t giai \u0111o\u1EA1n hai t\xFAi h\u1ED3 s\u01A1, b\u01B0\u1EDBc ti\u1EBFp theo c\xF3 m\u1EDF h\u1ED3 s\u01A1 \u0111\u1EC1 xu\u1EA5t t\xE0i ch\xEDnh c\u1EE7a nh\xE0 th\u1EA7u \u0111\xF3 kh\xF4ng?", a: "C\xF3" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "HBC", type: "theory", q: "H\u1ED3 tr\xEAn c\u1EE7a Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i \u0111\u01B0\u1EE3c x\xE2y d\u1EF1ng tr\xEAn \u0111\u1EC9nh n\xFAi n\xE0o thu\u1ED9c huy\u1EC7n B\xE1c \xC1i c\u0169 (nay thu\u1ED9c t\u1EC9nh Kh\xE1nh H\xF2a/Ninh Thu\u1EADn)?", a: "\u0110\u1EC9nh n\xFAi H\xF2n C\xF2" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "KHXH", type: "theory", q: "C\xE1c \u0111i\u1EC1u ki\u1EC7n th\u01B0\u01A1ng m\u1EA1i, thanh to\xE1n, ph\u1EA1t vi ph\u1EA1m v\xE0 gi\u1EA3i quy\u1EBFt tranh ch\u1EA5p trong h\u1EE3p \u0111\u1ED3ng EPC/thi\u1EBFt b\u1ECB \u0111\u01B0\u1EE3c quy \u0111\u1ECBnh \u1EDF ph\u1EA7n n\xE0o c\u1EE7a h\u1EE3p \u0111\u1ED3ng?", a: "\u0110i\u1EC1u ki\u1EC7n chung v\xE0 \u0110i\u1EC1u ki\u1EC7n c\u1EE5 th\u1EC3 c\u1EE7a h\u1EE3p \u0111\u1ED3ng" },
+    { subject: "K\u1EF9 thu\u1EADt \u0111i\u1EC7n", vdZone: "KHTN", type: "theory", q: "V\xEC sao th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng \u0111\u1EB7c bi\u1EC7t h\u1EEFu \xEDch khi t\u1EF7 tr\u1ECDng \u0111i\u1EC7n m\u1EB7t tr\u1EDDi v\xE0 \u0111i\u1EC7n gi\xF3 t\u0103ng cao t\u1EA1i khu v\u1EF1c Nam Trung B\u1ED9?", a: "Gi\xFAp h\u1EA5p th\u1EE5 c\xF4ng su\u1EA5t d\u01B0 th\u1EEBa v\xE0 \u0111i\u1EC1u t\u1EA7n \u1ED5n \u0111\u1ECBnh l\u01B0\u1EDBi \u0111i\u1EC7n" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Nh\xE0 th\u1EA7u ph\u1EE5 \u0111\u1EB7c bi\u1EC7t \u0111\u01B0\u1EE3c n\xEAu \u0111\xEDch danh trong h\u1ED3 s\u01A1 d\u1EF1 th\u1EA7u \u0111\u1EC3 \u0111\u1EA3m nh\u1EADn ph\u1EA7n c\xF4ng vi\u1EC7c chuy\xEAn m\xF4n quan tr\u1ECDng g\u1ECDi l\xE0 g\xEC?", a: "Nh\xE0 th\u1EA7u ph\u1EE5 \u0111\u1EB7c bi\u1EC7t" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "HBC", type: "theory", q: "H\xECnh th\u1EE9c \u0111\u1EA5u th\u1EA7u g\xF3i th\u1EA7u 01TB-BA \u0111\u01B0\u1EE3c t\u1ED5 ch\u1EE9c theo ph\u1EA1m vi trong n\u01B0\u1EDBc hay \u0111\u1EA5u th\u1EA7u r\u1ED9ng r\xE3i qu\u1ED1c t\u1EBF?", a: "\u0110\u1EA5u th\u1EA7u r\u1ED9ng r\xE3i qu\u1ED1c t\u1EBF" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "KHTN", type: "theory", q: "Trong h\u1EE3p \u0111\u1ED3ng cung c\u1EA5p thi\u1EBFt b\u1ECB c\u01A1 \u0111i\u1EC7n qu\u1ED1c t\u1EBF, \u0111i\u1EC1u ki\u1EC7n giao h\xE0ng m\xE0 ng\u01B0\u1EDDi b\xE1n giao h\xE0ng \u0111\u1EBFn c\u1EA3ng d\u1EE1 t\u1EA1i n\u01B0\u1EDBc ng\u01B0\u1EDDi mua (ch\u01B0a g\u1ED3m thu\u1EBF nh\u1EADp kh\u1EA9u) th\u01B0\u1EDDng theo chu\u1EA9n Incoterms n\xE0o?", a: "CIF (ho\u1EB7c DAP/CIP)" }
+  ],
+  "30": [
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Trong ph\u01B0\u01A1ng ph\xE1p gi\xE1 \u0111\xE1nh gi\xE1 (Evaluated Price), ngo\xE0i gi\xE1 d\u1EF1 th\u1EA7u sau s\u1EEDa l\u1ED7i v\xE0 hi\u1EC7u ch\u1EC9nh sai l\u1EC7ch, y\u1EBFu t\u1ED1 n\xE0o \u0111\u01B0\u1EE3c quy \u0111\u1ED5i v\u1EC1 c\xF9ng m\u1EB7t b\u1EB1ng \u0111\u1EC3 so s\xE1nh gi\u1EEFa c\xE1c nh\xE0 th\u1EA7u?", a: "Chi ph\xED v\u1EADn h\xE0nh, b\u1EA3o d\u01B0\u1EE1ng v\xF2ng \u0111\u1EDDi thi\u1EBFt b\u1ECB v\xE0 ti\u1EBFn \u0111\u1ED9" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "KHTN", type: "theory", q: "N\u1EBFu 4 t\u1ED5 m\xE1y Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i (t\u1ED5ng 1.200 MW) ph\xE1t \u0111i\u1EC7n li\xEAn t\u1EE5c \u1EDF c\xF4ng su\u1EA5t \u0111\u1ECBnh m\u1EE9c trong 5 gi\u1EDD cao \u0111i\u1EC3m, t\u1ED5ng s\u1EA3n l\u01B0\u1EE3ng \u0111i\u1EC7n ph\xE1t ra l\xE0 bao nhi\xEAu MWh?", a: "6.000 MWh" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "HBC", type: "theory", q: "Th\u1EED nghi\u1EC7m nghi\u1EC7m thu t\u1EA1i nh\xE0 m\xE1y ch\u1EBF t\u1EA1o tr\u01B0\u1EDBc khi \u0111\xF3ng g\xF3i v\u1EADn chuy\u1EC3n thi\u1EBFt b\u1ECB c\u01A1 \u0111i\u1EC7n sang c\xF4ng tr\u01B0\u1EDDng vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "FAT (Factory Acceptance Test)" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Th\u1EDDi h\u1EA1n t\u1ED1i thi\u1EC3u \u0111\u1EC3 nh\xE0 th\u1EA7u chu\u1EA9n b\u1ECB h\u1ED3 s\u01A1 d\u1EF1 th\u1EA7u \u0111\u1ED1i v\u1EDBi \u0111\u1EA5u th\u1EA7u r\u1ED9ng r\xE3i qu\u1ED1c t\u1EBF theo Lu\u1EADt \u0110\u1EA5u th\u1EA7u l\xE0 bao nhi\xEAu ng\xE0y k\u1EC3 t\u1EEB ng\xE0y ph\xE1t h\xE0nh HSMT?", a: "35 ng\xE0y" },
+    { subject: "K\u1EF9 thu\u1EADt \u0111i\u1EC7n", vdZone: "KHTN", type: "theory", q: "C\xF4ng ngh\u1EC7 m\xE1y ph\xE1t - \u0111\u1ED9ng c\u01A1 \u0111\u1ED3ng b\u1ED9 t\u1ED1c \u0111\u1ED9 thay \u0111\u1ED5i (Variable Speed) cho ph\xE9p \u0111i\u1EC1u ch\u1EC9nh c\xF4ng su\u1EA5t b\u01A1m linh ho\u1EA1t h\u01A1n b\u1EB1ng c\xE1ch \u0111i\u1EC1u khi\u1EC3n y\u1EBFu t\u1ED1 n\xE0o c\u1EE7a r\xF4-to?", a: "T\u1EA7n s\u1ED1 d\xF2ng k\xEDch t\u1EEB r\xF4-to" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "HBC", type: "theory", q: "Th\u1EED nghi\u1EC7m nghi\u1EC7m thu t\u1EA1i c\xF4ng tr\u01B0\u1EDDng sau khi l\u1EAFp \u0111\u1EB7t ho\xE0n ch\u1EC9nh t\u1ED5 m\xE1y vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "SAT (Site Acceptance Test)" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Khi s\u1EEDa l\u1ED7i s\u1ED1 h\u1ECDc trong h\u1ED3 s\u01A1 d\u1EF1 th\u1EA7u, n\u1EBFu c\xF3 s\u1EF1 sai kh\xE1c gi\u1EEFa \u0111\u01A1n gi\xE1 v\xE0 th\xE0nh ti\u1EC1n th\xEC b\xEAn m\u1EDDi th\u1EA7u c\u0103n c\u1EE9 v\xE0o gi\xE1 tr\u1ECB n\xE0o \u0111\u1EC3 hi\u1EC7u ch\u1EC9nh?", a: "\u0110\u01A1n gi\xE1" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "KHTN", type: "theory", q: "C\u1ED9t n\u01B0\u1EDBc t\xEDnh to\xE1n l\u1EDBn c\u1EE7a Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i (kho\u1EA3ng h\u01A1n 300 m) l\xE0 y\u1EBFu t\u1ED1 quy\u1EBFt \u0111\u1ECBnh l\u1EF1a ch\u1ECDn lo\u1EA1i tuabin th\u1EE7y l\u1EF1c n\xE0o?", a: "Tuabin Francis thu\u1EADn ngh\u1ECBch" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "KHXH", type: "theory", q: "Quy tr\xECnh gi\u1EA3i quy\u1EBFt ki\u1EBFn ngh\u1ECB trong \u0111\u1EA5u th\u1EA7u theo Lu\u1EADt \u0110\u1EA5u th\u1EA7u quy \u0111\u1ECBnh nh\xE0 th\u1EA7u g\u1EEDi ki\u1EBFn ngh\u1ECB l\u1EA7n \u0111\u1EA7u t\u1EDBi ch\u1EE7 th\u1EC3 n\xE0o?", a: "B\xEAn m\u1EDDi th\u1EA7u ho\u1EB7c Ch\u1EE7 \u0111\u1EA7u t\u01B0" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "HBC", type: "theory", q: "Trong h\u1EE3p \u0111\u1ED3ng tr\u1ECDn g\xF3i c\u1EE7a g\xF3i th\u1EA7u thi\u1EBFt b\u1ECB, kh\u1ED1i l\u01B0\u1EE3ng c\xF4ng vi\u1EC7c ho\xE0n th\xE0nh \u0111\u01B0\u1EE3c thanh to\xE1n c\u0103n c\u1EE9 v\xE0o \u0111\xE2u?", a: "T\u1EF7 l\u1EC7 ho\xE0n th\xE0nh c\xE1c m\u1ED1c nghi\u1EC7m thu quy \u0111\u1ECBnh trong h\u1EE3p \u0111\u1ED3ng" },
+    { subject: "K\u1EF9 thu\u1EADt \u0111i\u1EC7n", vdZone: "KHTN", type: "theory", q: "Hi\u1EC7n t\u01B0\u1EE3ng va \u0111\u1EADp th\u1EE7y l\u1EF1c g\xE2y t\u0103ng \xE1p su\u1EA5t \u0111\u1ED9t ng\u1ED9t trong \u0111\u01B0\u1EDDng \u1ED1ng \xE1p l\u1EF1c khi \u0111\xF3ng nhanh van t\u1ED5 m\xE1y th\u1EE7y \u0111i\u1EC7n g\u1ECDi l\xE0 hi\u1EC7n t\u01B0\u1EE3ng g\xEC?", a: "N\u01B0\u1EDBc va (Water Hammer)" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "KHXH", type: "theory", q: "Trong \u0111\u1EA5u th\u1EA7u qu\u1ED1c t\u1EBF s\u1EED d\u1EE5ng v\u1ED1n ODA ho\u1EB7c v\u1ED1n vay \u01B0u \u0111\xE3i, b\u1ED9 m\u1EABu h\u1ED3 s\u01A1 m\u1EDDi th\u1EA7u chu\u1EA9n qu\u1ED1c t\u1EBF ph\u1ED5 bi\u1EBFn c\u1EE7a c\xE1c ng\xE2n h\xE0ng ph\xE1t tri\u1EC3n vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "SBD (Standard Bidding Documents)" }
+  ],
+  "40": [
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "KHTN", type: "theory", q: "V\u1EDBi hi\u1EC7u su\u1EA5t chu tr\xECnh t\xEDch n\u0103ng \u0111\u1EA1t 75%, \u0111\u1EC3 ph\xE1t ra 3.000 MWh \u0111i\u1EC7n trong gi\u1EDD cao \u0111i\u1EC3m, nh\xE0 m\xE1y c\u1EA7n ti\xEAu th\u1EE5 bao nhi\xEAu MWh \u0111i\u1EC7n l\u01B0\u1EDBi \u1EDF gi\u1EDD th\u1EA5p \u0111i\u1EC3m \u0111\u1EC3 b\u01A1m n\u01B0\u1EDBc l\xEAn h\u1ED3 tr\xEAn?", a: "4.000 MWh" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "Trong ph\u01B0\u01A1ng ph\xE1p \u0111\xE1nh gi\xE1 k\u1EBFt h\u1EE3p k\u1EF9 thu\u1EADt v\xE0 gi\xE1 v\u1EDBi t\u1EF7 tr\u1ECDng K\u1EF9 thu\u1EADt 70% - Gi\xE1 30%, n\u1EBFu Nh\xE0 th\u1EA7u A \u0111\u1EA1t 90 \u0111i\u1EC3m k\u1EF9 thu\u1EADt v\xE0 80 \u0111i\u1EC3m gi\xE1 th\xEC \u0111i\u1EC3m t\u1ED5ng h\u1EE3p l\xE0 bao nhi\xEAu?", a: "87 \u0111i\u1EC3m" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "HBC", type: "theory", q: "Trong h\u1EE3p \u0111\u1ED3ng FIDIC S\xE1ch B\u1EA1c (Silver Book) ho\u1EB7c S\xE1ch V\xE0ng cho d\u1EF1 \xE1n n\u0103ng l\u01B0\u1EE3ng l\u1EDBn, b\xEAn n\xE0o ch\u1ECBu ph\u1EA7n l\u1EDBn r\u1EE7i ro v\u1EC1 thi\u1EBFt k\u1EBF v\xE0 ti\u1EBFn \u0111\u1ED9 thi c\xF4ng tr\u1ECDn g\xF3i?", a: "Nh\xE0 th\u1EA7u" },
+    { subject: "K\u1EF9 thu\u1EADt \u0111i\u1EC7n", vdZone: "KHTN", type: "theory", q: "T\u1EA1i sao bu\u1ED3ng m\xE1y c\u1EE7a Nh\xE0 m\xE1y Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i \u0111\u01B0\u1EE3c thi\u1EBFt k\u1EBF \u0111\u1EB7t ng\u1EA7m s\xE2u d\u01B0\u1EDBi m\u1EF1c n\u01B0\u1EDBc h\u1ED3 d\u01B0\u1EDBi?", a: "\u0110\u1EC3 \u0111\u1EA3m b\u1EA3o \xE1p l\u1EF1c c\u1ED9t n\u01B0\u1EDBc h\xFAt d\u01B0\u01A1ng, ch\u1ED1ng hi\u1EC7n t\u01B0\u1EE3ng x\xE2m th\u1EF1c (Cavitation) cho b\xE1nh c\xF4ng t\xE1c khi b\u01A1m" },
+    { subject: "Lu\u1EADt \u0110\u1EA5u th\u1EA7u", vdZone: "KHXH", type: "theory", q: "N\u1EBFu m\u1ED9t nh\xE0 th\u1EA7u c\xF3 gi\xE1 d\u1EF1 th\u1EA7u th\u1EA5p b\u1EA5t th\u01B0\u1EDDng so v\u1EDBi gi\xE1 g\xF3i th\u1EA7u, b\xEAn m\u1EDDi th\u1EA7u ph\u1EA3i th\u1EF1c hi\u1EC7n th\u1EE7 t\u1EE5c g\xEC tr\u01B0\u1EDBc khi k\u1EBFt lu\u1EADn lo\u1EA1i b\u1ECF hay ch\u1EA5p nh\u1EADn?", a: "Y\xEAu c\u1EA7u nh\xE0 th\u1EA7u gi\u1EA3i tr\xECnh l\xE0m r\xF5 c\xE1c y\u1EBFu t\u1ED1 c\u1EA5u th\xE0nh gi\xE1 d\u1EF1 th\u1EA7u" },
+    { subject: "Qu\u1EA3n l\xFD d\u1EF1 \xE1n", vdZone: "HBC", type: "theory", q: "Trong qu\u1EA3n l\xFD ti\u1EBFn \u0111\u1ED9 g\xF3i th\u1EA7u 01TB-BA, vi\u1EC7c giao ch\u1EADm thi\u1EBFt b\u1ECB c\u01A1 \u0111i\u1EC7n t\u1EEB nh\xE0 m\xE1y ch\u1EBF t\u1EA1o n\u01B0\u1EDBc ngo\xE0i s\u1EBD t\xE1c \u0111\u1ED9ng tr\u1EF1c ti\u1EBFp \u0111\u1EBFn \u0111\u01B0\u1EDDng n\xE0o trong s\u01A1 \u0111\u1ED3 m\u1EA1ng d\u1EF1 \xE1n?", a: "\u0110\u01B0\u1EDDng g\u0103ng (Critical Path)" },
+    { subject: "D\u1EF1 \xE1n B\xE1c \xC1i", vdZone: "KHXH", type: "theory", q: "Vi\u1EC7c k\u1EBFt h\u1EE3p h\u1ED3 d\u01B0\u1EDBi c\u1EE7a Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i v\u1EDBi h\u1ED3 S\xF4ng C\xE1i thu\u1ED9c h\u1EC7 th\u1ED1ng th\u1EE7y l\u1EE3i T\xE2n M\u1EF9 mang l\u1EA1i l\u1EE3i \xEDch k\xE9p n\xE0o cho \u0111\u1ECBa ph\u01B0\u01A1ng?", a: "V\u1EEBa \u0111i\u1EC1u ti\u1EBFt n\u01B0\u1EDBc t\u01B0\u1EDBi n\xF4ng nghi\u1EC7p v\xF9ng kh\xF4 h\u1EA1n, v\u1EEBa \u1ED5n \u0111\u1ECBnh ngu\u1ED3n n\u01B0\u1EDBc tu\u1EA7n ho\xE0n ph\xE1t \u0111i\u1EC7n" },
+    { subject: "K\u1EF9 thu\u1EADt \u0111i\u1EC7n", vdZone: "KHTN", type: "theory", q: "Trong h\u1EC7 th\u1ED1ng \u0111i\u1EC1u khi\u1EC3n SCADA c\u1EE7a nh\xE0 m\xE1y th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng, ch\u1EBF \u0111\u1ED9 chuy\u1EC3n \u0111\u1ED5i nhanh t\u1EEB \u0111ang b\u01A1m sang ph\xE1t \u0111i\u1EC7n nh\u1EB1m \u1EE9ng c\u1EE9u t\u1EA7n s\u1ED1 l\u01B0\u1EDBi \u0111i\u1EC7n g\u1ECDi l\xE0 ch\u1EBF \u0111\u1ED9 g\xEC?", a: "Ch\u1EBF \u0111\u1ED9 quay \u0111\u1ED3ng b\u1ED9 / chuy\u1EC3n pha nhanh (Quick Changeover)" }
+  ]
+};
+var MRC_EXTRA_KD = {
+  solo: {
+    "1": [
+      { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong b\u1EA3ng h\u1ECFi kh\u1EA3o s\xE1t, c\xE2u h\u1ECFi y\xEAu c\u1EA7u x\u1EBFp h\u1EA1ng 3 th\u01B0\u01A1ng hi\u1EC7u theo th\u1EE9 t\u1EF1 y\xEAu th\xEDch t\u1EEB 1 \u0111\u1EBFn 3 thu\u1ED9c thang \u0111o g\xEC?", a: "Thang \u0111o th\u1EE9 b\u1EADc" },
+      { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Chi\u1EBFn d\u1ECBch qu\u1EA3ng c\xE1o ch\u1EC9 tr\u1EA3 ti\u1EC1n khi ng\u01B0\u1EDDi d\xF9ng th\u1EF1c hi\u1EC7n m\u1ED9t h\xE0nh \u0111\u1ED9ng chuy\u1EC3n \u0111\u1ED5i c\u1EE5 th\u1EC3 g\u1ECDi t\u1EAFt l\xE0 g\xEC?", a: "CPA" },
+      { subject: "MRC FTU", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Hai k\u1EF9 n\u0103ng m\u1EC1m quan tr\u1ECDng th\u01B0\u1EDDng \u0111\u01B0\u1EE3c r\xE8n luy\u1EC7n trong c\xE1c bu\u1ED5i training c\u1EE7a MRC FTU l\xE0 l\xE0m vi\u1EC7c nh\xF3m v\xE0 k\u1EF9 n\u0103ng n\xE0o?", a: "Thuy\u1EBFt tr\xECnh" },
+      { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "H\xE0m trong Excel d\xF9ng \u0111\u1EC3 \u0111\u1EBFm s\u1ED1 \xF4 th\u1ECFa m\xE3n m\u1ED9t \u0111i\u1EC1u ki\u1EC7n c\u1EE5 th\u1EC3 (v\xED d\u1EE5 \u0111\u1EBFm s\u1ED1 \u0111\xE1p vi\xEAn ch\u1ECDn 'C\xF3') l\xE0 h\xE0m g\xEC?", a: "COUNTIF" }
+    ],
+    "2": [
+      { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "B\u1EA3ng h\u1ECFi tr\u1EF1c tuy\u1EBFn g\u1EEDi qua li\xEAn k\u1EBFt m\u1EA1ng x\xE3 h\u1ED9i nh\u01B0ng kh\xF4ng ki\u1EC3m so\xE1t \u0111\u01B0\u1EE3c t\u1EF7 l\u1EC7 \u0111\u1EA1i di\u1EC7n t\u1ED5ng th\u1EC3 thu\u1ED9c ch\u1ECDn m\u1EABu g\xEC?", a: "Ch\u1ECDn m\u1EABu thu\u1EADn ti\u1EC7n" },
+      { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "N\u1EBFu 25% trong t\u1ED5ng s\u1ED1 800 \u0111\xE1p vi\xEAn \u0111\xE1nh gi\xE1 'R\u1EA5t h\xE0i l\xF2ng', s\u1ED1 l\u01B0\u1EE3ng \u0111\xE1p vi\xEAn \u0111\xF3 l\xE0 bao nhi\xEAu?", a: "200" },
+      { subject: "Kinh t\u1EBF s\u1ED1", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng t\u1ED5ng s\u1ED1 ng\u01B0\u1EDDi d\xF9ng duy nh\u1EA5t \u0111\xE3 nh\xECn th\u1EA5y b\xE0i \u0111\u0103ng ho\u1EB7c qu\u1EA3ng c\xE1o \xEDt nh\u1EA5t m\u1ED9t l\u1EA7n l\xE0 g\xEC?", a: "Reach" },
+      { subject: "H\xE0nh vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Giai \u0111o\u1EA1n \u0111\u1EA7u ti\xEAn trong m\xF4 h\xECnh 5 b\u01B0\u1EDBc ra quy\u1EBFt \u0111\u1ECBnh mua h\xE0ng c\u1EE7a ng\u01B0\u1EDDi ti\xEAu d\xF9ng l\xE0 g\xEC?", a: "Nh\u1EADn bi\u1EBFt nhu c\u1EA7u" }
+    ],
+    "3": [
+      { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nh\xF3m s\u1EA3n ph\u1EA9m b\xE1n ch\u1EA1y nhanh, gi\xE1 th\xE0nh th\u1EA5p v\xE0 kh\xE1ch h\xE0ng \xEDt c\xE2n nh\u1EAFc tr\u01B0\u1EDBc khi mua g\u1ECDi l\xE0 h\xE0ng h\xF3a g\xEC?", a: "H\xE0ng ti\u1EC7n l\u1EE3i" },
+      { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "Bi\u1EC3u \u0111\u1ED3 thanh ngang ho\u1EB7c c\u1ED9t d\u1ECDc th\u01B0\u1EDDng d\xF9ng \u0111\u1EC3 so s\xE1nh t\u1EA7n su\u1EA5t gi\u1EEFa c\xE1c nh\xF3m ph\xE2n lo\u1EA1i kh\xE1c nhau g\u1ECDi l\xE0 g\xEC?", a: "Bi\u1EC3u \u0111\u1ED3 c\u1ED9t" },
+      { subject: "MRC FTU", kdZone: "GENERAL", vdZone: "HBC", q: "S\u1EF1 ki\u1EC7n chia s\u1EBB ki\u1EBFn th\u1EE9c th\u1EF1c t\u1EBF t\u1EEB di\u1EC5n gi\u1EA3 ng\xE0nh Research & Marketing do MRC FTU t\u1ED5 ch\u1EE9c th\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1ECDi l\xE0 g\xEC?", a: "Talkshow / Workshop" },
+      { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Gi\xE1 tr\u1ECB trung b\xECnh c\u1ED9ng c\u1EE7a 4 \u0111i\u1EC3m \u0111\xE1nh gi\xE1 6, 8, 9, 9 l\xE0 bao nhi\xEAu?", a: "8" }
+    ],
+    "4": [
+      { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "L\u1ED7i x\u1EA3y ra khi \u0111\xE1p vi\xEAn b\u1ECF qua kh\xF4ng tr\u1EA3 l\u1EDDi m\u1ED9t s\u1ED1 c\xE2u h\u1ECFi nh\u1EA1y c\u1EA3m v\u1EC1 thu nh\u1EADp trong b\u1EA3ng h\u1ECFi g\u1ECDi l\xE0 l\u1ED7i g\xEC?", a: "L\u1ED7i kh\xF4ng ph\u1EA3n h\u1ED3i" },
+      { subject: "Kinh t\u1EBF s\u1ED1", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Thu\u1EADt ng\u1EEF ch\u1EC9 t\u1EF7 l\u1EC7 kh\xE1ch h\xE0ng r\u1EDDi b\u1ECF gi\u1ECF h\xE0ng m\xE0 kh\xF4ng ho\xE0n t\u1EA5t thanh to\xE1n tr\xEAn trang th\u01B0\u01A1ng m\u1EA1i \u0111i\u1EC7n t\u1EED l\xE0 g\xEC?", a: "Cart Abandonment" },
+      { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong Python, th\u01B0 vi\u1EC7n tr\u1EF1c quan h\xF3a d\u1EEF li\u1EC7u ph\u1ED5 bi\u1EBFn \u0111i k\xE8m v\u1EDBi Matplotlib l\xE0 g\xEC?", a: "Seaborn" },
+      { subject: "Th\u01B0\u01A1ng hi\u1EC7u", kdZone: "ARTS_SPORTS", vdZone: "KHXH", q: "Kh\u1EA9u hi\u1EC7u ng\u1EAFn g\u1ECDn truy\u1EC1n t\u1EA3i th\xF4ng \u0111i\u1EC7p c\u1ED1t l\xF5i c\u1EE7a m\u1ED9t th\u01B0\u01A1ng hi\u1EC7u trong qu\u1EA3ng c\xE1o g\u1ECDi l\xE0 g\xEC?", a: "Slogan" }
+    ],
+    "5": [
+      { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong ki\u1EC3m \u0111\u1ECBnh gi\u1EA3 thuy\u1EBFt, gi\u1EA3 thuy\u1EBFt kh\u1EB3ng \u0111\u1ECBnh 'kh\xF4ng c\xF3 s\u1EF1 kh\xE1c bi\u1EC7t' ho\u1EB7c 'kh\xF4ng c\xF3 m\u1ED1i li\xEAn h\u1EC7' k\xFD hi\u1EC7u l\xE0 g\xEC?", a: "H0" },
+      { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "H\xECnh th\u1EE9c ti\u1EBFp th\u1ECB d\u1EF1a tr\xEAn n\u1ED9i dung h\u1EEFu \xEDch \u0111\u1EC3 thu h\xFAt kh\xE1ch h\xE0ng t\u1EF1 nhi\xEAn thay v\xEC qu\u1EA3ng c\xE1o gi\xE1n \u0111o\u1EA1n g\u1ECDi l\xE0 g\xEC?", a: "Inbound Marketing" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "GENERAL", vdZone: "HBC", q: "Th\u1EDDi l\u01B0\u1EE3ng l\xFD t\u01B0\u1EDFng cho m\u1ED9t bu\u1ED5i th\u1EA3o lu\u1EADn nh\xF3m t\u1EADp trung (Focus Group) th\u01B0\u1EDDng k\xE9o d\xE0i kho\u1EA3ng bao nhi\xEAu ph\xFAt?", a: "60 \u0111\u1EBFn 90 ph\xFAt" },
+      { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "T\u1EADp h\u1EE3p c\xE1c d\u1EEF li\u1EC7u c\xF3 kh\u1ED1i l\u01B0\u1EE3ng c\u1EF1c l\u1EDBn, t\u1ED1c \u0111\u1ED9 t\u1EA1o sinh nhanh v\xE0 \u0111a d\u1EA1ng \u0111\u1ECBnh d\u1EA1ng g\u1ECDi l\xE0 g\xEC?", a: "Big Data" }
+    ],
+    "6": [
+      { subject: "H\xE0nh vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "C\u1EA3m gi\xE1c b\u0103n kho\u0103n, ti\u1EBFc nu\u1ED1i c\u1EE7a kh\xE1ch h\xE0ng ngay sau khi v\u1EEBa quy\u1EBFt \u0111\u1ECBnh mua m\u1ED9t m\xF3n \u0111\u1ED3 \u0111\u1EAFt ti\u1EC1n g\u1ECDi l\xE0 g\xEC?", a: "B\u1EA5t h\xF2a nh\u1EADn th\u1EE9c sau mua" },
+      { subject: "Kinh t\u1EBF s\u1ED1", kdZone: "MATH_IT", vdZone: "KHTN", q: "Ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng s\u1ED1 l\u01B0\u1EE3t chia s\u1EBB, b\xECnh lu\u1EADn, th\xEDch tr\xEAn t\u1ED5ng l\u01B0\u1EE3t ti\u1EBFp c\u1EADn m\u1EA1ng x\xE3 h\u1ED9i g\u1ECDi l\xE0 t\u1EF7 l\u1EC7 g\xEC?", a: "Engagement Rate" },
+      { subject: "MRC FTU", kdZone: "GENERAL", vdZone: "HBC", q: "Ho\u1EA1t \u0111\u1ED9ng k\u1EBFt h\u1EE3p gi\u1EEFa nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng \u0111\u1ECBnh t\xEDnh v\xE0 \u0111\u1ECBnh l\u01B0\u1EE3ng trong c\xF9ng m\u1ED9t d\u1EF1 \xE1n g\u1ECDi l\xE0 ph\u01B0\u01A1ng ph\xE1p g\xEC?", a: "Mixed Methods" },
+      { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "KHXH", q: "Chu\u1ED7i ch\u1EEF c\xE1i vi\u1EBFt t\u1EAFt c\u1EE7a m\xF4 h\xECnh truy\u1EC1n th\xF4ng S\u1EDF h\u1EEFu - Tr\u1EA3 ph\xED - Lan truy\u1EC1n t\u1EF1 nhi\xEAn l\xE0 PESO ho\u1EB7c POE, ch\u1EEF E \u0111\u1EA1i di\u1EC7n cho k\xEAnh n\xE0o?", a: "Earned Media" }
+    ],
+    "7": [
+      { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "\u0110\u1EA1i l\u01B0\u1EE3ng \u0111o m\u1EE9c \u0111\u1ED9 ph\xE2n t\xE1n c\u1EE7a d\u1EEF li\u1EC7u quanh gi\xE1 tr\u1ECB trung b\xECnh b\u1EB1ng c\u0103n b\u1EADc hai c\u1EE7a ph\u01B0\u01A1ng sai l\xE0 g\xEC?", a: "\u0110\u1ED9 l\u1EC7ch chu\u1EA9n" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ph\u1ECFng v\u1EA5n tr\u1EF1c ti\u1EBFp m\u1EB7t \u0111\u1ED1i m\u1EB7t b\u1EB1ng m\xE1y t\xEDnh b\u1EA3ng t\u1EA1i \u0111i\u1EC3m b\xE1n vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "CAPI" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Th\u1ECB tr\u01B0\u1EDDng ng\xE1ch c\xF3 quy m\xF4 nh\u1ECF nh\u01B0ng nhu c\u1EA7u chuy\xEAn bi\u1EC7t ch\u01B0a \u0111\u01B0\u1EE3c \u0111\u1ED1i th\u1EE7 l\u1EDBn ph\u1EE5c v\u1EE5 g\u1ECDi l\xE0 g\xEC?", a: "Niche Market" },
+      { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong b\u1EA3ng d\u1EEF li\u1EC7u, m\u1ED9t h\xE0ng (row) \u0111\u1EA1i di\u1EC7n cho m\u1ED9t \u0111\u1ED1i t\u01B0\u1EE3ng quan s\xE1t, c\xF2n m\u1ED9t c\u1ED9t (column) \u0111\u1EA1i di\u1EC7n cho y\u1EBFu t\u1ED1 n\xE0o?", a: "M\u1ED9t bi\u1EBFn s\u1ED1" }
+    ],
+    "8": [
+      { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Chi\u1EBFn l\u01B0\u1EE3c \u0111\u1ECBnh gi\xE1 s\u1EA3n ph\u1EA9m m\u1EDBi \u1EDF m\u1EE9c cao ngay khi ra m\u1EAFt \u0111\u1EC3 thu l\u1EE3i nhu\u1EADn t\u1EEB nh\xF3m kh\xE1ch h\xE0ng s\u1EB5n s\xE0ng chi tr\u1EA3 g\u1ECDi l\xE0 g\xEC?", a: "\u0110\u1ECBnh gi\xE1 h\u1EDBt v\xE1ng" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Ph\u1ECFng v\u1EA5n qua \u0111i\u1EC7n tho\u1EA1i c\xF3 s\u1EF1 h\u1ED7 tr\u1EE3 c\u1EE7a m\xE1y t\xEDnh vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "CATI" },
+      { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Bi\u1EC3u \u0111\u1ED3 d\xF9ng \u0111\u1EC3 hi\u1EC3n th\u1ECB ph\xE2n ph\u1ED1i t\u1EA7n su\u1EA5t c\u1EE7a m\u1ED9t bi\u1EBFn li\xEAn t\u1EE5c qua c\xE1c kho\u1EA3ng chia li\u1EC1n k\u1EC1 g\u1ECDi l\xE0 g\xEC?", a: "Histogram" },
+      { subject: "MRC FTU", kdZone: "GENERAL", vdZone: "HBC", q: "Trong m\u1ED9t b\xE1o c\xE1o nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng, ph\u1EA7n tr\xECnh b\xE0y gi\u1EDBi h\u1EA1n c\u1EE1 m\u1EABu v\xE0 sai s\u1ED1 ti\u1EC1m \u1EA9n n\u1EB1m \u1EDF m\u1EE5c n\xE0o?", a: "Ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u" }
+    ]
+  },
+  shared: [
+    { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Kh\u1EA3o s\xE1t tr\u1EF1c tuy\u1EBFn qua Internet c\xF3 s\u1EF1 h\u1ED7 tr\u1EE3 c\u1EE7a m\xE1y t\xEDnh vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "CAWI" },
+    { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Khi ph\xE2n ph\u1ED1i d\u1EEF li\u1EC7u b\u1ECB l\u1EC7ch m\u1EA1nh do c\xF3 nhi\u1EC1u gi\xE1 tr\u1ECB ngo\u1EA1i lai qu\xE1 l\u1EDBn, ta n\xEAn d\xF9ng Trung b\xECnh c\u1ED9ng hay Trung v\u1ECB \u0111\u1EC3 \u0111\u1EA1i di\u1EC7n?", a: "Trung v\u1ECB" },
+    { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Trong m\xF4 h\xECnh ti\u1EBFp th\u1ECB t\u0103ng tr\u01B0\u1EDFng AARRR (Ph\u1EC5u h\u1EA3i t\u1EB7c), ch\u1EEF R cu\u1ED1i c\xF9ng vi\u1EBFt t\u1EAFt c\u1EE7a t\u1EEB n\xE0o?", a: "Referral" },
+    { subject: "MRC FTU", kdZone: "GENERAL", vdZone: "HBC", q: "\u0110\u1ED1i t\u01B0\u1EE3ng sinh vi\xEAn n\u0103m m\u1EA5y t\u1EA1i \u0110H Ngo\u1EA1i th\u01B0\u01A1ng th\u01B0\u1EDDng xuy\xEAn tham gia \u0111\u1EE3t tuy\u1EC3n th\xE0nh vi\xEAn (Recruitment) h\xE0ng n\u0103m c\u1EE7a MRC FTU?", a: "Sinh vi\xEAn n\u0103m nh\u1EA5t v\xE0 n\u0103m hai" }
+  ]
+};
+var QLH_EXTRA_KD = {
+  solo: {
+    "1": [
+      { subject: "Ch\u01B0\u01A1ng 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo gi\xE1o tr\xECnh Qu\u1EA3n l\xFD h\u1ECDc NEU, \u0111\u1ED1i t\u01B0\u1EE3ng tr\u1EF1c ti\u1EBFp ch\u1ECBu s\u1EF1 t\xE1c \u0111\u1ED9ng c\u1EE7a ch\u1EE7 th\u1EC3 qu\u1EA3n l\xFD g\u1ECDi l\xE0 g\xEC?", a: "\u0110\u1ED1i t\u01B0\u1EE3ng b\u1ECB qu\u1EA3n l\xFD" },
+      { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Tr\u01B0\u1EDDng ph\xE1i n\xE0o coi x\xED nghi\u1EC7p l\xE0 m\u1ED9t c\u1ED7 m\xE1y v\xE0 t\u1EADp trung t\u0103ng n\u0103ng su\u1EA5t lao \u0111\u1ED9ng c\xE1 nh\xE2n th\xF4ng qua \u0111\u1ECBnh m\u1EE9c k\u1EF9 thu\u1EADt?", a: "Qu\u1EA3n tr\u1ECB khoa h\u1ECDc" },
+      { subject: "Ch\u01B0\u01A1ng 5", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Trong m\xF4 h\xECnh SMART, ch\u1EEF S \u0111\u1EA7u ti\xEAn vi\u1EBFt t\u1EAFt c\u1EE7a t\u1EEB ti\u1EBFng Anh n\xE0o?", a: "Specific" },
+      { subject: "Ch\u01B0\u01A1ng 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "Ho\u1EA1t \u0111\u1ED9ng ki\u1EC3m so\xE1t gi\xFAp ph\xE1t hi\u1EC7n sai l\u1EC7ch khi s\u1EA3n ph\u1EA9m \u0111ang \u0111\u01B0\u1EE3c gia c\xF4ng \u0111\u1EC3 s\u1EEDa ngay tr\u01B0\u1EDBc khi th\xE0nh ph\u1EBF ph\u1EA9m l\xE0 ki\u1EC3m so\xE1t g\xEC?", a: "Ki\u1EC3m so\xE1t \u0111\u1ED3ng th\u1EDDi" }
+    ],
+    "2": [
+      { subject: "Ch\u01B0\u01A1ng 2", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "C\u1EA5p qu\u1EA3n l\xFD ch\u1ECBu tr\xE1ch nhi\u1EC7m x\xE2y d\u1EF1ng chi\u1EBFn l\u01B0\u1EE3c d\xE0i h\u1EA1n v\xE0 \u0111\u1ECBnh h\u01B0\u1EDBng ph\xE1t tri\u1EC3n to\xE0n t\u1ED5 ch\u1EE9c l\xE0 c\u1EA5p n\xE0o?", a: "C\u1EA5p cao" },
+      { subject: "Ch\u01B0\u01A1ng 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "S\u1EA3n l\u01B0\u1EE3ng h\xF2a v\u1ED1n b\u1EB1ng \u0110\u1ECBnh ph\xED chia cho hi\u1EC7u s\u1ED1 gi\u1EEFa Gi\xE1 b\xE1n \u0111\u01A1n v\u1ECB v\xE0 \u0111\u1EA1i l\u01B0\u1EE3ng n\xE0o?", a: "Bi\u1EBFn ph\xED \u0111\u01A1n v\u1ECB" },
+      { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "C\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c trong \u0111\xF3 c\xE1c chuy\xEAn gia theo t\u1EEBng l\u0129nh v\u1EF1c nh\u01B0 Nh\xE2n s\u1EF1, K\u1EBF to\xE1n, Marketing \u0111\u01B0\u1EE3c gom v\u1EC1 m\u1ED9t ph\xF2ng ban g\u1ECDi l\xE0 c\u01A1 c\u1EA5u g\xEC?", a: "C\u01A1 c\u1EA5u ch\u1EE9c n\u0103ng" },
+      { subject: "Ch\u01B0\u01A1ng 7", kdZone: "GENERAL", vdZone: "HBC", q: "Quy\u1EC1n l\u1EF1c c\xF3 \u0111\u01B0\u1EE3c nh\u1EDD ch\u1EE9c v\u1EE5 ch\xEDnh th\u1EE9c trong c\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c g\u1ECDi l\xE0 quy\u1EC1n l\u1EF1c g\xEC?", a: "Quy\u1EC1n l\u1EF1c v\u1ECB tr\xED" }
+    ],
+    "3": [
+      { subject: "Ch\u01B0\u01A1ng 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hai ti\xEAu ch\xED c\u1ED1t l\xF5i d\xF9ng \u0111\u1EC3 \u0111\xE1nh gi\xE1 s\u1EF1 th\xE0nh c\xF4ng c\u1EE7a ho\u1EA1t \u0111\u1ED9ng qu\u1EA3n l\xFD l\xE0 Hi\u1EC7u l\u1EF1c v\xE0 ti\xEAu ch\xED n\xE0o?", a: "Hi\u1EC7u qu\u1EA3" },
+      { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo Max Weber, t\u1ED5 ch\u1EE9c l\xFD t\u01B0\u1EDFng v\u1EADn h\xE0nh d\u1EF1a tr\xEAn h\u1EC7 th\u1ED1ng quy t\u1EAFc th\xE0nh v\u0103n, ph\xE2n c\xF4ng r\xF5 r\xE0ng v\xE0 tuy\u1EC3n d\u1EE5ng theo n\u0103ng l\u1EF1c g\u1ECDi l\xE0 g\xEC?", a: "Quan li\xEAu b\xE0n gi\u1EA5y" },
+      { subject: "Ch\u01B0\u01A1ng 5", kdZone: "GENERAL", vdZone: "HBC", q: "Ch\u1EEF T trong ma tr\u1EADn SWOT vi\u1EBFt t\u1EAFt c\u1EE7a t\u1EEB ti\u1EBFng Anh n\xE0o?", a: "Threats" },
+      { subject: "Ch\u01B0\u01A1ng 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "B\u01B0\u1EDBc cu\u1ED1i c\xF9ng trong quy tr\xECnh ki\u1EC3m so\xE1t 4 b\u01B0\u1EDBc l\xE0 g\xEC?", a: "\u0110i\u1EC1u ch\u1EC9nh sai l\u1EC7ch" }
+    ],
+    "4": [
+      { subject: "Ch\u01B0\u01A1ng 2", kdZone: "MATH_IT", vdZone: "KHTN", q: "Kh\u1EA3 n\u0103ng giao ti\u1EBFp, \u0111\u1ED9ng vi\xEAn, ph\u1ED1i h\u1EE3p v\xE0 l\xE0m vi\u1EC7c hi\u1EC7u qu\u1EA3 v\u1EDBi con ng\u01B0\u1EDDi thu\u1ED9c nh\xF3m k\u1EF9 n\u0103ng n\xE0o c\u1EE7a Robert Katz?", a: "K\u1EF9 n\u0103ng nh\xE2n s\u1EF1" },
+      { subject: "Ch\u01B0\u01A1ng 4", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ph\u01B0\u01A1ng ph\xE1p ra quy\u1EBFt \u0111\u1ECBnh t\u1EADp th\u1EC3 y\xEAu c\u1EA7u m\u1ECDi th\xE0nh vi\xEAn vi\u1EBFt \xFD ki\u1EBFn ra gi\u1EA5y \u0111\u1ED9c l\u1EADp tr\u01B0\u1EDBc khi th\u1EA3o lu\u1EADn g\u1ECDi l\xE0 k\u1EF9 thu\u1EADt g\xEC?", a: "K\u1EF9 thu\u1EADt nh\xF3m danh ngh\u0129a" },
+      { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "M\u1ED1i quan h\u1EC7 gi\u1EEFa s\u1ED1 l\u01B0\u1EE3ng c\u1EA5p d\u01B0\u1EDBi tr\u1EF1c ti\u1EBFp v\xE0 s\u1ED1 t\u1EA7ng qu\u1EA3n l\xFD trong m\u1ED9t t\u1ED5 ch\u1EE9c c\xF3 quy m\xF4 c\u1ED1 \u0111\u1ECBnh l\xE0 quan h\u1EC7 t\u1EF7 l\u1EC7 g\xEC?", a: "T\u1EF7 l\u1EC7 ngh\u1ECBch" },
+      { subject: "Ch\u01B0\u01A1ng 7", kdZone: "GENERAL", vdZone: "HBC", q: "Quy\u1EC1n l\u1EF1c xu\u1EA5t ph\xE1t t\u1EEB ki\u1EBFn th\u1EE9c chuy\xEAn m\xF4n v\xE0 t\xE0i n\u0103ng v\u01B0\u1EE3t tr\u1ED9i c\u1EE7a nh\xE0 l\xE3nh \u0111\u1EA1o g\u1ECDi l\xE0 quy\u1EC1n l\u1EF1c g\xEC?", a: "Quy\u1EC1n l\u1EF1c chuy\xEAn m\xF4n" }
+    ],
+    "5": [
+      { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Th\xED nghi\u1EC7m t\u1EA1i nh\xE0 m\xE1y Hawthorne c\u1EE7a c\xF4ng ty Western Electric k\xE9o d\xE0i trong giai \u0111o\u1EA1n n\xE0o (th\u1EADp ni\xEAn 1920\u20131930)?", a: "1924 - 1932" },
+      { subject: "Ch\u01B0\u01A1ng 5", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Qu\xE1 tr\xECnh x\xE2y d\u1EF1ng m\u1EE5c ti\xEAu v\xE0 x\xE1c \u0111\u1ECBnh ph\u01B0\u01A1ng th\u1EE9c h\xE0nh \u0111\u1ED9ng \u0111\u1EC3 \u0111\u1EA1t m\u1EE5c ti\xEAu \u0111\xF3 g\u1ECDi l\xE0 ch\u1EE9c n\u0103ng g\xEC?", a: "Ho\u1EA1ch \u0111\u1ECBnh" },
+      { subject: "Ch\u01B0\u01A1ng 6", kdZone: "GENERAL", vdZone: "HBC", q: "Kh\xE1i ni\u1EC7m ch\u1EC9 vi\u1EC7c trao quy\u1EC1n h\u1EA1n ch\xEDnh th\u1EE9c g\u1EAFn v\u1EDBi tr\xE1ch nhi\u1EC7m gi\u1EA3i tr\xECnh cho c\u1EA5p d\u01B0\u1EDBi g\u1ECDi l\xE0 g\xEC?", a: "Giao quy\u1EC1n / \u1EE6y quy\u1EC1n" },
+      { subject: "Ch\u01B0\u01A1ng 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "B\u1EA3ng c\xE2n \u0111\u1ED1i k\u1EBF to\xE1n ph\u1EA3n \xE1nh t\xECnh h\xECnh t\xE0i s\u1EA3n v\xE0 ngu\u1ED3n v\u1ED1n c\u1EE7a doanh nghi\u1EC7p t\u1EA1i m\u1ED9t th\u1EDDi \u0111i\u1EC3m hay m\u1ED9t th\u1EDDi k\u1EF3?", a: "T\u1EA1i m\u1ED9t th\u1EDDi \u0111i\u1EC3m" }
+    ],
+    "6": [
+      { subject: "Ch\u01B0\u01A1ng 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "M\xF4i tr\u01B0\u1EDDng b\xEAn ngo\xE0i t\xE1c \u0111\u1ED9ng tr\u1EF1c ti\u1EBFp h\xE0ng ng\xE0y t\u1EDBi doanh nghi\u1EC7p g\u1ED3m kh\xE1ch h\xE0ng, nh\xE0 cung c\u1EA5p, \u0111\u1ED1i th\u1EE7 c\u1EA1nh tranh g\u1ECDi l\xE0 m\xF4i tr\u01B0\u1EDDng g\xEC?", a: "M\xF4i tr\u01B0\u1EDDng vi m\xF4 / \u0111\u1EB7c th\xF9" },
+      { subject: "Ch\u01B0\u01A1ng 2", kdZone: "GENERAL", vdZone: "HBC", q: "Theo Mintzberg, vai tr\xF2 Ng\u01B0\u1EDDi ph\xE2n b\u1ED5 ngu\u1ED3n l\u1EF1c thu\u1ED9c nh\xF3m vai tr\xF2 n\xE0o?", a: "Vai tr\xF2 quy\u1EBFt \u0111\u1ECBnh" },
+      { subject: "Ch\u01B0\u01A1ng 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong ma tr\u1EADn l\u1EE3i \xEDch d\u01B0\u1EDBi \u0111i\u1EC1u ki\u1EC7n b\u1EA5t \u0111\u1ECBnh, ti\xEAu chu\u1EA9n l\u1EA1c quan Maximax ch\u1ECDn ph\u01B0\u01A1ng \xE1n c\xF3 gi\xE1 tr\u1ECB g\xEC l\u1EDBn nh\u1EA5t?", a: "Gi\xE1 tr\u1ECB k\u1EF3 v\u1ECDng t\u1ED1t nh\u1EA5t l\u1EDBn nh\u1EA5t" },
+      { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "T\xE1c gi\u1EA3 c\u1EE7a thuy\u1EBFt C\xF4ng b\u1EB1ng (Equity Theory) trong t\u1EA1o \u0111\u1ED9ng l\u1EF1c l\xE0 ai?", a: "John Stacey Adams" }
+    ],
+    "7": [
+      { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo thuy\u1EBFt X c\u1EE7a Douglas McGregor, ph\u1EA7n l\u1EDBn ng\u01B0\u1EDDi lao \u0111\u1ED9ng c\xF3 xu h\u01B0\u1EDBng n\xE9 tr\xE1nh y\u1EBFu t\u1ED1 n\xE0o trong c\xF4ng vi\u1EC7c?", a: "Tr\xE1ch nhi\u1EC7m" },
+      { subject: "Ch\u01B0\u01A1ng 5", kdZone: "GENERAL", vdZone: "HBC", q: "C\xF4ng c\u1EE5 ph\xE2n t\xEDch m\xF4i tr\u01B0\u1EDDng v\u0129 m\xF4 g\u1ED3m Ch\xEDnh tr\u1ECB, Kinh t\u1EBF, X\xE3 h\u1ED9i, C\xF4ng ngh\u1EC7 vi\u1EBFt t\u1EAFt ban \u0111\u1EA7u l\xE0 4 ch\u1EEF c\xE1i n\xE0o?", a: "PEST" },
+      { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "C\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c linh ho\u1EA1t \xEDt t\u1EA7ng n\u1EA5c trung gian v\xE0 t\u1EA7m h\u1EA1n qu\u1EA3n tr\u1ECB r\u1ED9ng g\u1ECDi l\xE0 c\u01A1 c\u1EA5u g\xEC?", a: "C\u01A1 c\u1EA5u ph\u1EB3ng" },
+      { subject: "Ch\u01B0\u01A1ng 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "N\u1EBFu k\u1EBFt qu\u1EA3 th\u1EF1c t\u1EBF th\u1EA5p h\u01A1n ti\xEAu chu\u1EA9n ki\u1EC3m so\xE1t \u0111\u1EB7t ra, nh\xE0 qu\u1EA3n l\xFD c\u1EA7n th\u1EF1c hi\u1EC7n h\xE0nh \u0111\u1ED9ng n\xE0o?", a: "\u0110i\u1EC1u ch\u1EC9nh" }
+    ],
+    "8": [
+      { subject: "Ch\u01B0\u01A1ng 2", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "C\u1EA5p qu\u1EA3n l\xFD tr\u1EF1c ti\u1EBFp th\u1EF1c thi c\xE1c k\u1EBF ho\u1EA1ch t\xE1c nghi\u1EC7p h\xE0ng ng\xE0y t\u1EA1i t\u1ED5 \u0111\u1ED9i s\u1EA3n xu\u1EA5t l\xE0 c\u1EA5p n\xE0o?", a: "C\u1EA5p c\u01A1 s\u1EDF" },
+      { subject: "Ch\u01B0\u01A1ng 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong c\xE2y quy\u1EBFt \u0111\u1ECBnh, n\xFAt h\xECnh tr\xF2n th\u01B0\u1EDDng bi\u1EC3u di\u1EC5n lo\u1EA1i n\xFAt n\xE0o (N\xFAt quy\u1EBFt \u0111\u1ECBnh hay N\xFAt s\u1EF1 ki\u1EC7n ng\u1EABu nhi\xEAn)?", a: "N\xFAt s\u1EF1 ki\u1EC7n ng\u1EABu nhi\xEAn" },
+      { subject: "Ch\u01B0\u01A1ng 5", kdZone: "GENERAL", vdZone: "HBC", q: "Trong ma tr\u1EADn BCG, tr\u1EE5c ho\xE0nh bi\u1EC3u di\u1EC5n y\u1EBFu t\u1ED1 n\xE0o c\u1EE7a \u0111\u01A1n v\u1ECB kinh doanh?", a: "Th\u1ECB ph\u1EA7n t\u01B0\u01A1ng \u0111\u1ED1i" },
+      { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo Kurt Lewin, ba phong c\xE1ch l\xE3nh \u0111\u1EA1o c\u01A1 b\u1EA3n g\u1ED3m \u0110\u1ED9c \u0111o\xE1n, D\xE2n ch\u1EE7 v\xE0 phong c\xE1ch n\xE0o?", a: "T\u1EF1 do" }
+    ]
+  },
+  shared: [
+    { subject: "Ch\u01B0\u01A1ng 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo gi\xE1o tr\xECnh Qu\u1EA3n l\xFD h\u1ECDc NEU, qu\u1EA3n l\xFD l\xE0 s\u1EF1 t\xE1c \u0111\u1ED9ng c\xF3 t\u1ED5 ch\u1EE9c, c\xF3 h\u01B0\u1EDBng \u0111\xEDch c\u1EE7a ch\u1EE7 th\u1EC3 qu\u1EA3n l\xFD l\xEAn \u0111\u1ED1i t\u01B0\u1EE3ng b\u1ECB qu\u1EA3n l\xFD nh\u1EB1m \u0111\u1EA1t \u0111\u01B0\u1EE3c \u0111i\u1EC1u g\xEC?", a: "M\u1EE5c ti\xEAu \u0111\xE3 \u0111\u1ECBnh" },
+    { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ng\u01B0\u1EDDi \u0111\u1EC1 xu\u1EA5t bi\u1EC3u \u0111\u1ED3 thanh ngang theo d\xF5i ti\u1EBFn \u0111\u1ED9 s\u1EA3n xu\u1EA5t (Gantt Chart) thu\u1ED9c tr\u01B0\u1EDDng ph\xE1i Qu\u1EA3n tr\u1ECB khoa h\u1ECDc l\xE0 ai?", a: "Henry Gantt" },
+    { subject: "Ch\u01B0\u01A1ng 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Y\xEAu c\u1EA7u \u0111\u1EA7u ti\xEAn v\xE0 quan tr\u1ECDng nh\u1EA5t c\u1EE7a m\u1ED9t quy\u1EBFt \u0111\u1ECBnh qu\u1EA3n l\xFD c\xF3 ch\u1EA5t l\u01B0\u1EE3ng l\xE0 ph\u1EA3i xu\u1EA5t ph\xE1t t\u1EEB c\u01A1 s\u1EDF n\xE0o?", a: "T\xEDnh kh\xE1ch quan v\xE0 th\xF4ng tin ch\xEDnh x\xE1c" },
+    { subject: "Ch\u01B0\u01A1ng 5", kdZone: "GENERAL", vdZone: "HBC", q: "Trong ma tr\u1EADn BCG, tr\u1EE5c tung bi\u1EC3u di\u1EC5n ch\u1EC9 ti\xEAu n\xE0o c\u1EE7a th\u1ECB tr\u01B0\u1EDDng?", a: "T\u1ED1c \u0111\u1ED9 t\u0103ng tr\u01B0\u1EDFng th\u1ECB tr\u01B0\u1EDDng" },
+    { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Khi t\u1ED5 ch\u1EE9c c\xF3 nhi\u1EC1u t\u1EA7ng n\u1EA5c trung gian v\xE0 t\u1EA7m h\u1EA1n qu\u1EA3n tr\u1ECB h\u1EB9p, m\xF4 h\xECnh b\u1ED9 m\xE1y \u0111\xF3 g\u1ECDi l\xE0 c\u01A1 c\u1EA5u g\xEC?", a: "C\u01A1 c\u1EA5u cao" },
+    { subject: "Ch\u01B0\u01A1ng 7", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Thu\u1EADt ng\u1EEF ti\u1EBFng Anh ch\u1EC9 qu\xE1 tr\xECnh truy\u1EC1n c\u1EA3m h\u1EE9ng v\xE0 g\xE2y \u1EA3nh h\u01B0\u1EDFng t\u1EDBi ng\u01B0\u1EDDi kh\xE1c \u0111\u1EC3 t\u1EF1 nguy\u1EC7n n\u1ED7 l\u1EF1c \u0111\u1EA1t m\u1EE5c ti\xEAu chung l\xE0 g\xEC?", a: "Leadership" }
+  ]
+};
+
 // src/lib/olympia/sample-questions.ts
+function withExtraVeDich(set, extra) {
+  return {
+    ...set,
+    veDich: {
+      ...set.veDich,
+      "10": [...set.veDich["10"] ?? [], ...extra["10"]],
+      "20": [...set.veDich["20"] ?? [], ...extra["20"]],
+      "30": [...set.veDich["30"] ?? [], ...extra["30"]],
+      "40": [...set.veDich["40"] ?? [], ...extra["40"]]
+    }
+  };
+}
 var RAW_SAMPLE_QUESTION_SET = {
   "id": "olympia_preset_standard_full",
   "name": "\u0110\u1EC1 thi Olympia 25\u201326 to\xE0n t\u1EADp (113 c\xE2u Kh\u1EDFi \u0111\u1ED9ng \xB7 27 c\xE2u V\u1EC1 \u0111\xEDch)",
@@ -104237,7 +104504,10 @@ var RAW_SAMPLE_QUESTION_SET = {
     }
   ]
 };
-var SAMPLE_QUESTION_SET = autoTagOlympiaSet(RAW_SAMPLE_QUESTION_SET, false);
+var SAMPLE_QUESTION_SET = autoTagOlympiaSet(
+  withExtraVeDich(RAW_SAMPLE_QUESTION_SET, SAMPLE_EXTRA_VEDICH),
+  false
+);
 var RAW_BAC_AI_QUESTION_SET = {
   "id": "olympia_preset_dauthau_bacai",
   "name": "\u0110\u1EA5u th\u1EA7u G\xF3i th\u1EA7u 01TB-BA - Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i (To\xE0n di\u1EC7n)",
@@ -105459,7 +105729,634 @@ var RAW_BAC_AI_QUESTION_SET = {
     }
   ]
 };
-var BAC_AI_QUESTION_SET = autoTagOlympiaSet(RAW_BAC_AI_QUESTION_SET, false);
+var BAC_AI_QUESTION_SET = autoTagOlympiaSet(
+  withExtraVeDich(RAW_BAC_AI_QUESTION_SET, BAC_AI_EXTRA_VEDICH),
+  false
+);
+
+// src/lib/olympia/preset-mrc-ftu.ts
+function withExtraKhoiDong(set, extra) {
+  const solo = {};
+  for (const key of Object.keys(set.khoiDong.solo)) {
+    solo[key] = [...set.khoiDong.solo[key] ?? [], ...extra.solo[key] ?? []];
+  }
+  return {
+    ...set,
+    khoiDong: {
+      solo,
+      shared: [...set.khoiDong.shared, ...extra.shared]
+    }
+  };
+}
+var RAW_MRC_FTU_SET = {
+  id: "olympia_preset_mrc_ftu",
+  name: "Nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng \xB7 MRC FTU (\u0110\u1EC1 Olympia chuy\xEAn \u0111\u1EC1)",
+  description: "B\u1ED9 \u0111\u1EC1 Olympia chuy\xEAn \u0111\u1EC1 Nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng & CLB Nh\xE0 nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng \u0110H Ngo\u1EA1i th\u01B0\u01A1ng (MRC FTU), t\u1ED5ng h\u1EE3p t\u1EEB b\xE1o ch\xED, fanpage mrc.ftu v\xE0 n\u1EC1n t\u1EA3ng s\u1ED1: Kh\u1EDFi \u0111\u1ED9ng, VCNV (INSIGHT), T\u0103ng t\u1ED1c 4 c\xE2u k\xE8m \u1EA3nh & video 30s/40s, V\u1EC1 \u0111\xEDch 10/20/30\u0111 v\xE0 C\xE2u h\u1ECFi ph\u1EE5.",
+  balancedRandom: true,
+  khoiDong: {
+    solo: {
+      "1": [
+        { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "CLB Nh\xE0 nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng \u0110H Ngo\u1EA1i th\u01B0\u01A1ng (MRC FTU) \u0111\u01B0\u1EE3c th\xE0nh l\u1EADp v\xE0o n\u0103m n\xE0o?", a: "2012" },
+        { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "MATH_IT", vdZone: "KHTN", q: "Ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u thu th\u1EADp s\u1ED1 li\u1EC7u th\u1ED1ng k\xEA v\u1EDBi c\u1EE1 m\u1EABu l\u1EDBn \u0111\u01B0\u1EE3c g\u1ECDi l\xE0 nghi\xEAn c\u1EE9u g\xEC?", a: "Nghi\xEAn c\u1EE9u \u0111\u1ECBnh l\u01B0\u1EE3ng" },
+        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong m\xF4 h\xECnh 4P truy\u1EC1n th\u1ED1ng, ch\u1EEF P th\u1EE9 t\u01B0 \u0111\u1EA1i di\u1EC7n cho y\u1EBFu t\u1ED1 n\xE0o?", a: "Promotion" },
+        { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "D\u1EEF li\u1EC7u do ch\xEDnh nh\xE0 nghi\xEAn c\u1EE9u tr\u1EF1c ti\u1EBFp thu th\u1EADp l\u1EA7n \u0111\u1EA7u cho m\u1EE5c ti\xEAu hi\u1EC7n t\u1EA1i g\u1ECDi l\xE0 d\u1EEF li\u1EC7u g\xEC?", a: "D\u1EEF li\u1EC7u s\u01A1 c\u1EA5p" },
+        { subject: "Th\u01B0\u01A1ng hi\u1EC7u", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng m\u1EE9c \u0111\u1ED9 s\u1EB5n s\xE0ng gi\u1EDBi thi\u1EC7u th\u01B0\u01A1ng hi\u1EC7u c\u1EE7a kh\xE1ch h\xE0ng vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "NPS" },
+        { subject: "Kinh t\u1EBF s\u1ED1", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Thu\u1EADt ng\u1EEF ti\u1EBFng Anh ch\u1EC9 h\xE0nh tr\xECnh tr\u1EA3i nghi\u1EC7m c\u1EE7a kh\xE1ch h\xE0ng t\u1EEB nh\u1EADn bi\u1EBFt \u0111\u1EBFn mua l\u1EA1i l\xE0 g\xEC?", a: "Customer Journey" }
+      ],
+      "2": [
+        { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Fanpage ch\xEDnh th\u1EE9c tr\xEAn Facebook c\u1EE7a CLB Nh\xE0 nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng \u0110H Ngo\u1EA1i th\u01B0\u01A1ng c\xF3 \u0111\u1ECBa ch\u1EC9 t\xEAn ng\u01B0\u1EDDi d\xF9ng l\xE0 g\xEC?", a: "mrc.ftu" },
+        { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "NATURAL_SCI", vdZone: "KHTN", q: "Ph\u01B0\u01A1ng ph\xE1p ph\u1ECFng v\u1EA5n s\xE2u v\xE0 th\u1EA3o lu\u1EADn nh\xF3m thu\u1ED9c lo\u1EA1i h\xECnh nghi\xEAn c\u1EE9u n\xE0o?", a: "Nghi\xEAn c\u1EE9u \u0111\u1ECBnh t\xEDnh" },
+        { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Thang \u0111o 5 m\u1EE9c \u0111\u1ED9 t\u1EEB 'R\u1EA5t kh\xF4ng \u0111\u1ED3ng \xFD' \u0111\u1EBFn 'R\u1EA5t \u0111\u1ED3ng \xFD' mang t\xEAn nh\xE0 t\xE2m l\xFD h\u1ECDc n\xE0o?", a: "Likert" },
+        { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "KHXH", q: "Ch\u1EEF B trong m\xF4 h\xECnh ph\xE2n t\xEDch kh\xE1ch h\xE0ng B2C l\xE0 vi\u1EBFt t\u1EAFt c\u1EE7a t\u1EEB ti\u1EBFng Anh n\xE0o?", a: "Business" },
+        { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "D\u1EEF li\u1EC7u c\xF3 s\u1EB5n t\u1EEB b\xE1o c\xE1o ch\xEDnh ph\u1EE7, t\u1EA1p ch\xED ng\xE0nh ho\u1EB7c n\u1ED9i b\u1ED9 doanh nghi\u1EC7p g\u1ECDi l\xE0 d\u1EEF li\u1EC7u g\xEC?", a: "D\u1EEF li\u1EC7u th\u1EE9 c\u1EA5p" },
+        { subject: "Truy\u1EC1n th\xF4ng", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "T\u1EF7 l\u1EC7 ng\u01B0\u1EDDi d\xF9ng nh\u1EA5p v\xE0o li\xEAn k\u1EBFt tr\xEAn t\u1ED5ng s\u1ED1 l\u01B0\u1EE3t hi\u1EC3n th\u1ECB qu\u1EA3ng c\xE1o vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "CTR" }
+      ],
+      "3": [
+        { subject: "Th\u1ECB tr\u01B0\u1EDDng", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "C\xF4ng ty nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng to\xE0n c\u1EA7u n\u1ED5i ti\u1EBFng v\u1EDBi b\xE1o c\xE1o \u0111o l\u01B0\u1EDDng b\xE1n l\u1EBB FMCG t\u1EA1i Vi\u1EC7t Nam c\xF3 t\xEAn vi\u1EBFt t\u1EAFt m\u1EDBi l\xE0 NIQ, ti\u1EC1n th\xE2n l\xE0 g\xEC?", a: "Nielsen" },
+        { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong th\u1EED nghi\u1EC7m ki\u1EC3m tra hai phi\xEAn b\u1EA3n giao di\u1EC7n ho\u1EB7c th\xF4ng \u0111i\u1EC7p v\u1EDBi hai nh\xF3m ng\u1EABu nhi\xEAn, ph\u01B0\u01A1ng ph\xE1p n\xE0y g\u1ECDi l\xE0 g\xEC?", a: "A/B Testing" },
+        { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "CLB Nh\xE0 nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng MRC tr\u1EF1c thu\u1ED9c tr\u01B0\u1EDDng \u0111\u1EA1i h\u1ECDc n\xE0o t\u1EA1i H\xE0 N\u1ED9i?", a: "\u0110\u1EA1i h\u1ECDc Ngo\u1EA1i th\u01B0\u01A1ng" },
+        { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "KHXH", q: "T\u1ED5ng quy m\xF4 th\u1ECB tr\u01B0\u1EDDng kh\u1EA3 d\u1EE5ng t\u1ED1i \u0111a n\u1EBFu \u0111\u1EA1t 100% th\u1ECB ph\u1EA7n \u0111\u01B0\u1EE3c vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "TAM" },
+        { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "C\xF4ng c\u1EE5 b\u1EA3ng t\xEDnh ph\u1ED5 bi\u1EBFn nh\u1EA5t trong doanh nghi\u1EC7p \u0111\u1EC3 l\u1EADp Pivot Table v\xE0 l\xE0m s\u1EA1ch d\u1EEF li\u1EC7u l\xE0 g\xEC?", a: "Excel" },
+        { subject: "H\xE0nh vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong th\xE1p nhu c\u1EA7u Maslow, nhu c\u1EA7u \u0103n u\u1ED1ng, ngh\u1EC9 ng\u01A1i n\u1EB1m \u1EDF b\u1EADc th\u1EE9 m\u1EA5y t\u1EEB d\u01B0\u1EDBi l\xEAn?", a: "B\u1EADc 1" }
+      ],
+      "4": [
+        { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Thu\u1EADt ng\u1EEF ti\u1EBFng Anh ch\u1EC9 s\u1EF1 th\u1EADt ng\u1EA7m hi\u1EC3u \u0111\u1EB1ng sau h\xE0nh vi c\u1EE7a ng\u01B0\u1EDDi ti\xEAu d\xF9ng l\xE0 g\xEC?", a: "Consumer Insight" },
+        { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Ph\u01B0\u01A1ng ph\xE1p ch\u1ECDn m\u1EABu trong \u0111\xF3 m\u1ECDi ph\u1EA7n t\u1EED c\u1EE7a t\u1ED5ng th\u1EC3 \u0111\u1EC1u c\xF3 x\xE1c su\u1EA5t \u0111\u01B0\u1EE3c ch\u1ECDn kh\xE1c 0 v\xE0 bi\u1EBFt tr\u01B0\u1EDBc g\u1ECDi l\xE0 g\xEC?", a: "Ch\u1ECDn m\u1EABu x\xE1c su\u1EA5t" },
+        { subject: "Kinh doanh", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nh\xF3m h\xE0ng ti\xEAu d\xF9ng nhanh nh\u01B0 n\u01B0\u1EDBc gi\u1EA3i kh\xE1t, m\xEC g\xF3i, d\u1EA7u g\u1ED9i th\u01B0\u1EDDng \u0111\u01B0\u1EE3c vi\u1EBFt t\u1EAFt b\u1EB1ng 4 ch\u1EEF c\xE1i n\xE0o?", a: "FMCG" },
+        { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "N\u1EBFu kh\u1EA3o s\xE1t 400 ng\u01B0\u1EDDi v\xE0 c\xF3 120 ng\u01B0\u1EDDi ch\u1ECDn s\u1EA3n ph\u1EA9m X th\xEC t\u1EF7 l\u1EC7 l\u1EF1a ch\u1ECDn s\u1EA3n ph\u1EA9m X l\xE0 bao nhi\xEAu ph\u1EA7n tr\u0103m?", a: "30%" },
+        { subject: "MRC FTU", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Ho\u1EA1t \u0111\u1ED9ng tuy\u1EC3n th\xE0nh vi\xEAn m\u1EDBi \u0111\u1ECBnh k\u1EF3 c\u1EE7a MRC FTU th\u01B0\u1EDDng g\u1ECDi l\xE0 tuy\u1EC3n th\xE0nh vi\xEAn theo t\u1EEBng \u0111\u1EE3t vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "Gen" },
+        { subject: "Th\u1ECB tr\u01B0\u1EDDng", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong m\xF4 h\xECnh 4P m\u1EDF r\u1ED9ng th\xE0nh 7P cho ng\xE0nh d\u1ECBch v\u1EE5, 3 ch\u1EEF P b\u1ED5 sung g\u1ED3m People, Process v\xE0 y\u1EBFu t\u1ED1 n\xE0o?", a: "Physical Evidence" }
+      ],
+      "5": [
+        { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Gi\xE1 tr\u1ECB n\u1EB1m ch\xEDnh gi\u1EEFa m\u1ED9t d\xE3y s\u1ED1 li\u1EC7u \u0111\xE3 \u0111\u01B0\u1EE3c s\u1EAFp x\u1EBFp theo th\u1EE9 t\u1EF1 t\u0103ng d\u1EA7n g\u1ECDi l\xE0 g\xEC?", a: "Trung v\u1ECB" },
+        { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Ng\u01B0\u1EDDi tr\u1EF1c ti\u1EBFp \u0111i\u1EC1u ph\u1ED1i bu\u1ED5i th\u1EA3o lu\u1EADn nh\xF3m t\u1EADp trung (Focus Group) trong ti\u1EBFng Anh g\u1ECDi l\xE0 g\xEC?", a: "Moderator" },
+        { subject: "Kinh t\u1EBF s\u1ED1", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong ph\xE2n t\xEDch d\u1EEF li\u1EC7u, vi\u1EC7c g\xE1n m\xE3 s\u1ED1 cho c\xE1c c\xE2u tr\u1EA3 l\u1EDDi m\u1EDF c\u1EE7a b\u1EA3ng h\u1ECFi g\u1ECDi l\xE0 b\u01B0\u1EDBc g\xEC?", a: "M\xE3 h\xF3a d\u1EEF li\u1EC7u" },
+        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ch\xE2n dung \u0111\u1EA1i di\u1EC7n h\u01B0 c\u1EA5u c\u1EE7a nh\xF3m kh\xE1ch h\xE0ng m\u1EE5c ti\xEAu d\u1EF1a tr\xEAn d\u1EEF li\u1EC7u nghi\xEAn c\u1EE9u g\u1ECDi l\xE0 g\xEC?", a: "Buyer Persona" },
+        { subject: "Th\u1ECB tr\u01B0\u1EDDng", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "N\u1EC1n t\u1EA3ng th\u01B0\u01A1ng m\u1EA1i \u0111i\u1EC7n t\u1EED k\u1EBFt h\u1EE3p gi\u1EA3i tr\xED (Shoppertainment) ph\xE1t tri\u1EC3n b\xF9ng n\u1ED5 t\u1EA1i Vi\u1EC7t Nam t\u1EEB 2022 \u0111\u1EBFn nay l\xE0 n\u1EC1n t\u1EA3ng n\xE0o?", a: "TikTok Shop" },
+        { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "H\u1EC7 s\u1ED1 t\u01B0\u01A1ng quan Pearson (r) nh\u1EADn gi\xE1 tr\u1ECB n\u1EB1m trong \u0111o\u1EA1n n\xE0o?", a: "T\u1EEB -1 \u0111\u1EBFn 1" }
+      ],
+      "6": [
+        { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ph\u01B0\u01A1ng ph\xE1p thu th\u1EADp d\u1EEF li\u1EC7u b\u1EB1ng c\xE1ch ghi nh\u1EADn h\xE0nh vi th\u1EF1c t\u1EBF t\u1EA1i \u0111i\u1EC3m b\xE1n m\xE0 kh\xF4ng h\u1ECFi tr\u1EF1c ti\u1EBFp g\u1ECDi l\xE0 g\xEC?", a: "Quan s\xE1t" },
+        { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Kh\xE1ch h\xE0ng trung gian mua s\u1EA3n ph\u1EA9m \u0111\u1EC3 ph\xE2n ph\u1ED1i l\u1EA1i ho\u1EB7c doanh nghi\u1EC7p mua \u0111\u1EC3 s\u1EA3n xu\u1EA5t thu\u1ED9c m\xF4 h\xECnh n\xE0o?", a: "B2B" },
+        { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "Ng\xF4n ng\u1EEF truy v\u1EA5n c\u01A1 s\u1EDF d\u1EEF li\u1EC7u quan h\u1EC7 chu\u1EA9n d\xF9ng \u0111\u1EC3 tr\xEDch xu\u1EA5t d\u1EEF li\u1EC7u kh\xE1ch h\xE0ng vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "SQL" },
+        { subject: "Th\u01B0\u01A1ng hi\u1EC7u", kdZone: "ARTS_SPORTS", vdZone: "KHXH", q: "M\u1EE9c \u0111\u1ED9 nh\u1EADn bi\u1EBFt t\u1EF1 nhi\xEAn c\u1EE7a kh\xE1ch h\xE0ng khi nh\u1EAFc t\xEAn ng\xE0nh h\xE0ng m\xE0 nh\u1EDB ngay \u0111\u1EBFn th\u01B0\u01A1ng hi\u1EC7u \u0111\u1EA7u ti\xEAn g\u1ECDi l\xE0 g\xEC?", a: "Top of Mind" },
+        { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Sai s\u1ED1 do ch\u1ECDn m\u1EABu s\u1EBD t\u0103ng hay gi\u1EA3m khi ta t\u0103ng k\xEDch th\u01B0\u1EDBc m\u1EABu nghi\xEAn c\u1EE9u?", a: "Gi\u1EA3m" },
+        { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "T\xEAn ti\u1EBFng Anh \u0111\u1EA7y \u0111\u1EE7 c\u1EE7a c\u1EE5m vi\u1EBFt t\u1EAFt MRC t\u1EA1i \u0110\u1EA1i h\u1ECDc Ngo\u1EA1i th\u01B0\u01A1ng l\xE0 g\xEC?", a: "Market Research Club" }
+      ],
+      "7": [
+        { subject: "Marketing", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong m\xF4 h\xECnh STP, ba ch\u1EEF c\xE1i S - T - P t\u01B0\u01A1ng \u1EE9ng v\u1EDBi Ph\xE2n kh\xFAc, L\u1EF1a ch\u1ECDn m\u1EE5c ti\xEAu v\xE0 y\u1EBFu t\u1ED1 n\xE0o?", a: "\u0110\u1ECBnh v\u1ECB" },
+        { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "Bi\u1EC3u \u0111\u1ED3 h\xECnh tr\xF2n th\u1EC3 hi\u1EC7n c\u01A1 c\u1EA5u t\u1EF7 tr\u1ECDng ph\u1EA7n tr\u0103m t\u1EEBng th\xE0nh ph\u1EA7n trong t\u1ED5ng th\u1EC3 g\u1ECDi l\xE0 bi\u1EC3u \u0111\u1ED3 g\xEC?", a: "Bi\u1EC3u \u0111\u1ED3 tr\xF2n" },
+        { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u m\xE0 ng\u01B0\u1EDDi \u0111\xF3ng vai kh\xE1ch h\xE0ng b\xED m\u1EADt \u0111\u1EBFn tr\u1EA3i nghi\u1EC7m d\u1ECBch v\u1EE5 \u0111\u1EC3 \u0111\xE1nh gi\xE1 ch\u1EA5t l\u01B0\u1EE3ng g\u1ECDi l\xE0 g\xEC?", a: "Mystery Shopping" },
+        { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "S\u1ED1 xu\u1EA5t hi\u1EC7n v\u1EDBi t\u1EA7n su\u1EA5t nhi\u1EC1u nh\u1EA5t trong m\u1ED9t t\u1EADp d\u1EEF li\u1EC7u kh\u1EA3o s\xE1t g\u1ECDi l\xE0 g\xEC?", a: "M\u1ED1t" },
+        { subject: "Th\u1ECB tr\u01B0\u1EDDng", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Th\u1EBF h\u1EC7 ng\u01B0\u1EDDi ti\xEAu d\xF9ng sinh t\u1EEB kho\u1EA3ng n\u0103m 1997 \u0111\u1EBFn 2012 hi\u1EC7n l\xE0 nh\xF3m kh\xE1ch h\xE0ng tr\u1EBB tr\u1ECDng t\xE2m tr\xEAn n\u1EC1n t\u1EA3ng s\u1ED1 g\u1ECDi l\xE0 th\u1EBF h\u1EC7 n\xE0o?", a: "Gen Z" },
+        { subject: "Kinh t\u1EBF s\u1ED1", kdZone: "MATH_IT", vdZone: "KHTN", q: "C\xF4ng c\u1EE5 tr\u1EF1c quan h\xF3a d\u1EEF li\u1EC7u doanh nghi\u1EC7p ph\u1ED5 bi\u1EBFn c\u1EE7a Microsoft b\xEAn c\u1EA1nh Tableau l\xE0 g\xEC?", a: "Power BI" }
+      ],
+      "8": [
+        { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Giai \u0111o\u1EA1n \u0111\u1EA7u ti\xEAn b\u1EAFt bu\u1ED9c ph\u1EA3i th\u1EF1c hi\u1EC7n tr\u01B0\u1EDBc khi thi\u1EBFt k\u1EBF b\u1EA3ng h\u1ECFi l\xE0 x\xE1c \u0111\u1ECBnh \u0111i\u1EC1u g\xEC?", a: "V\u1EA5n \u0111\u1EC1 nghi\xEAn c\u1EE9u" },
+        { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "M\u1EE9c \u0111\u1ED9 tin c\u1EADy ph\u1ED5 bi\u1EBFn nh\u1EA5t th\u01B0\u1EDDng d\xF9ng trong kh\u1EA3o s\xE1t th\u1ECB tr\u01B0\u1EDDng h\u1ECDc thu\u1EADt v\xE0 doanh nghi\u1EC7p l\xE0 bao nhi\xEAu ph\u1EA7n tr\u0103m?", a: "95%" },
+        { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng t\u1EF7 su\u1EA5t l\u1EE3i nhu\u1EADn tr\xEAn chi ph\xED \u0111\u1EA7u t\u01B0 vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "ROI" },
+        { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "Nh\u1EEFng \u0111i\u1EC3m d\u1EEF li\u1EC7u c\xF3 gi\xE1 tr\u1ECB b\u1EA5t th\u01B0\u1EDDng, t\xE1ch bi\u1EC7t h\u1EB3n so v\u1EDBi ph\u1EA7n c\xF2n l\u1EA1i c\u1EE7a m\u1EABu g\u1ECDi l\xE0 g\xEC?", a: "Gi\xE1 tr\u1ECB ngo\u1EA1i lai" },
+        { subject: "H\xE0nh vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "H\xE0nh vi kh\xE1ch h\xE0ng t\xECm hi\u1EC3u k\u1EF9 s\u1EA3n ph\u1EA9m t\u1EA1i c\u1EEDa h\xE0ng v\u1EADt l\xFD r\u1ED3i \u0111\u1EB7t mua online v\u1EDBi gi\xE1 r\u1EBB h\u01A1n g\u1ECDi l\xE0 g\xEC?", a: "Showrooming" },
+        { subject: "MRC FTU", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Hai m\u1EA3ng chuy\xEAn m\xF4n c\u1ED1t l\xF5i th\u01B0\u1EDDng \u0111\u01B0\u1EE3c nh\u1EAFc t\u1EDBi c\xF9ng nhau t\u1EA1i MRC FTU l\xE0 Market Research v\xE0 m\u1EA3ng n\xE0o?", a: "Data Analytics" }
+      ]
+    },
+    shared: [
+      { subject: "MRC FTU", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "CLB Nh\xE0 nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng \u0110H Ngo\u1EA1i th\u01B0\u01A1ng (MRC FTU) tr\u1EF1c thu\u1ED9c c\u01A1 s\u1EDF n\xE0o?", a: "C\u01A1 s\u1EDF 1 H\xE0 N\u1ED9i" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong c\xF4ng th\u1EE9c t\xEDnh c\u1EE1 m\u1EABu Cochran cho t\u1ED5ng th\u1EC3 l\u1EDBn, m\u1EE9c sai s\u1ED1 cho ph\xE9p ph\u1ED5 bi\u1EBFn nh\u1EA5t th\u01B0\u1EDDng ch\u1ECDn l\xE0 bao nhi\xEAu?", a: "5%" },
+      { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "KHXH", q: "M\xF4 h\xECnh ph\u1EC5u AIDA g\u1ED3m Attention, Interest, Desire v\xE0 ch\u1EEF A cu\u1ED1i c\xF9ng l\xE0 g\xEC?", a: "Action" },
+      { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "Th\u01B0 vi\u1EC7n Python n\u1ED5i ti\u1EBFng d\xF9ng \u0111\u1EC3 thao t\xE1c b\u1EA3ng d\u1EEF li\u1EC7u DataFrame trong ph\xE2n t\xEDch th\u1ECB tr\u01B0\u1EDDng l\xE0 g\xEC?", a: "Pandas" },
+      { subject: "Th\u01B0\u01A1ng hi\u1EC7u", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "T\u1EADp \u0111o\xE0n nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng to\xE0n c\u1EA7u c\xF3 tr\u1EE5 s\u1EDF t\u1EA1i London n\u1ED5i ti\u1EBFng v\u1EDBi b\xE1o c\xE1o BrandZ l\xE0 t\u1EADp \u0111o\xE0n n\xE0o?", a: "Kantar" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Kh\u1EA3o s\xE1t th\u1EED nghi\u1EC7m b\u1EA3ng h\u1ECFi tr\xEAn m\u1ED9t nh\xF3m nh\u1ECF (15\u201330 ng\u01B0\u1EDDi) tr\u01B0\u1EDBc khi ph\xE1t r\u1ED9ng r\xE3i g\u1ECDi l\xE0 b\u01B0\u1EDBc g\xEC?", a: "Pilot Test" },
+      { subject: "Kinh t\u1EBF s\u1ED1", kdZone: "MATH_IT", vdZone: "KHTN", q: "Ch\u1EC9 s\u1ED1 chi ph\xED b\u1ECF ra \u0111\u1EC3 c\xF3 \u0111\u01B0\u1EE3c m\u1ED9t kh\xE1ch h\xE0ng m\u1EDBi vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "CAC" },
+      { subject: "H\xE0nh vi", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Kho\u1EA3nh kh\u1EAFc ng\u01B0\u1EDDi ti\xEAu d\xF9ng t\xECm ki\u1EBFm th\xF4ng tin \u0111\xE1nh gi\xE1 tr\xEAn Google/TikTok tr\u01B0\u1EDBc khi mua g\u1ECDi l\xE0 ZMOT \u2014 vi\u1EBFt t\u1EAFt c\u1EE7a c\u1EE5m t\u1EEB n\xE0o?", a: "Zero Moment of Truth" },
+      { subject: "Th\u1ED1ng k\xEA", kdZone: "MATH_IT", vdZone: "KHTN", q: "Khi ki\u1EC3m \u0111\u1ECBnh gi\u1EA3 thuy\u1EBFt th\u1ED1ng k\xEA v\u1EDBi m\u1EE9c \xFD ngh\u0129a alpha = 0,05, ta b\xE1c b\u1ECF gi\u1EA3 thuy\u1EBFt H0 khi gi\xE1 tr\u1ECB p-value nh\u01B0 th\u1EBF n\xE0o?", a: "Nh\u1ECF h\u01A1n 0,05" },
+      { subject: "Marketing", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Gi\xE1 tr\u1ECB v\xF2ng \u0111\u1EDDi c\u1EE7a m\u1ED9t kh\xE1ch h\xE0ng mang l\u1EA1i cho doanh nghi\u1EC7p vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "CLV" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "K\u1EF9 thu\u1EADt ph\u1ECFng v\u1EA5n li\xEAn t\u1EE5c \u0111\u1EB7t c\xE2u h\u1ECFi 'T\u1EA1i sao?' (th\u01B0\u1EDDng 5 l\u1EA7n) \u0111\u1EC3 ch\u1EA1m t\u1EDBi \u0111\u1ED9ng c\u01A1 g\u1ED1c r\u1EC5 g\u1ECDi l\xE0 g\xEC?", a: "5 Whys" },
+      { subject: "D\u1EEF li\u1EC7u", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong ch\u1ECDn m\u1EABu phi x\xE1c su\u1EA5t, k\u1EF9 thu\u1EADt nh\u1EDD \u0111\xE1p vi\xEAn ban \u0111\u1EA7u gi\u1EDBi thi\u1EC7u th\xEAm ng\u01B0\u1EDDi quen ph\xF9 h\u1EE3p g\u1ECDi l\xE0 ch\u1ECDn m\u1EABu g\xEC?", a: "Ch\u1ECDn m\u1EABu qu\u1EA3 c\u1EA7u tuy\u1EBFt" }
+    ]
+  },
+  vcnv: {
+    mysteryImage: "/olympia/presets/mrc_ftu/vcnv_mystery.png",
+    answer: "INSIGHT",
+    rows: [
+      {
+        hint: "Ph\u01B0\u01A1ng ph\xE1p thu th\u1EADp d\u1EEF li\u1EC7u ph\u1ED5 bi\u1EBFn nh\u1EA5t b\u1EB1ng b\u1EA3ng h\u1ECFi c\xF3 c\u1EA5u tr\xFAc g\u1EEDi t\u1EDBi nh\xF3m \u0111\xE1p vi\xEAn.",
+        answer: "KH\u1EA2O S\xC1T",
+        letterCount: 7,
+        explanation: "Kh\u1EA3o s\xE1t (Survey) gi\xFAp thu th\u1EADp d\u1EEF li\u1EC7u tr\xEAn di\u1EC7n r\u1ED9ng m\u1ED9t c\xE1ch h\u1EC7 th\u1ED1ng."
+      },
+      {
+        hint: "Nh\xE1nh nghi\xEAn c\u1EE9u t\u1EADp trung v\xE0o s\u1ED1 li\u1EC7u th\u1ED1ng k\xEA, c\u1EE1 m\u1EABu l\u1EDBn v\xE0 \u0111o l\u01B0\u1EDDng t\u1EF7 l\u1EC7 ph\u1EA7n tr\u0103m.",
+        answer: "\u0110\u1ECANH L\u01AF\u1EE2NG",
+        letterCount: 9,
+        explanation: "Nghi\xEAn c\u1EE9u \u0111\u1ECBnh l\u01B0\u1EE3ng tr\u1EA3 l\u1EDDi c\xE2u h\u1ECFi 'Bao nhi\xEAu?' v\xE0 ki\u1EC3m \u0111\u1ECBnh gi\u1EA3 thuy\u1EBFt."
+      },
+      {
+        hint: "Nh\xE1nh nghi\xEAn c\u1EE9u khai th\xE1c s\xE2u \u0111\u1ED9ng c\u01A1, th\xE1i \u0111\u1ED9, c\u1EA3m x\xFAc th\xF4ng qua ph\u1ECFng v\u1EA5n s\xE2u ho\u1EB7c th\u1EA3o lu\u1EADn nh\xF3m.",
+        answer: "\u0110\u1ECANH T\xCDNH",
+        letterCount: 8,
+        explanation: "Nghi\xEAn c\u1EE9u \u0111\u1ECBnh t\xEDnh tr\u1EA3 l\u1EDDi c\xE2u h\u1ECFi 'T\u1EA1i sao?' v\xE0 'Nh\u01B0 th\u1EBF n\xE0o?'."
+      },
+      {
+        hint: "\u0110\u1ED1i t\u01B0\u1EE3ng trung t\xE2m m\xE0 m\u1ECDi chi\u1EBFn d\u1ECBch v\xE0 nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng \u0111\u1EC1u h\u01B0\u1EDBng t\u1EDBi \u0111\u1EC3 gi\u1EA3i m\xE3 h\xE0nh vi mua s\u1EAFm.",
+        answer: "NG\u01AF\u1EDCI TI\xCAU D\xD9NG",
+        letterCount: 13,
+        explanation: "Ng\u01B0\u1EDDi ti\xEAu d\xF9ng l\xE0 trung t\xE2m c\u1EE7a m\u1ECDi ph\xE2n t\xEDch th\u1ECB tr\u01B0\u1EDDng."
+      }
+    ],
+    centerQuestion: {
+      subject: "MRC FTU",
+      q: "T\u1EA1i CLB Nh\xE0 nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng (MRC FTU), c\u1EE5m t\u1EEB ti\u1EBFng Anh g\u1ED3m 7 ch\u1EEF c\xE1i ch\u1EC9 's\u1EF1 th\u1EADt ng\u1EA7m hi\u1EC3u' \u1EA9n sau h\xE0nh vi c\u1EE7a kh\xE1ch h\xE0ng l\xE0 g\xEC?",
+      a: "INSIGHT"
+    }
+  },
+  tangToc: [
+    {
+      type: "image",
+      category: "iq",
+      duration: 20,
+      media: "/olympia/presets/mrc_ftu/tt_q1.png",
+      answerImage: "/olympia/presets/mrc_ftu/tt_q1_ans.png",
+      q: "Quan s\xE1t b\u1EA3ng s\u1ED1 li\u1EC7u hi\u1EC7u su\u1EA5t chuy\u1EC3n \u0111\u1ED5i c\u1EE7a 4 khu v\u1EF1c kh\u1EA3o s\xE1t v\xE0 t\xECm gi\xE1 tr\u1ECB c\xF2n thi\u1EBFu \u1EDF d\u1EA5u '?'",
+      answer: "22.5",
+      acceptedAnswers: ["22.5", "22,5"],
+      explanation: "Quy lu\u1EADt: \u0110i\u1EC3m hi\u1EC7u su\u1EA5t = (Mua h\xE0ng / Ti\u1EBFp c\u1EADn) \xD7 50. V\u1EDBi Khu v\u1EF1c D: (180 / 400) \xD7 50 = 22.5."
+    },
+    {
+      type: "image",
+      category: "data",
+      duration: 30,
+      media: "/olympia/presets/mrc_ftu/tt_q2.png",
+      answerImage: "/olympia/presets/mrc_ftu/tt_q2_ans.png",
+      q: "D\u1EF1a v\xE0o 4 d\u1EEF ki\u1EC7n tr\xEAn m\xE0n h\xECnh, h\xE3y cho bi\u1EBFt t\xEAn vi\u1EBFt t\u1EAFt c\u1EE7a c\xE2u l\u1EA1c b\u1ED9 chuy\xEAn m\xF4n n\xE0y l\xE0 g\xEC?",
+      answer: "MRC FTU",
+      acceptedAnswers: ["MRC FTU", "MRC", "CLB Nha nghien cuu Thi truong"],
+      explanation: "MRC FTU (Market Research Club - \u0110H Ngo\u1EA1i th\u01B0\u01A1ng), th\xE0nh l\u1EADp n\u0103m 2012, fanpage mrc.ftu."
+    },
+    {
+      type: "image",
+      category: "arrange",
+      duration: 30,
+      media: "/olympia/presets/mrc_ftu/tt_q3.png",
+      answerImage: "/olympia/presets/mrc_ftu/tt_q3_ans.png",
+      q: "H\xE3y s\u1EAFp x\u1EBFp 6 b\u01B0\u1EDBc c\u1EE7a quy tr\xECnh Nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng chu\u1EA9n theo \u0111\xFAng th\u1EE9 t\u1EF1 (nh\u1EADp d\xE3y 6 ch\u1EEF s\u1ED1 t\u1EEB 1 \u0111\u1EBFn 6).",
+      answer: "241653",
+      acceptedAnswers: ["241653", "2-4-1-6-5-3", "2 4 1 6 5 3"],
+      explanation: "Th\u1EE9 t\u1EF1 \u0111\xFAng: (2) X\xE1c \u0111\u1ECBnh v\u1EA5n \u0111\u1EC1 -> (4) Thi\u1EBFt k\u1EBF b\u1EA3ng h\u1ECFi/m\u1EABu -> (1) Thu th\u1EADp d\u1EEF li\u1EC7u -> (6) L\xE0m s\u1EA1ch & m\xE3 h\xF3a -> (5) Ph\xE2n t\xEDch & Insight -> (3) B\xE1o c\xE1o & \u0111\u1EC1 xu\u1EA5t."
+    },
+    {
+      type: "video",
+      category: "data",
+      duration: 40,
+      media: "/olympia/presets/mrc_ftu/tt_q4_40s.mp4",
+      q: "Xem video d\u1EEF ki\u1EC7n m\u1EDF d\u1EA7n (40s) v\xE0 cho bi\u1EBFt \u0111\xE2y l\xE0 ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng n\xE0o?",
+      answer: "FOCUS GROUP",
+      acceptedAnswers: ["FOCUS GROUP", "THAO LUAN NHOM TAP TRUNG", "THAO LUAN NHOM"],
+      explanation: "Focus Group (Th\u1EA3o lu\u1EADn nh\xF3m t\u1EADp trung) g\u1ED3m 6-10 ng\u01B0\u1EDDi tham gia d\u01B0\u1EDBi s\u1EF1 d\u1EABn d\u1EAFt c\u1EE7a Moderator."
+    }
+  ],
+  tangTocBackup: [
+    {
+      type: "video",
+      category: "data",
+      duration: 30,
+      media: "/olympia/presets/mrc_ftu/tt_q4_30s.mp4",
+      q: "Xem video d\u1EEF ki\u1EC7n m\u1EDF d\u1EA7n (b\u1EA3n 30s) v\xE0 cho bi\u1EBFt \u0111\xE2y l\xE0 ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng n\xE0o?",
+      answer: "FOCUS GROUP",
+      acceptedAnswers: ["FOCUS GROUP", "THAO LUAN NHOM TAP TRUNG", "THAO LUAN NHOM"],
+      explanation: "B\u1EA3n 30s cho lu\u1EADt O13\u2013O21: Focus Group (Th\u1EA3o lu\u1EADn nh\xF3m t\u1EADp trung)."
+    }
+  ],
+  veDich: {
+    "10": [
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Trong nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng, t\u1EEB vi\u1EBFt t\u1EAFt 'Desk Research' d\xF9ng \u0111\u1EC3 ch\u1EC9 ho\u1EA1t \u0111\u1ED9ng t\xECm ki\u1EBFm v\xE0 t\u1ED5ng h\u1EE3p lo\u1EA1i d\u1EEF li\u1EC7u n\xE0o?", a: "D\u1EEF li\u1EC7u th\u1EE9 c\u1EA5p" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "M\u1ED9t kh\u1EA3o s\xE1t c\xF3 200 \u0111\xE1p vi\xEAn, trong \u0111\xF3 45% h\xE0i l\xF2ng. H\u1ECFi c\xF3 bao nhi\xEAu \u0111\xE1p vi\xEAn h\xE0i l\xF2ng?", a: "90" },
+      { subject: "Marketing", vdZone: "HBC", q: "Trong ma tr\u1EADn Ansoff, chi\u1EBFn l\u01B0\u1EE3c b\xE1n s\u1EA3n ph\u1EA9m hi\u1EC7n t\u1EA1i v\xE0o th\u1ECB tr\u01B0\u1EDDng hi\u1EC7n t\u1EA1i g\u1ECDi l\xE0 chi\u1EBFn l\u01B0\u1EE3c g\xEC?", a: "Th\xE2m nh\u1EADp th\u1ECB tr\u01B0\u1EDDng" },
+      { subject: "MRC FTU", vdZone: "HBC", q: "Ba m\u1EA3ng chuy\xEAn m\xF4n g\u1EAFn li\u1EC1n v\u1EDBi fanpage mrc.ftu l\xE0 Nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng, Ph\xE2n t\xEDch d\u1EEF li\u1EC7u v\xE0 \u0111\u1ECBnh h\u01B0\u1EDBng n\xE0o?", a: "Marketing" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Thang \u0111o ch\u1EC9 d\xF9ng \u0111\u1EC3 ph\xE2n lo\u1EA1i t\xEAn g\u1ECDi nh\u01B0 Gi\u1EDBi t\xEDnh, T\u1EC9nh th\xE0nh (kh\xF4ng c\xF3 th\u1EE9 t\u1EF1 l\u1EDBn b\xE9) g\u1ECDi l\xE0 thang \u0111o g\xEC?", a: "Thang \u0111o \u0111\u1ECBnh danh" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", vdZone: "KHXH", q: "Kh\xE1ch h\xE0ng mua h\xE0ng l\u1EA7n \u0111\u1EA7u v\xE0 quay l\u1EA1i mua \u0111\u1ECBnh k\u1EF3 h\xE0ng th\xE1ng mang l\u1EA1i d\xF2ng doanh thu n\xE0o cho doanh nghi\u1EC7p?", a: "Doanh thu \u0111\u1ECBnh k\u1EF3" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Lo\u1EA1i nghi\xEAn c\u1EE9u ban \u0111\u1EA7u gi\xFAp l\xE0m r\xF5 b\u1EA3n ch\u1EA5t v\u1EA5n \u0111\u1EC1 khi th\xF4ng tin c\xF2n m\u01A1 h\u1ED3 g\u1ECDi l\xE0 nghi\xEAn c\u1EE9u g\xEC?", a: "Nghi\xEAn c\u1EE9u kh\xE1m ph\xE1" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "N\u1EBFu t\u1EF7 l\u1EC7 tho\xE1t trang (Bounce Rate) l\xE0 35% tr\xEAn 1.000 l\u01B0\u1EE3t truy c\u1EADp th\xEC c\xF3 bao nhi\xEAu l\u01B0\u1EE3t r\u1EDDi \u0111i ngay?", a: "350" },
+      { subject: "Marketing", vdZone: "HBC", q: "Ch\u1EEF C trong m\xF4 h\xECnh 4C (Customer, Cost, Convenience, Communication) t\u01B0\u01A1ng \u1EE9ng v\u1EDBi y\u1EBFu t\u1ED1 n\xE0o trong 4P thay cho Price?", a: "Cost" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Bi\u1EC3u \u0111\u1ED3 c\u1ED9t hay bi\u1EC3u \u0111\u1ED3 \u0111\u01B0\u1EDDng ph\xF9 h\u1EE3p h\u01A1n \u0111\u1EC3 th\u1EC3 hi\u1EC7n xu h\u01B0\u1EDBng doanh s\u1ED1 theo t\u1EEBng th\xE1ng trong 3 n\u0103m?", a: "Bi\u1EC3u \u0111\u1ED3 \u0111\u01B0\u1EDDng" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "Ng\u01B0\u1EDDi ti\xEAu d\xF9ng mua s\u1EA3n ph\u1EA9m v\xEC s\u1EE3 b\u1ECF l\u1EE1 c\u01A1 h\u1ED9i khuy\u1EBFn m\xE3i gi\u1EDBi h\u1EA1n th\u01B0\u1EDDng ch\u1ECBu t\xE1c \u0111\u1ED9ng c\u1EE7a h\u1ED9i ch\u1EE9ng t\xE2m l\xFD vi\u1EBFt t\u1EAFt n\xE0o?", a: "FOMO" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "HBC", q: "Ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng t\u1ED5ng s\u1ED1 ti\u1EC1n trung b\xECnh thu \u0111\u01B0\u1EE3c tr\xEAn m\u1ED7i l\u01B0\u1EE3t hi\u1EC3n th\u1ECB ho\u1EB7c nh\u1EA5p chu\u1ED9t qu\u1EA3ng c\xE1o tr\xEAn m\u1ED7i 1.000 l\u01B0\u1EE3t hi\u1EC3n th\u1ECB g\u1ECDi l\xE0 g\xEC?", a: "CPM" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "C\xE2u h\u1ECFi kh\u1EA3o s\xE1t cho ph\xE9p \u0111\xE1p vi\xEAn t\u1EF1 do vi\u1EBFt c\xE2u tr\u1EA3 l\u1EDDi b\u1EB1ng ng\xF4n t\u1EEB c\u1EE7a m\xECnh g\u1ECDi l\xE0 c\xE2u h\u1ECFi g\xEC?", a: "C\xE2u h\u1ECFi m\u1EDF" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "Kho\u1EA3ng bi\u1EBFn thi\xEAn (Range) c\u1EE7a t\u1EADp d\u1EEF li\u1EC7u {12, 18, 25, 30, 42} b\u1EB1ng bao nhi\xEAu?", a: "30" },
+      { subject: "Marketing", vdZone: "HBC", q: "Trong m\xF4 h\xECnh marketing truy\u1EC1n mi\u1EC7ng hi\u1EC7n \u0111\u1EA1i, ng\u01B0\u1EDDi c\xF3 s\u1EE9c \u1EA3nh h\u01B0\u1EDFng l\u1EDBn t\u1EDBi c\u1ED9ng \u0111\u1ED3ng m\u1EA1ng g\u1ECDi t\u1EAFt l\xE0 g\xEC?", a: "KOL" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "\u0110\u1ECBnh d\u1EA1ng t\u1EC7p v\u0103n b\u1EA3n ph\xE2n t\xE1ch c\xE1c c\u1ED9t d\u1EEF li\u1EC7u b\u1EB1ng d\u1EA5u ph\u1EA9y r\u1EA5t ph\u1ED5 bi\u1EBFn khi xu\u1EA5t t\u1EEB b\u1EA3ng kh\u1EA3o s\xE1t vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "CSV" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", vdZone: "KHXH", q: "K\xEAnh b\xE1n h\xE0ng truy\u1EC1n th\u1ED1ng g\u1ED3m t\u1EA1p h\xF3a, ch\u1EE3 d\xE2n sinh t\u1EA1i Vi\u1EC7t Nam th\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1ECDi t\u1EAFt l\xE0 k\xEAnh g\xEC?", a: "GT" },
+      { subject: "MRC FTU", vdZone: "HBC", q: "CLB Nh\xE0 nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng \u0110H Ngo\u1EA1i th\u01B0\u01A1ng (MRC) thu\u1ED9c ph\xE2n hi\u1EC7u H\xE0 N\u1ED9i hay TP.HCM?", a: "H\xE0 N\u1ED9i" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "C\xE2u h\u1ECFi \u0111\xF3ng c\xF3 hai l\u1EF1a ch\u1ECDn \u0111\u1ED1i l\u1EADp nhau nh\u01B0 'C\xF3 / Kh\xF4ng' ho\u1EB7c 'Nam / N\u1EEF' g\u1ECDi l\xE0 c\xE2u h\u1ECFi g\xEC?", a: "C\xE2u h\u1ECFi nh\u1ECB ph\xE2n" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "Trong m\u1ED9t m\u1EABu 500 kh\xE1ch h\xE0ng c\xF3 100 kh\xE1ch h\xE0ng trung th\xE0nh, t\u1EF7 l\u1EC7 gi\u1EEF ch\xE2n kh\xE1ch h\xE0ng l\xE0 bao nhi\xEAu ph\u1EA7n tr\u0103m?", a: "20%" },
+      { subject: "Marketing", vdZone: "HBC", q: "\u0110i\u1EC3m b\xE1n h\xE0ng hi\u1EC7n \u0111\u1EA1i nh\u01B0 si\xEAu th\u1ECB, c\u1EEDa h\xE0ng ti\u1EC7n l\u1EE3i, trung t\xE2m th\u01B0\u01A1ng m\u1EA1i th\u01B0\u1EDDng \u0111\u01B0\u1EE3c vi\u1EBFt t\u1EAFt l\xE0 k\xEAnh g\xEC?", a: "MT" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "B\u01B0\u1EDBc lo\u1EA1i b\u1ECF c\xE1c phi\u1EBFu kh\u1EA3o s\xE1t tr\u1EA3 l\u1EDDi qua loa, thi\u1EBFu th\xF4ng tin ho\u1EB7c tr\xF9ng l\u1EB7p tr\u01B0\u1EDBc khi ch\u1EA1y th\u1ED1ng k\xEA g\u1ECDi l\xE0 g\xEC?", a: "L\xE0m s\u1EA1ch d\u1EEF li\u1EC7u" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "S\u1EF1 h\xE0i l\xF2ng hay th\u1EA5t v\u1ECDng c\u1EE7a kh\xE1ch h\xE0ng sau khi s\u1EED d\u1EE5ng s\u1EA3n ph\u1EA9m l\xE0 k\u1EBFt qu\u1EA3 so s\xE1nh gi\u1EEFa k\u1EF3 v\u1ECDng v\xE0 y\u1EBFu t\u1ED1 n\xE0o?", a: "C\u1EA3m nh\u1EADn th\u1EF1c t\u1EBF" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "HBC", q: "N\u1EC1n t\u1EA3ng ph\xE2n t\xEDch h\xE0nh vi ng\u01B0\u1EDDi d\xF9ng mi\u1EC5n ph\xED ph\u1ED5 bi\u1EBFn nh\u1EA5t c\u1EE7a Google d\xE0nh cho website vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "GA4" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "T\xE0i li\u1EC7u t\xF3m t\u1EAFt m\u1EE5c ti\xEAu, \u0111\u1ED1i t\u01B0\u1EE3ng, ph\u1EA1m vi v\xE0 ng\xE2n s\xE1ch tr\u01B0\u1EDBc khi tri\u1EC3n khai d\u1EF1 \xE1n nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng g\u1ECDi l\xE0 g\xEC?", a: "Research Brief" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "N\u1EBFu 60% trong t\u1ED5ng s\u1ED1 150 \u0111\xE1p vi\xEAn l\xE0 n\u1EEF th\xEC s\u1ED1 \u0111\xE1p vi\xEAn nam trong m\u1EABu l\xE0 bao nhi\xEAu ng\u01B0\u1EDDi?", a: "60" },
+      { subject: "Marketing", vdZone: "HBC", q: "Trong m\xF4 h\xECnh truy\u1EC1n th\xF4ng, ch\u1EEF vi\u1EBFt t\u1EAFt UGC d\xF9ng \u0111\u1EC3 ch\u1EC9 n\u1ED9i dung do \u0111\u1ED1i t\u01B0\u1EE3ng n\xE0o t\u1EA1o ra?", a: "Ng\u01B0\u1EDDi d\xF9ng" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Lo\u1EA1i bi\u1EC3u \u0111\u1ED3 d\xF9ng c\xE1c \u0111i\u1EC3m t\u1ECDa \u0111\u1ED9 (X, Y) \u0111\u1EC3 quan s\xE1t m\u1ED1i quan h\u1EC7 t\u01B0\u01A1ng quan gi\u1EEFa hai bi\u1EBFn \u0111\u1ECBnh l\u01B0\u1EE3ng g\u1ECDi l\xE0 bi\u1EC3u \u0111\u1ED3 g\xEC?", a: "Bi\u1EC3u \u0111\u1ED3 ph\xE2n t\xE1n" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", vdZone: "KHXH", q: "Ho\u1EA1t \u0111\u1ED9ng thu th\u1EADp \xFD ki\u1EBFn kh\xE1ch h\xE0ng ngay sau khi h\u1ECD ho\xE0n t\u1EA5t giao d\u1ECBch ho\u1EB7c g\u1ECDi t\u1ED5ng \u0111\xE0i h\u1ED7 tr\u1EE3 th\u01B0\u1EDDng \u0111o ch\u1EC9 s\u1ED1 h\xE0i l\xF2ng vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "CSAT" },
+      { subject: "MRC FTU", vdZone: "HBC", q: "Khi tr\xECnh b\xE0y k\u1EBFt qu\u1EA3 nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng cho ban l\xE3nh \u0111\u1EA1o, ph\u1EA7n t\xF3m t\u1EAFt s\xFAc t\xEDch nh\u1EA5t \u1EDF \u0111\u1EA7u b\xE1o c\xE1o g\u1ECDi l\xE0 g\xEC?", a: "Executive Summary" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "Nh\xF3m kh\xE1ch h\xE0ng th\u01B0\u1EDDng xuy\xEAn mua s\u1EAFm theo th\xF3i quen m\xE0 \xEDt t\u1ED1n th\u1EDDi gian c\xE2n nh\u1EAFc thu\u1ED9c lo\u1EA1i h\xE0nh vi mua h\xE0ng g\xEC?", a: "Mua h\xE0ng theo th\xF3i quen" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "KHTN", q: "T\u1EF7 l\u1EC7 kh\xE1ch h\xE0ng h\u1EE7y \u0111\u0103ng k\xFD nh\u1EADn b\u1EA3n tin ho\u1EB7c r\u1EDDi b\u1ECF d\u1ECBch v\u1EE5 trong k\u1EF3 g\u1ECDi l\xE0 t\u1EF7 l\u1EC7 g\xEC?", a: "T\u1EF7 l\u1EC7 r\u1EDDi b\u1ECF" }
+    ],
+    "20": [
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "Trong thang \u0111o Likert 5 m\u1EE9c \u0111\u1ED9, \u0111i\u1EC3m trung b\xECnh c\u1ED9ng c\u1EE7a 5 m\u1EE9c (1, 2, 3, 4, 5) l\xE0 bao nhi\xEAu?", a: "3" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Khi ng\u01B0\u1EDDi tr\u1EA3 l\u1EDDi kh\u1EA3o s\xE1t c\u1ED1 t\xECnh ch\u1ECDn \u0111\xE1p \xE1n sao cho \u0111\u1EB9p l\xF2ng ng\u01B0\u1EDDi h\u1ECFi thay v\xEC suy ngh\u0129 th\u1EADt, hi\u1EC7n t\u01B0\u1EE3ng sai l\u1EC7ch n\xE0y g\u1ECDi l\xE0 g\xEC?", a: "Thi\xEAn ki\u1EBFn mong mu\u1ED1n x\xE3 h\u1ED9i" },
+      { subject: "Marketing", vdZone: "HBC", q: "Trong m\xF4 h\xECnh 3 v\xF2ng tr\xF2n quy m\xF4 th\u1ECB tr\u01B0\u1EDDng TAM - SAM - SOM, ch\u1EEF SOM \u0111\u1EA1i di\u1EC7n cho ph\u1EA7n th\u1ECB tr\u01B0\u1EDDng n\xE0o?", a: "Th\u1ECB tr\u01B0\u1EDDng c\xF3 th\u1EC3 chi\u1EBFm l\u0129nh th\u1EF1c t\u1EBF" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "KHTN", q: "N\u1EBFu m\u1ED9t chi\u1EBFn d\u1ECBch qu\u1EA3ng c\xE1o s\u1ED1 c\xF3 50.000 l\u01B0\u1EE3t hi\u1EC3n th\u1ECB v\xE0 1.500 l\u01B0\u1EE3t nh\u1EA5p chu\u1ED9t, ch\u1EC9 s\u1ED1 CTR b\u1EB1ng bao nhi\xEAu ph\u1EA7n tr\u0103m?", a: "3%" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "Hi\u1EC7u \u1EE9ng t\xE2m l\xFD khi ng\u01B0\u1EDDi ti\xEAu d\xF9ng \u0111\xE1nh gi\xE1 cao m\u1ED9t s\u1EA3n ph\u1EA9m \u0111\u1EAFt ti\u1EC1n ch\u1EC9 v\xEC m\u1EE9c gi\xE1 cao t\u1EA1o c\u1EA3m gi\xE1c ch\u1EA5t l\u01B0\u1EE3ng t\u1ED1t g\u1ECDi l\xE0 hi\u1EC7u \u1EE9ng g\xEC?", a: "Hi\u1EC7u \u1EE9ng gi\xE1 - ch\u1EA5t l\u01B0\u1EE3ng" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "\u0110\u1EC3 ki\u1EC3m tra s\u1EF1 kh\xE1c bi\u1EC7t c\xF3 \xFD ngh\u0129a th\u1ED1ng k\xEA gi\u1EEFa gi\xE1 tr\u1ECB trung b\xECnh c\u1EE7a 3 nh\xF3m kh\xE1ch h\xE0ng tr\u1EDF l\xEAn, ta d\xF9ng ph\xE9p ki\u1EC3m \u0111\u1ECBnh n\xE0o?", a: "ANOVA" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u theo d\xF5i c\xF9ng m\u1ED9t nh\xF3m ng\u01B0\u1EDDi ti\xEAu d\xF9ng l\u1EB7p \u0111i l\u1EB7p l\u1EA1i qua nhi\u1EC1u th\u1EDDi \u0111i\u1EC3m kh\xE1c nhau g\u1ECDi l\xE0 nghi\xEAn c\u1EE9u g\xEC?", a: "Nghi\xEAn c\u1EE9u d\u1ECDc" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "N\u1EBFu \u0111\u1ED9 l\u1EC7ch chu\u1EA9n c\u1EE7a t\u1EADp \u0111i\u1EC3m \u0111\xE1nh gi\xE1 b\u1EB1ng 0 th\xEC t\u1EA5t c\u1EA3 c\xE1c gi\xE1 tr\u1ECB trong t\u1EADp d\u1EEF li\u1EC7u \u0111\xF3 c\xF3 \u0111\u1EB7c \u0111i\u1EC3m g\xEC?", a: "B\u1EB1ng nhau ho\xE0n to\xE0n" },
+      { subject: "Marketing", vdZone: "HBC", q: "Trong ma tr\u1EADn BCG, s\u1EA3n ph\u1EA9m c\xF3 th\u1ECB ph\u1EA7n th\u1EA5p nh\u01B0ng t\u1ED1c \u0111\u1ED9 t\u0103ng tr\u01B0\u1EDFng th\u1ECB tr\u01B0\u1EDDng cao \u0111\u01B0\u1EE3c \u0111\u1EB7t t\xEAn l\xE0 g\xEC?", a: "D\u1EA5u h\u1ECFi" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Lo\u1EA1i thang \u0111o v\u1EEBa c\xF3 th\u1EE9 t\u1EF1, v\u1EEBa c\xF3 kho\u1EA3ng c\xE1ch b\u1EB1ng nhau nh\u01B0ng kh\xF4ng c\xF3 \u0111i\u1EC3m 0 tuy\u1EC7t \u0111\u1ED1i (nh\u01B0 thang Likert) g\u1ECDi l\xE0 thang \u0111o g\xEC?", a: "Thang \u0111o kho\u1EA3ng" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "Trong qu\xE1 tr\xECnh ra quy\u1EBFt \u0111\u1ECBnh mua h\xE0ng 5 b\u01B0\u1EDBc c\u1EE7a Philip Kotler, b\u01B0\u1EDBc di\u1EC5n ra ngay sau b\u01B0\u1EDBc 'T\xECm ki\u1EBFm th\xF4ng tin' l\xE0 g\xEC?", a: "\u0110\xE1nh gi\xE1 c\xE1c ph\u01B0\u01A1ng \xE1n" },
+      { subject: "MRC FTU", vdZone: "HBC", q: "B\xEAn c\u1EA1nh ho\u1EA1t \u0111\u1ED9ng nghi\xEAn c\u1EE9u v\xE0 \u0111\xE0o t\u1EA1o n\u1ED9i b\u1ED9, MRC FTU c\xF2n k\u1EBFt n\u1ED1i doanh nghi\u1EC7p qua vi\u1EC7c th\u1EF1c hi\u1EC7n c\xE1c d\u1EF1 \xE1n thu\u1ED9c m\u1EA3ng n\xE0o?", a: "Nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng th\u1EF1c t\u1EBF" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Khi chia t\u1ED5ng th\u1EC3 th\xE0nh c\xE1c nh\xF3m \u0111\u1ED3ng nh\u1EA5t theo \u0111\u1ED9 tu\u1ED5i ho\u1EB7c thu nh\u1EADp r\u1ED3i ch\u1ECDn ng\u1EABu nhi\xEAn trong t\u1EEBng nh\xF3m, ta g\u1ECDi \u0111\xF3 l\xE0 k\u1EF9 thu\u1EADt ch\u1ECDn m\u1EABu g\xEC?", a: "Ch\u1ECDn m\u1EABu ph\xE2n t\u1EA7ng" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "Trong ki\u1EC3m \u0111\u1ECBnh Chi-square (Khi b\xECnh ph\u01B0\u01A1ng), ta th\u01B0\u1EDDng ki\u1EC3m tra m\u1ED1i li\xEAn h\u1EC7 gi\u1EEFa hai bi\u1EBFn thu\u1ED9c lo\u1EA1i thang \u0111o n\xE0o?", a: "\u0110\u1ECBnh danh ho\u1EB7c th\u1EE9 b\u1EADc" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "HBC", q: "Thu\u1EADt ng\u1EEF ch\u1EC9 nh\u1EEFng ng\u01B0\u1EDDi ti\xEAu d\xF9ng c\xF3 quy m\xF4 \u1EA3nh h\u01B0\u1EDFng nh\u1ECF nh\u01B0ng g\u1EAFn k\u1EBFt cao v\u1EDBi c\u1ED9ng \u0111\u1ED3ng ng\xE1ch vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "KOC" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Trong ph\xE2n t\xEDch h\u1ED3i quy tuy\u1EBFn t\xEDnh, h\u1EC7 s\u1ED1 x\xE1c \u0111\u1ECBnh R-squared ph\u1EA3n \xE1nh t\u1EF7 l\u1EC7 ph\u1EA7n tr\u0103m bi\u1EBFn thi\xEAn c\u1EE7a bi\u1EBFn n\xE0o \u0111\u01B0\u1EE3c gi\u1EA3i th\xEDch b\u1EDFi m\xF4 h\xECnh?", a: "Bi\u1EBFn ph\u1EE5 thu\u1ED9c" },
+      { subject: "Marketing", vdZone: "KHXH", q: "Chi\u1EBFn l\u01B0\u1EE3c \u0111\u1ECBnh v\u1ECB s\u1EA3n ph\u1EA9m b\u1EB1ng c\xE1ch nh\u1EA5n m\u1EA1nh m\u1ED9t l\u1EE3i \xEDch kh\xE1c bi\u1EC7t \u0111\u1ED9c nh\u1EA5t kh\xF4ng \u0111\u1ED1i th\u1EE7 n\xE0o c\xF3 g\u1ECDi t\u1EAFt l\xE0 g\xEC?", a: "USP" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", vdZone: "HBC", q: "Hi\u1EC7n t\u01B0\u1EE3ng m\u1ED9t th\u01B0\u01A1ng hi\u1EC7u ra m\u1EAFt d\xF2ng s\u1EA3n ph\u1EA9m m\u1EDBi nh\u01B0ng l\u1EA1i h\xFAt m\u1EA5t doanh s\u1ED1 c\u1EE7a ch\xEDnh s\u1EA3n ph\u1EA9m c\u0169 c\xF9ng h\xE3ng g\u1ECDi l\xE0 g\xEC?", a: "\u0102n th\u1ECBt th\u01B0\u01A1ng hi\u1EC7u" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "C\xE2u h\u1ECFi s\xE0ng l\u1ECDc \u0111\u1EB7t ngay \u1EDF ph\u1EA7n \u0111\u1EA7u b\u1EA3ng h\u1ECFi \u0111\u1EC3 lo\u1EA1i b\u1ECF nh\u1EEFng ng\u01B0\u1EDDi kh\xF4ng thu\u1ED9c \u0111\u1ED1i t\u01B0\u1EE3ng m\u1EE5c ti\xEAu g\u1ECDi l\xE0 c\xE2u h\u1ECFi g\xEC?", a: "C\xE2u h\u1ECFi l\u1ECDc" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "M\u1ED9t c\u1EEDa h\xE0ng c\xF3 chi ph\xED qu\u1EA3ng c\xE1o 10 tri\u1EC7u \u0111\u1ED3ng v\xE0 mang v\u1EC1 200 \u0111\u01A1n h\xE0ng m\u1EDBi. Chi ph\xED tr\xEAn m\u1ED7i \u0111\u01A1n h\xE0ng (CPO) l\xE0 bao nhi\xEAu?", a: "50.000 \u0111\u1ED3ng" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "Nghi\xEAn c\u1EE9u v\u1EC1 l\u1ED1i s\u1ED1ng, s\u1EDF th\xEDch v\xE0 quan \u0111i\u1EC3m c\u1EE7a kh\xE1ch h\xE0ng thu\u1ED9c nh\xF3m ti\xEAu ch\xED ph\xE2n kh\xFAc th\u1ECB tr\u01B0\u1EDDng n\xE0o?", a: "T\xE2m l\xFD h\u1ECDc" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Trong b\u1EA3ng t\u1ED5ng h\u1EE3p ch\xE9o (Cross-tabulation), hai chi\u1EC1u c\u1EE7a b\u1EA3ng d\xF9ng \u0111\u1EC3 \u0111\u1ED1i chi\u1EBFu m\u1ED1i quan h\u1EC7 gi\u1EEFa \xEDt nh\u1EA5t bao nhi\xEAu bi\u1EBFn?", a: "2 bi\u1EBFn" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "HBC", q: "Kh\xE1i ni\u1EC7m ch\u1EC9 kh\u1EA3 n\u0103ng gi\u1EEF ch\xE2n kh\xE1ch h\xE0ng quay l\u1EA1i s\u1EED d\u1EE5ng \u1EE9ng d\u1EE5ng sau ng\xE0y th\u1EE9 7 ho\u1EB7c ng\xE0y th\u1EE9 30 g\u1ECDi l\xE0 g\xEC?", a: "Retention Rate" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", vdZone: "KHXH", q: "B\xE1o c\xE1o kh\u1EA3o s\xE1t \u0111o l\u01B0\u1EDDng s\u1EE9c kh\u1ECFe th\u01B0\u01A1ng hi\u1EC7u \u0111\u1ECBnh k\u1EF3 h\xE0ng n\u0103m c\u1EE7a doanh nghi\u1EC7p th\u01B0\u1EDDng \u0111\u01B0\u1EE3c g\u1ECDi l\xE0 g\xEC?", a: "Brand Health Check" }
+    ],
+    "30": [
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "M\u1ED9t c\u1EEDa h\xE0ng c\xF3 100 kh\xE1ch truy c\u1EADp, 20 ng\u01B0\u1EDDi th\xEAm v\xE0o gi\u1ECF, 5 ng\u01B0\u1EDDi thanh to\xE1n th\xE0nh c\xF4ng v\u1EDBi t\u1ED5ng doanh thu 2.500.000 \u0111\u1ED3ng. Gi\xE1 tr\u1ECB \u0111\u01A1n h\xE0ng trung b\xECnh (AOV) l\xE0 bao nhi\xEAu?", a: "500.000 \u0111\u1ED3ng" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "K\u1EF9 thu\u1EADt nghi\xEAn c\u1EE9u trong \u0111\xF3 \u0111\xE1p vi\xEAn t\u1EF1 ghi l\u1EA1i nh\u1EADt k\xFD ti\xEAu d\xF9ng h\xE0ng ng\xE0y qua \u1EE9ng d\u1EE5ng di \u0111\u1ED9ng ho\u1EB7c s\u1ED5 tay trong nhi\u1EC1u tu\u1EA7n g\u1ECDi l\xE0 g\xEC?", a: "Nghi\xEAn c\u1EE9u nh\u1EADt k\xFD" },
+      { subject: "Chi\u1EBFn l\u01B0\u1EE3c", vdZone: "HBC", q: "Trong m\xF4 h\xECnh 5 \xE1p l\u1EF1c c\u1EA1nh tranh c\u1EE7a Michael Porter, b\xEAn c\u1EA1nh \u0111\u1ED1i th\u1EE7 hi\u1EC7n t\u1EA1i, \u0111\u1ED1i th\u1EE7 ti\u1EC1m \u1EA9n, nh\xE0 cung c\u1EA5p v\xE0 kh\xE1ch h\xE0ng, \xE1p l\u1EF1c th\u1EE9 n\u0103m l\xE0 g\xEC?", a: "S\u1EA3n ph\u1EA9m thay th\u1EBF" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Ch\u1EC9 s\u1ED1 Cronbach's Alpha trong ph\xE2n t\xEDch SPSS th\u01B0\u1EDDng y\xEAu c\u1EA7u \u0111\u1EA1t ng\u01B0\u1EE1ng t\u1ED1i thi\u1EC3u l\xE0 bao nhi\xEAu \u0111\u1EC3 thang \u0111o \u0111\u01B0\u1EE3c coi l\xE0 c\xF3 \u0111\u1ED9 tin c\u1EADy ch\u1EA5p nh\u1EADn \u0111\u01B0\u1EE3c?", a: "0,6" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "Theo m\xF4 h\xECnh 3 y\u1EBFu t\u1ED1 t\u1EA1o n\xEAn m\u1ED9t Consumer Insight t\u1ED1t, Insight c\u1EA7n k\u1EBFt h\u1EE3p S\u1EF1 th\u1EADt (Truth), \u0110\u1ED9ng c\u01A1 (Motivation) v\xE0 y\u1EBFu t\u1ED1 th\u1EE9 ba l\xE0 g\xEC?", a: "\u0110i\u1EC3m c\u0103ng th\u1EB3ng" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "HBC", q: "Ph\u01B0\u01A1ng ph\xE1p ph\xE2n nh\xF3m kh\xE1ch h\xE0ng theo 3 bi\u1EBFn Recency (G\u1EA7n \u0111\xE2y), Frequency (T\u1EA7n su\u1EA5t) v\xE0 Monetary (Chi ti\xEAu) vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "RFM" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "Trong ki\u1EC3m \u0111\u1ECBnh ch\u1EC9 s\u1ED1 NPS, n\u1EBFu m\u1ED9t kh\u1EA3o s\xE1t c\xF3 60% ng\u01B0\u1EDDi \u1EE7ng h\u1ED9 (Promoters), 25% trung l\u1EADp v\xE0 15% kh\xF4ng h\xE0i l\xF2ng (Detractors), \u0111i\u1EC3m NPS b\u1EB1ng bao nhi\xEAu?", a: "45" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Ph\u01B0\u01A1ng ph\xE1p th\u1EED nghi\u1EC7m \u0111\u1ECBnh l\u01B0\u1EE3ng \u0111\u1EB7t ng\u01B0\u1EDDi ti\xEAu d\xF9ng \u0111\u1EE9ng tr\u01B0\u1EDBc c\xE1c g\xF3i thu\u1ED9c t\xEDnh kh\xE1c nhau (gi\xE1, dung t\xEDch, th\u01B0\u01A1ng hi\u1EC7u) \u0111\u1EC3 \u0111o m\u1EE9c \u0111\u1ED9 \u0111\xE1nh \u0111\u1ED5i g\u1ECDi l\xE0 ph\xE2n t\xEDch g\xEC?", a: "Ph\xE2n t\xEDch k\u1EBFt h\u1EE3p" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Trong ph\xE2n t\xEDch nh\xE2n t\u1ED1 kh\xE1m ph\xE1 (EFA), ch\u1EC9 s\u1ED1 KMO ph\u1EA3i \u0111\u1EA1t t\u1ED1i thi\u1EC3u bao nhi\xEAu \u0111\u1EC3 d\u1EEF li\u1EC7u \u0111\u01B0\u1EE3c xem l\xE0 th\xEDch h\u1EE3p ph\xE2n t\xEDch nh\xE2n t\u1ED1?", a: "0,5" },
+      { subject: "Marketing", vdZone: "HBC", q: "M\xF4 h\xECnh \u0111\xE1nh gi\xE1 t\xE0i s\u1EA3n th\u01B0\u01A1ng hi\u1EC7u n\u1ED5i ti\u1EBFng c\u1EE7a Kevin Lane Keller g\u1ED3m 4 t\u1EA7ng t\u1EEB Nh\u1EADn di\u1EC7n \u0111\u1EBFn C\u1ED9ng h\u01B0\u1EDFng th\u01B0\u01A1ng hi\u1EC7u g\u1ECDi t\u1EAFt l\xE0 m\xF4 h\xECnh g\xEC?", a: "CBBE" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "K\u1EF9 thu\u1EADt ph\u1ECFng v\u1EA5n \u0111\u1ECBnh t\xEDnh \u0111\u01B0a cho \u0111\xE1p vi\xEAn xem h\xECnh \u1EA3nh ho\u1EB7c c\xE2u chuy\u1EC7n ch\u01B0a ho\xE0n ch\u1EC9nh \u0111\u1EC3 h\u1ECD t\u1EF1 suy di\u1EC5n t\xE2m l\xFD \u1EA9n gi\u1EA5u g\u1ECDi l\xE0 k\u1EF9 thu\u1EADt g\xEC?", a: "K\u1EF9 thu\u1EADt ph\xF3ng chi\u1EBFu" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "N\u1EBFu m\u1ED9t m\u1EABu c\xF3 k\xEDch th\u01B0\u1EDBc n = 100 v\u1EDBi \u0111\u1ED9 l\u1EC7ch chu\u1EA9n s = 20, sai s\u1ED1 chu\u1EA9n c\u1EE7a gi\xE1 tr\u1ECB trung b\xECnh (SE) b\u1EB1ng bao nhi\xEAu?", a: "2" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "HBC", q: "M\xF4 h\xECnh ph\xE2n b\u1ED5 c\xF4ng tr\u1EA1ng chuy\u1EC3n \u0111\u1ED5i chia \u0111\u1EC1u gi\xE1 tr\u1ECB cho m\u1ECDi \u0111i\u1EC3m ch\u1EA1m kh\xE1ch h\xE0ng \u0111\xE3 \u0111i qua tr\u01B0\u1EDBc khi mua g\u1ECDi l\xE0 m\xF4 h\xECnh g\xEC?", a: "Linear Attribution" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Trong nghi\xEAn c\u1EE9u quan s\xE1t s\u1ED1, c\xF4ng ngh\u1EC7 theo d\xF5i chuy\u1EC3n \u0111\u1ED9ng m\u1EAFt c\u1EE7a ng\u01B0\u1EDDi ti\xEAu d\xF9ng khi nh\xECn v\xE0o bao b\xEC ho\u1EB7c giao di\u1EC7n web g\u1ECDi l\xE0 g\xEC?", a: "Eye Tracking" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Hi\u1EC7n t\u01B0\u1EE3ng c\xE1c bi\u1EBFn \u0111\u1ED9c l\u1EADp trong m\xF4 h\xECnh h\u1ED3i quy tuy\u1EBFn t\xEDnh c\xF3 m\u1ED1i t\u01B0\u01A1ng quan qu\xE1 ch\u1EB7t ch\u1EBD v\u1EDBi nhau l\xE0m sai l\u1EC7ch \u01B0\u1EDBc l\u01B0\u1EE3ng g\u1ECDi l\xE0 g\xEC?", a: "\u0110a c\u1ED9ng tuy\u1EBFn" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", vdZone: "HBC", q: "Trong nghi\xEAn c\u1EE9u \u0111\u1ECBnh gi\xE1 s\u1EA3n ph\u1EA9m, ph\u01B0\u01A1ng ph\xE1p h\u1ECFi kh\xE1ch h\xE0ng 4 c\xE2u h\u1ECFi v\u1EC1 m\u1EE9c gi\xE1 qu\xE1 r\u1EBB, r\u1EBB, \u0111\u1EAFt v\xE0 qu\xE1 \u0111\u1EAFt mang t\xEAn nh\xE0 nghi\xEAn c\u1EE9u n\xE0o?", a: "Van Westendorp" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "L\xFD thuy\u1EBFt m\xF4 t\u1EA3 hai l\u1ED9 tr\xECnh thuy\u1EBFt ph\u1EE5c kh\xE1ch h\xE0ng (trung t\xE2m v\xE0 ngo\u1EA1i vi) do Petty v\xE0 Cacioppo \u0111\u1EC1 xu\u1EA5t vi\u1EBFt t\u1EAFt l\xE0 m\xF4 h\xECnh n\xE0o?", a: "ELM" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "M\u1ED9t th\u01B0\u01A1ng hi\u1EC7u c\xF3 doanh s\u1ED1 20 t\u1EF7 \u0111\u1ED3ng trong ng\xE0nh h\xE0ng c\xF3 t\u1ED5ng quy m\xF4 160 t\u1EF7 \u0111\u1ED3ng. Th\u1ECB ph\u1EA7n theo doanh thu c\u1EE7a th\u01B0\u01A1ng hi\u1EC7u \u0111\xF3 l\xE0 bao nhi\xEAu ph\u1EA7n tr\u0103m?", a: "12,5%" },
+      { subject: "Marketing", vdZone: "HBC", q: "Trong khung l\xFD thuy\u1EBFt Jobs To Be Done (JTBD), kh\xE1ch h\xE0ng kh\xF4ng mua s\u1EA3n ph\u1EA9m m\xE0 th\u1EF1c ch\u1EA5t \u0111ang l\xE0m h\xE0nh \u0111\u1ED9ng g\xEC \u0111\u1ED1i v\u1EDBi s\u1EA3n ph\u1EA9m \u0111\xF3?", a: "Thu\xEA s\u1EA3n ph\u1EA9m" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Thu\u1EADt to\xE1n h\u1ECDc m\xE1y kh\xF4ng gi\xE1m s\xE1t ph\u1ED5 bi\u1EBFn nh\u1EA5t d\xF9ng \u0111\u1EC3 ph\xE2n c\u1EE5m kh\xE1ch h\xE0ng d\u1EF1a tr\xEAn kho\u1EA3ng c\xE1ch t\u1EDBi K t\xE2m c\u1EE5m g\u1ECDi l\xE0 g\xEC?", a: "K-Means" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Khi th\u1EF1c hi\u1EC7n ph\u1ECFng v\u1EA5n s\xE2u (In-depth Interview), k\u1EF9 thu\u1EADt h\u1ECFi leo thang t\u1EEB thu\u1ED9c t\xEDnh s\u1EA3n ph\u1EA9m l\xEAn l\u1EE3i \xEDch r\u1ED3i t\u1EDBi gi\xE1 tr\u1ECB c\xE1 nh\xE2n g\u1ECDi l\xE0 g\xEC?", a: "Laddering" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "HBC", q: "Ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng m\u1EE9c \u0111\u1ED9 ch\u1ED3ng l\u1EA5n ho\u1EB7c t\u1EF7 l\u1EC7 chuy\u1EC3n \u0111\u1ED5i t\u1EEB nh\u1EADn bi\u1EBFt sang c\xE2n nh\u1EAFc r\u1ED3i mua h\xE0ng tr\xEAn n\u1EC1n t\u1EA3ng s\u1ED1 g\u1ECDi l\xE0 ph\xE2n t\xEDch g\xEC?", a: "Funnel Analysis" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", vdZone: "KHXH", q: "Nghi\xEAn c\u1EE9u quy m\xF4 th\u1ECB tr\u01B0\u1EDDng b\u1EB1ng c\xE1ch \u0111i t\u1EEB d\u1EEF li\u1EC7u v\u0129 m\xF4 to\xE0n ng\xE0nh r\u1ED3i thu h\u1EB9p d\u1EA7n xu\u1ED1ng ph\xE2n kh\xFAc m\u1EE5c ti\xEAu g\u1ECDi l\xE0 ph\u01B0\u01A1ng ph\xE1p ti\u1EBFp c\u1EADn n\xE0o?", a: "Top-down" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "Trong ph\xE2n t\xEDch d\u1EEF li\u1EC7u, gi\xE1 tr\u1ECB ph\xE2n v\u1ECB th\u1EE9 25 (Q1) v\xE0 th\u1EE9 75 (Q3) t\u1EA1o n\xEAn kho\u1EA3ng c\xE1ch n\xE0o \u0111\u1EC3 ph\xE1t hi\u1EC7n ngo\u1EA1i lai tr\xEAn bi\u1EC3u \u0111\u1ED3 h\u1ED9p?", a: "IQR" }
+    ],
+    "40": [
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "M\u1ED9t chi\u1EBFn d\u1ECBch c\xF3 100.000 l\u01B0\u1EE3t hi\u1EC3n th\u1ECB, CTR l\xE0 2%, t\u1EF7 l\u1EC7 chuy\u1EC3n \u0111\u1ED5i t\u1EEB nh\u1EA5p chu\u1ED9t sang \u0111\u01A1n h\xE0ng l\xE0 5%, gi\xE1 tr\u1ECB \u0111\u01A1n trung b\xECnh 400.000 \u0111\u1ED3ng. T\u1ED5ng doanh thu chi\u1EBFn d\u1ECBch l\xE0 bao nhi\xEAu tri\u1EC7u \u0111\u1ED3ng?", a: "40 tri\u1EC7u \u0111\u1ED3ng" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Khi thi\u1EBFt k\u1EBF nghi\xEAn c\u1EE9u nh\xE2n qu\u1EA3 (Causal Research), \u0111\u1EC3 ch\u1EE9ng minh bi\u1EBFn X th\u1EF1c s\u1EF1 g\xE2y ra bi\u1EBFn Y, nh\xE0 nghi\xEAn c\u1EE9u ph\u1EA3i \u0111\u1EA3m b\u1EA3o \u0111\u1ED3ng bi\u1EBFn thi\xEAn, th\u1EE9 t\u1EF1 th\u1EDDi gian v\xE0 \u0111i\u1EC1u ki\u1EC7n th\u1EE9 ba l\xE0 g\xEC?", a: "Lo\u1EA1i tr\u1EEB c\xE1c y\u1EBFu t\u1ED1 g\xE2y nhi\u1EC5u" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Trong ma tr\u1EADn nh\u1EA7m l\u1EABn (Confusion Matrix) c\u1EE7a m\xF4 h\xECnh d\u1EF1 \u0111o\xE1n r\u1EDDi b\u1ECF kh\xE1ch h\xE0ng, n\u1EBFu True Positive = 80 v\xE0 False Negative = 20 th\xEC ch\u1EC9 s\u1ED1 Recall b\u1EB1ng bao nhi\xEAu ph\u1EA7n tr\u0103m?", a: "80%" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "Trong kinh t\u1EBF h\u1ECDc h\xE0nh vi, hi\u1EC7n t\u01B0\u1EE3ng ng\u01B0\u1EDDi ti\xEAu d\xF9ng \u0111\xE1nh gi\xE1 cao m\u1ED9t l\u1EF1a ch\u1ECDn \u1EDF gi\u1EEFa khi c\xF3 th\xEAm l\u1EF1a ch\u1ECDn th\u1EE9 ba \xEDt h\u1EA5p d\u1EABn h\u01A1n l\xE0m m\u1ED3i nh\u1EED g\u1ECDi l\xE0 hi\u1EC7u \u1EE9ng g\xEC?", a: "Hi\u1EC7u \u1EE9ng chim m\u1ED3i" },
+      { subject: "Th\u1ECB tr\u01B0\u1EDDng", vdZone: "HBC", q: "\u01AF\u1EDBc t\xEDnh quy m\xF4 th\u1ECB tr\u01B0\u1EDDng b\u1EB1ng c\xE1ch l\u1EA5y s\u1ED1 kh\xE1ch h\xE0ng m\u1EE5c ti\xEAu ti\u1EC1m n\u0103ng nh\xE2n v\u1EDBi t\u1EA7n su\u1EA5t mua trung b\xECnh v\xE0 gi\xE1 b\xE1n trung b\xECnh g\u1ECDi l\xE0 ph\u01B0\u01A1ng ph\xE1p g\xEC?", a: "Bottom-up" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "M\u1ED9t c\xF4ng ty SaaS c\xF3 chi ph\xED thu h\xFAt m\u1ED9t kh\xE1ch h\xE0ng (CAC) l\xE0 1.200.000 \u0111\u1ED3ng, doanh thu r\xF2ng m\u1ED7i th\xE1ng t\u1EEB kh\xE1ch h\xE0ng l\xE0 300.000 \u0111\u1ED3ng. Th\u1EDDi gian ho\xE0n v\u1ED1n CAC (CAC Payback) l\xE0 bao nhi\xEAu th\xE1ng?", a: "4 th\xE1ng" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Trong nghi\xEAn c\u1EE9u \u0111\u1ECBnh t\xEDnh c\u1ED9ng \u0111\u1ED3ng tr\u1EF1c tuy\u1EBFn, ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u v\u0103n h\xF3a v\xE0 h\xE0nh vi ng\u01B0\u1EDDi ti\xEAu d\xF9ng ngay tr\xEAn c\xE1c di\u1EC5n \u0111\xE0n, m\u1EA1ng x\xE3 h\u1ED9i g\u1ECDi l\xE0 g\xEC?", a: "Netnography" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "Khi so s\xE1nh hi\u1EC7u qu\u1EA3 hai m\u1EABu qu\u1EA3ng c\xE1o A v\xE0 B b\u1EB1ng A/B Testing, sai l\u1EA7m lo\u1EA1i I (Type I Error) x\u1EA3y ra khi ta k\u1EBFt lu\u1EADn c\xF3 s\u1EF1 kh\xE1c bi\u1EC7t trong khi th\u1EF1c t\u1EBF nh\u01B0 th\u1EBF n\xE0o?", a: "Kh\xF4ng c\xF3 s\u1EF1 kh\xE1c bi\u1EC7t" },
+      { subject: "Chi\u1EBFn l\u01B0\u1EE3c", vdZone: "HBC", q: "Trong nghi\xEAn c\u1EE9u \u0111\u1ECBnh v\u1ECB th\u01B0\u01A1ng hi\u1EC7u, bi\u1EC3u \u0111\u1ED3 hai tr\u1EE5c t\u1ECDa \u0111\u1ED9 th\u1EC3 hi\u1EC7n v\u1ECB tr\xED c\u1EA3m nh\u1EADn c\u1EE7a kh\xE1ch h\xE0ng v\u1EC1 c\xE1c th\u01B0\u01A1ng hi\u1EC7u c\u1EA1nh tranh g\u1ECDi l\xE0 b\u1EA3n \u0111\u1ED3 g\xEC?", a: "B\u1EA3n \u0111\u1ED3 nh\u1EADn th\u1EE9c" },
+      { subject: "Th\u1ED1ng k\xEA", vdZone: "KHTN", q: "M\u1ED9t kh\u1EA3o s\xE1t thu \u0111\u01B0\u1EE3c 250 phi\u1EBFu h\u1EE3p l\u1EC7 trong t\u1ED5ng s\u1ED1 400 phi\u1EBFu ph\xE1t ra, trong \u0111\xF3 c\xF3 50 phi\u1EBFu t\u1EEB ch\u1ED1i ngay t\u1EEB \u0111\u1EA7u v\xE0 100 phi\u1EBFu b\u1ECF d\u1EDF gi\u1EEFa ch\u1EEBng. T\u1EF7 l\u1EC7 ho\xE0n th\xE0nh h\u1EE3p l\u1EC7 l\xE0 bao nhi\xEAu ph\u1EA7n tr\u0103m?", a: "62,5%" },
+      { subject: "H\xE0nh vi", vdZone: "KHXH", q: "Theo thuy\u1EBFt Khu\u1EBFch t\xE1n \u0110\u1ED5i m\u1EDBi (Diffusion of Innovations) c\u1EE7a Everett Rogers, nh\xF3m ng\u01B0\u1EDDi ti\xEAu d\xF9ng ch\u1EA5p nh\u1EADn s\u1EA3n ph\u1EA9m m\u1EDBi \u0111\u1EA7u ti\xEAn (chi\u1EBFm kho\u1EA3ng 2,5%) g\u1ECDi l\xE0 nh\xF3m n\xE0o?", a: "Ng\u01B0\u1EDDi ti\xEAn phong" },
+      { subject: "Kinh t\u1EBF s\u1ED1", vdZone: "HBC", q: "Trong ph\xE2n t\xEDch gi\u1EEF ch\xE2n ng\u01B0\u1EDDi d\xF9ng theo nh\xF3m gia nh\u1EADp c\xF9ng th\u1EDDi \u0111i\u1EC3m (v\xED d\u1EE5 c\xF9ng \u0111\u0103ng k\xFD th\xE1ng 1/2026), k\u1EF9 thu\u1EADt ph\xE2n t\xEDch n\xE0y g\u1ECDi l\xE0 g\xEC?", a: "Cohort Analysis" },
+      { subject: "D\u1EEF li\u1EC7u", vdZone: "KHTN", q: "N\u1EBFu ch\u1EC9 s\u1ED1 \u0111\u1ED9 co gi\xE3n c\u1EE7a c\u1EA7u theo gi\xE1 (Price Elasticity of Demand) c\xF3 gi\xE1 tr\u1ECB tuy\u1EC7t \u0111\u1ED1i b\u1EB1ng 2, khi gi\xE1 t\u0103ng 10% th\xEC l\u01B0\u1EE3ng c\u1EA7u d\u1EF1 ki\u1EBFn gi\u1EA3m bao nhi\xEAu ph\u1EA7n tr\u0103m?", a: "20%" },
+      { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "\u0110\u1EC3 ki\u1EC3m so\xE1t ch\u1EA5t l\u01B0\u1EE3ng ph\u1ECFng v\u1EA5n th\u1EF1c \u0111\u1ECBa tr\xE1nh t\xECnh tr\u1EA1ng ph\u1ECFng v\u1EA5n vi\xEAn t\u1EF1 \u0111i\u1EC1n phi\u1EBFu gi\u1EA3, c\xF4ng ty nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng th\u01B0\u1EDDng th\u1EF1c hi\u1EC7n b\u01B0\u1EDBc h\u1EADu ki\u1EC3m n\xE0o t\u1ED1i thi\u1EC3u 10\u201315% s\u1ED1 phi\u1EBFu?", a: "G\u1ECDi \u0111i\u1EC7n ho\u1EB7c ki\u1EC3m tra l\u1EA1i \u0111\xE1p vi\xEAn" },
+      { subject: "Marketing", vdZone: "HBC", q: "Trong nghi\xEAn c\u1EE9u ph\xE1t tri\u1EC3n s\u1EA3n ph\u1EA9m m\u1EDBi, ph\u01B0\u01A1ng ph\xE1p \u0111o l\u01B0\u1EDDng m\u1EE9c \u0111\u1ED9 ch\xEAnh l\u1EC7ch gi\u1EEFa hi\u1EC7u n\u0103ng mong mu\u1ED1n v\xE0 m\u1EE9c \u0111\u1ED9 h\xE0i l\xF2ng hi\u1EC7n t\u1EA1i trong khung ODI vi\u1EBFt t\u1EAFt l\xE0 m\xF4 h\xECnh g\xEC?", a: "Opportunity Score" },
+      { subject: "MRC FTU", vdZone: "HBC", q: "Khi th\u1EF1c hi\u1EC7n m\u1ED9t d\u1EF1 \xE1n nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng ho\xE0n ch\u1EC9nh theo chu\u1EA9n MRC FTU cho doanh nghi\u1EC7p, ba tr\u1EE5 c\u1ED9t d\u1EEF li\u1EC7u c\u1EA7n k\u1EBFt h\u1EE3p \u0111\u1EC3 ra khuy\u1EBFn ngh\u1ECB chi\u1EBFn l\u01B0\u1EE3c g\u1ED3m D\u1EEF li\u1EC7u s\u01A1 c\u1EA5p, D\u1EEF li\u1EC7u th\u1EE9 c\u1EA5p v\xE0 y\u1EBFu t\u1ED1 n\xE0o t\u1EEB ph\xEDa kh\xE1ch h\xE0ng?", a: "Consumer Insight" }
+    ]
+  },
+  cauHoiPhu: [
+    { subject: "MRC FTU", q: "CLB Nh\xE0 nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng \u0110H Ngo\u1EA1i th\u01B0\u01A1ng vi\u1EBFt t\u1EAFt l\xE0 3 ch\u1EEF c\xE1i n\xE0o?", a: "MRC" },
+    { subject: "Nghi\xEAn c\u1EE9u TT", q: "Kh\u1EA3o s\xE1t b\u1EB1ng b\u1EA3ng h\u1ECFi tr\u1EF1c tuy\u1EBFn qua Google Forms ho\u1EB7c SurveyMonkey thu\u1ED9c ph\u01B0\u01A1ng ph\xE1p thu th\u1EADp d\u1EEF li\u1EC7u s\u01A1 c\u1EA5p hay th\u1EE9 c\u1EA5p?", a: "S\u01A1 c\u1EA5p" },
+    { subject: "Th\u1ED1ng k\xEA", q: "Ph\u1EA7n m\u1EC1m th\u1ED1ng k\xEA kinh \u0111i\u1EC3n c\u1EE7a IBM r\u1EA5t ph\u1ED5 bi\u1EBFn trong nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng sinh vi\xEAn \u0111\u1EA1i h\u1ECDc vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "SPSS" },
+    { subject: "Marketing", q: "Trong 4P (Product, Price, Place, Promotion), k\xEAnh ph\xE2n ph\u1ED1i t\u01B0\u01A1ng \u1EE9ng v\u1EDBi ch\u1EEF P n\xE0o?", a: "Place" },
+    { subject: "D\u1EEF li\u1EC7u", q: "Ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng t\u1EF7 l\u1EC7 ph\u1EA7n tr\u0103m kh\xE1ch h\xE0ng r\u1EDDi b\u1ECF d\u1ECBch v\u1EE5 trong m\u1ED9t giai \u0111o\u1EA1n g\u1ECDi l\xE0 g\xEC?", a: "Churn Rate" },
+    { subject: "Th\u1ECB tr\u01B0\u1EDDng", q: "N\u1EC1n t\u1EA3ng \u0111\u1ECDc b\xE1o c\xE1o xu h\u01B0\u1EDBng ti\xEAu d\xF9ng Vi\u1EC7t Nam ph\u1ED5 bi\u1EBFn c\u1EE7a Decision Lab ho\u1EB7c NielsenIQ \u0111\u1EC1u t\u1EADp trung ph\xE2n t\xEDch nh\xF3m d\u1EEF li\u1EC7u n\xE0o?", a: "H\xE0nh vi ng\u01B0\u1EDDi ti\xEAu d\xF9ng" }
+  ]
+};
+var MRC_FTU_QUESTION_SET = autoTagOlympiaSet(
+  withExtraKhoiDong(RAW_MRC_FTU_SET, MRC_EXTRA_KD),
+  true
+);
+
+// src/lib/olympia/preset-qlh.ts
+function withExtraKhoiDong2(set, extra) {
+  const solo = {};
+  for (const key of Object.keys(set.khoiDong.solo)) {
+    solo[key] = [...set.khoiDong.solo[key] ?? [], ...extra.solo[key] ?? []];
+  }
+  return {
+    ...set,
+    khoiDong: {
+      solo,
+      shared: [...set.khoiDong.shared, ...extra.shared]
+    }
+  };
+}
+var RAW_QLH_SET = {
+  id: "olympia_preset_quan_ly_hoc",
+  name: "Qu\u1EA3n l\xFD h\u1ECDc \xB7 NEU (Qlh-250 & B\u1ED5 sung)",
+  description: "B\u1ED9 \u0111\u1EC1 Olympia m\xF4n Qu\u1EA3n l\xFD h\u1ECDc (\u0110H Kinh t\u1EBF Qu\u1ED1c d\xE2n), t\u1ED5ng h\u1EE3p t\u1EEB ng\xE2n h\xE0ng 8 ch\u01B0\u01A1ng Qlh-250 k\u1EBFt h\u1EE3p c\xE2u h\u1ECFi th\u1EF1c ti\u1EC5n qu\u1EA3n tr\u1ECB: Kh\u1EDFi \u0111\u1ED9ng, VCNV (QU\u1EA2N TR\u1ECA), T\u0103ng t\u1ED1c 4 c\xE2u k\xE8m \u1EA3nh & video 30s/40s, V\u1EC1 \u0111\xEDch 10/20/30\u0111 v\xE0 C\xE2u h\u1ECFi ph\u1EE5.",
+  balancedRandom: true,
+  khoiDong: {
+    solo: {
+      "1": [
+        { subject: "Ch\u01B0\u01A1ng 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo gi\xE1o tr\xECnh Qu\u1EA3n l\xFD h\u1ECDc NEU, qu\u1EA3n l\xFD c\xF3 m\u1EA5y ch\u1EE9c n\u0103ng c\u01A1 b\u1EA3n trong chu tr\xECnh qu\u1EA3n l\xFD?", a: "4 ch\u1EE9c n\u0103ng" },
+        { subject: "Ch\u01B0\u01A1ng 2", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Nh\xE0 nghi\xEAn c\u1EE9u ph\xE2n lo\u1EA1i 10 vai tr\xF2 c\u1EE7a nh\xE0 qu\u1EA3n l\xFD th\xE0nh 3 nh\xF3m (Li\xEAn k\u1EBFt con ng\u01B0\u1EDDi, Th\xF4ng tin, Quy\u1EBFt \u0111\u1ECBnh) l\xE0 ai?", a: "Henry Mintzberg" },
+        { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ai \u0111\u01B0\u1EE3c m\u1EC7nh danh l\xE0 'Cha \u0111\u1EBB c\u1EE7a tr\u01B0\u1EDDng ph\xE1i Qu\u1EA3n tr\u1ECB khoa h\u1ECDc' v\u1EDBi ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u th\u1EDDi gian v\xE0 \u0111\u1ED9ng t\xE1c?", a: "Frederick Taylor" },
+        { subject: "Ch\u01B0\u01A1ng 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Quy tr\xECnh ra quy\u1EBFt \u0111\u1ECBnh qu\u1EA3n l\xFD chu\u1EA9n g\u1ED3m bao nhi\xEAu b\u01B0\u1EDBc?", a: "6 b\u01B0\u1EDBc" },
+        { subject: "Ch\u01B0\u01A1ng 5", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Trong ti\xEAu chu\u1EA9n \u0111\u1EB7t m\u1EE5c ti\xEAu SMART, ch\u1EEF c\xE1i M \u0111\u1EA1i di\u1EC7n cho y\u1EBFu t\u1ED1 n\xE0o?", a: "Measurable" },
+        { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "S\u1ED1 l\u01B0\u1EE3ng nh\xE2n vi\xEAn c\u1EA5p d\u01B0\u1EDBi m\xE0 m\u1ED9t nh\xE0 qu\u1EA3n l\xFD c\xF3 th\u1EC3 \u0111i\u1EC1u h\xE0nh tr\u1EF1c ti\u1EBFp m\u1ED9t c\xE1ch hi\u1EC7u qu\u1EA3 g\u1ECDi l\xE0 g\xEC?", a: "T\u1EA7m h\u1EA1n qu\u1EA3n tr\u1ECB" }
+      ],
+      "2": [
+        { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo thuy\u1EBFt hai y\u1EBFu t\u1ED1 c\u1EE7a Frederick Herzberg, ti\u1EC1n l\u01B0\u01A1ng v\xE0 \u0111i\u1EC1u ki\u1EC7n l\xE0m vi\u1EC7c thu\u1ED9c nh\xF3m y\u1EBFu t\u1ED1 n\xE0o?", a: "Y\u1EBFu t\u1ED1 duy tr\xEC" },
+        { subject: "Ch\u01B0\u01A1ng 8", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "H\xECnh th\u1EE9c ki\u1EC3m so\xE1t \u0111\u01B0\u1EE3c th\u1EF1c hi\u1EC7n tr\u01B0\u1EDBc khi ho\u1EA1t \u0111\u1ED9ng di\u1EC5n ra nh\u1EB1m ng\u0103n ng\u1EEBa sai s\xF3t t\u1EEB \u0111\u1EA7u g\u1ECDi l\xE0 g\xEC?", a: "Ki\u1EC3m so\xE1t l\u01B0\u1EDDng tr\u01B0\u1EDBc" },
+        { subject: "Ch\u01B0\u01A1ng 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Trong qu\u1EA3n l\xFD, hi\u1EC7u qu\u1EA3 (Efficiency) \u0111\u01B0\u1EE3c hi\u1EC3u l\xE0 m\u1ED1i quan h\u1EC7 so s\xE1nh gi\u1EEFa k\u1EBFt qu\u1EA3 \u0111\u1EA7u ra v\xE0 y\u1EBFu t\u1ED1 n\xE0o?", a: "Chi ph\xED \u0111\u1EA7u v\xE0o" },
+        { subject: "Ch\u01B0\u01A1ng 2", kdZone: "MATH_IT", vdZone: "KHTN", q: "Theo Robert Katz, nh\xF3m k\u1EF9 n\u0103ng n\xE0o quan tr\u1ECDng nh\u1EA5t \u0111\u1ED1i v\u1EDBi nh\xE0 qu\u1EA3n l\xFD c\u1EA5p c\u01A1 s\u1EDF?", a: "K\u1EF9 n\u0103ng k\u1EF9 thu\u1EADt" },
+        { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nh\xE0 qu\u1EA3n tr\u1ECB ng\u01B0\u1EDDi Ph\xE1p Henri Fayol \u0111\xE3 \u0111\u1EC1 xu\u1EA5t bao nhi\xEAu nguy\xEAn t\u1EAFc qu\u1EA3n tr\u1ECB chung?", a: "14 nguy\xEAn t\u1EAFc" },
+        { subject: "Ch\u01B0\u01A1ng 5", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Trong ma tr\u1EADn BCG, \xF4 c\xF3 th\u1ECB ph\u1EA7n t\u01B0\u01A1ng \u0111\u1ED1i cao v\xE0 t\u1ED1c \u0111\u1ED9 t\u0103ng tr\u01B0\u1EDFng th\u1ECB tr\u01B0\u1EDDng cao \u0111\u01B0\u1EE3c g\u1ECDi l\xE0 g\xEC?", a: "Ng\xF4i sao" }
+      ],
+      "3": [
+        { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo th\xE1p nhu c\u1EA7u Maslow, nhu c\u1EA7u cao nh\u1EA5t \u1EDF \u0111\u1EC9nh th\xE1p l\xE0 nhu c\u1EA7u g\xEC?", a: "T\u1EF1 th\u1EC3 hi\u1EC7n" },
+        { subject: "Ch\u01B0\u01A1ng 4", kdZone: "ARTS_SPORTS", vdZone: "HBC", q: "Ph\u01B0\u01A1ng ph\xE1p k\xEDch th\xEDch t\u1EADp th\u1EC3 ph\xE1t huy t\u1ED1i \u0111a \xFD t\u01B0\u1EDFng s\xE1ng t\u1EA1o v\xE0 kh\xF4ng ch\u1EC9 tr\xEDch trong khi ph\xE1t bi\u1EC3u g\u1ECDi l\xE0 g\xEC?", a: "N\xE3o c\xF4ng" },
+        { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Lo\u1EA1i c\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c k\u1EBFt h\u1EE3p gi\u1EEFa tuy\u1EBFn ch\u1EE9c n\u0103ng v\xE0 c\xE1c d\u1EF1 \xE1n ho\u1EB7c s\u1EA3n ph\u1EA9m theo chi\u1EC1u ngang g\u1ECDi l\xE0 c\u01A1 c\u1EA5u g\xEC?", a: "C\u01A1 c\u1EA5u ma tr\u1EADn" },
+        { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "T\xE1c gi\u1EA3 c\u1EE7a thuy\u1EBFt X v\xE0 thuy\u1EBFt Y v\u1EC1 b\u1EA3n ch\u1EA5t con ng\u01B0\u1EDDi trong lao \u0111\u1ED9ng l\xE0 ai?", a: "Douglas McGregor" },
+        { subject: "Ch\u01B0\u01A1ng 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "Ki\u1EC3m so\xE1t \u0111\u01B0\u1EE3c th\u1EF1c hi\u1EC7n ngay trong qu\xE1 tr\xECnh ho\u1EA1t \u0111\u1ED9ng \u0111ang di\u1EC5n ra g\u1ECDi l\xE0 ki\u1EC3m so\xE1t g\xEC?", a: "Ki\u1EC3m so\xE1t \u0111\u1ED3ng th\u1EDDi" },
+        { subject: "Ch\u01B0\u01A1ng 5", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Ch\u1EE9c n\u0103ng n\xE0o \u0111\u01B0\u1EE3c xem l\xE0 ch\u1EE9c n\u0103ng n\u1EC1n t\u1EA3ng, m\u1EDF \u0111\u1EA7u cho m\u1ECDi ho\u1EA1t \u0111\u1ED9ng qu\u1EA3n l\xFD?", a: "Ho\u1EA1ch \u0111\u1ECBnh" }
+      ],
+      "4": [
+        { subject: "Ch\u01B0\u01A1ng 2", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nh\xF3m k\u1EF9 n\u0103ng \u0111\xF2i h\u1ECFi nh\xE0 qu\u1EA3n l\xFD ph\u1EA3i nh\xECn nh\u1EADn t\u1ED5 ch\u1EE9c nh\u01B0 m\u1ED9t ch\u1EC9nh th\u1EC3 th\u1ED1ng nh\u1EA5t g\u1ECDi l\xE0 k\u1EF9 n\u0103ng g\xEC?", a: "K\u1EF9 n\u0103ng t\u01B0 duy" },
+        { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Th\xED nghi\u1EC7m Hawthorne n\u1ED5i ti\u1EBFng m\u1EDF \u0111\u1EA7u cho tr\u01B0\u1EDDng ph\xE1i T\xE2m l\xFD x\xE3 h\u1ED9i g\u1EAFn li\u1EC1n v\u1EDBi t\xEAn tu\u1ED5i nh\xE0 nghi\xEAn c\u1EE9u n\xE0o?", a: "Elton Mayo" },
+        { subject: "Ch\u01B0\u01A1ng 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Ph\u01B0\u01A1ng ph\xE1p l\u1EA5y \xFD ki\u1EBFn chuy\xEAn gia nhi\u1EC1u v\xF2ng \u1EA9n danh \u0111\u1EC3 tr\xE1nh hi\u1EC7u \u1EE9ng \u0111\xE1m \u0111\xF4ng g\u1ECDi l\xE0 ph\u01B0\u01A1ng ph\xE1p g\xEC?", a: "Delphi" },
+        { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nguy\xEAn t\u1EAFc 'm\u1ED9t c\u1EA5p d\u01B0\u1EDBi ch\u1EC9 nh\u1EADn l\u1EC7nh t\u1EEB m\u1ED9t c\u1EA5p tr\xEAn tr\u1EF1c ti\u1EBFp' trong t\u1ED5 ch\u1EE9c g\u1ECDi l\xE0 nguy\xEAn t\u1EAFc g\xEC?", a: "Th\u1ED1ng nh\u1EA5t ch\u1EC9 huy" },
+        { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Phong c\xE1ch l\xE3nh \u0111\u1EA1o trong \u0111\xF3 nh\xE0 qu\u1EA3n l\xFD cho ph\xE9p nh\xE2n vi\xEAn tham gia th\u1EA3o lu\u1EADn v\xE0 \u0111\xF3ng g\xF3p \xFD ki\u1EBFn v\xE0o quy\u1EBFt \u0111\u1ECBnh l\xE0 phong c\xE1ch n\xE0o?", a: "D\xE2n ch\u1EE7" },
+        { subject: "Ch\u01B0\u01A1ng 5", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Ph\u01B0\u01A1ng ph\xE1p qu\u1EA3n tr\u1ECB theo m\u1EE5c ti\xEAu do Peter Drucker \u0111\u1EC1 xu\u1EA5t vi\u1EBFt t\u1EAFt b\u1EB1ng 3 ch\u1EEF c\xE1i n\xE0o?", a: "MBO" }
+      ],
+      "5": [
+        { subject: "Ch\u01B0\u01A1ng 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "\u0110\u1ED1i t\u01B0\u1EE3ng nghi\xEAn c\u1EE9u ch\u1EE7 y\u1EBFu c\u1EE7a khoa h\u1ECDc Qu\u1EA3n l\xFD h\u1ECDc l\xE0 g\xEC?", a: "Quan h\u1EC7 qu\u1EA3n l\xFD" },
+        { subject: "Ch\u01B0\u01A1ng 2", kdZone: "MATH_IT", vdZone: "KHTN", q: "Theo Robert Katz, nh\xF3m k\u1EF9 n\u0103ng n\xE0o gi\u1EEF t\u1EF7 tr\u1ECDng quan tr\u1ECDng t\u01B0\u01A1ng \u0111\u1ED1i \u0111\u1ED3ng \u0111\u1EC1u \u1EDF c\u1EA3 3 c\u1EA5p qu\u1EA3n l\xFD?", a: "K\u1EF9 n\u0103ng nh\xE2n s\u1EF1" },
+        { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Nh\xE0 x\xE3 h\u1ED9i h\u1ECDc ng\u01B0\u1EDDi \u0110\u1EE9c Max Weber n\u1ED5i ti\u1EBFng v\u1EDBi m\xF4 h\xECnh t\u1ED5 ch\u1EE9c l\xFD t\u01B0\u1EDFng n\xE0o?", a: "B\u1ED9 m\xE1y h\xE0nh ch\xEDnh" },
+        { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Theo thuy\u1EBFt 3 nhu c\u1EA7u c\u1EE7a David McClelland, ba nhu c\u1EA7u g\u1ED3m Th\xE0nh t\u1EF1u, Quy\u1EC1n l\u1EF1c v\xE0 y\u1EBFu t\u1ED1 th\u1EE9 ba l\xE0 g\xEC?", a: "Li\xEAn minh" },
+        { subject: "Ch\u01B0\u01A1ng 8", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "B\u01B0\u1EDBc \u0111\u1EA7u ti\xEAn trong quy tr\xECnh ki\u1EC3m so\xE1t 4 b\u01B0\u1EDBc l\xE0 g\xEC?", a: "X\xE2y d\u1EF1ng ti\xEAu chu\u1EA9n" },
+        { subject: "B\u1ED5 sung", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Chu tr\xECnh c\u1EA3i ti\u1EBFn li\xEAn t\u1EE5c PDCA g\u1ED3m Plan, Do, Check v\xE0 ch\u1EEF A l\xE0 g\xEC?", a: "Act" }
+      ],
+      "6": [
+        { subject: "Ch\u01B0\u01A1ng 5", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "K\u1EBF ho\u1EA1ch c\xF3 t\u1EA7m nh\xECn d\xE0i h\u1EA1n (th\u01B0\u1EDDng t\u1EEB 3\u20135 n\u0103m tr\u1EDF l\xEAn) v\xE0 \u0111\u1ECBnh h\u01B0\u1EDBng to\xE0n b\u1ED9 t\u1ED5 ch\u1EE9c g\u1ECDi l\xE0 k\u1EBF ho\u1EA1ch g\xEC?", a: "K\u1EBF ho\u1EA1ch chi\u1EBFn l\u01B0\u1EE3c" },
+        { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Qu\xE1 tr\xECnh c\u1EA5p tr\xEAn chuy\u1EC3n giao m\u1ED9t ph\u1EA7n quy\u1EC1n h\u1EA1n v\xE0 tr\xE1ch nhi\u1EC7m cho c\u1EA5p d\u01B0\u1EDBi th\u1EF1c hi\u1EC7n g\u1ECDi l\xE0 g\xEC?", a: "\u1EE6y quy\u1EC1n" },
+        { subject: "Ch\u01B0\u01A1ng 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "Quy\u1EBFt \u0111\u1ECBnh \u0111\u01B0\u1EE3c l\u1EB7p \u0111i l\u1EB7p l\u1EA1i th\u01B0\u1EDDng xuy\xEAn v\xE0 c\xF3 quy tr\xECnh gi\u1EA3i quy\u1EBFt s\u1EB5n g\u1ECDi l\xE0 quy\u1EBFt \u0111\u1ECBnh g\xEC?", a: "Quy\u1EBFt \u0111\u1ECBnh theo ch\u01B0\u01A1ng tr\xECnh" },
+        { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Theo thuy\u1EBFt k\u1EF3 v\u1ECDng c\u1EE7a Victor Vroom, \u0111\u1ED9ng l\u1EF1c l\xE0m vi\u1EC7c ph\u1EE5 thu\u1ED9c v\xE0o K\u1EF3 v\u1ECDng, Ph\u01B0\u01A1ng ti\u1EC7n v\xE0 y\u1EBFu t\u1ED1 n\xE0o?", a: "Gi\xE1 tr\u1ECB ph\u1EA7n th\u01B0\u1EDFng" },
+        { subject: "Ch\u01B0\u01A1ng 2", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ch\u1EE9c danh Gi\xE1m \u0111\u1ED1c \u0111i\u1EC1u h\xE0nh (CEO) thu\u1ED9c c\u1EA5p qu\u1EA3n l\xFD n\xE0o trong t\u1ED5 ch\u1EE9c?", a: "C\u1EA5p cao" },
+        { subject: "B\u1ED5 sung", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "B\u1ED9 ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng hi\u1EC7u su\u1EA5t c\xF4ng vi\u1EC7c tr\u1ECDng y\u1EBFu vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "KPI" }
+      ],
+      "7": [
+        { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Thuy\u1EBFt Z n\u1ED5i ti\u1EBFng v\u1EDBi tri\u1EBFt l\xFD qu\u1EA3n tr\u1ECB k\u1EBFt h\u1EE3p Nh\u1EADt B\u1EA3n v\xE0 M\u1EF9 do gi\xE1o s\u01B0 n\xE0o \u0111\u1EC1 xu\u1EA5t?", a: "William Ouchi" },
+        { subject: "Ch\u01B0\u01A1ng 5", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Y\u1EBFu t\u1ED1 W trong ma tr\u1EADn ph\xE2n t\xEDch SWOT \u0111\u1EA1i di\u1EC7n cho n\u1ED9i dung n\xE0o c\u1EE7a doanh nghi\u1EC7p?", a: "\u0110i\u1EC3m y\u1EBFu" },
+        { subject: "Ch\u01B0\u01A1ng 6", kdZone: "MATH_IT", vdZone: "KHTN", q: "Khi t\u1EA7m h\u1EA1n qu\u1EA3n tr\u1ECB r\u1ED9ng, s\u1ED1 t\u1EA7ng n\u1EA5c trung gian trong b\u1ED9 m\xE1y t\u1ED5 ch\u1EE9c s\u1EBD t\u0103ng hay gi\u1EA3m?", a: "Gi\u1EA3m" },
+        { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "L\u01B0\u1EDBi qu\u1EA3n tr\u1ECB (Managerial Grid) \u0111\xE1nh gi\xE1 phong c\xE1ch l\xE3nh \u0111\u1EA1o theo hai tr\u1EE5c Con ng\u01B0\u1EDDi v\xE0 C\xF4ng vi\u1EC7c do Blake v\xE0 ai x\xE2y d\u1EF1ng?", a: "Mouton" },
+        { subject: "Ch\u01B0\u01A1ng 8", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ki\u1EC3m so\xE1t \u0111\u01B0\u1EE3c ti\u1EBFn h\xE0nh sau khi c\xF4ng vi\u1EC7c \u0111\xE3 k\u1EBFt th\xFAc nh\u1EB1m r\xFAt kinh nghi\u1EC7m cho chu k\u1EF3 sau g\u1ECDi l\xE0 g\xEC?", a: "Ki\u1EC3m so\xE1t ph\u1EA3n h\u1ED3i" },
+        { subject: "B\u1ED5 sung", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "H\u1EC7 th\u1ED1ng qu\u1EA3n tr\u1ECB m\u1EE5c ti\xEAu v\xE0 k\u1EBFt qu\u1EA3 then ch\u1ED1t ph\u1ED5 bi\u1EBFn t\u1EA1i c\xE1c t\u1EADp \u0111o\xE0n c\xF4ng ngh\u1EC7 vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "OKR" }
+      ],
+      "8": [
+        { subject: "Ch\u01B0\u01A1ng 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Ch\u1EE7 th\u1EC3 qu\u1EA3n l\xFD v\xE0 \u0111\u1ED1i t\u01B0\u1EE3ng b\u1ECB qu\u1EA3n l\xFD t\xE1c \u0111\u1ED9ng qua l\u1EA1i th\xF4ng qua c\xF4ng c\u1EE5 n\xE0o \u0111\u1EC3 \u0111\u1EA1t m\u1EE5c ti\xEAu?", a: "Quy\u1EBFt \u0111\u1ECBnh qu\u1EA3n l\xFD" },
+        { subject: "Ch\u01B0\u01A1ng 4", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "M\xF4i tr\u01B0\u1EDDng ra quy\u1EBFt \u0111\u1ECBnh m\xE0 nh\xE0 qu\u1EA3n l\xFD bi\u1EBFt r\xF5 c\xE1c kh\u1EA3 n\u0103ng x\u1EA3y ra c\xF9ng x\xE1c su\u1EA5t c\u1EE7a t\u1EEBng kh\u1EA3 n\u0103ng g\u1ECDi l\xE0 \u0111i\u1EC1u ki\u1EC7n g\xEC?", a: "\u0110i\u1EC1u ki\u1EC7n r\u1EE7i ro" },
+        { subject: "Ch\u01B0\u01A1ng 5", kdZone: "MATH_IT", vdZone: "KHTN", q: "Trong ma tr\u1EADn BCG, \u0111\u01A1n v\u1ECB kinh doanh c\xF3 th\u1ECB ph\u1EA7n cao nh\u01B0ng t\u1ED1c \u0111\u1ED9 t\u0103ng tr\u01B0\u1EDFng th\u1ECB tr\u01B0\u1EDDng th\u1EA5p g\u1ECDi l\xE0 g\xEC?", a: "B\xF2 s\u1EEFa" },
+        { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "S\u1EF1 t\u1EADp trung quy\u1EC1n ra quy\u1EBFt \u0111\u1ECBnh v\xE0o tay c\xE1c nh\xE0 qu\u1EA3n l\xFD c\u1EA5p cao trong t\u1ED5 ch\u1EE9c g\u1ECDi l\xE0 xu h\u01B0\u1EDBng g\xEC?", a: "T\u1EADp quy\u1EC1n" },
+        { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Theo Herzberg, s\u1EF1 c\xF4ng nh\u1EADn, c\u01A1 h\u1ED9i th\u0103ng ti\u1EBFn v\xE0 b\u1EA3n th\xE2n c\xF4ng vi\u1EC7c th\xFA v\u1ECB thu\u1ED9c nh\xF3m y\u1EBFu t\u1ED1 n\xE0o?", a: "Y\u1EBFu t\u1ED1 \u0111\u1ED9ng vi\xEAn" },
+        { subject: "B\u1ED5 sung", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Th\u1EBB \u0111i\u1EC3m c\xE2n b\u1EB1ng \u0111o l\u01B0\u1EDDng chi\u1EBFn l\u01B0\u1EE3c theo 4 kh\xEDa c\u1EA1nh (T\xE0i ch\xEDnh, Kh\xE1ch h\xE0ng, Quy tr\xECnh n\u1ED9i b\u1ED9, H\u1ECDc h\u1ECFi & ph\xE1t tri\u1EC3n) vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "BSC" }
+      ]
+    },
+    shared: [
+      { subject: "Ch\u01B0\u01A1ng 1", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Hi\u1EC7u l\u1EF1c (Effectiveness) trong qu\u1EA3n l\xFD ph\u1EA3n \xE1nh m\u1EE9c \u0111\u1ED9 \u0111\u1EA1t \u0111\u01B0\u1EE3c y\u1EBFu t\u1ED1 n\xE0o c\u1EE7a t\u1ED5 ch\u1EE9c?", a: "M\u1EE5c ti\xEAu" },
+      { subject: "Ch\u01B0\u01A1ng 2", kdZone: "SOCIAL_SCI", vdZone: "HBC", q: "Trong 3 nh\xF3m vai tr\xF2 c\u1EE7a Mintzberg, vai tr\xF2 Ng\u01B0\u1EDDi ph\xE1t ng\xF4n v\xE0 Ng\u01B0\u1EDDi gi\xE1m s\xE1t thu\u1ED9c nh\xF3m vai tr\xF2 n\xE0o?", a: "Vai tr\xF2 th\xF4ng tin" },
+      { subject: "Ch\u01B0\u01A1ng 3", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Tr\u01B0\u1EDDng ph\xE1i qu\u1EA3n l\xFD coi t\u1ED5 ch\u1EE9c l\xE0 m\u1ED9t t\u1EADp h\u1EE3p c\xE1c b\u1ED9 ph\u1EADn c\xF3 quan h\u1EC7 ph\u1EE5 thu\u1ED9c l\u1EABn nhau v\xE0 t\u01B0\u01A1ng t\xE1c v\u1EDBi m\xF4i tr\u01B0\u1EDDng g\u1ECDi l\xE0 tr\u01B0\u1EDDng ph\xE1i g\xEC?", a: "Tr\u01B0\u1EDDng ph\xE1i h\u1EC7 th\u1ED1ng" },
+      { subject: "Ch\u01B0\u01A1ng 4", kdZone: "MATH_IT", vdZone: "KHTN", q: "C\xE2y quy\u1EBFt \u0111\u1ECBnh (Decision Tree) l\xE0 c\xF4ng c\u1EE5 \u0111\u1ECBnh l\u01B0\u1EE3ng th\u01B0\u1EDDng d\xF9ng khi ra quy\u1EBFt \u0111\u1ECBnh trong \u0111i\u1EC1u ki\u1EC7n n\xE0o?", a: "\u0110i\u1EC1u ki\u1EC7n r\u1EE7i ro" },
+      { subject: "Ch\u01B0\u01A1ng 5", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "Trong ti\xEAu chu\u1EA9n SMART, ch\u1EEF T cu\u1ED1i c\xF9ng c\xF3 ngh\u0129a l\xE0 g\xEC?", a: "Time-bound" },
+      { subject: "Ch\u01B0\u01A1ng 6", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "C\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c truy\u1EC1n th\u1ED1ng \u0111\u01A1n gi\u1EA3n nh\u1EA5t, m\u1EC7nh l\u1EC7nh \u0111i th\u1EB3ng t\u1EEB tr\xEAn xu\u1ED1ng d\u01B0\u1EDBi g\u1ECDi l\xE0 c\u01A1 c\u1EA5u g\xEC?", a: "C\u01A1 c\u1EA5u tr\u1EF1c tuy\u1EBFn" },
+      { subject: "Ch\u01B0\u01A1ng 7", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Theo thuy\u1EBFt c\xF4ng b\u1EB1ng c\u1EE7a J. Stacy Adams, nh\xE2n vi\xEAn so s\xE1nh t\u1EF7 l\u1EC7 gi\u1EEFa k\u1EBFt qu\u1EA3 nh\u1EADn \u0111\u01B0\u1EE3c v\xE0 y\u1EBFu t\u1ED1 g\xEC c\u1EE7a b\u1EA3n th\xE2n v\u1EDBi ng\u01B0\u1EDDi kh\xE1c?", a: "\u0110\xF3ng g\xF3p" },
+      { subject: "Ch\u01B0\u01A1ng 8", kdZone: "MATH_IT", vdZone: "KHTN", q: "Nguy\xEAn t\u1EAFc ki\u1EC3m so\xE1t \u0111\xF2i h\u1ECFi t\u1EADp trung v\xE0o nh\u1EEFng sai l\u1EC7ch tr\u1ECDng y\u1EBFu v\u01B0\u1EE3t ngo\xE0i ph\u1EA1m vi cho ph\xE9p g\u1ECDi l\xE0 qu\u1EA3n l\xFD theo nguy\xEAn t\u1EAFc n\xE0o?", a: "Qu\u1EA3n l\xFD theo ngo\u1EA1i l\u1EC7" },
+      { subject: "B\u1ED5 sung", kdZone: "FOREIGN_LANG", vdZone: "HBC", q: "M\xF4 h\xECnh \u0111\xE1nh gi\xE1 n\u0103ng l\u1EF1c doanh nghi\u1EC7p qua 4 ch\u1EEF c\xE1i V-R-I-O d\xF9ng \u0111\u1EC3 ph\xE2n t\xEDch l\u1EE3i th\u1EBF c\u1EA1nh tranh b\u1EC1n v\u1EEFng, ch\u1EEF V l\xE0 vi\u1EBFt t\u1EAFt c\u1EE7a t\u1EEB n\xE0o?", a: "Value" },
+      { subject: "Ch\u01B0\u01A1ng 5", kdZone: "SOCIAL_SCI", vdZone: "KHXH", q: "Tuy\xEAn b\u1ED1 ng\u1EAFn g\u1ECDn tr\u1EA3 l\u1EDDi c\xE2u h\u1ECFi 'T\u1ED5 ch\u1EE9c t\u1ED3n t\u1EA1i \u0111\u1EC3 l\xE0m g\xEC v\xE0 ph\u1EE5c v\u1EE5 ai?' g\u1ECDi l\xE0 g\xEC?", a: "S\u1EE9 m\u1EC7nh" }
+    ]
+  },
+  vcnv: {
+    mysteryImage: "/olympia/presets/quan_ly_hoc/vcnv_mystery.png",
+    answer: "QU\u1EA2N TR\u1ECA",
+    rows: [
+      {
+        hint: "Ch\u1EE9c n\u0103ng \u0111\u1EA7u ti\xEAn c\u1EE7a qu\u1EA3n l\xFD h\u1ECDc: x\xE1c \u0111\u1ECBnh m\u1EE5c ti\xEAu v\xE0 x\xE2y d\u1EF1ng k\u1EBF ho\u1EA1ch h\xE0nh \u0111\u1ED9ng.",
+        answer: "HO\u1EA0CH \u0110\u1ECANH",
+        letterCount: 9,
+        explanation: "Ho\u1EA1ch \u0111\u1ECBnh \u0111\u1ECBnh h\u01B0\u1EDBng m\u1EE5c ti\xEAu v\xE0 ph\u01B0\u01A1ng th\u1EE9c th\u1EF1c hi\u1EC7n cho to\xE0n t\u1ED5 ch\u1EE9c."
+      },
+      {
+        hint: "Ch\u1EE9c n\u0103ng thi\u1EBFt k\u1EBF c\u01A1 c\u1EA5u b\u1ED9 m\xE1y, ph\xE2n c\xF4ng nhi\u1EC7m v\u1EE5 v\xE0 ph\xE2n quy\u1EC1n trong doanh nghi\u1EC7p.",
+        answer: "T\u1ED4 CH\u1EE8C",
+        letterCount: 6,
+        explanation: "Ch\u1EE9c n\u0103ng T\u1ED5 ch\u1EE9c \u0111\u1EA3m b\u1EA3o ngu\u1ED3n l\u1EF1c v\xE0 c\u01A1 c\u1EA5u ph\xF9 h\u1EE3p \u0111\u1EC3 tri\u1EC3n khai k\u1EBF ho\u1EA1ch."
+      },
+      {
+        hint: "Ch\u1EE9c n\u0103ng t\u1EA1o \u0111\u1ED9ng l\u1EF1c, d\u1EABn d\u1EAFt, truy\u1EC1n c\u1EA3m h\u1EE9ng v\xE0 \u0111i\u1EC1u ph\u1ED1i h\xE0nh vi con ng\u01B0\u1EDDi.",
+        answer: "L\xC3NH \u0110\u1EA0O",
+        letterCount: 7,
+        explanation: "Ch\u1EE9c n\u0103ng L\xE3nh \u0111\u1EA1o g\u1EAFn k\u1EBFt v\xE0 th\xFAc \u0111\u1EA9y nh\xE2n vi\xEAn h\u01B0\u1EDBng t\u1EDBi m\u1EE5c ti\xEAu chung."
+      },
+      {
+        hint: "Ch\u1EE9c n\u0103ng cu\u1ED1i c\xF9ng trong chu tr\xECnh qu\u1EA3n l\xFD: \u0111o l\u01B0\u1EDDng k\u1EBFt qu\u1EA3, so s\xE1nh chu\u1EA9n v\xE0 \u0111i\u1EC1u ch\u1EC9nh sai l\u1EC7ch.",
+        answer: "KI\u1EC2M SO\xC1T",
+        letterCount: 8,
+        explanation: "Ki\u1EC3m so\xE1t kh\xE9p k\xEDn chu tr\xECnh qu\u1EA3n l\xFD v\xE0 t\u1EA1o c\u01A1 s\u1EDF cho v\xF2ng ho\u1EA1ch \u0111\u1ECBnh ti\u1EBFp theo."
+      }
+    ],
+    centerQuestion: {
+      subject: "Qu\u1EA3n l\xFD h\u1ECDc",
+      q: "Thu\u1EADt ng\u1EEF g\u1ED3m 7 ch\u1EEF c\xE1i ch\u1EC9 qu\xE1 tr\xECnh ho\u1EA1ch \u0111\u1ECBnh, t\u1ED5 ch\u1EE9c, l\xE3nh \u0111\u1EA1o v\xE0 ki\u1EC3m so\xE1t c\xE1c ngu\u1ED3n l\u1EF1c nh\u1EB1m \u0111\u1EA1t m\u1EE5c ti\xEAu c\u1EE7a t\u1ED5 ch\u1EE9c l\xE0 g\xEC?",
+      a: "QU\u1EA2N TR\u1ECA"
+    }
+  },
+  tangToc: [
+    {
+      type: "image",
+      category: "iq",
+      duration: 20,
+      media: "/olympia/presets/quan_ly_hoc/tt_q1.png",
+      answerImage: "/olympia/presets/quan_ly_hoc/tt_q1_ans.png",
+      q: "Quan s\xE1t ma tr\u1EADn t\u1EF7 tr\u1ECDng 3 nh\xF3m k\u1EF9 n\u0103ng qu\u1EA3n tr\u1ECB theo Robert Katz v\xE0 \u0111i\u1EC1n gi\xE1 tr\u1ECB c\xF2n thi\u1EBFu \u1EDF d\u1EA5u '?'",
+      answer: "15%",
+      acceptedAnswers: ["15%", "15"],
+      explanation: "T\u1ED5ng t\u1EF7 tr\u1ECDng 3 nh\xF3m k\u1EF9 n\u0103ng \u1EDF m\u1ED7i c\u1EA5p b\u1EB1ng 100%: 100% - 50% - 35% = 15%."
+    },
+    {
+      type: "image",
+      category: "data",
+      duration: 30,
+      media: "/olympia/presets/quan_ly_hoc/tt_q2.png",
+      answerImage: "/olympia/presets/quan_ly_hoc/tt_q2_ans.png",
+      q: "D\u1EF1a v\xE0o 4 d\u1EEF ki\u1EC7n l\u1ECBch s\u1EED qu\u1EA3n tr\u1ECB tr\xEAn m\xE0n h\xECnh, h\xE3y cho bi\u1EBFt t\xEAn nh\xE0 qu\u1EA3n tr\u1ECB kinh \u0111i\u1EC3n n\xE0y l\xE0 ai?",
+      answer: "FREDERICK TAYLOR",
+      acceptedAnswers: ["TAYLOR", "FREDERICK TAYLOR", "F. TAYLOR", "FREDERICK WINSLOW TAYLOR"],
+      explanation: "Frederick Winslow Taylor (1856\u20131915) l\xE0 cha \u0111\u1EBB c\u1EE7a tr\u01B0\u1EDDng ph\xE1i Qu\u1EA3n tr\u1ECB khoa h\u1ECDc."
+    },
+    {
+      type: "image",
+      category: "arrange",
+      duration: 30,
+      media: "/olympia/presets/quan_ly_hoc/tt_q3.png",
+      answerImage: "/olympia/presets/quan_ly_hoc/tt_q3_ans.png",
+      q: "H\xE3y s\u1EAFp x\u1EBFp 6 b\u01B0\u1EDBc c\u1EE7a quy tr\xECnh Ra quy\u1EBFt \u0111\u1ECBnh qu\u1EA3n l\xFD (Ch\u01B0\u01A1ng 4 Qlh-250) theo \u0111\xFAng th\u1EE9 t\u1EF1 (nh\u1EADp d\xE3y 6 ch\u1EEF s\u1ED1).",
+      answer: "241653",
+      acceptedAnswers: ["241653", "2-4-1-6-5-3", "2 4 1 6 5 3"],
+      explanation: "Th\u1EE9 t\u1EF1 \u0111\xFAng: (2) X\xE1c \u0111\u1ECBnh v\u1EA5n \u0111\u1EC1 -> (4) Ti\xEAu chu\u1EA9n \u0111\xE1nh gi\xE1 -> (1) X\xE2y d\u1EF1ng ph\u01B0\u01A1ng \xE1n -> (6) \u0110\xE1nh gi\xE1 ph\u01B0\u01A1ng \xE1n -> (5) L\u1EF1a ch\u1ECDn ph\u01B0\u01A1ng \xE1n -> (3) Th\u1EF1c hi\u1EC7n & ki\u1EC3m tra."
+    },
+    {
+      type: "video",
+      category: "data",
+      duration: 40,
+      media: "/olympia/presets/quan_ly_hoc/tt_q4_40s.mp4",
+      q: "Xem video d\u1EEF ki\u1EC7n m\u1EDF d\u1EA7n (40s) v\xE0 cho bi\u1EBFt \u0111\xE2y l\xE0 c\xF4ng c\u1EE5 ph\xE2n t\xEDch chi\u1EBFn l\u01B0\u1EE3c n\xE0o?",
+      answer: "SWOT",
+      acceptedAnswers: ["SWOT", "MA TRAN SWOT"],
+      explanation: "Ma tr\u1EADn SWOT (Strengths - Weaknesses - Opportunities - Threats) d\xF9ng trong ch\u1EE9c n\u0103ng Ho\u1EA1ch \u0111\u1ECBnh."
+    }
+  ],
+  tangTocBackup: [
+    {
+      type: "video",
+      category: "data",
+      duration: 30,
+      media: "/olympia/presets/quan_ly_hoc/tt_q4_30s.mp4",
+      q: "Xem video d\u1EEF ki\u1EC7n m\u1EDF d\u1EA7n (b\u1EA3n 30s) v\xE0 cho bi\u1EBFt \u0111\xE2y l\xE0 c\xF4ng c\u1EE5 ph\xE2n t\xEDch chi\u1EBFn l\u01B0\u1EE3c n\xE0o?",
+      answer: "SWOT",
+      acceptedAnswers: ["SWOT", "MA TRAN SWOT"],
+      explanation: "B\u1EA3n 30s cho lu\u1EADt O13\u2013O21: Ma tr\u1EADn SWOT."
+    }
+  ],
+  veDich: {
+    "10": [
+      { subject: "Ch\u01B0\u01A1ng 1", vdZone: "KHXH", q: "Trong 3 y\u1EBFu t\u1ED1 c\u1EA5u th\xE0nh t\u1ED5 ch\u1EE9c (M\u1EE5c ti\xEAu chung, T\u1EADp h\u1EE3p nhi\u1EC1u ng\u01B0\u1EDDi v\xE0 y\u1EBFu t\u1ED1 th\u1EE9 ba), y\u1EBFu t\u1ED1 th\u1EE9 ba l\xE0 g\xEC?", a: "C\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c" },
+      { subject: "Ch\u01B0\u01A1ng 2", vdZone: "HBC", q: "Nh\xE0 qu\u1EA3n l\xFD l\xE0m c\xF4ng vi\u1EC7c gi\xE1m s\xE1t tr\u1EF1c ti\u1EBFp c\xF4ng nh\xE2n t\u1EA1i ph\xE2n x\u01B0\u1EDFng ho\u1EB7c nh\xE2n vi\xEAn b\xE1n h\xE0ng thu\u1ED9c c\u1EA5p qu\u1EA3n l\xFD n\xE0o?", a: "C\u1EA5p c\u01A1 s\u1EDF" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "KHTN", q: "Theo quy t\u1EAFc SMART, ch\u1EEF R vi\u1EBFt t\u1EAFt c\u1EE7a t\u1EEB ti\u1EBFng Anh n\xE0o?", a: "Realistic" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "Vi\u1EC7c m\u1EDF r\u1ED9ng quy\u1EC1n ra quy\u1EBFt \u0111\u1ECBnh cho c\xE1c c\u1EA5p qu\u1EA3n l\xFD th\u1EA5p h\u01A1n trong t\u1ED5 ch\u1EE9c g\u1ECDi l\xE0 xu h\u01B0\u1EDBng g\xEC?", a: "Ph\xE2n quy\u1EC1n" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "HBC", q: "B\u1EADc nhu c\u1EA7u th\u1EE9 hai trong th\xE1p Maslow n\u1EB1m ngay tr\xEAn nhu c\u1EA7u sinh l\xFD l\xE0 nhu c\u1EA7u g\xEC?", a: "An to\xE0n" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "Ho\u1EA1t \u0111\u1ED9ng ki\u1EC3m so\xE1t di\u1EC5n ra \u1EDF giai \u0111o\u1EA1n k\u1EBFt th\xFAc chu tr\xECnh s\u1EA3n xu\u1EA5t kinh doanh g\u1ECDi l\xE0 ki\u1EC3m so\xE1t g\xEC?", a: "Ki\u1EC3m so\xE1t \u0111\u1EA7u ra" },
+      { subject: "Ch\u01B0\u01A1ng 1", vdZone: "KHXH", q: "Theo quan \u0111i\u1EC3m h\u1EC7 th\u1ED1ng, m\u1ED9t t\u1ED5 ch\u1EE9c ti\u1EBFp nh\u1EADn c\xE1c y\u1EBFu t\u1ED1 \u0111\u1EA7u v\xE0o t\u1EEB m\xF4i tr\u01B0\u1EDDng b\xEAn ngo\xE0i v\xE0 chuy\u1EC3n h\xF3a th\xE0nh s\u1EA3n ph\u1EA9m ho\u1EB7c d\u1ECBch v\u1EE5 g\u1ECDi l\xE0 y\u1EBFu t\u1ED1 g\xEC?", a: "\u0110\u1EA7u ra" },
+      { subject: "Ch\u01B0\u01A1ng 2", vdZone: "HBC", q: "C\xE1c tr\u01B0\u1EDFng ph\xF2ng chuy\xEAn m\xF4n, qu\u1EA3n \u0111\u1ED1c ph\xE2n x\u01B0\u1EDFng ho\u1EB7c tr\u01B0\u1EDFng chi nh\xE1nh th\u01B0\u1EDDng thu\u1ED9c c\u1EA5p qu\u1EA3n l\xFD n\xE0o?", a: "C\u1EA5p trung" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "Tr\u01B0\u1EDDng ph\xE1i qu\u1EA3n tr\u1ECB \u0111\u1ECBnh l\u01B0\u1EE3ng \u1EE9ng d\u1EE5ng to\xE1n h\u1ECDc v\xE0 th\u1ED1ng k\xEA v\xE0o ra quy\u1EBFt \u0111\u1ECBnh c\xF2n \u0111\u01B0\u1EE3c g\u1ECDi l\xE0 khoa h\u1ECDc g\xEC?", a: "Khoa h\u1ECDc qu\u1EA3n l\xFD" },
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "Quy\u1EBFt \u0111\u1ECBnh qu\u1EA3n l\xFD \u0111\u01B0\u1EE3c ban h\xE0nh d\u01B0\u1EDBi d\u1EA1ng v\u0103n b\u1EA3n quy ph\u1EA1m ho\u1EB7c v\u0103n b\u1EA3n h\xE0nh ch\xEDnh ch\xEDnh th\u1EE9c g\u1ECDi l\xE0 quy\u1EBFt \u0111\u1ECBnh g\xEC?", a: "Quy\u1EBFt \u0111\u1ECBnh b\u1EB1ng v\u0103n b\u1EA3n" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "HBC", q: "H\xECnh \u1EA3nh l\xFD t\u01B0\u1EDFng v\u1EC1 t\u01B0\u01A1ng lai l\xE2u d\xE0i m\xE0 t\u1ED5 ch\u1EE9c mong mu\u1ED1n v\u01B0\u01A1n t\u1EDBi g\u1ECDi l\xE0 g\xEC?", a: "T\u1EA7m nh\xECn" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "S\u01A1 \u0111\u1ED3 bi\u1EC3u di\u1EC5n c\xE1c m\u1ED1i quan h\u1EC7 b\xE1o c\xE1o v\xE0 c\u01A1 c\u1EA5u b\u1ED9 ph\u1EADn trong t\u1ED5 ch\u1EE9c g\u1ECDi l\xE0 g\xEC?", a: "S\u01A1 \u0111\u1ED3 t\u1ED5 ch\u1EE9c" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "HBC", q: "Phong c\xE1ch l\xE3nh \u0111\u1EA1o trong \u0111\xF3 ng\u01B0\u1EDDi \u0111\u1EE9ng \u0111\u1EA7u t\u1EF1 m\xECnh ra m\u1ECDi quy\u1EBFt \u0111\u1ECBnh v\xE0 \u0111\xF2i h\u1ECFi c\u1EA5p d\u01B0\u1EDBi ph\u1EE5c t\xF9ng tuy\u1EC7t \u0111\u1ED1i l\xE0 phong c\xE1ch g\xEC?", a: "\u0110\u1ED9c \u0111o\xE1n" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "Vi\u1EC7c thi\u1EBFt l\u1EADp c\xE1c ch\u1EC9 ti\xEAu \u0111\u1ECBnh l\u01B0\u1EE3ng nh\u01B0 doanh s\u1ED1 10 t\u1EF7 \u0111\u1ED3ng/th\xE1ng \u0111\u1EC3 l\xE0m th\u01B0\u1EDBc \u0111o ki\u1EC3m so\xE1t g\u1ECDi l\xE0 ti\xEAu chu\u1EA9n g\xEC?", a: "Ti\xEAu chu\u1EA9n \u0111\u1ECBnh l\u01B0\u1EE3ng" },
+      { subject: "Ch\u01B0\u01A1ng 1", vdZone: "KHXH", q: "Qu\u1EA3n l\xFD v\u1EEBa mang t\xEDnh khoa h\u1ECDc v\u1EEBa mang t\xEDnh ch\u1EA5t g\xEC do ph\u1EE5 thu\u1ED9c v\xE0o kinh nghi\u1EC7m, s\u1EF1 linh ho\u1EA1t v\xE0 nh\u1EA1y b\xE9n c\u1EE7a nh\xE0 qu\u1EA3n l\xFD?", a: "T\xEDnh ngh\u1EC7 thu\u1EADt" },
+      { subject: "Ch\u01B0\u01A1ng 2", vdZone: "HBC", q: "Theo Henry Mintzberg, vai tr\xF2 Ng\u01B0\u1EDDi \u0111\u1EA1i di\u1EC7n (Figurehead) thu\u1ED9c nh\xF3m vai tr\xF2 l\u1EDBn n\xE0o?", a: "Li\xEAn k\u1EBFt con ng\u01B0\u1EDDi" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "T\xE1c gi\u1EA3 c\u1EE7a thuy\u1EBFt 14 nguy\xEAn t\u1EAFc qu\u1EA3n tr\u1ECB chung thu\u1ED9c tr\u01B0\u1EDDng ph\xE1i Qu\u1EA3n tr\u1ECB h\xE0nh ch\xEDnh l\xE0 ai?", a: "Henri Fayol" },
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "\u0110i\u1EC1u ki\u1EC7n ra quy\u1EBFt \u0111\u1ECBnh l\xFD t\u01B0\u1EDFng khi nh\xE0 qu\u1EA3n l\xFD c\xF3 \u0111\u1EA7y \u0111\u1EE7 th\xF4ng tin v\xE0 bi\u1EBFt ch\u1EAFc ch\u1EAFn k\u1EBFt qu\u1EA3 c\u1EE7a t\u1EEBng ph\u01B0\u01A1ng \xE1n l\xE0 \u0111i\u1EC1u ki\u1EC7n g\xEC?", a: "\u0110i\u1EC1u ki\u1EC7n ch\u1EAFc ch\u1EAFn" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "HBC", q: "K\u1EBF ho\u1EA1ch ng\u1EAFn h\u1EA1n d\u01B0\u1EDBi 1 n\u0103m c\u1EE5 th\u1EC3 h\xF3a c\xE1ch th\u1EE9c tri\u1EC3n khai t\u1EEBng b\u1ED9 ph\u1EADn g\u1ECDi l\xE0 k\u1EBF ho\u1EA1ch g\xEC?", a: "K\u1EBF ho\u1EA1ch t\xE1c nghi\u1EC7p" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "Qu\xE1 tr\xECnh chia nh\u1ECF c\xF4ng vi\u1EC7c t\u1ED5ng th\u1EC3 th\xE0nh c\xE1c nhi\u1EC7m v\u1EE5 chuy\xEAn m\xF4n c\u1EE5 th\u1EC3 cho t\u1EEBng c\xE1 nh\xE2n \u0111\u1EA3m nh\u1EADn g\u1ECDi l\xE0 g\xEC?", a: "Chuy\xEAn m\xF4n h\xF3a" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "HBC", q: "Phong c\xE1ch l\xE3nh \u0111\u1EA1o giao quy\u1EC1n t\u1EF1 quy\u1EBFt r\u1ED9ng r\xE3i cho nh\xE2n vi\xEAn v\xE0 \xEDt can thi\u1EC7p tr\u1EF1c ti\u1EBFp v\xE0o qu\xE1 tr\xECnh th\u1EF1c hi\u1EC7n g\u1ECDi l\xE0 phong c\xE1ch g\xEC?", a: "T\u1EF1 do" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "Ki\u1EC3m so\xE1t t\xE0i ch\xEDnh th\xF4ng qua b\xE1o c\xE1o k\u1EBFt qu\u1EA3 kinh doanh v\xE0 b\u1EA3ng c\xE2n \u0111\u1ED1i k\u1EBF to\xE1n thu\u1ED9c lo\u1EA1i ki\u1EC3m so\xE1t n\xE0o?", a: "Ki\u1EC3m so\xE1t t\xE0i ch\xEDnh" },
+      { subject: "B\u1ED5 sung", vdZone: "HBC", q: "H\u1EC7 th\u1ED1ng gi\xE1 tr\u1ECB, ni\u1EC1m tin v\xE0 chu\u1EA9n m\u1EF1c chung chi ph\u1ED1i h\xE0nh vi c\u1EE7a c\xE1c th\xE0nh vi\xEAn trong doanh nghi\u1EC7p g\u1ECDi l\xE0 g\xEC?", a: "V\u0103n h\xF3a doanh nghi\u1EC7p" },
+      { subject: "B\u1ED5 sung", vdZone: "KHXH", q: "Thu\u1EADt ng\u1EEF ti\u1EBFng Anh ch\u1EC9 tr\xE1ch nhi\u1EC7m \u0111\u1EA1o \u0111\u1EE9c c\u1EE7a doanh nghi\u1EC7p \u0111\u1ED1i v\u1EDBi c\u1ED9ng \u0111\u1ED3ng v\xE0 m\xF4i tr\u01B0\u1EDDng vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "CSR" },
+      { subject: "Ch\u01B0\u01A1ng 1", vdZone: "KHXH", q: "Trong c\xE1c y\u1EBFu t\u1ED1 c\u1EA5u th\xE0nh m\xF4i tr\u01B0\u1EDDng b\xEAn trong c\u1EE7a doanh nghi\u1EC7p, y\u1EBFu t\u1ED1 n\xE0o li\xEAn quan tr\u1EF1c ti\u1EBFp \u0111\u1EBFn tr\xECnh \u0111\u1ED9 tay ngh\u1EC1 v\xE0 tinh th\u1EA7n c\u1EE7a nh\xE2n vi\xEAn?", a: "Ngu\u1ED3n nh\xE2n l\u1EF1c" },
+      { subject: "Ch\u01B0\u01A1ng 2", vdZone: "HBC", q: "Theo Henry Mintzberg, vai tr\xF2 Ng\u01B0\u1EDDi \u0111\xE0m ph\xE1n (Negotiator) thu\u1ED9c nh\xF3m vai tr\xF2 n\xE0o trong ba nh\xF3m vai tr\xF2 qu\u1EA3n l\xFD?", a: "Vai tr\xF2 quy\u1EBFt \u0111\u1ECBnh" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "Tr\u01B0\u1EDDng ph\xE1i qu\u1EA3n tr\u1ECB n\xE0o xem tr\u1ECDng c\xE1c quy t\u1EAFc, th\u1EE7 t\u1EE5c ch\xEDnh th\u1EE9c v\xE0 h\u1EC7 th\u1ED1ng th\u1EE9 b\u1EADc r\xF5 r\xE0ng trong b\u1ED9 m\xE1y h\xE0nh ch\xEDnh?", a: "Qu\u1EA3n tr\u1ECB h\xE0nh ch\xEDnh" },
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "Quy\u1EBFt \u0111\u1ECBnh \u0111\u01B0\u1EE3c \u0111\u01B0a ra nhanh ch\xF3ng d\u1EF1a tr\xEAn kinh nghi\u1EC7m t\xEDch l\u0169y v\xE0 c\u1EA3m nh\u1EADn ngh\u1EC1 nghi\u1EC7p c\u1EE7a nh\xE0 qu\u1EA3n l\xFD g\u1ECDi l\xE0 ra quy\u1EBFt \u0111\u1ECBnh theo g\xEC?", a: "Tr\u1EF1c gi\xE1c" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "HBC", q: "Trong ti\xEAu chu\u1EA9n SMART, ch\u1EEF A vi\u1EBFt t\u1EAFt c\u1EE7a t\u1EEB ti\u1EBFng Anh n\xE0o?", a: "Achievable" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "M\u1ED1i quan h\u1EC7 b\xE1o c\xE1o theo \u0111\u01B0\u1EDDng th\u1EB3ng t\u1EEB c\u1EA5p tr\xEAn cao nh\u1EA5t xu\u1ED1ng c\u1EA5p d\u01B0\u1EDBi th\u1EA5p nh\u1EA5t trong t\u1ED5 ch\u1EE9c g\u1ECDi l\xE0 tuy\u1EBFn g\xEC?", a: "Tuy\u1EBFn quy\u1EC1n h\u1EA1n" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "HBC", q: "Trong th\xE1p nhu c\u1EA7u Maslow, nhu c\u1EA7u \u0111\u01B0\u1EE3c t\xF4n tr\u1ECDng v\xE0 ghi nh\u1EADn \u0111\u1ECBa v\u1ECB n\u1EB1m \u1EDF b\u1EADc th\u1EE9 m\u1EA5y t\u1EEB d\u01B0\u1EDBi l\xEAn?", a: "B\u1EADc 4" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "Ki\u1EC3m so\xE1t ch\u1EA5t l\u01B0\u1EE3ng th\xF4ng qua vi\u1EC7c ki\u1EC3m tra x\xE1c su\u1EA5t m\u1ED9t l\xF4 h\xE0ng m\u1EABu thay v\xEC ki\u1EC3m tra 100% s\u1EA3n ph\u1EA9m g\u1ECDi l\xE0 ki\u1EC3m so\xE1t theo ph\u01B0\u01A1ng ph\xE1p g\xEC?", a: "Ch\u1ECDn m\u1EABu ki\u1EC3m tra" }
+    ],
+    "20": [
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "Theo thuy\u1EBFt Y c\u1EE7a Douglas McGregor, nh\xE0 qu\u1EA3n l\xFD gi\u1EA3 \u0111\u1ECBnh ng\u01B0\u1EDDi lao \u0111\u1ED9ng c\xF3 th\xE1i \u0111\u1ED9 nh\u01B0 th\u1EBF n\xE0o \u0111\u1ED1i v\u1EDBi c\xF4ng vi\u1EC7c?", a: "Y\xEAu th\xEDch v\xE0 ch\u1EE7 \u0111\u1ED9ng l\xE0m vi\u1EC7c" },
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "M\xF4i tr\u01B0\u1EDDng ra quy\u1EBFt \u0111\u1ECBnh m\xE0 ng\u01B0\u1EDDi ra quy\u1EBFt \u0111\u1ECBnh ch\u1EC9 c\xF3 m\u1ED9t ph\u1EA7n th\xF4ng tin v\xE0 kh\xF4ng bi\u1EBFt x\xE1c su\u1EA5t x\u1EA3y ra c\u1EE7a c\xE1c k\u1EBFt qu\u1EA3 g\u1ECDi l\xE0 \u0111i\u1EC1u ki\u1EC7n g\xEC?", a: "\u0110i\u1EC1u ki\u1EC7n b\u1EA5t \u0111\u1ECBnh" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "HBC", q: "Trong ma tr\u1EADn SWOT, chi\u1EBFn l\u01B0\u1EE3c k\u1EBFt h\u1EE3p \u0110i\u1EC3m m\u1EA1nh b\xEAn trong (S) \u0111\u1EC3 t\u1EADn d\u1EE5ng C\u01A1 h\u1ED9i b\xEAn ngo\xE0i (O) g\u1ECDi l\xE0 chi\u1EBFn l\u01B0\u1EE3c g\xEC?", a: "Chi\u1EBFn l\u01B0\u1EE3c SO" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "Nh\u01B0\u1EE3c \u0111i\u1EC3m l\u1EDBn nh\u1EA5t c\u1EE7a c\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c ch\u1EE9c n\u0103ng l\xE0 c\xF3 th\u1EC3 d\u1EABn \u0111\u1EBFn hi\u1EC7n t\u01B0\u1EE3ng g\xEC gi\u1EEFa c\xE1c ph\xF2ng ban chuy\xEAn m\xF4n?", a: "C\u1EE5c b\u1ED9 ch\u1EE9c n\u0103ng" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "HBC", q: "Trong m\xF4 h\xECnh phong c\xE1ch l\xE3nh \u0111\u1EA1o theo t\xECnh hu\u1ED1ng c\u1EE7a Hersey v\xE0 Blanchard, nh\xE0 l\xE3nh \u0111\u1EA1o \u0111i\u1EC1u ch\u1EC9nh phong c\xE1ch d\u1EF1a tr\xEAn y\u1EBFu t\u1ED1 n\xE0o c\u1EE7a nh\xE2n vi\xEAn?", a: "M\u1EE9c \u0111\u1ED9 tr\u01B0\u1EDFng th\xE0nh" },
+      { subject: "B\u1ED5 sung", vdZone: "KHTN", q: "Trong qu\u1EA3n tr\u1ECB tinh g\u1ECDn (Lean Management), thu\u1EADt ng\u1EEF ti\u1EBFng Nh\u1EADt ch\u1EC9 s\u1EF1 l\xE3ng ph\xED kh\xF4ng t\u1EA1o ra gi\xE1 tr\u1ECB cho kh\xE1ch h\xE0ng l\xE0 g\xEC?", a: "Muda" },
+      { subject: "Ch\u01B0\u01A1ng 1", vdZone: "KHXH", q: "M\u1ED9t doanh nghi\u1EC7p \u0111\u1EA1t \u0111\u01B0\u1EE3c m\u1EE5c ti\xEAu doanh thu \u0111\u1EC1 ra nh\u01B0ng ti\xEAu t\u1ED1n chi ph\xED v\u01B0\u1EE3t m\u1EE9c g\u1EA5p \u0111\xF4i ng\xE2n s\xE1ch th\xEC \u0111\u01B0\u1EE3c \u0111\xE1nh gi\xE1 l\xE0 c\xF3 hi\u1EC7u l\u1EF1c nh\u01B0ng thi\u1EBFu y\u1EBFu t\u1ED1 g\xEC?", a: "Hi\u1EC7u qu\u1EA3" },
+      { subject: "Ch\u01B0\u01A1ng 2", vdZone: "HBC", q: "Theo m\xF4 h\xECnh 3 nh\xF3m k\u1EF9 n\u0103ng c\u1EE7a Robert Katz, k\u1EF9 n\u0103ng n\xE0o t\u0103ng d\u1EA7n t\u1EF7 tr\u1ECDng t\u1EA7m quan tr\u1ECDng khi nh\xE0 qu\u1EA3n l\xFD th\u0103ng ti\u1EBFn t\u1EEB c\u1EA5p c\u01A1 s\u1EDF l\xEAn c\u1EA5p cao?", a: "K\u1EF9 n\u0103ng t\u01B0 duy" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "K\u1EBFt lu\u1EADn c\u1ED1t l\xF5i c\u1EE7a th\xED nghi\u1EC7m Hawthorne do Elton Mayo th\u1EF1c hi\u1EC7n cho th\u1EA5y n\u0103ng su\u1EA5t lao \u0111\u1ED9ng ch\u1ECBu \u1EA3nh h\u01B0\u1EDFng m\u1EA1nh m\u1EBD b\u1EDFi y\u1EBFu t\u1ED1 n\xE0o?", a: "T\xE2m l\xFD v\xE0 quan h\u1EC7 x\xE3 h\u1ED9i" },
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "Khi \xE1p d\u1EE5ng ph\u01B0\u01A1ng ph\xE1p Brainstorming (N\xE3o c\xF4ng) trong ra quy\u1EBFt \u0111\u1ECBnh nh\xF3m, nguy\xEAn t\u1EAFc quan tr\u1ECDng nh\u1EA5t trong giai \u0111o\u1EA1n ph\xE1t bi\u1EC3u \xFD t\u01B0\u1EDFng l\xE0 g\xEC?", a: "Kh\xF4ng ph\xEA ph\xE1n ch\u1EC9 tr\xEDch" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "HBC", q: "Trong ma tr\u1EADn SWOT, chi\u1EBFn l\u01B0\u1EE3c kh\u1EAFc ph\u1EE5c \u0110i\u1EC3m y\u1EBFu (W) \u0111\u1EC3 n\xE9 tr\xE1nh Nguy c\u01A1 t\u1EEB m\xF4i tr\u01B0\u1EDDng b\xEAn ngo\xE0i (T) g\u1ECDi l\xE0 chi\u1EBFn l\u01B0\u1EE3c g\xEC?", a: "Chi\u1EBFn l\u01B0\u1EE3c WT" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "M\xF4 h\xECnh c\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c chia b\u1ED9 ph\u1EADn theo mi\u1EC1n B\u1EAFc, mi\u1EC1n Trung, mi\u1EC1n Nam g\u1ECDi l\xE0 chuy\xEAn m\xF4n h\xF3a theo ti\xEAu ch\xED n\xE0o?", a: "Theo \u0111\u1ECBa l\xFD" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "HBC", q: "Trong th\xE1p nhu c\u1EA7u Maslow, nhu c\u1EA7u k\u1EBFt b\u1EA1n, gia nh\u1EADp \u0111\u1ED9i nh\xF3m v\xE0 \u0111\u01B0\u1EE3c t\u1EADp th\u1EC3 ch\u1EA5p nh\u1EADn n\u1EB1m \u1EDF b\u1EADc th\u1EE9 m\u1EA5y?", a: "B\u1EADc 3" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "H\u1EC7 th\u1ED1ng ki\u1EC3m so\xE1t ch\u1EA5t l\u01B0\u1EE3ng s\u1EA3n ph\u1EA9m theo th\u1EDDi gian th\u1EF1c ngay tr\xEAn d\xE2y chuy\u1EC1n l\u1EAFp r\xE1p thu\u1ED9c lo\u1EA1i ki\u1EC3m so\xE1t n\xE0o?", a: "Ki\u1EC3m so\xE1t \u0111\u1ED3ng th\u1EDDi" },
+      { subject: "Ch\u01B0\u01A1ng 1", vdZone: "KHXH", q: "M\xF4i tr\u01B0\u1EDDng v\u0129 m\xF4 t\xE1c \u0111\u1ED9ng gi\xE1n ti\u1EBFp t\u1EDBi m\u1ECDi doanh nghi\u1EC7p th\u01B0\u1EDDng \u0111\u01B0\u1EE3c ph\xE2n t\xEDch qua m\xF4 h\xECnh 6 y\u1EBFu t\u1ED1 vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "PESTEL" },
+      { subject: "Ch\u01B0\u01A1ng 2", vdZone: "HBC", q: "Trong 10 vai tr\xF2 qu\u1EA3n l\xFD c\u1EE7a Mintzberg, vai tr\xF2 Ng\u01B0\u1EDDi gi\u1EA3i quy\u1EBFt xung \u0111\u1ED9t v\xE0 Ng\u01B0\u1EDDi kh\u1EDFi x\u01B0\u1EDBng \u0111\u1ED5i m\u1EDBi thu\u1ED9c nh\xF3m vai tr\xF2 n\xE0o?", a: "Vai tr\xF2 quy\u1EBFt \u0111\u1ECBnh" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "Theo thuy\u1EBFt X c\u1EE7a Douglas McGregor, nh\xE0 qu\u1EA3n l\xFD tin r\u1EB1ng b\u1EA3n ch\u1EA5t ng\u01B0\u1EDDi lao \u0111\u1ED9ng l\u01B0\u1EDDi bi\u1EBFng v\xE0 c\u1EA7n bi\u1EC7n ph\xE1p g\xEC \u0111\u1EC3 ho\xE0n th\xE0nh c\xF4ng vi\u1EC7c?", a: "Ki\u1EC3m so\xE1t v\xE0 \xE9p bu\u1ED9c" },
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "Ph\u01B0\u01A1ng ph\xE1p \u0111\u1ECBnh l\u01B0\u1EE3ng t\xEDnh to\xE1n m\u1EE9c s\u1EA3n l\u01B0\u1EE3ng m\xE0 t\u1EA1i \u0111\xF3 t\u1ED5ng doanh thu v\u1EEBa \u0111\u1EE7 b\xF9 \u0111\u1EAFp t\u1ED5ng chi ph\xED g\u1ECDi l\xE0 ph\xE2n t\xEDch g\xEC?", a: "Ph\xE2n t\xEDch \u0111i\u1EC3m h\xF2a v\u1ED1n" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "HBC", q: "Trong ph\xE2n t\xEDch m\xF4i tr\u01B0\u1EDDng vi m\xF4 (ng\xE0nh), m\xF4 h\xECnh 5 l\u1EF1c l\u01B0\u1EE3ng c\u1EA1nh tranh do h\u1ECDc gi\u1EA3 n\xE0o \u0111\u1EC1 xu\u1EA5t?", a: "Michael Porter" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "Trong c\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c tr\u1EF1c tuy\u1EBFn - tham m\u01B0u, b\u1ED9 ph\u1EADn tham m\u01B0u c\xF3 quy\u1EC1n ra m\u1EC7nh l\u1EC7nh tr\u1EF1c ti\u1EBFp cho nh\xE2n vi\xEAn tuy\u1EBFn d\u01B0\u1EDBi kh\xF4ng?", a: "Kh\xF4ng" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "HBC", q: "Theo l\u01B0\u1EDBi qu\u1EA3n tr\u1ECB c\u1EE7a Blake v\xE0 Mouton, phong c\xE1ch l\xE3nh \u0111\u1EA1o l\xFD t\u01B0\u1EDFng nh\u1EA5t (9,9) l\xE0 s\u1EF1 k\u1EBFt h\u1EE3p m\u1EE9c \u0111\u1ED9 quan t\xE2m cao t\u1EDBi c\u1EA3 hai y\u1EBFu t\u1ED1 n\xE0o?", a: "Con ng\u01B0\u1EDDi v\xE0 c\xF4ng vi\u1EC7c" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "Nguy\xEAn nh\xE2n ph\u1ED5 bi\u1EBFn khi\u1EBFn nh\xE2n vi\xEAn ph\u1EA3n kh\xE1ng h\u1EC7 th\u1ED1ng ki\u1EC3m so\xE1t c\u1EE7a t\u1ED5 ch\u1EE9c l\xE0 do ti\xEAu chu\u1EA9n \u0111\u1EB7t ra thi\u1EBFu t\xEDnh kh\u1EA3 thi ho\u1EB7c ki\u1EC3m so\xE1t qu\xE1 m\u1EE9c g\xE2y m\u1EA5t y\u1EBFu t\u1ED1 g\xEC?", a: "T\xEDnh t\u1EF1 ch\u1EE7" },
+      { subject: "B\u1ED5 sung", vdZone: "KHXH", q: "Qu\xE1 tr\xECnh chuy\u1EC3n \u0111\u1ED5i c\u01A1 c\u1EA5u, quy tr\xECnh v\xE0 v\u0103n h\xF3a doanh nghi\u1EC7p \u0111\u1EC3 th\xEDch \u1EE9ng v\u1EDBi bi\u1EBFn \u0111\u1ED9ng th\u1ECB tr\u01B0\u1EDDng g\u1ECDi l\xE0 qu\u1EA3n tr\u1ECB g\xEC?", a: "Qu\u1EA3n tr\u1ECB s\u1EF1 thay \u0111\u1ED5i" },
+      { subject: "B\u1ED5 sung", vdZone: "KHTN", q: "K\u1EF9 thu\u1EADt l\u1EADp bi\u1EC3u \u0111\u1ED3 thanh ngang theo tr\u1EE5c th\u1EDDi gian \u0111\u1EC3 l\u1EADp k\u1EBF ho\u1EA1ch v\xE0 theo d\xF5i ti\u1EBFn \u0111\u1ED9 d\u1EF1 \xE1n mang t\xEAn nh\xE0 qu\u1EA3n tr\u1ECB n\xE0o?", a: "Henry Gantt" }
+    ],
+    "30": [
+      { subject: "Ch\u01B0\u01A1ng 2", vdZone: "HBC", q: "Trong 10 vai tr\xF2 c\u1EE7a Henry Mintzberg, vai tr\xF2 Ng\u01B0\u1EDDi ph\xE2n b\u1ED5 ngu\u1ED3n l\u1EF1c v\xE0 Ng\u01B0\u1EDDi \u0111\xE0m ph\xE1n thu\u1ED9c nh\xF3m vai tr\xF2 l\u1EDBn n\xE0o?", a: "Vai tr\xF2 quy\u1EBFt \u0111\u1ECBnh" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "H\u1EA1n ch\u1EBF l\u1EDBn nh\u1EA5t c\u1EE7a c\xE1c l\xFD thuy\u1EBFt qu\u1EA3n tr\u1ECB c\u1ED5 \u0111i\u1EC3n (Taylor, Fayol, Weber) khi nh\xECn nh\u1EADn v\u1EC1 con ng\u01B0\u1EDDi lao \u0111\u1ED9ng l\xE0 g\xEC?", a: "Coi con ng\u01B0\u1EDDi nh\u01B0 c\u1ED7 m\xE1y kinh t\u1EBF" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "KHTN", q: "Trong ma tr\u1EADn BCG, khi t\u1ED1c \u0111\u1ED9 t\u0103ng tr\u01B0\u1EDFng th\u1ECB tr\u01B0\u1EDDng th\u1EA5p v\xE0 th\u1ECB ph\u1EA7n t\u01B0\u01A1ng \u0111\u1ED1i c\u1EE7a \u0111\u01A1n v\u1ECB kinh doanh c\u0169ng th\u1EA5p, \u0111\u01A1n v\u1ECB \u0111\xF3 n\u1EB1m \u1EDF \xF4 n\xE0o?", a: "Con ch\xF3" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "Nguy\xEAn t\u1EAFc trong ph\xE2n c\xF4ng lao \u0111\u1ED9ng v\xE0 t\u1ED5 ch\u1EE9c \u0111\xF2i h\u1ECFi quy\u1EC1n h\u1EA1n giao cho m\u1ED9t v\u1ECB tr\xED ph\u1EA3i t\u01B0\u01A1ng x\u1EE9ng v\u1EDBi y\u1EBFu t\u1ED1 n\xE0o?", a: "Tr\xE1ch nhi\u1EC7m" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "Trong quy tr\xECnh ki\u1EC3m so\xE1t 4 b\u01B0\u1EDBc, n\u1EBFu \u0111o l\u01B0\u1EDDng th\u1EA5y k\u1EBFt qu\u1EA3 th\u1EF1c t\u1EBF \u0111\u1EA1t chu\u1EA9n th\xEC nh\xE0 qu\u1EA3n l\xFD th\u1EF1c hi\u1EC7n b\u01B0\u1EDBc h\xE0nh \u0111\u1ED9ng n\xE0o?", a: "Duy tr\xEC hi\u1EC7n tr\u1EA1ng" },
+      { subject: "B\u1ED5 sung", vdZone: "HBC", q: "Trong m\xF4 h\xECnh 7S c\u1EE7a McKinsey, 3 y\u1EBFu t\u1ED1 'c\u1EE9ng' g\u1ED3m Chi\u1EBFn l\u01B0\u1EE3c (Strategy), C\u01A1 c\u1EA5u (Structure) v\xE0 y\u1EBFu t\u1ED1 n\xE0o?", a: "H\u1EC7 th\u1ED1ng" },
+      { subject: "Ch\u01B0\u01A1ng 1", vdZone: "KHXH", q: "Theo thuy\u1EBFt Ng\u1EABu nhi\xEAn (Contingency Approach), kh\xF4ng c\xF3 m\u1ED9t m\xF4 h\xECnh qu\u1EA3n l\xFD duy nh\u1EA5t \u0111\xFAng cho m\u1ECDi t\u1ED5 ch\u1EE9c m\xE0 c\xE1ch qu\u1EA3n l\xFD t\u1ED1t nh\u1EA5t ph\u1EE5 thu\u1ED9c v\xE0o y\u1EBFu t\u1ED1 n\xE0o?", a: "Ho\xE0n c\u1EA3nh c\u1EE5 th\u1EC3" },
+      { subject: "Ch\u01B0\u01A1ng 2", vdZone: "HBC", q: "S\u1EF1 kh\xE1c bi\u1EC7t c\u1ED1t l\xF5i gi\u1EEFa nh\xE0 l\xE3nh \u0111\u1EA1o (Leader) v\xE0 nh\xE0 qu\u1EA3n l\xFD (Manager) th\u01B0\u1EDDng \u0111\u01B0\u1EE3c kh\xE1i qu\xE1t l\xE0: qu\u1EA3n l\xFD t\u1EADp trung v\xE0o l\xE0m \u0111\xFAng c\xE1ch, c\xF2n l\xE3nh \u0111\u1EA1o t\u1EADp trung v\xE0o \u0111i\u1EC1u g\xEC?", a: "L\xE0m \u0111\xFAng vi\u1EC7c" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "Trong 14 nguy\xEAn t\u1EAFc qu\u1EA3n tr\u1ECB c\u1EE7a Henri Fayol, nguy\xEAn t\u1EAFc 'Esprit de Corps' nh\u1EA5n m\u1EA1nh y\u1EBFu t\u1ED1 g\xEC trong t\u1ED5 ch\u1EE9c?", a: "Tinh th\u1EA7n \u0111\u1ED3ng \u0111\u1ED9i" },
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "M\u1ED9t c\xF4ng ty c\xF3 \u0111\u1ECBnh ph\xED 200 tri\u1EC7u \u0111\u1ED3ng/th\xE1ng, gi\xE1 b\xE1n 100.000 \u0111\u1ED3ng/s\u1EA3n ph\u1EA9m, bi\u1EBFn ph\xED 60.000 \u0111\u1ED3ng/s\u1EA3n ph\u1EA9m. S\u1EA3n l\u01B0\u1EE3ng h\xF2a v\u1ED1n l\xE0 bao nhi\xEAu s\u1EA3n ph\u1EA9m?", a: "5.000 s\u1EA3n ph\u1EA9m" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "HBC", q: "Ba chi\u1EBFn l\u01B0\u1EE3c c\u1EA1nh tranh t\u1ED5ng qu\xE1t c\u1EE7a Michael Porter g\u1ED3m D\u1EABn \u0111\u1EA7u v\u1EC1 chi ph\xED th\u1EA5p, Kh\xE1c bi\u1EC7t h\xF3a v\xE0 chi\u1EBFn l\u01B0\u1EE3c n\xE0o?", a: "T\u1EADp trung" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "Trong c\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c ma tr\u1EADn, m\u1ED9t nh\xE2n vi\xEAn d\u1EF1 \xE1n \u0111\u1ED3ng th\u1EDDi ch\u1ECBu s\u1EF1 ch\u1EC9 \u0111\u1EA1o c\u1EE7a hai ng\u01B0\u1EDDi \u0111\u1EE9ng \u0111\u1EA7u n\xE0o?", a: "Tr\u01B0\u1EDFng ph\xF2ng ch\u1EE9c n\u0103ng v\xE0 Gi\xE1m \u0111\u1ED1c d\u1EF1 \xE1n" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "HBC", q: "Theo thuy\u1EBFt Hai y\u1EBFu t\u1ED1 c\u1EE7a Herzberg, vi\u1EC7c c\u1EA3i thi\u1EC7n c\xE1c y\u1EBFu t\u1ED1 duy tr\xEC (nh\u01B0 l\u01B0\u01A1ng c\u01A1 b\u1EA3n, \u0111i\u1EC1u ki\u1EC7n l\xE0m vi\u1EC7c) gi\xFAp lo\u1EA1i b\u1ECF s\u1EF1 b\u1EA5t m\xE3n nh\u01B0ng c\xF3 tr\u1EF1c ti\u1EBFp t\u1EA1o ra \u0111\u1ED9ng l\u1EF1c cao kh\xF4ng?", a: "Kh\xF4ng" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "Trong quy tr\xECnh ki\u1EC3m so\xE1t 4 b\u01B0\u1EDBc, b\u01B0\u1EDBc th\u1EE9 ba ngay sau '\u0110o l\u01B0\u1EDDng k\u1EBFt qu\u1EA3 th\u1EF1c t\u1EBF' l\xE0 g\xEC?", a: "So s\xE1nh v\u1EDBi ti\xEAu chu\u1EA9n" },
+      { subject: "Ch\u01B0\u01A1ng 1", vdZone: "KHXH", q: "Khi doanh nghi\u1EC7p theo \u0111u\u1ED5i m\u1EE5c ti\xEAu l\u1EE3i nhu\u1EADn t\u1ED1i \u0111a nh\u01B0ng b\u1ECF qua t\xE1c \u0111\u1ED9ng x\u1EA3 th\u1EA3i ra m\xF4i tr\u01B0\u1EDDng, doanh nghi\u1EC7p \u0111\xF3 \u0111ang xung \u0111\u1ED9t gi\u1EEFa hi\u1EC7u qu\u1EA3 kinh t\u1EBF v\xE0 tr\xE1ch nhi\u1EC7m n\xE0o?", a: "Tr\xE1ch nhi\u1EC7m x\xE3 h\u1ED9i" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "HBC", q: "Trong m\xF4 h\xECnh t\u1ED5 ch\u1EE9c quan li\xEAu b\xE0n gi\u1EA5y l\xFD t\u01B0\u1EDFng c\u1EE7a Max Weber, ti\xEAu ch\xED tuy\u1EC3n d\u1EE5ng v\xE0 \u0111\u1EC1 b\u1EA1t nh\xE2n s\u1EF1 ph\u1EA3i d\u1EF1a ho\xE0n to\xE0n v\xE0o y\u1EBFu t\u1ED1 n\xE0o?", a: "N\u0103ng l\u1EF1c chuy\xEAn m\xF4n" },
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "Thi\xEAn ki\u1EBFn nh\u1EADn th\u1EE9c khi\u1EBFn nh\xE0 qu\u1EA3n l\xFD c\xF3 xu h\u01B0\u1EDBng ch\u1EC9 t\xECm ki\u1EBFm th\xF4ng tin \u1EE7ng h\u1ED9 quan \u0111i\u1EC3m ban \u0111\u1EA7u c\u1EE7a m\xECnh v\xE0 b\u1ECF qua b\u1EB1ng ch\u1EE9ng tr\xE1i chi\u1EC1u g\u1ECDi l\xE0 thi\xEAn ki\u1EBFn g\xEC?", a: "Thi\xEAn ki\u1EBFn x\xE1c nh\u1EADn" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "KHXH", q: "Qu\xE1 tr\xECnh qu\u1EA3n tr\u1ECB theo m\u1EE5c ti\xEAu MBO \u0111\u1EC1 cao c\u01A1 ch\u1EBF thi\u1EBFt l\u1EADp m\u1EE5c ti\xEAu theo chi\u1EC1u h\u01B0\u1EDBng n\xE0o gi\u1EEFa c\u1EA5p tr\xEAn v\xE0 c\u1EA5p d\u01B0\u1EDBi?", a: "Th\u1ECFa thu\u1EADn hai chi\u1EC1u" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "HBC", q: "Khi doanh nghi\u1EC7p m\u1EDF r\u1ED9ng quy m\xF4 \u0111a ng\xE0nh v\u1EDBi c\xE1c d\xF2ng s\u1EA3n ph\u1EA9m ho\xE0n to\xE0n kh\xE1c bi\u1EC7t, m\xF4 h\xECnh ph\xE2n chia b\u1ED9 ph\u1EADn ph\xF9 h\u1EE3p nh\u1EA5t th\u01B0\u1EDDng l\xE0 theo ti\xEAu ch\xED n\xE0o?", a: "Theo s\u1EA3n ph\u1EA9m" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "KHXH", q: "Theo thuy\u1EBFt C\xF4ng b\u1EB1ng c\u1EE7a J. Stacy Adams, khi nh\xE2n vi\xEAn c\u1EA3m th\u1EA5y t\u1EF7 l\u1EC7 \u0111\xE3i ng\u1ED9/\u0111\xF3ng g\xF3p c\u1EE7a m\xECnh th\u1EA5p h\u01A1n \u0111\u1ED3ng nghi\u1EC7p, h\u1ECD c\xF3 xu h\u01B0\u1EDBng \u0111i\u1EC1u ch\u1EC9nh h\xE0nh vi nh\u01B0 th\u1EBF n\xE0o?", a: "Gi\u1EA3m n\u1ED7 l\u1EF1c ho\u1EB7c \u0111\xF2i t\u0103ng \u0111\xE3i ng\u1ED9" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "Vi\u1EC7c tuy\u1EC3n ch\u1ECDn k\u1EF9 ngu\u1ED3n nh\xE2n l\u1EF1c \u0111\u1EA7u v\xE0o v\xE0 ki\u1EC3m tra nguy\xEAn v\u1EADt li\u1EC7u tr\u01B0\u1EDBc khi \u0111\u01B0a v\xE0o s\u1EA3n xu\u1EA5t l\xE0 v\xED d\u1EE5 \u0111i\u1EC3n h\xECnh c\u1EE7a h\xECnh th\u1EE9c ki\u1EC3m so\xE1t n\xE0o?", a: "Ki\u1EC3m so\xE1t l\u01B0\u1EDDng tr\u01B0\u1EDBc" },
+      { subject: "B\u1ED5 sung", vdZone: "HBC", q: "Trong qu\u1EA3n tr\u1ECB d\u1EF1 \xE1n v\xE0 r\u1EE7i ro, \u0111\u01B0\u1EDDng g\u0103ng (Critical Path) tr\xEAn s\u01A1 \u0111\u1ED3 PERT/CPM l\xE0 chu\u1ED7i c\xF4ng vi\u1EC7c c\xF3 \u0111\u1EB7c \u0111i\u1EC3m th\u1EDDi gian nh\u01B0 th\u1EBF n\xE0o?", a: "D\xE0i nh\u1EA5t" },
+      { subject: "B\u1ED5 sung", vdZone: "KHXH", q: "Trong m\xF4 h\xECnh 5 giai \u0111o\u1EA1n ph\xE1t tri\u1EC3n nh\xF3m c\u1EE7a Bruce Tuckman (Forming, Storming, Norming, Performing, Adjourning), giai \u0111o\u1EA1n d\u1EC5 ph\xE1t sinh xung \u0111\u1ED9t n\u1ED9i b\u1ED9 nh\u1EA5t l\xE0 g\xEC?", a: "Storming" },
+      { subject: "B\u1ED5 sung", vdZone: "KHTN", q: "Ch\u1EC9 s\u1ED1 \u0111o l\u01B0\u1EDDng hi\u1EC7u qu\u1EA3 s\u1EED d\u1EE5ng v\u1ED1n ch\u1EE7 s\u1EDF h\u1EEFu b\u1EB1ng L\u1EE3i nhu\u1EADn sau thu\u1EBF chia cho V\u1ED1n ch\u1EE7 s\u1EDF h\u1EEFu b\xECnh qu\xE2n vi\u1EBFt t\u1EAFt l\xE0 g\xEC?", a: "ROE" }
+    ],
+    "40": [
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "Trong \u0111i\u1EC1u ki\u1EC7n b\u1EA5t \u0111\u1ECBnh, ti\xEAu chu\u1EA9n ra quy\u1EBFt \u0111\u1ECBnh bi quan (Maximin) c\u1EE7a Wald y\xEAu c\u1EA7u nh\xE0 qu\u1EA3n l\xFD l\u1EF1a ch\u1ECDn ph\u01B0\u01A1ng \xE1n c\xF3 \u0111\u1EB7c \u0111i\u1EC3m nh\u01B0 th\u1EBF n\xE0o?", a: "K\u1EBFt qu\u1EA3 x\u1EA5u nh\u1EA5t l\u1EDBn nh\u1EA5t" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "HBC", q: "Trong ma tr\u1EADn BCG, d\xF2ng ti\u1EC1n th\u1EB7ng d\u01B0 thu \u0111\u01B0\u1EE3c t\u1EEB c\xE1c \u0111\u01A1n v\u1ECB 'B\xF2 s\u1EEFa' (Cash Cows) th\u01B0\u1EDDng \u0111\u01B0\u1EE3c nh\xE0 qu\u1EA3n l\xFD t\xE1i \u0111\u1EA7u t\u01B0 \u01B0u ti\xEAn cho hai nh\xF3m \xF4 n\xE0o?", a: "Ng\xF4i sao v\xE0 D\u1EA5u h\u1ECFi" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "KHXH", q: "Khi t\u0103ng t\u1EA7m h\u1EA1n qu\u1EA3n tr\u1ECB trung b\xECnh t\u1EEB 4 l\xEAn 8 ng\u01B0\u1EDDi \u1EDF m\u1ED7i c\u1EA5p trong m\u1ED9t c\xF4ng ty c\xF3 64 nh\xE2n vi\xEAn tuy\u1EBFn \u0111\u1EA7u, s\u1ED1 c\u1EA5p qu\u1EA3n l\xFD c\u1EA7n thi\u1EBFt s\u1EBD thay \u0111\u1ED5i nh\u01B0 th\u1EBF n\xE0o?", a: "Gi\u1EA3m xu\u1ED1ng" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "HBC", q: "Theo thuy\u1EBFt K\u1EF3 v\u1ECDng c\u1EE7a Victor Vroom (\u0110\u1ED9ng l\u1EF1c = K\u1EF3 v\u1ECDng \xD7 Ph\u01B0\u01A1ng ti\u1EC7n \xD7 Gi\xE1 tr\u1ECB), n\u1EBFu m\u1ED9t nh\xE2n vi\xEAn tin m\xECnh l\xE0m \u0111\u01B0\u1EE3c v\xE0 r\u1EA5t mu\u1ED1n ph\u1EA7n th\u01B0\u1EDFng, nh\u01B0ng kh\xF4ng tin c\xF4ng ty s\u1EBD gi\u1EEF l\u1EDDi h\u1EE9a th\u01B0\u1EDFng, \u0111\u1ED9ng l\u1EF1c s\u1EBD b\u1EB1ng bao nhi\xEAu?", a: "B\u1EB1ng 0" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "\u0110i\u1EC3m t\u01B0\u01A1ng \u0111\u1ED3ng quan tr\u1ECDng nh\u1EA5t gi\u1EEFa Taylor (Qu\u1EA3n tr\u1ECB khoa h\u1ECDc) v\xE0 Fayol (Qu\u1EA3n tr\u1ECB h\xE0nh ch\xEDnh) l\xE0 \u0111\u1EC1u thu\u1ED9c tr\u01B0\u1EDDng ph\xE1i c\u1ED5 \u0111i\u1EC3n, nh\u01B0ng ph\u1EA1m vi nghi\xEAn c\u1EE9u c\u1EE7a Fayol t\u1EADp trung v\xE0o c\u1EA5p n\xE0o trong t\u1ED5 ch\u1EE9c?", a: "Qu\u1EA3n tr\u1ECB to\xE0n t\u1ED5 ch\u1EE9c" },
+      { subject: "Ch\u01B0\u01A1ng 8", vdZone: "KHTN", q: "Trong quy tr\xECnh ki\u1EC3m so\xE1t 4 b\u01B0\u1EDBc, khi ph\xE1t hi\u1EC7n sai l\u1EC7ch \xE2m gi\u1EEFa k\u1EBFt qu\u1EA3 th\u1EF1c t\u1EBF v\xE0 ti\xEAu chu\u1EA9n, nh\xE0 qu\u1EA3n l\xFD c\xF3 hai l\u1EF1a ch\u1ECDn h\xE0nh \u0111\u1ED9ng \u0111i\u1EC1u ch\u1EC9nh: s\u1EEDa ch\u1EEFa ngay l\u1EADp t\u1EE9c ho\u1EB7c l\xE0m g\xEC?", a: "\u0110i\u1EC1u ch\u1EC9nh nguy\xEAn nh\xE2n g\u1ED1c r\u1EC5 ho\u1EB7c xem x\xE9t l\u1EA1i ti\xEAu chu\u1EA9n" },
+      { subject: "Ch\u01B0\u01A1ng 2", vdZone: "HBC", q: "Theo Henry Mintzberg, v\xEC sao c\xF4ng vi\u1EC7c th\u1EF1c t\u1EBF c\u1EE7a nh\xE0 qu\u1EA3n l\xFD th\u01B0\u1EDDng mang t\xEDnh ng\u1EAFn g\u1ECDn, \u0111a d\u1EA1ng v\xE0 gi\xE1n \u0111o\u1EA1n thay v\xEC ch\u1EC9 ng\u1ED3i l\u1EADp k\u1EBF ho\u1EA1ch t\u0129nh t\u1EA1i?", a: "Do \xE1p l\u1EF1c x\u1EED l\xFD th\xF4ng tin v\xE0 quy\u1EBFt \u0111\u1ECBnh li\xEAn t\u1EE5c" },
+      { subject: "Ch\u01B0\u01A1ng 4", vdZone: "KHTN", q: "M\u1ED9t ph\u01B0\u01A1ng \xE1n \u0111\u1EA7u t\u01B0 c\xF3 60% x\xE1c su\u1EA5t l\xE3i 100 tri\u1EC7u \u0111\u1ED3ng v\xE0 40% x\xE1c su\u1EA5t l\u1ED7 50 tri\u1EC7u \u0111\u1ED3ng. Gi\xE1 tr\u1ECB k\u1EF3 v\u1ECDng (EMV) c\u1EE7a ph\u01B0\u01A1ng \xE1n n\xE0y l\xE0 bao nhi\xEAu tri\u1EC7u \u0111\u1ED3ng?", a: "40 tri\u1EC7u \u0111\u1ED3ng" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "KHXH", q: "S\u1EF1 kh\xE1c bi\u1EC7t c\u01A1 b\u1EA3n gi\u1EEFa Ho\u1EA1ch \u0111\u1ECBnh chi\u1EBFn l\u01B0\u1EE3c v\xE0 Ho\u1EA1ch \u0111\u1ECBnh t\xE1c nghi\u1EC7p th\u1EC3 hi\u1EC7n \u1EDF 3 kh\xEDa c\u1EA1nh: t\u1EA7m th\u1EDDi gian, ph\u1EA1m vi t\xE1c \u0111\u1ED9ng v\xE0 y\u1EBFu t\u1ED1 th\u1EE9 ba l\xE0 g\xEC?", a: "M\u1EE9c \u0111\u1ED9 chi ti\u1EBFt" },
+      { subject: "Ch\u01B0\u01A1ng 6", vdZone: "HBC", q: "Trong qu\xE1 tr\xECnh \u1EE7y quy\u1EC1n, d\xF9 nh\xE0 qu\u1EA3n l\xFD c\u1EA5p tr\xEAn \u0111\xE3 giao quy\u1EC1n h\u1EA1n v\xE0 nhi\u1EC7m v\u1EE5 cho c\u1EA5p d\u01B0\u1EDBi th\u1EF1c hi\u1EC7n, ai l\xE0 ng\u01B0\u1EDDi v\u1EABn ph\u1EA3i ch\u1ECBu tr\xE1ch nhi\u1EC7m cu\u1ED1i c\xF9ng tr\u01B0\u1EDBc c\u1EA5p cao h\u01A1n?", a: "Ng\u01B0\u1EDDi \u1EE7y quy\u1EC1n" },
+      { subject: "Ch\u01B0\u01A1ng 7", vdZone: "KHXH", q: "Theo thuy\u1EBFt ERG c\u1EE7a Clayton Alderfer r\xFAt g\u1ECDn t\u1EEB th\xE1p Maslow th\xE0nh 3 nh\xF3m nhu c\u1EA7u, 3 ch\u1EEF c\xE1i E - R - G t\u01B0\u01A1ng \u1EE9ng v\u1EDBi T\u1ED3n t\u1EA1i, Quan h\u1EC7 v\xE0 nh\xF3m nhu c\u1EA7u n\xE0o?", a: "Ph\xE1t tri\u1EC3n" },
+      { subject: "Ch\u01B0\u01A1ng 1", vdZone: "HBC", q: "Trong chu tr\xECnh qu\u1EA3n l\xFD g\u1ED3m 4 ch\u1EE9c n\u0103ng Ho\u1EA1ch \u0111\u1ECBnh, T\u1ED5 ch\u1EE9c, L\xE3nh \u0111\u1EA1o, Ki\u1EC3m so\xE1t, ch\u1EE9c n\u0103ng n\xE0o \u0111\xF3ng vai tr\xF2 c\u1EA7u n\u1ED1i tr\u1EF1c ti\u1EBFp bi\u1EBFn k\u1EBF ho\u1EA1ch tr\xEAn gi\u1EA5y th\xE0nh h\xE0nh \u0111\u1ED9ng th\u1EF1c t\u1EBF c\u1EE7a con ng\u01B0\u1EDDi?", a: "L\xE3nh \u0111\u1EA1o" },
+      { subject: "B\u1ED5 sung", vdZone: "KHTN", q: "Trong l\xFD thuy\u1EBFt x\u1EBFp h\xE0ng v\xE0 qu\u1EA3n tr\u1ECB v\u1EADn h\xE0nh, nguy\xEAn t\u1EAFc Pareto (quy t\u1EAFc 80/20) th\u01B0\u1EDDng \u0111\u01B0\u1EE3c nh\xE0 qu\u1EA3n l\xFD \xE1p d\u1EE5ng \u0111\u1EC3 t\u1EADp trung ngu\u1ED3n l\u1EF1c ki\u1EC3m so\xE1t v\xE0o nh\xF3m y\u1EBFu t\u1ED1 n\xE0o?", a: "20% nguy\xEAn nh\xE2n tr\u1ECDng y\u1EBFu t\u1EA1o ra 80% k\u1EBFt qu\u1EA3" },
+      { subject: "Ch\u01B0\u01A1ng 3", vdZone: "KHXH", q: "Tr\u01B0\u1EDDng ph\xE1i Qu\u1EA3n tr\u1ECB Nh\u1EADt B\u1EA3n (Thuy\u1EBFt Z c\u1EE7a William Ouchi) \u0111\u1EC1 cao c\u01A1 ch\u1EBF ra quy\u1EBFt \u0111\u1ECBnh t\u1EADp th\u1EC3 c\xF3 s\u1EF1 \u0111\u1ED3ng thu\u1EADn t\u1EEB d\u01B0\u1EDBi l\xEAn g\u1ECDi b\u1EB1ng thu\u1EADt ng\u1EEF ti\u1EBFng Nh\u1EADt n\xE0o?", a: "Ringi" },
+      { subject: "Ch\u01B0\u01A1ng 5", vdZone: "HBC", q: "Khi ph\xE2n t\xEDch \u0111\u1ED1i th\u1EE7 c\u1EA1nh tranh b\u1EB1ng ma tr\u1EADn h\xECnh \u1EA3nh c\u1EA1nh tranh (CPM), t\u1ED5ng tr\u1ECDng s\u1ED1 c\u1EE7a t\u1EA5t c\u1EA3 c\xE1c y\u1EBFu t\u1ED1 th\xE0nh c\xF4ng ch\u1EE7 y\u1EBFu lu\xF4n ph\u1EA3i b\u1EB1ng bao nhi\xEAu?", a: "1" },
+      { subject: "B\u1ED5 sung", vdZone: "KHTN", q: "Trong qu\u1EA3n tr\u1ECB tinh g\u1ECDn v\xE0 Six Sigma, m\u1EE9c ch\u1EA5t l\u01B0\u1EE3ng \u0111\u1EA1t chu\u1EA9n 6 Sigma t\u01B0\u01A1ng \u1EE9ng v\u1EDBi t\u1ED1i \u0111a bao nhi\xEAu l\u1ED7i tr\xEAn m\u1ED9t tri\u1EC7u c\u01A1 h\u1ED9i s\u1EA3n xu\u1EA5t?", a: "3,4 l\u1ED7i" }
+    ]
+  },
+  cauHoiPhu: [
+    { subject: "Ch\u01B0\u01A1ng 1", q: "B\u1ED1n ch\u1EE9c n\u0103ng c\u1ED1t l\xF5i c\u1EE7a qu\u1EA3n l\xFD theo th\u1EE9 t\u1EF1 chu tr\xECnh l\xE0 Ho\u1EA1ch \u0111\u1ECBnh, T\u1ED5 ch\u1EE9c, L\xE3nh \u0111\u1EA1o v\xE0 g\xEC?", a: "Ki\u1EC3m so\xE1t" },
+    { subject: "Ch\u01B0\u01A1ng 3", q: "Ai l\xE0 t\xE1c gi\u1EA3 c\u1EE7a thuy\u1EBFt qu\u1EA3n tr\u1ECB theo m\u1EE5c ti\xEAu MBO?", a: "Peter Drucker" },
+    { subject: "Ch\u01B0\u01A1ng 5", q: "Ch\u1EEF O trong ma tr\u1EADn ph\xE2n t\xEDch SWOT \u0111\u1EA1i di\u1EC7n cho y\u1EBFu t\u1ED1 n\xE0o?", a: "C\u01A1 h\u1ED9i" },
+    { subject: "Ch\u01B0\u01A1ng 7", q: "Nh\xE0 t\xE2m l\xFD h\u1ECDc \u0111\u1EC1 xu\u1EA5t th\xE1p nhu c\u1EA7u 5 b\u1EADc n\u1ED5i ti\u1EBFng t\xEAn l\xE0 g\xEC?", a: "Abraham Maslow" },
+    { subject: "Ch\u01B0\u01A1ng 4", q: "Quy\u1EBFt \u0111\u1ECBnh ch\u1EC9 gi\u1EA3i quy\u1EBFt m\u1ED9t v\u1EA5n \u0111\u1EC1 ph\xE1t sinh m\u1EDBi m\u1EBB, ch\u01B0a c\xF3 ti\u1EC1n l\u1EC7 g\u1ECDi l\xE0 quy\u1EBFt \u0111\u1ECBnh g\xEC?", a: "Quy\u1EBFt \u0111\u1ECBnh kh\xF4ng theo ch\u01B0\u01A1ng tr\xECnh" },
+    { subject: "B\u1ED5 sung", q: "T\xEAn vi\u1EBFt t\u1EAFt ti\u1EBFng Anh c\u1EE7a ch\u1EE9c danh Gi\xE1m \u0111\u1ED1c T\xE0i ch\xEDnh trong doanh nghi\u1EC7p l\xE0 g\xEC?", a: "CFO" }
+  ]
+};
+var QLH_QUESTION_SET = autoTagOlympiaSet(
+  withExtraKhoiDong2(RAW_QLH_SET, QLH_EXTRA_KD),
+  true
+);
 
 // src/lib/olympia/excel-styler.ts
 var import_exceljs = __toESM(require_excel());
@@ -105471,7 +106368,29 @@ function cloneSet(set) {
 function getPresetOlympiaBanks() {
   const taggedSample = autoTagEntireOlympiaSet(cloneSet(SAMPLE_QUESTION_SET), false);
   const taggedBacAi = autoTagEntireOlympiaSet(cloneSet(BAC_AI_QUESTION_SET), false);
+  const taggedMrcFtu = autoTagEntireOlympiaSet(cloneSet(MRC_FTU_QUESTION_SET), false);
+  const taggedQlh = autoTagEntireOlympiaSet(cloneSet(QLH_QUESTION_SET), false);
   return [
+    {
+      id: "olympia_preset_mrc_ftu",
+      name: "Nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng \xB7 MRC FTU (\u0110\u1EC1 Olympia chuy\xEAn \u0111\u1EC1)",
+      description: "B\u1ED9 \u0111\u1EC1 Olympia chuy\xEAn \u0111\u1EC1 Nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng & CLB Nh\xE0 nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng \u0110H Ngo\u1EA1i th\u01B0\u01A1ng (MRC FTU), t\u1ED5ng h\u1EE3p t\u1EEB b\xE1o ch\xED, fanpage mrc.ftu v\xE0 n\u1EC1n t\u1EA3ng s\u1ED1 (Kh\u1EDFi \u0111\u1ED9ng 60 c\xE2u, VCNV 'INSIGHT', T\u0103ng t\u1ED1c 4 c\xE2u k\xE8m \u1EA3nh & video 30s/40s, V\u1EC1 \u0111\xEDch 18 c\xE2u v\xE0 6 C\xE2u h\u1ECFi ph\u1EE5).",
+      seasonHint: "O13 \u2013 O27 (2\u20138 th\xED sinh)",
+      createdAt: "2026-12-03T00:00:00.000Z",
+      updatedAt: "2026-12-03T00:00:00.000Z",
+      isPreset: true,
+      set: taggedMrcFtu
+    },
+    {
+      id: "olympia_preset_quan_ly_hoc",
+      name: "Qu\u1EA3n l\xFD h\u1ECDc \xB7 NEU (Qlh-250 & B\u1ED5 sung)",
+      description: "B\u1ED9 \u0111\u1EC1 Olympia m\xF4n Qu\u1EA3n l\xFD h\u1ECDc (\u0110H Kinh t\u1EBF Qu\u1ED1c d\xE2n), t\u1ED5ng h\u1EE3p t\u1EEB ng\xE2n h\xE0ng 8 ch\u01B0\u01A1ng Qlh-250 k\u1EBFt h\u1EE3p c\xE2u h\u1ECFi th\u1EF1c ti\u1EC5n qu\u1EA3n tr\u1ECB (Kh\u1EDFi \u0111\u1ED9ng 58 c\xE2u, VCNV 'QU\u1EA2N TR\u1ECA', T\u0103ng t\u1ED1c 4 c\xE2u k\xE8m \u1EA3nh & video 30s/40s, V\u1EC1 \u0111\xEDch 18 c\xE2u v\xE0 6 C\xE2u h\u1ECFi ph\u1EE5).",
+      seasonHint: "O13 \u2013 O27 (2\u20138 th\xED sinh)",
+      createdAt: "2026-12-03T00:00:00.000Z",
+      updatedAt: "2026-12-03T00:00:00.000Z",
+      isPreset: true,
+      set: taggedQlh
+    },
     {
       id: "olympia_preset_dauthau_bacai",
       name: "\u0110\u1EA5u th\u1EA7u G\xF3i th\u1EA7u 01TB-BA - Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng B\xE1c \xC1i",
@@ -106261,7 +107180,7 @@ var OlympiaGame = class _OlympiaGame {
     const playbackRate = rank <= 4 ? 1 : Math.max(0.92, +(1 - (rank - 4) * 0.02).toFixed(2));
     this.cue(
       `6_NhacKhac/summary_rank_${Math.min(4, rank)}`,
-      "bgm",
+      "sound",
       void 0,
       void 0,
       void 0,
@@ -107815,6 +108734,7 @@ var OlympiaGame = class _OlympiaGame {
             lastAdvanceAt: now
           };
           st.studioCamera = 3;
+          this.cue("6_NhacKhac/summary", "bgm");
           if (st.ttsSettings?.enabled !== false) {
             const seq = this.nextTtsSeq();
             st.ttsCommand = {
@@ -108034,8 +108954,12 @@ var OlympiaGame = class _OlympiaGame {
         if (!aw.revealedTiers.includes(tier)) {
           aw.revealedTiers.push(tier);
         }
+        let staggerIdx = 0;
         for (const seatId of aw.tiers[tier]) {
-          aw.seatWalkStartedAt[seatId] = now;
+          if (aw.seatWalkStartedAt[seatId] == null) {
+            aw.seatWalkStartedAt[seatId] = now + staggerIdx * 1600;
+            staggerIdx++;
+          }
         }
         if (tier === "first") {
           aw.laurelCrowned = true;
@@ -108058,6 +108982,25 @@ var OlympiaGame = class _OlympiaGame {
             }
           };
         }
+        return OK;
+      }
+      case "awards:callSeat": {
+        const aw = st.awardsState;
+        if (!aw || !aw.active) return fail("Ch\u01B0a b\u1EAFt \u0111\u1EA7u l\u1EC5 Trao Gi\u1EA3i Th\u01B0\u1EDFng");
+        const seatId = Number(a.seatId);
+        if (!this.seat(seatId)) return fail("Th\xED sinh kh\xF4ng h\u1EE3p l\u1EC7");
+        const tier = aw.tiers.first.includes(seatId) ? "first" : aw.tiers.second.includes(seatId) ? "second" : "third";
+        aw.activeTier = tier;
+        if (!aw.revealedTiers.includes(tier)) {
+          aw.revealedTiers.push(tier);
+        }
+        aw.seatWalkStartedAt[seatId] = now;
+        if (tier === "first") {
+          aw.laurelCrowned = true;
+        }
+        aw.cameraMode = "auto";
+        st.studioCameraManual = false;
+        st.studioCamera = void 0;
         return OK;
       }
       case "awards:setCamera": {

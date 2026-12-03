@@ -3711,26 +3711,21 @@ export function CentralLedWall({
           float maxCh = max(srgb.r, max(srgb.g, srgb.b));
           float chroma = max(0.0, maxCh - minCh);
 
-          // Lift dark/muddy midtones into vivid VTV3 electric cyan-blue (matching reference photo)
+          // Preserve crisp original detail from math_science_wall.webm without topGlow/fog washout.
+          // Lift only the dark navy interior into balanced Cobalt Blue so triple chevron rails & formulas stay razor-sharp.
           float luma = dot(srgb, vec3(0.299, 0.587, 0.114));
-          vec3 liftedBlue = mix(vec3(0.04, 0.42, 0.86), vec3(0.32, 0.94, 1.0), smoothstep(0.08, 0.88, luma));
-          vec3 brightBlueSrgb = mix(liftedBlue, vec3(1.0), smoothstep(0.86, 1.0, minCh));
-          brightBlueSrgb = clamp(brightBlueSrgb + vec3(0.0, 0.08, 0.12) * chroma, 0.0, 1.0);
+          float bgMask = 1.0 - smoothstep(0.10, 0.48, maxCh);
+          vec3 brightBlueSrgb = clamp(srgb + vec3(0.015, 0.10, 0.26) * bgMask, 0.0, 1.0);
 
-          // Vibrant bright VTV3 Ruby-Crimson palette matching stage red elements (never dark/muddy)
-          vec3 liftedRed = mix(vec3(0.46, 0.04, 0.12), vec3(1.0, 0.24, 0.36), smoothstep(0.08, 0.88, luma));
-          vec3 redSrgb = mix(liftedRed, vec3(1.0), smoothstep(0.86, 1.0, minCh));
+          // Vibrant Ruby-Crimson palette preserving crisp borders & pure white cores without gray dip
+          vec3 redBg = vec3(0.18, 0.015, 0.055);
+          vec3 redTrim = vec3(1.0, 0.16, 0.28);
+          vec3 redMapped = mix(redBg, redTrim, smoothstep(0.05, 0.72, luma));
+          vec3 redSrgb = mix(redMapped, vec3(1.0), smoothstep(0.82, 1.0, minCh));
 
-          // Luminance-preserving crossfade (subtle mid-transition glow prevents muddy gray dip at t=0.5)
           vec3 mixedSrgb = mix(brightBlueSrgb, redSrgb, t);
-          float midBoost = 1.0 + 0.12 * sin(3.14159265 * t) * clamp(chroma * 1.4, 0.0, 1.0);
+          float midBoost = 1.0 + 0.08 * sin(3.14159265 * t) * clamp(chroma * 1.4, 0.0, 1.0);
           mixedSrgb = clamp(mixedSrgb * midBoost, 0.0, 1.0);
-
-          // Edge-only glow: concentrated slightly along upper border (strictly below upper middle chevron) + very subtle bottom glow
-          float topGlow = smoothstep(0.84, 1.0, vUv.y) * 0.28;
-          float bottomGlow = smoothstep(0.08, 0.0, vUv.y) * 0.05;
-          vec3 glowTint = mix(vec3(0.28, 0.92, 1.0), vec3(1.0, 0.32, 0.44), t);
-          mixedSrgb = clamp(mixedSrgb + glowTint * (topGlow + bottomGlow), 0.0, 1.0);
 
           vec3 outLinear = pow(mixedSrgb, vec3(2.2));
           gl_FragColor = vec4(outLinear, tex.a);

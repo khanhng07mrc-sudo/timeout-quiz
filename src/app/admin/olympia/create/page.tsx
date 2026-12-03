@@ -46,11 +46,14 @@ export default function CreateOlympiaPage() {
   const [banks, setBanks] = useState<OlympiaBankItem[]>([]);
   const [selectedBankId, setSelectedBankId] = useState<string>("olympia_preset_o25_o26_full");
   const [targetContestantCount, setTargetContestantCount] = useState<number>(4);
+  const [seatGenders, setSeatGenders] = useState<Array<"male" | "female">>(() =>
+    Array.from({ length: 8 }, (_, i) => (i % 2 === 0 ? "female" : "male"))
+  );
   const [playIntroOnCreate, setPlayIntroOnCreate] = useState<boolean>(true);
   const [standaloneChp, setStandaloneChp] = useState<boolean>(false);
-  const [chpContestants, setChpContestants] = useState<Array<{ name: string; score: number }>>([
-    { name: "Thí sinh 1", score: 200 },
-    { name: "Thí sinh 2", score: 200 },
+  const [chpContestants, setChpContestants] = useState<Array<{ name: string; score: number; gender?: "male" | "female" }>>([
+    { name: "Thí sinh 1", score: 200, gender: "female" },
+    { name: "Thí sinh 2", score: 200, gender: "male" },
   ]);
 
   useEffect(() => {
@@ -147,7 +150,11 @@ export default function CreateOlympiaPage() {
     const resolvedRounds: RoundId[] = standaloneChp ? ["cauHoiPhu"] : rounds;
     const resolvedSeatCount = standaloneChp ? chpContestants.length : targetContestantCount;
     const resolvedTeams = standaloneChp
-      ? chpContestants.map((c, i) => ({ name: c.name || `Thí sinh ${i + 1}`, color: "#8b5cf6" }))
+      ? chpContestants.map((c, i) => ({
+          name: c.name || `Thí sinh ${i + 1}`,
+          color: "#8b5cf6",
+          gender: c.gender ?? (i % 2 === 0 ? "female" : "male"),
+        }))
       : [];
     setCreating(true);
     setErr("");
@@ -171,6 +178,7 @@ export default function CreateOlympiaPage() {
               rounds: resolvedRounds,
               questionSet: finalSet,
               seatCount: resolvedSeatCount,
+              seatGenders: seatGenders.slice(0, resolvedSeatCount),
               playIntroOnCreate,
               standaloneChp,
               chpContestants: standaloneChp ? chpContestants : undefined,
@@ -236,6 +244,38 @@ export default function CreateOlympiaPage() {
             ))}
           </div>
         </div>
+        {!standaloneChp && (
+          <div className="pt-2 border-t border-white/10">
+            <div className="text-[11px] font-semibold text-slate-400 mb-1.5">
+              Giới tính mẫu 3D từng vị trí thí sinh:
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {Array.from({ length: targetContestantCount }, (_, i) => {
+                const effG = seatGenders[i] ?? (i % 2 === 0 ? "female" : "male");
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() =>
+                      setSeatGenders((prev) =>
+                        prev.map((g, idx) => (idx === i ? (effG === "female" ? "male" : "female") : g))
+                      )
+                    }
+                    className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border text-xs font-bold transition cursor-pointer ${
+                      effG === "female"
+                        ? "bg-pink-500/15 border-pink-400/50 text-pink-200 hover:bg-pink-500/25"
+                        : "bg-sky-500/15 border-sky-400/50 text-sky-200 hover:bg-sky-500/25"
+                    }`}
+                    title="Nhấn để chuyển giới tính mẫu 3D (Nam/Nữ)"
+                  >
+                    <span className="text-slate-300">Ghế {i + 1}</span>
+                    <span>{effG === "female" ? "♀ Nữ" : "♂ Nam"}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="rounded-2xl border border-white/15 bg-slate-900/70 p-4 space-y-3">
@@ -418,6 +458,7 @@ export default function CreateOlympiaPage() {
                       const next = Array.from({ length: cnt }, (_, i) => ({
                         name: chpContestants[i]?.name || `Thí sinh ${i + 1}`,
                         score: chpContestants[i]?.score ?? 200,
+                        gender: chpContestants[i]?.gender ?? (i % 2 === 0 ? "female" : "male"),
                       }));
                       setChpContestants(next);
                       setTargetContestantCount(cnt);
@@ -435,7 +476,9 @@ export default function CreateOlympiaPage() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {chpContestants.map((c, idx) => (
+              {chpContestants.map((c, idx) => {
+                const effG = c.gender ?? (idx % 2 === 0 ? "female" : "male");
+                return (
                 <div key={idx} className="flex items-center gap-2 p-2 rounded-xl bg-black/40 border border-white/10">
                   <span className="px-2 py-1 rounded bg-purple-500/20 text-purple-300 text-[11px] font-black shrink-0">
                     TS{idx + 1}
@@ -450,6 +493,24 @@ export default function CreateOlympiaPage() {
                     placeholder={`Tên Thí sinh ${idx + 1}`}
                     className="flex-1 px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-purple-400"
                   />
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setChpContestants((prev) =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, gender: effG === "female" ? "male" : "female" } : item
+                        )
+                      )
+                    }
+                    className={`px-2 py-1 rounded-lg border text-[11px] font-bold shrink-0 cursor-pointer transition ${
+                      effG === "female"
+                        ? "bg-pink-500/20 border-pink-400/50 text-pink-200 hover:bg-pink-500/35"
+                        : "bg-sky-500/20 border-sky-400/50 text-sky-200 hover:bg-sky-500/35"
+                    }`}
+                    title="Chuyển giới tính mẫu 3D (Nam/Nữ)"
+                  >
+                    {effG === "female" ? "♀ Nữ" : "♂ Nam"}
+                  </button>
                   <div className="flex items-center gap-1 shrink-0">
                     <input
                       type="number"
@@ -464,7 +525,8 @@ export default function CreateOlympiaPage() {
                     <span className="text-[11px] text-slate-400">đ</span>
                   </div>
                 </div>
-              ))}
+              );
+              })}
             </div>
           </div>
         )}

@@ -2797,6 +2797,23 @@ export const HostConsole = React.memo(function HostConsole({
                         >
                           ✏️
                         </button>
+                        {(() => {
+                          const effG = s.gender ?? (s.id % 2 === 0 ? "female" : "male");
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => call("seat:setGender", { seat: s.id, gender: effG === "female" ? "male" : "female" })}
+                              className={`text-[10px] font-black px-1.5 py-0.5 rounded border transition shrink-0 cursor-pointer ${
+                                effG === "female"
+                                  ? "bg-pink-500/20 border-pink-400/50 text-pink-200 hover:bg-pink-500/35"
+                                  : "bg-sky-500/20 border-sky-400/50 text-sky-200 hover:bg-sky-500/35"
+                              }`}
+                              title="Chuyển giới tính mẫu 3D (Nam/Nữ)"
+                            >
+                              {effG === "female" ? "♀ Nữ" : "♂ Nam"}
+                            </button>
+                          );
+                        })()}
                       </div>
                     )
                   ) : (

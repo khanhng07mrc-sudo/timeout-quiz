@@ -332,11 +332,12 @@ export class OlympiaGame {
         const chpContestant = config.chpContestants?.[i];
         const team = config.teams?.[i];
         const initialScore = chpContestant?.score ?? config.seatInitialScores?.[i] ?? 0;
+        const initialGender = chpContestant?.gender ?? team?.gender ?? config.seatGenders?.[i];
         if (chpContestant) {
           return {
             id: i,
             name: chpContestant.name || `Thí sinh ${i + 1}`,
-            gender: (chpContestant as any).gender,
+            gender: initialGender,
             playerKey: `chp_${code}_seat_${i}`,
             connected: true,
             score: initialScore,
@@ -346,7 +347,7 @@ export class OlympiaGame {
           return {
             id: i,
             name: team.name || `Thí sinh ${i + 1}`,
-            gender: team.gender,
+            gender: initialGender,
             playerKey: `sandbox_${code}_seat_${i}`,
             connected: true,
             score: initialScore,
@@ -355,6 +356,7 @@ export class OlympiaGame {
         return {
           id: i,
           name: "",
+          gender: initialGender,
           playerKey: null,
           connected: false,
           score: initialScore,

@@ -342,6 +342,8 @@ export interface OlympiaConfig {
   seatCount?: number;
   /** Pre-configured teams / contestants (for Sandbox or preset matches) */
   teams?: Array<{ name: string; color?: string; gender?: "male" | "female" }>;
+  /** Initial 3D avatar genders per seat index (used when creating standard rooms) */
+  seatGenders?: Array<"male" | "female">;
   /** Olympia 22 Quarter selection (1 = Quý 1, 2 = Quý 2, 3 = Quý 3 - CKN) */
   o22Quarter?: O22Quarter;
   /** Maximum questions in Câu hỏi phụ (3 or "unlimited"), independent of season (unlimited native from O27+) */
@@ -351,7 +353,7 @@ export interface OlympiaConfig {
   /** When true, create a standalone Tiebreaker room playing only Câu hỏi phụ (Play-off điểm nhì) */
   standaloneChp?: boolean;
   /** Custom contestants for standalone Tiebreaker room (names & starting scores) */
-  chpContestants?: Array<{ name: string; score: number }>;
+  chpContestants?: Array<{ name: string; score: number; gender?: "male" | "female" }>;
   /** Custom initial scores for seats */
   seatInitialScores?: number[];
   /** Summary mode: "graphic" (2D scoreboard) | "cinematic_o27" (3D close-ups from lowest to highest score, default) */

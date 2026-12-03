@@ -946,38 +946,41 @@ function drawHexV3Panel(
   const c = Math.min(cut, w * 0.12, h * 0.48);
 
   if (opts.drawWings && !opts.isClassic) {
-    const wingGap = Math.max(6, Math.round(c * 0.35));
-    const wingThick = Math.max(8, Math.round(c * 0.42));
+    const wingGap = Math.max(8, Math.round(c * 0.32));
+    const wingThick = Math.max(10, Math.round(c * 0.45));
     ctx.save();
-    ctx.fillStyle = "#22d3ee";
-    // Left chevron wing <
+    const wingGrad = ctx.createLinearGradient(x - wingGap - wingThick, y, x + w + wingGap + wingThick, y);
+    wingGrad.addColorStop(0, "#1fd1ff");
+    wingGrad.addColorStop(1, "#2ee6ff");
+    ctx.fillStyle = wingGrad;
+    // Left chevron wing < — exact parallel offset outside (x+c, y) -> (x, midY) -> (x+c, y+h)
     ctx.beginPath();
-    ctx.moveTo(x - wingGap, y);
-    ctx.lineTo(x - wingGap - wingThick, y);
-    ctx.lineTo(x - wingGap - wingThick - c, midY);
-    ctx.lineTo(x - wingGap - wingThick, y + h);
-    ctx.lineTo(x - wingGap, y + h);
-    ctx.lineTo(x - wingGap - c, midY);
+    ctx.moveTo(x + c - wingGap, y);
+    ctx.lineTo(x + c - wingGap - wingThick, y);
+    ctx.lineTo(x - wingGap - wingThick, midY);
+    ctx.lineTo(x + c - wingGap - wingThick, y + h);
+    ctx.lineTo(x + c - wingGap, y + h);
+    ctx.lineTo(x - wingGap, midY);
     ctx.closePath();
     ctx.fill();
-    // Right chevron wing >
+    // Right chevron wing > — exact parallel offset outside (x+w-c, y) -> (x+w, midY) -> (x+w-c, y+h)
     ctx.beginPath();
-    ctx.moveTo(x + w + wingGap, y);
-    ctx.lineTo(x + w + wingGap + wingThick, y);
-    ctx.lineTo(x + w + wingGap + wingThick + c, midY);
-    ctx.lineTo(x + w + wingGap + wingThick, y + h);
-    ctx.lineTo(x + w + wingGap, y + h);
-    ctx.lineTo(x + w + wingGap + c, midY);
+    ctx.moveTo(x + w - c + wingGap, y);
+    ctx.lineTo(x + w - c + wingGap + wingThick, y);
+    ctx.lineTo(x + w + wingGap + wingThick, midY);
+    ctx.lineTo(x + w - c + wingGap + wingThick, y + h);
+    ctx.lineTo(x + w - c + wingGap, y + h);
+    ctx.lineTo(x + w + wingGap, midY);
     ctx.closePath();
     ctx.fill();
     ctx.restore();
   }
 
   const grad = ctx.createLinearGradient(0, y, 0, y + h);
-  grad.addColorStop(0, opts.fillTop || (opts.isClassic ? "rgba(26, 30, 40, 0.96)" : "rgba(11, 42, 94, 0.96)"));
-  grad.addColorStop(1, opts.fillBottom || (opts.isClassic ? "rgba(11, 14, 21, 0.98)" : "rgba(4, 16, 48, 0.98)"));
+  grad.addColorStop(0, opts.fillTop || (opts.isClassic ? "rgba(26, 30, 40, 0.96)" : "rgba(10, 34, 107, 0.96)"));
+  grad.addColorStop(1, opts.fillBottom || (opts.isClassic ? "rgba(11, 14, 21, 0.98)" : "rgba(3, 13, 48, 0.98)"));
   ctx.fillStyle = grad;
-  ctx.strokeStyle = opts.stroke || (opts.isClassic ? "#d4af37" : "#38bdf8");
+  ctx.strokeStyle = opts.stroke || (opts.isClassic ? "#d4af37" : "#d1d5db");
   ctx.lineWidth = opts.lineWidth ?? 2.5;
 
   ctx.beginPath();
@@ -1087,19 +1090,20 @@ function renderAudienceLowerThirdMirrorToCanvas(
     ctx.fillText(opts.badgeLabel.toUpperCase(), panelX + 12 + bw / 2, panelY - bh / 2 + 2, bw - 14);
   }
 
-  // Main Lower-Third Body Frame (Hexagonal V3 Broadcast Shell)
-  drawHexV3Panel(ctx, panelX, panelY, panelW, panelH, isClassic ? 10 : 28, {
+  // Main Lower-Third Body Frame (Hexagonal V3 Broadcast Shell — inset cleanly so wings & inner boxes never overlap)
+  const hexCut = isClassic ? 10 : 28;
+  drawHexV3Panel(ctx, panelX, panelY, panelW, panelH, hexCut, {
     isClassic,
-    stroke: isClassic ? "#d4af37" : "#38bdf8",
-    lineWidth: 3,
+    stroke: isClassic ? "#d4af37" : "#cbd5e1",
+    lineWidth: 2.8,
     drawWings: !isClassic,
   });
 
-  // Top Shelf: Compact Contestant Tabs matching audience screen (slim height, never overly tall)
+  // Top Shelf: Compact Contestant Tabs safely inset inside the hexagonal < > corners
   const shelfH = Math.round(panelH * 0.135);
   const shelfY = panelY + 10;
-  const insetX = isClassic ? 10 : 26;
-  const clusterW = isVeDich ? Math.round(panelW * 0.21) : 0;
+  const insetX = hexCut + 10;
+  const clusterW = isVeDich ? Math.round(panelW * 0.20) : 0;
   const tabsTotalW = panelW - insetX * 2 - (clusterW > 0 ? clusterW + 10 : 0);
   const tabGap = 6;
   const tabW = (tabsTotalW - tabGap * (n - 1)) / n;
@@ -1151,11 +1155,11 @@ function renderAudienceLowerThirdMirrorToCanvas(
     ctx.fillText(label, tx + tabW / 2, shelfY + shelfH / 2, Math.max(20, tabW - 10));
   });
 
-  // Về Đích Right Score Cluster (Owner Big Score + Question Points Package Strip)
+  // Về Đích Right Score Cluster (safely inset inside hex right bevel)
   if (isVeDich && clusterW > 0) {
-    const cX = panelX + panelW - clusterW - 8;
-    const cY = panelY + 8;
-    const cH = panelH - 16;
+    const cX = panelX + panelW - clusterW - insetX;
+    const cY = panelY + 10;
+    const cH = panelH - 20;
     ctx.fillStyle = isClassic ? "rgba(32, 22, 10, 0.92)" : "rgba(6, 24, 66, 0.92)";
     ctx.strokeStyle = isClassic ? "#d4af37" : "#ffffff";
     ctx.lineWidth = 2;
@@ -1276,14 +1280,15 @@ function renderVeDichPackageGridMirrorToCanvas(
     width * 0.88
   );
 
-  const gridW = width * 0.78;
-  const gridH = height * 0.56;
+  const gridW = width * 0.70;
+  const gridH = height * 0.54;
   const gx = (width - gridW) / 2;
-  const gy = height * 0.24;
-  drawHexV3Panel(ctx, gx - 22, gy - 14, gridW + 44, gridH + 28, isClassic ? 10 : 32, {
+  const gy = height * 0.25;
+  const pkgCut = isClassic ? 10 : 30;
+  drawHexV3Panel(ctx, gx - pkgCut - 14, gy - 16, gridW + (pkgCut + 14) * 2, gridH + 32, pkgCut, {
     isClassic,
-    stroke: isClassic ? "#d4af37" : "#22d3ee",
-    lineWidth: 3,
+    stroke: isClassic ? "#d4af37" : "#cbd5e1",
+    lineWidth: 2.8,
     drawWings: !isClassic,
   });
 

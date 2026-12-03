@@ -6091,12 +6091,9 @@ export function VeDichSlantedGridGraphic({
   const shelfH = 0;
   const gridTop = 0;
   const gridH = H;
-  // Interpolate directly between shell.edgeL(y) and shell.edgeR(y) so internal column dividers
-  // follow the exact hexagonal chevron bend at shell.midY with zero edge clipping
-  const xDiv = (k: number, y: number) => {
-    const t = k / spec.cols;
-    return shell.edgeL(y) * (1 - t) + shell.edgeR(y) * t;
-  };
+  const colW = W / spec.cols;
+  const L = shell.startX;
+  const xDiv = (k: number, y: number) => L + k * colW + shell.slope * (shell.midY - y);
 
   // Build slanted cells inside the full height [y = 0 .. H] matching the innermost arrow pair height (no contestant name shelf)
   const lowerCells: Array<{ pts: Pt[]; ptsValue: number; cx: number; cy: number; selected: boolean }> = [];

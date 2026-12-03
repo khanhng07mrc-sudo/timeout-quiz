@@ -656,43 +656,54 @@ interface ContestantStyleConfig {
  * - Smooth vertex normals across all faces for continuous PBR broadcast lighting.
  */
 export function createProceduralTorsoGeometry(
-  type: "mc_male" | "mc_female" | "contestant"
+  type: "mc_male" | "mc_female" | "contestant" | "contestant_female" | "contestant_male"
 ): THREE.BufferGeometry {
-  const isFemale = type === "mc_female";
-  const isContestant = type === "contestant";
+  const isFemale = type === "mc_female" || type === "contestant_female";
+  const isContestant = type === "contestant" || type === "contestant_female" || type === "contestant_male";
 
-  const yTop = isContestant ? 1.31 : isFemale ? 1.34 : 1.39;
+  const yTop = type === "contestant_female" ? 1.295 : isContestant ? 1.31 : isFemale ? 1.34 : 1.39;
   const yBottom = isContestant ? 0.82 : isFemale ? 0.82 : 0.84;
 
-  const keyPoints = isFemale
-    ? [
-        [0.00, 0.052, 0.042, 0.000, 0.000],
-        [0.10, 0.125, 0.058, 0.002, 0.003],
-        [0.18, 0.158, 0.070, 0.005, 0.006],
-        [0.32, 0.148, 0.082, 0.012, 0.018],
-        [0.55, 0.120, 0.065, 0.004, 0.004],
-        [0.82, 0.146, 0.078, -0.002, 0.002],
-        [1.00, 0.152, 0.082, -0.004, 0.000],
-      ]
-    : isContestant
-    ? [
-        [0.00, 0.058, 0.045, 0.000, 0.000],
-        [0.10, 0.135, 0.062, 0.002, 0.002],
-        [0.18, 0.165, 0.076, 0.005, 0.004],
-        [0.34, 0.152, 0.084, 0.008, 0.010],
-        [0.60, 0.132, 0.072, 0.002, 0.002],
-        [0.85, 0.136, 0.075, 0.000, 0.000],
-        [1.00, 0.138, 0.076, 0.000, 0.000],
-      ]
-    : [
-        [0.00, 0.065, 0.050, 0.000, 0.000],
-        [0.10, 0.150, 0.072, 0.002, 0.004],
-        [0.18, 0.185, 0.086, 0.006, 0.008],
-        [0.34, 0.170, 0.096, 0.014, 0.016],
-        [0.58, 0.145, 0.078, 0.004, 0.004],
-        [0.82, 0.162, 0.086, -0.002, 0.002],
-        [1.00, 0.168, 0.090, -0.004, 0.000],
-      ];
+  const keyPoints =
+    type === "contestant_female"
+      ? [
+          [0.00, 0.048, 0.038, 0.000, 0.000],
+          [0.10, 0.114, 0.054, 0.002, 0.002],
+          [0.18, 0.136, 0.066, 0.004, 0.005],
+          [0.34, 0.134, 0.086, 0.012, 0.022],
+          [0.58, 0.104, 0.062, 0.003, 0.004],
+          [0.84, 0.136, 0.076, -0.002, 0.002],
+          [1.00, 0.144, 0.080, -0.004, 0.000],
+        ]
+      : isFemale
+        ? [
+            [0.00, 0.052, 0.042, 0.000, 0.000],
+            [0.10, 0.125, 0.058, 0.002, 0.003],
+            [0.18, 0.158, 0.070, 0.005, 0.006],
+            [0.32, 0.148, 0.082, 0.012, 0.018],
+            [0.55, 0.120, 0.065, 0.004, 0.004],
+            [0.82, 0.146, 0.078, -0.002, 0.002],
+            [1.00, 0.152, 0.082, -0.004, 0.000],
+          ]
+        : isContestant
+          ? [
+              [0.00, 0.058, 0.045, 0.000, 0.000],
+              [0.10, 0.135, 0.062, 0.002, 0.002],
+              [0.18, 0.165, 0.076, 0.005, 0.004],
+              [0.34, 0.152, 0.084, 0.008, 0.010],
+              [0.60, 0.132, 0.072, 0.002, 0.002],
+              [0.85, 0.136, 0.075, 0.000, 0.000],
+              [1.00, 0.138, 0.076, 0.000, 0.000],
+            ]
+          : [
+              [0.00, 0.065, 0.050, 0.000, 0.000],
+              [0.10, 0.150, 0.072, 0.002, 0.004],
+              [0.18, 0.185, 0.086, 0.006, 0.008],
+              [0.34, 0.170, 0.096, 0.014, 0.016],
+              [0.58, 0.145, 0.078, 0.004, 0.004],
+              [0.82, 0.162, 0.086, -0.002, 0.002],
+              [1.00, 0.168, 0.090, -0.004, 0.000],
+            ];
 
   function interpolate(u: number): [number, number, number, number, number] {
     if (u <= keyPoints[0][0]) return keyPoints[0] as [number, number, number, number, number];
@@ -1562,6 +1573,163 @@ const CONTESTANT_STYLES: ContestantStyleConfig[] = [
   { gender: "male", skinTone: "#f2c396", hairColor: "#191512", hairStyle: "undercut", hasGlasses: false },
 ];
 
+/**
+ * Distinct multi-layered 3D student hairstyles matching ContestantStyleConfig["hairStyle"]
+ */
+function ContestantHairMesh({
+  hairStyle,
+  hairMat,
+}: {
+  hairStyle: ContestantStyleConfig["hairStyle"];
+  hairMat: THREE.Material;
+}) {
+  if (hairStyle === "ponytail") {
+    return (
+      <group>
+        {/* Smooth parted cranial dome */}
+        <mesh position={[0, 0.090, -0.006]} scale={[1.05, 1.03, 1.05]}>
+          <sphereGeometry args={[0.075, 24, 24]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Soft parted front curtain bangs */}
+        <mesh position={[-0.024, 0.104, 0.050]} rotation={[0.18, 0.20, 0.35]}>
+          <capsuleGeometry args={[0.011, 0.042, 6, 10]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        <mesh position={[0.024, 0.104, 0.050]} rotation={[0.18, -0.20, -0.35]}>
+          <capsuleGeometry args={[0.011, 0.042, 6, 10]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Delicate temple cheek wisps */}
+        <mesh position={[-0.065, 0.048, 0.022]} rotation={[0.08, 0, -0.08]}>
+          <capsuleGeometry args={[0.007, 0.058, 6, 10]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        <mesh position={[0.065, 0.048, 0.022]} rotation={[0.08, 0, 0.08]}>
+          <capsuleGeometry args={[0.007, 0.058, 6, 10]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Navy scrunchy hair tie at back crown */}
+        <mesh position={[0, 0.072, -0.076]} rotation={[0.6, 0, 0]}>
+          <torusGeometry args={[0.016, 0.005, 10, 18]} />
+          <meshStandardMaterial color="#1e3a8a" roughness={0.45} />
+        </mesh>
+        {/* Full flowing ponytail sweeping gracefully down back of neck/shoulders */}
+        <mesh position={[0, 0.015, -0.098]} rotation={[0.24, 0, 0]}>
+          <capsuleGeometry args={[0.020, 0.085, 8, 14]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        <mesh position={[0, -0.075, -0.112]} rotation={[0.06, 0, 0]}>
+          <coneGeometry args={[0.022, 0.095, 14]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (hairStyle === "stylish_bob") {
+    return (
+      <group>
+        <mesh position={[0, 0.092, -0.008]} scale={[1.08, 1.04, 1.08]}>
+          <sphereGeometry args={[0.076, 24, 24]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Airy straight fringe */}
+        <mesh position={[0, 0.102, 0.058]} rotation={[0.10, 0, Math.PI / 2]}>
+          <capsuleGeometry args={[0.009, 0.048, 6, 10]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Rounded chin-length bob wings hugging cheeks */}
+        <mesh position={[-0.068, 0.040, 0.008]} rotation={[0.05, 0, 0.10]}>
+          <capsuleGeometry args={[0.016, 0.076, 8, 12]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        <mesh position={[0.068, 0.040, 0.008]} rotation={[0.05, 0, -0.10]}>
+          <capsuleGeometry args={[0.016, 0.076, 8, 12]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Full rounded back bob drape */}
+        <mesh position={[0, 0.036, -0.036]} scale={[0.92, 1.0, 0.62]}>
+          <cylinderGeometry args={[0.062, 0.068, 0.11, 18]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+      </group>
+    );
+  }
+
+  if (hairStyle === "layered_fringe" || hairStyle === "wavy_volume") {
+    const isWavy = hairStyle === "wavy_volume";
+    return (
+      <group>
+        <mesh position={[0, 0.092, -0.006]} scale={[1.07, 1.05, 1.07]}>
+          <sphereGeometry args={[0.076, 24, 24]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Delicate forehead bangs */}
+        <mesh position={[isWavy ? 0.014 : 0, 0.104, 0.056]} rotation={[0.12, 0, isWavy ? -0.12 : Math.PI / 2]}>
+          <capsuleGeometry args={[0.008, isWavy ? 0.052 : 0.046, 6, 10]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Upper face-framing locks */}
+        <mesh position={[-0.067, 0.042, 0.014]} rotation={[0.06, 0, -0.07]}>
+          <capsuleGeometry args={[isWavy ? 0.015 : 0.012, 0.095, 8, 12]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        <mesh position={[0.067, 0.042, 0.014]} rotation={[0.06, 0, 0.07]}>
+          <capsuleGeometry args={[isWavy ? 0.015 : 0.012, 0.095, 8, 12]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Shoulder-draping front extensions */}
+        <mesh position={[-0.058, -0.042, 0.022]} rotation={[0.14, 0, isWavy ? -0.06 : -0.02]}>
+          <capsuleGeometry args={[isWavy ? 0.014 : 0.011, 0.11, 8, 12]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        <mesh position={[0.058, -0.042, 0.022]} rotation={[0.14, 0, isWavy ? 0.06 : 0.02]}>
+          <capsuleGeometry args={[isWavy ? 0.014 : 0.011, 0.11, 8, 12]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+        {/* Long cascading rear hair covering upper back */}
+        <mesh position={[0, -0.038, -0.038]} scale={[isWavy ? 0.96 : 0.86, 1.0, 0.58]}>
+          <cylinderGeometry args={[0.052, isWavy ? 0.082 : 0.070, 0.24, 18]} />
+          <primitive object={hairMat} attach="material" />
+        </mesh>
+      </group>
+    );
+  }
+
+  // Male hairstyles: side_part, textured_crop, neat_fade, undercut
+  const isUndercut = hairStyle === "undercut";
+  const isCrop = hairStyle === "textured_crop";
+  return (
+    <group>
+      <mesh
+        position={[0, isUndercut ? 0.094 : 0.088, -0.005]}
+        scale={[hairStyle === "neat_fade" ? 1.01 : 1.04, isUndercut ? 1.08 : 1.04, 1.04]}
+      >
+        <sphereGeometry args={[0.075, 24, 24]} />
+        <primitive object={hairMat} attach="material" />
+      </mesh>
+      {/* Top / front volume sweep */}
+      <mesh
+        position={[isCrop ? 0 : 0.012, isUndercut ? 0.120 : 0.110, isCrop ? 0.032 : 0.020]}
+        rotation={[isUndercut ? -0.24 : -0.08, 0.06, isCrop ? Math.PI / 2 : -0.06]}
+      >
+        <capsuleGeometry args={[isUndercut ? 0.022 : 0.017, isCrop ? 0.052 : 0.064, 8, 12]} />
+        <primitive object={hairMat} attach="material" />
+      </mesh>
+      {/* Trim male temples */}
+      <mesh position={[-0.062, 0.080, 0.014]} rotation={[0, 0, -0.14]}>
+        <capsuleGeometry args={[isUndercut ? 0.008 : 0.011, 0.042, 6, 8]} />
+        <primitive object={hairMat} attach="material" />
+      </mesh>
+      <mesh position={[0.062, 0.080, 0.014]} rotation={[0, 0, 0.14]}>
+        <capsuleGeometry args={[isUndercut ? 0.008 : 0.011, 0.042, 6, 8]} />
+        <primitive object={hairMat} attach="material" />
+      </mesh>
+    </group>
+  );
+}
+
 export function ContestantFigure({
   seatId,
   gender,
@@ -1594,6 +1762,7 @@ export function ContestantFigure({
     gender === "male" || gender === "female"
       ? (CONTESTANT_STYLES.filter((s) => s.gender === gender)[seatId % 4] ?? defaultStyle)
       : defaultStyle;
+  const isFemale = style.gender === "female";
   const chestRef = useRef<THREE.Group>(null);
   const headRef = useRef<THREE.Group>(null);
   const leftLegRef = useRef<THREE.Group>(null);
@@ -1606,8 +1775,14 @@ export function ContestantFigure({
   const rightWristRef = useRef<THREE.Group>(null);
   const skinMat = useMemo(() => createWarmPeachSkinMaterial(style.skinTone), [style.skinTone]);
   const hairMat = useMemo(() => createHairMaterial(style.hairColor), [style.hairColor]);
-  const contestantTorsoGeom = useMemo(() => createProceduralTorsoGeometry("contestant"), []);
-  const contestantPelvisGeom = useMemo(() => createProceduralPelvisGeometry("contestant"), []);
+  const contestantTorsoGeom = useMemo(
+    () => createProceduralTorsoGeometry(isFemale ? "contestant_female" : "contestant_male"),
+    [isFemale]
+  );
+  const contestantPelvisGeom = useMemo(
+    () => createProceduralPelvisGeometry(isFemale ? "female" : "male"),
+    [isFemale]
+  );
   const figureRef = useRef<THREE.Group>(null);
 
   useEffect(() => {
@@ -1870,148 +2045,209 @@ export function ContestantFigure({
   const collarColor = "#1e3a8a"; // Iconic Olympia Navy Blue collar
   const placketColor = "#1e3a8a";
   const trouserColor = "#0f172a";
+  const skirtColor = "#111b36";
+  const shoulderX = isFemale ? 0.114 : 0.132;
+  const shoulderY = isFemale ? 1.204 : 1.220;
+  const handScale = isFemale ? 0.80 : 0.86;
+  const legSpreadX = isFemale ? 0.052 : 0.062;
 
   return (
     <group ref={figureRef} position={position}>
-      {/* ── LOWER BODY & TROUSERS (Athletic Vietnamese student proportions, Golden Ratio 50%) ── */}
+      {/* ── LOWER BODY (Female: Pleated Navy A-Line Skirt + Slender Legs; Male: Tailored Navy Trousers) ── */}
       <group name="static-lower-body">
         <mesh position={[0, 0.76, 0]} geometry={contestantPelvisGeom} castShadow={true}>
           <meshStandardMaterial color={trouserColor} roughness={0.85} />
         </mesh>
 
+        {isFemale && (
+          <group>
+            {/* A-Line Flared Schoolgirl Skirt Shell */}
+            <mesh position={[0, 0.685, 0]} castShadow={true}>
+              <cylinderGeometry args={[0.118, 0.174, 0.285, 28]} />
+              <meshStandardMaterial color={skirtColor} roughness={0.78} />
+            </mesh>
+            {/* Crisp Vertical Skirt Pleats */}
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((pIdx) => {
+              const ang = (pIdx / 12) * Math.PI * 2;
+              const rx = Math.sin(ang) * 0.144;
+              const rz = Math.cos(ang) * 0.136;
+              return (
+                <mesh
+                  key={`skirt-pleat-${pIdx}`}
+                  position={[rx, 0.680, rz]}
+                  rotation={[0, ang, 0]}
+                  castShadow={false}
+                >
+                  <boxGeometry args={[0.006, 0.275, 0.012]} />
+                  <meshStandardMaterial color="#1e293b" roughness={0.75} />
+                </mesh>
+              );
+            })}
+          </group>
+        )}
+
         {/* Belt & Gold Buckle */}
         <mesh position={[0, 0.825, 0]} castShadow={true}>
-          <boxGeometry args={[0.240, 0.024, 0.150]} />
+          <boxGeometry args={[isFemale ? 0.214 : 0.240, isFemale ? 0.020 : 0.024, isFemale ? 0.136 : 0.150]} />
           <meshStandardMaterial color="#1e293b" roughness={0.8} />
         </mesh>
-        <mesh position={[0, 0.825, 0.077]} castShadow={true}>
-          <boxGeometry args={[0.024, 0.016, 0.005]} />
+        <mesh position={[0, 0.825, isFemale ? 0.070 : 0.077]} castShadow={true}>
+          <boxGeometry args={[0.022, 0.015, 0.005]} />
           <meshStandardMaterial color="#f59e0b" metalness={0.8} roughness={0.2} />
         </mesh>
       </group>
 
       {/* Left Leg */}
-      <group ref={leftLegRef} position={[-0.062, 0.72, 0]}>
+      <group ref={leftLegRef} position={[-legSpreadX, 0.72, 0]}>
         <mesh position={[0, -0.16, 0]} castShadow={true}>
-          <cylinderGeometry args={[0.047, 0.038, 0.32, 20]} />
-          <meshStandardMaterial color={trouserColor} roughness={0.85} />
+          <cylinderGeometry args={[isFemale ? 0.038 : 0.047, isFemale ? 0.031 : 0.038, 0.32, 20]} />
+          {isFemale ? <primitive object={skinMat} attach="material" /> : <meshStandardMaterial color={trouserColor} roughness={0.85} />}
         </mesh>
         <group position={[0, -0.32, 0]}>
-          <mesh position={[0, -0.16, 0]} castShadow={true}>
-            <cylinderGeometry args={[0.038, 0.029, 0.32, 20]} />
-            <meshStandardMaterial color={trouserColor} roughness={0.85} />
+          <mesh position={[0, -0.15, 0]} castShadow={true}>
+            <cylinderGeometry args={[isFemale ? 0.031 : 0.038, isFemale ? 0.023 : 0.029, 0.30, 20]} />
+            {isFemale ? <primitive object={skinMat} attach="material" /> : <meshStandardMaterial color={trouserColor} roughness={0.85} />}
           </mesh>
-          {/* Black dress shoe */}
-          <mesh position={[0, -0.34, 0.038]} castShadow={true}>
-            <boxGeometry args={[0.068, 0.042, 0.16]} />
+          {isFemale && (
+            <mesh position={[0, -0.31, 0]}>
+              <cylinderGeometry args={[0.023, 0.021, 0.045, 16]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.65} />
+            </mesh>
+          )}
+          <mesh position={[0, -0.34, isFemale ? 0.030 : 0.038]} castShadow={true}>
+            <boxGeometry args={[isFemale ? 0.056 : 0.068, isFemale ? 0.034 : 0.042, isFemale ? 0.142 : 0.16]} />
             <meshStandardMaterial color="#020617" roughness={0.3} metalness={0.5} />
           </mesh>
         </group>
       </group>
 
       {/* Right Leg */}
-      <group ref={rightLegRef} position={[0.062, 0.72, 0]}>
+      <group ref={rightLegRef} position={[legSpreadX, 0.72, 0]}>
         <mesh position={[0, -0.16, 0]} castShadow={true}>
-          <cylinderGeometry args={[0.047, 0.038, 0.32, 20]} />
-          <meshStandardMaterial color={trouserColor} roughness={0.85} />
+          <cylinderGeometry args={[isFemale ? 0.038 : 0.047, isFemale ? 0.031 : 0.038, 0.32, 20]} />
+          {isFemale ? <primitive object={skinMat} attach="material" /> : <meshStandardMaterial color={trouserColor} roughness={0.85} />}
         </mesh>
         <group position={[0, -0.32, 0]}>
-          <mesh position={[0, -0.16, 0]} castShadow={true}>
-            <cylinderGeometry args={[0.038, 0.029, 0.32, 20]} />
-            <meshStandardMaterial color={trouserColor} roughness={0.85} />
+          <mesh position={[0, -0.15, 0]} castShadow={true}>
+            <cylinderGeometry args={[isFemale ? 0.031 : 0.038, isFemale ? 0.023 : 0.029, 0.30, 20]} />
+            {isFemale ? <primitive object={skinMat} attach="material" /> : <meshStandardMaterial color={trouserColor} roughness={0.85} />}
           </mesh>
-          {/* Black dress shoe */}
-          <mesh position={[0, -0.34, 0.038]} castShadow={true}>
-            <boxGeometry args={[0.068, 0.042, 0.16]} />
+          {isFemale && (
+            <mesh position={[0, -0.31, 0]}>
+              <cylinderGeometry args={[0.023, 0.021, 0.045, 16]} />
+              <meshStandardMaterial color="#f8fafc" roughness={0.65} />
+            </mesh>
+          )}
+          <mesh position={[0, -0.34, isFemale ? 0.030 : 0.038]} castShadow={true}>
+            <boxGeometry args={[isFemale ? 0.056 : 0.068, isFemale ? 0.034 : 0.042, isFemale ? 0.142 : 0.16]} />
             <meshStandardMaterial color="#020617" roughness={0.3} metalness={0.5} />
           </mesh>
         </group>
       </group>
 
-      {/* ── UPPER BODY (Seamless Procedural Polo Shirt Torso: ZERO cylindrical barrel!) ── */}
+      {/* ── UPPER BODY (Gender-Distinct Procedural Torso & Uniform) ── */}
       <group ref={chestRef}>
         <mesh geometry={contestantTorsoGeom} castShadow={true}>
           <meshStandardMaterial color={shirtColor} roughness={0.45} />
         </mesh>
 
-        {/* ── AUTHENTIC VIETNAMESE POLO COLLAR, STANDING BAND & PLACKET ── */}
+        {/* ── COLLAR, BOW / POLO PLACKET & EMBLEM ── */}
         <group name="static-torso-accents">
-          {/* Standing Collar Band (Chân Cổ) wrapping neck base */}
-          <mesh position={[0, 1.285, 0.010]}>
-            <cylinderGeometry args={[0.036, 0.040, 0.024, 24]} />
+          <mesh position={[0, isFemale ? 1.272 : 1.285, 0.010]}>
+            <cylinderGeometry args={[isFemale ? 0.032 : 0.036, isFemale ? 0.036 : 0.040, 0.022, 24]} />
             <meshStandardMaterial color={collarColor} roughness={0.35} />
           </mesh>
-          {/* Left Lapel (Beveled 3D Fold) */}
-          <mesh position={[-0.040, 1.275, 0.062]} rotation={[0.26, -0.12, -0.18]}>
-            <boxGeometry args={[0.044, 0.032, 0.004]} />
+          <mesh position={[-0.036, isFemale ? 1.262 : 1.275, 0.058]} rotation={[0.26, -0.12, -0.18]}>
+            <boxGeometry args={[isFemale ? 0.038 : 0.044, 0.030, 0.004]} />
             <meshStandardMaterial color={collarColor} roughness={0.35} />
           </mesh>
-          {/* Right Lapel (Beveled 3D Fold) */}
-          <mesh position={[0.040, 1.275, 0.062]} rotation={[0.26, 0.12, 0.18]}>
-            <boxGeometry args={[0.044, 0.032, 0.004]} />
+          <mesh position={[0.036, isFemale ? 1.262 : 1.275, 0.058]} rotation={[0.26, 0.12, 0.18]}>
+            <boxGeometry args={[isFemale ? 0.038 : 0.044, 0.030, 0.004]} />
             <meshStandardMaterial color={collarColor} roughness={0.35} />
-          </mesh>
-          {/* Top-Stitched Front Central Placket */}
-          <mesh position={[0, 1.185, 0.066]}>
-            <boxGeometry args={[0.018, 0.10, 0.004]} />
-            <meshStandardMaterial color={placketColor} roughness={0.35} />
-          </mesh>
-          {/* Pearl Buttons with Subtle Luster */}
-          <mesh position={[0, 1.22, 0.070]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.0028, 0.0028, 0.004, 10]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.2} metalness={0.4} />
-          </mesh>
-          <mesh position={[0, 1.17, 0.070]} rotation={[Math.PI / 2, 0, 0]}>
-            <cylinderGeometry args={[0.0028, 0.0028, 0.004, 10]} />
-            <meshStandardMaterial color="#f8fafc" roughness={0.2} metalness={0.4} />
           </mesh>
 
+          {isFemale ? (
+            /* Female Student Uniform Ribbon Bow */
+            <group position={[0, 1.242, 0.064]}>
+              <mesh position={[-0.016, 0.002, 0]} rotation={[0, 0, 0.22]}>
+                <boxGeometry args={[0.024, 0.014, 0.005]} />
+                <meshStandardMaterial color="#1e3a8a" roughness={0.38} />
+              </mesh>
+              <mesh position={[0.016, 0.002, 0]} rotation={[0, 0, -0.22]}>
+                <boxGeometry args={[0.024, 0.014, 0.005]} />
+                <meshStandardMaterial color="#1e3a8a" roughness={0.38} />
+              </mesh>
+              <mesh position={[0, 0.002, 0.003]}>
+                <sphereGeometry args={[0.0065, 10, 10]} />
+                <meshStandardMaterial color="#f59e0b" metalness={0.7} roughness={0.25} />
+              </mesh>
+              <mesh position={[-0.009, -0.018, 0.001]} rotation={[0.12, 0, -0.14]}>
+                <boxGeometry args={[0.009, 0.028, 0.004]} />
+                <meshStandardMaterial color="#1e3a8a" roughness={0.38} />
+              </mesh>
+              <mesh position={[0.009, -0.018, 0.001]} rotation={[0.12, 0, 0.14]}>
+                <boxGeometry args={[0.009, 0.028, 0.004]} />
+                <meshStandardMaterial color="#1e3a8a" roughness={0.38} />
+              </mesh>
+            </group>
+          ) : (
+            /* Male Polo Vertical Placket + Buttons */
+            <>
+              <mesh position={[0, 1.185, 0.066]}>
+                <boxGeometry args={[0.018, 0.10, 0.004]} />
+                <meshStandardMaterial color={placketColor} roughness={0.35} />
+              </mesh>
+              <mesh position={[0, 1.22, 0.070]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.0028, 0.0028, 0.004, 10]} />
+                <meshStandardMaterial color="#f8fafc" roughness={0.2} metalness={0.4} />
+              </mesh>
+              <mesh position={[0, 1.17, 0.070]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.0028, 0.0028, 0.004, 10]} />
+                <meshStandardMaterial color="#f8fafc" roughness={0.2} metalness={0.4} />
+              </mesh>
+            </>
+          )}
+
           {/* Golden Laurel Branch Chest Badge (Left Breast) */}
-          <mesh position={[-0.055, 1.17, 0.068]}>
+          <mesh position={[isFemale ? -0.048 : -0.055, isFemale ? 1.168 : 1.17, isFemale ? 0.070 : 0.068]}>
             <boxGeometry args={[0.018, 0.014, 0.003]} />
             <meshStandardMaterial color="#f59e0b" metalness={0.7} roughness={0.2} />
           </mesh>
-          <mesh position={[-0.055, 1.17, 0.070]}>
+          <mesh position={[isFemale ? -0.048 : -0.055, isFemale ? 1.168 : 1.17, isFemale ? 0.072 : 0.070]}>
             <sphereGeometry args={[0.0040, 10, 10]} />
             <meshBasicMaterial color="#fef08a" />
           </mesh>
         </group>
 
-        {/* ── ARMS & HANDS (Tucked, slender tapered limbs, ZERO protruding ball joints!) ── */}
-        {/* Left Arm Group (Shoulder Pivot tucked neatly into torso at X = -0.132, Y = 1.22m) */}
-        <group position={[-0.132, 1.22, 0.002]}>
+        {/* ── ARMS & HANDS (Slender feminine limbs vs athletic male limbs) ── */}
+        <group position={[-shoulderX, shoulderY, 0.002]}>
           <group ref={leftArmRef}>
-            {/* Flush rounded shoulder cap (radius matches sleeve 0.027m cleanly, zero outer bulge) */}
             <mesh position={[0, -0.002, 0]}>
-              <capsuleGeometry args={[0.026, 0.012, 8, 16]} />
+              <capsuleGeometry args={[isFemale ? 0.021 : 0.026, 0.012, 8, 16]} />
               <meshStandardMaterial color={shirtColor} roughness={0.45} />
             </mesh>
-            {/* Left Polo Sleeve (Upper Arm) */}
             <mesh position={[0, -0.055, 0]} rotation={[0.02, 0, -0.02]}>
-              <cylinderGeometry args={[0.027, 0.024, 0.105, 18]} />
+              <cylinderGeometry args={[isFemale ? 0.022 : 0.027, isFemale ? 0.019 : 0.024, 0.105, 18]} />
               <meshStandardMaterial color={shirtColor} roughness={0.45} />
             </mesh>
-            {/* Left Sleeve Ribbed Cuff */}
             <mesh position={[0, -0.110, 0]} rotation={[0.02, 0, -0.02]}>
-              <cylinderGeometry args={[0.0245, 0.0245, 0.014, 18]} />
+              <cylinderGeometry args={[isFemale ? 0.0195 : 0.0245, isFemale ? 0.0195 : 0.0245, 0.014, 18]} />
               <meshStandardMaterial color={collarColor} roughness={0.35} />
             </mesh>
-            {/* Left Forearm (seamless tapered cylinder + flush internal elbow cap <= forearm radius) */}
             <group ref={leftForearmRef} position={[0, -0.114, 0]}>
               <mesh position={[0, -0.002, 0]}>
-                <capsuleGeometry args={[0.020, 0.008, 8, 14]} />
+                <capsuleGeometry args={[isFemale ? 0.016 : 0.020, 0.008, 8, 14]} />
                 <primitive object={skinMat} attach="material" />
               </mesh>
               <mesh position={[0, -0.062, 0]}>
-                <cylinderGeometry args={[0.021, 0.017, 0.118, 16]} />
+                <cylinderGeometry args={[isFemale ? 0.017 : 0.021, isFemale ? 0.0135 : 0.017, 0.118, 16]} />
                 <primitive object={skinMat} attach="material" />
               </mesh>
-              {/* Left Hand: Slender Vietnamese hand resting naturally on wrist rest */}
               <group ref={leftWristRef} position={[0, -0.122, 0]}>
                 <VietnameseHand
                   position={[0, 0, 0]}
                   rotation={[0.15, 0.10, -0.08]}
-                  scale={0.86}
+                  scale={handScale}
                   skinMat={skinMat}
                   isLeft={true}
                   mode={isWalking || (posture === "standing" && gesture === "none") ? "hang" : "rest"}
@@ -2021,40 +2257,34 @@ export function ContestantFigure({
           </group>
         </group>
 
-        {/* Right Arm Group (Shoulder Pivot tucked neatly into torso at X = 0.132, Y = 1.22m) */}
-        <group position={[0.132, 1.22, 0.002]}>
+        <group position={[shoulderX, shoulderY, 0.002]}>
           <group ref={rightArmRef}>
-            {/* Flush rounded shoulder cap (radius matches sleeve 0.027m cleanly, zero outer bulge) */}
             <mesh position={[0, -0.002, 0]}>
-              <capsuleGeometry args={[0.026, 0.012, 8, 16]} />
+              <capsuleGeometry args={[isFemale ? 0.021 : 0.026, 0.012, 8, 16]} />
               <meshStandardMaterial color={shirtColor} roughness={0.45} />
             </mesh>
-            {/* Right Polo Sleeve (Upper Arm) */}
             <mesh position={[0, -0.055, 0]} rotation={[0.02, 0, 0.02]}>
-              <cylinderGeometry args={[0.027, 0.024, 0.105, 18]} />
+              <cylinderGeometry args={[isFemale ? 0.022 : 0.027, isFemale ? 0.019 : 0.024, 0.105, 18]} />
               <meshStandardMaterial color={shirtColor} roughness={0.45} />
             </mesh>
-            {/* Right Sleeve Ribbed Cuff */}
             <mesh position={[0, -0.110, 0]} rotation={[0.02, 0, 0.02]}>
-              <cylinderGeometry args={[0.0245, 0.0245, 0.014, 18]} />
+              <cylinderGeometry args={[isFemale ? 0.0195 : 0.0245, isFemale ? 0.0195 : 0.0245, 0.014, 18]} />
               <meshStandardMaterial color={collarColor} roughness={0.35} />
             </mesh>
-            {/* Right Forearm (seamless tapered cylinder + flush internal elbow cap <= forearm radius) */}
             <group ref={rightForearmRef} position={[0, -0.114, 0]}>
               <mesh position={[0, -0.002, 0]}>
-                <capsuleGeometry args={[0.020, 0.008, 8, 14]} />
+                <capsuleGeometry args={[isFemale ? 0.016 : 0.020, 0.008, 8, 14]} />
                 <primitive object={skinMat} attach="material" />
               </mesh>
               <mesh position={[0, -0.062, 0]}>
-                <cylinderGeometry args={[0.021, 0.017, 0.118, 16]} />
+                <cylinderGeometry args={[isFemale ? 0.017 : 0.021, isFemale ? 0.0135 : 0.017, 0.118, 16]} />
                 <primitive object={skinMat} attach="material" />
               </mesh>
-              {/* Right Hand: Slender Vietnamese hand typing on keyboard or on buzzer */}
               <group ref={rightWristRef} position={[0, -0.122, 0]}>
                 <VietnameseHand
                   position={[0, 0, 0]}
                   rotation={isBuzzed ? [0.20, -0.15, 0.12] : [0.15, -0.10, 0.08]}
-                  scale={0.86}
+                  scale={handScale}
                   skinMat={skinMat}
                   isLeft={false}
                   mode={
@@ -2076,120 +2306,93 @@ export function ContestantFigure({
           </group>
         </group>
 
-        {/* ── SOLID CONTINUOUS STUDENT NECK (Firmly anchored into polo collar, NO GAPS EVER!) ── */}
-        <mesh position={[0, 1.325, -0.004]}>
-          <cylinderGeometry args={[0.026, 0.031, 0.078, 24]} />
+        {/* ── SOLID CONTINUOUS STUDENT NECK ── */}
+        <mesh position={[0, isFemale ? 1.312 : 1.325, -0.004]}>
+          <cylinderGeometry args={[isFemale ? 0.022 : 0.026, isFemale ? 0.026 : 0.031, 0.078, 24]} />
           <primitive object={skinMat} attach="material" />
         </mesh>
 
-        {/* ── HEAD & FACIAL ANATOMY (Athletic Vietnamese Student, Pivoted at Skull Base [0, 1.365, 0]) ── */}
-        <group ref={headRef} position={[0, 1.365, 0]}>
-        {/* Upper Throat & Mandible Transition (seamlessly covers neck joint) */}
+        {/* ── HEAD & FACIAL ANATOMY ── */}
+        <group ref={headRef} position={[0, isFemale ? 1.352 : 1.365, 0]}>
         <mesh position={[0, -0.010, -0.004]}>
-          <cylinderGeometry args={[0.028, 0.029, 0.026, 20]} />
+          <cylinderGeometry args={[isFemale ? 0.024 : 0.028, isFemale ? 0.025 : 0.029, 0.026, 20]} />
           <primitive object={skinMat} attach="material" />
         </mesh>
 
-        {/* 1. Cranial Vault */}
-        <mesh position={[0, 0.075, 0.000]} scale={[0.96, 1.02, 0.98]}>
+        <mesh position={[0, 0.075, 0.000]} scale={[isFemale ? 0.93 : 0.96, 1.02, 0.98]}>
           <sphereGeometry args={[0.072, 28, 28]} />
           <primitive object={skinMat} attach="material" />
         </mesh>
 
-        {/* 2. Soft Midface & Cheekbones */}
-        <mesh position={[0, 0.042, 0.008]} scale={[0.95, 0.90, 0.95]}>
+        <mesh position={[0, 0.042, 0.008]} scale={[isFemale ? 0.90 : 0.95, 0.90, 0.95]}>
           <sphereGeometry args={[0.066, 24, 24]} />
           <primitive object={skinMat} attach="material" />
         </mesh>
 
-        {/* 3. Defined Student Jawline */}
         <mesh position={[0, 0.018, 0.010]} rotation={[0.04, 0, 0]}>
-          <cylinderGeometry args={[0.042, 0.028, 0.046, 20]} />
+          <cylinderGeometry args={[isFemale ? 0.036 : 0.042, isFemale ? 0.023 : 0.028, 0.046, 20]} />
           <primitive object={skinMat} attach="material" />
         </mesh>
 
-        {/* 4. Natural Chin */}
         <mesh position={[0, -0.002, 0.024]}>
-          <sphereGeometry args={[0.012, 16, 16]} />
+          <sphereGeometry args={[isFemale ? 0.010 : 0.012, 16, 16]} />
           <primitive object={skinMat} attach="material" />
         </mesh>
 
-        {/* 5. Sculpted Left & Right Ears */}
         <SculptedEar
-          position={[-0.070, 0.055, -0.005]}
+          position={[isFemale ? -0.067 : -0.070, 0.055, -0.005]}
           rotation={[0, -0.15, 0.05]}
           skinMat={skinMat}
           isLeft={true}
-          scale={0.90}
+          scale={0.88}
         />
         <SculptedEar
-          position={[0.070, 0.055, -0.005]}
+          position={[isFemale ? 0.067 : 0.070, 0.055, -0.005]}
           rotation={[0, 0.15, -0.05]}
           skinMat={skinMat}
           isLeft={false}
-          scale={0.90}
+          scale={0.88}
         />
 
-        {/* ── AUTHENTIC STUDENT HAIRSTYLES (Layered volume, NO helmet look!) ── */}
-        {/* Layer 1: Cranial Base Hair Dome with front volume */}
-        <mesh position={[0, 0.090, -0.005]} scale={[1.04, 1.05, 1.04]}>
-          <sphereGeometry args={[0.076, 24, 24]} />
-          <primitive object={hairMat} attach="material" />
-        </mesh>
-        {/* Layer 2: Natural Side-Part Hair Sweep */}
-        <mesh position={[0.012, 0.112, 0.020]} rotation={[-0.10, 0.06, -0.06]}>
-          <capsuleGeometry args={[0.018, 0.065, 8, 14]} />
-          <primitive object={hairMat} attach="material" />
-        </mesh>
-        {/* Layer 3: Tapered Temples */}
-        <mesh position={[-0.062, 0.082, 0.016]} rotation={[0, 0, -0.15]}>
-          <capsuleGeometry args={[0.012, 0.045, 6, 8]} />
-          <primitive object={hairMat} attach="material" />
-        </mesh>
-        <mesh position={[0.062, 0.082, 0.016]} rotation={[0, 0, 0.15]}>
-          <capsuleGeometry args={[0.012, 0.045, 6, 8]} />
-          <primitive object={hairMat} attach="material" />
-        </mesh>
+        {/* ── 8 DISTINCT GENDERED HAIRSTYLES ── */}
+        <ContestantHairMesh hairStyle={style.hairStyle} hairMat={hairMat} />
 
         {/* ── EXPRESSIVE STUDENT FACIAL FEATURES ── */}
         <ProceduralEye
-          position={[-0.026, 0.060, 0.066]}
-          scale={0.90}
+          position={[-0.025, 0.060, 0.066]}
+          scale={isFemale ? 0.92 : 0.90}
           isLeft={true}
           skinColor={style.skinTone}
         />
         <ProceduralEye
-          position={[0.026, 0.060, 0.066]}
-          scale={0.90}
+          position={[0.025, 0.060, 0.066]}
+          scale={isFemale ? 0.92 : 0.90}
           isLeft={false}
           skinColor={style.skinTone}
         />
 
-        {/* Student Eyebrows */}
-        <mesh position={[-0.026, 0.078, 0.068]} rotation={[0, 0, 0.06]}>
-          <boxGeometry args={[0.024, 0.0035, 0.004]} />
+        <mesh position={[-0.025, 0.078, 0.068]} rotation={[0, 0, 0.06]}>
+          <boxGeometry args={[isFemale ? 0.022 : 0.025, isFemale ? 0.0025 : 0.0038, 0.004]} />
           <meshStandardMaterial color="#1a1412" roughness={0.8} />
         </mesh>
-        <mesh position={[0.026, 0.078, 0.068]} rotation={[0, 0, -0.06]}>
-          <boxGeometry args={[0.024, 0.0035, 0.004]} />
+        <mesh position={[0.025, 0.078, 0.068]} rotation={[0, 0, -0.06]}>
+          <boxGeometry args={[isFemale ? 0.022 : 0.025, isFemale ? 0.0025 : 0.0038, 0.004]} />
           <meshStandardMaterial color="#1a1412" roughness={0.8} />
         </mesh>
 
-        {/* Procedural 3D Nose */}
         <ProceduralNose
           position={[0, 0.036, 0.066]}
           skinMat={skinMat}
-          scale={0.88}
-          width={0.90}
+          scale={isFemale ? 0.84 : 0.90}
+          width={isFemale ? 0.84 : 0.92}
           length={0.90}
         />
 
-        {/* Procedural 3D Mouth (Natural smile, philtrum 1.0cm below nose tip) */}
         <ProceduralMouth
           position={[0, 0.022, 0.067]}
           scale={0.90}
-          lipColor="#aa5e50"
-          smile={0.07}
+          lipColor={isFemale ? "#c24b60" : "#aa5e50"}
+          smile={isFemale ? 0.08 : 0.07}
           openSmile={true}
         />
 

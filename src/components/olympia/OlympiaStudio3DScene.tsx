@@ -123,6 +123,7 @@ export function OlympiaStudio3DScene({
     isIdle,
     idleFadeProgress = 0,
     isContestantDimmed,
+    isSoloKd,
     isVeDichDimmed,
     activeMainContestantSeat,
     is5sBuzzerChasing,
@@ -521,6 +522,7 @@ export function OlympiaStudio3DScene({
           totalSeats={state?.seats?.length || 4}
           quality={quality}
           isVeDichDimmed={isContestantDimmed}
+          isSoloKd={isSoloKd}
           activeMainContestantSeat={activeMainContestantSeat}
           is5sBuzzerChasing={is5sBuzzerChasing}
           spotlightChaseIndex={spotlightChaseIndex}

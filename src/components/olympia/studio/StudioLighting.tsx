@@ -14,6 +14,7 @@ interface StudioLightingProps {
   audienceFadeProgress?: number;
   quality?: "HIGH" | "MEDIUM" | "LIGHT";
   isVeDichDimmed?: boolean;
+  isSoloKd?: boolean;
   activeMainContestantSeat?: number | null;
   is5sBuzzerChasing?: boolean;
   spotlightChaseIndex?: number;
@@ -1012,6 +1013,7 @@ function VolumetricLightBeam({
   opacity = 0.020,
   radiusTop = 0.008,
   radiusBottom = 0.065,
+  visible = true,
 }: {
   start: [number, number, number];
   target: [number, number, number];
@@ -1019,6 +1021,7 @@ function VolumetricLightBeam({
   opacity?: number;
   radiusTop?: number;
   radiusBottom?: number;
+  visible?: boolean;
 }) {
   const { center, quaternion, height } = useMemo(() => {
     const s = new THREE.Vector3(...start);
@@ -1076,10 +1079,15 @@ function VolumetricLightBeam({
       depthWrite: false,
       toneMapped: false,
     });
-  }, [color, opacity]);
+  }, []);
+
+  useEffect(() => {
+    material.uniforms.uColor.value.set(color);
+    material.uniforms.uOpacity.value = opacity;
+  }, [material, color, opacity]);
 
   return (
-    <mesh position={center} quaternion={quaternion} material={material}>
+    <mesh position={center} quaternion={quaternion} material={material} visible={visible}>
       <cylinderGeometry args={[radiusTop, radiusBottom, height, 16, 1, true]} />
     </mesh>
   );
@@ -3577,6 +3585,12 @@ interface KhoiDongBulbFixtureProps {
   kdStartCooldownUntil?: number | null;
   currentRound?: string | null;
   activeMainContestantSeat?: number | null;
+  isContestantDimmed?: boolean;
+  isSoloKd?: boolean;
+  is5sBuzzerChasing?: boolean;
+  spotlightChaseIndices?: number[];
+  lockedSpotlightSeat?: number | null;
+  isIdle?: boolean;
   quality?: "HIGH" | "MEDIUM" | "LIGHT";
   serverNow?: () => number;
 }
@@ -3587,6 +3601,12 @@ function KhoiDongBulbFixture({
   kdStartCooldownUntil,
   currentRound,
   activeMainContestantSeat,
+  isContestantDimmed = false,
+  isSoloKd = false,
+  is5sBuzzerChasing = false,
+  spotlightChaseIndices,
+  lockedSpotlightSeat = null,
+  isIdle = false,
   quality,
   serverNow,
 }: KhoiDongBulbFixtureProps) {
@@ -3595,23 +3615,18 @@ function KhoiDongBulbFixture({
   const lensMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const spotRef = useRef<THREE.SpotLight>(null);
 
-  // Fixture mounted on ceiling truss rail at Y = 6.20m (matching StudioCeilingRig Y = 6.2m)
-  // Positioned slightly forward of podium to project cleanly down onto contestant desk
-  // Remaining 100% in front of backdrop and walls
   const fixturePos = useMemo<[number, number, number]>(() => {
     const px = podiumPos[0];
     const pz = podiumPos[2];
-    const fx = +(px * 0.88).toFixed(3);
-    const fz = +(pz * 0.88 + 0.35).toFixed(3);
+    const fx = +(px * 0.86).toFixed(3);
+    const fz = +(pz * 0.86 + 0.42).toFixed(3);
     return [fx, 6.20, fz];
   }, [podiumPos]);
 
-  // Target aims directly at contestant desk & podium face (Y = 0.90m)
   const targetPos = useMemo<[number, number, number]>(() => {
-    return [podiumPos[0], 0.90, podiumPos[2]];
+    return [podiumPos[0], 1.15, podiumPos[2]];
   }, [podiumPos]);
 
-  // Compute local target offset relative to fixture position
   const localTarget = useMemo<[number, number, number]>(() => {
     return [
       +(targetPos[0] - fixturePos[0]).toFixed(3),
@@ -3633,89 +3648,123 @@ function KhoiDongBulbFixture({
     }
   }, [localTarget]);
 
+  const isLocked = lockedSpotlightSeat === index;
+  const isChased = is5sBuzzerChasing && Boolean(spotlightChaseIndices?.includes(index));
+  const isSoloSeatLit = isSoloKd && activeMainContestantSeat === index;
+  const isSpecialBeam = isLocked || isChased || isSoloSeatLit;
+  const beamColor = isChased && !isLocked ? "#00e5ff" : "#ffffff";
+  const beamOpacity = isLocked || isChased ? 0.055 : isSoloSeatLit ? 0.036 : 0.0;
+
   useFrame(() => {
     const now = serverNow ? serverNow() : Date.now();
-    let currentInt = isKD ? 8.5 : 0;
+    let currentInt = isIdle ? 2.5 : 8.0; // Balanced overhead fill across ALL contestants left-to-right
+    let lightColorHex = "#fffcf5";
+    let lensInt = isIdle ? 0.25 : 0.70;
 
-    if (isKD && kdStartCooldownUntil != null && now < kdStartCooldownUntil) {
+    if (isLocked) {
+      currentInt = 16.5;
+      lightColorHex = "#ffffff";
+      lensInt = 2.8;
+    } else if (isChased) {
+      currentInt = 15.0;
+      lightColorHex = "#00e5ff";
+      lensInt = 2.8;
+    } else if (isSoloKd) {
+      if (isKD && kdStartCooldownUntil != null && now < kdStartCooldownUntil) {
+        const elapsedSec = Math.max(0, 3.5 - (kdStartCooldownUntil - now) / 1000);
+        const sweepTriggerTime = index * 0.28;
+        if (activeMainContestantSeat === index) {
+          const flare = Math.max(0, 1.0 - Math.max(0, elapsedSec - sweepTriggerTime) * 1.6);
+          currentInt = 13.5 + 4.5 * flare;
+          lensInt = 2.5;
+        } else {
+          currentInt = 0.0;
+          lensInt = 0.08;
+        }
+      } else {
+        currentInt = activeMainContestantSeat === index ? 15.5 : 0.0;
+        lensInt = activeMainContestantSeat === index ? 2.6 : 0.08;
+      }
+      lightColorHex = "#ffffff";
+    } else if (isContestantDimmed) {
+      // Về Đích dimmed podium row: keep uninvolved seats off so center contestant / chased pair pop cleanly
+      currentInt = 0.0;
+      lensInt = 0.08;
+    } else if (isKD && kdStartCooldownUntil != null && now < kdStartCooldownUntil) {
       const elapsedSec = Math.max(0, 3.5 - (kdStartCooldownUntil - now) / 1000);
       const sweepTriggerTime = index * 0.28;
-
       if (elapsedSec < sweepTriggerTime) {
-        currentInt = 2.0; // Dim before sweep hits
+        currentInt = 2.0;
       } else {
-        const timeSince = elapsedSec - sweepTriggerTime;
-        const flare = Math.max(0, 1.0 - timeSince * 1.8);
-        currentInt = 8.5 + 9.5 * flare; // Flares up to 18.0 then settles smoothly to 8.5
+        const flare = Math.max(0, 1.0 - (elapsedSec - sweepTriggerTime) * 1.8);
+        currentInt = 8.0 + 9.0 * flare;
       }
-    } else if (isKD && activeMainContestantSeat != null) {
-      currentInt = activeMainContestantSeat === index ? 14.0 : 2.5;
+      lensInt = 0.7 + currentInt * 0.1;
     }
 
     if (spotRef.current) {
       spotRef.current.intensity = currentInt;
+      spotRef.current.color.set(lightColorHex);
       spotRef.current.visible = currentInt > 0.05;
     }
     if (lensMatRef.current) {
-      lensMatRef.current.emissiveIntensity = isKD ? Math.min(2.5, 0.4 + currentInt * 0.12) : 0.3;
+      lensMatRef.current.emissive.set(isChased && !isLocked ? "#00e5ff" : "#ffffff");
+      lensMatRef.current.emissiveIntensity = lensInt;
     }
   });
 
   return (
     <group position={fixturePos}>
-      {/* 1. Truss Rail Clamp (C-clamp connecting fixture to ceiling iron rail) */}
+      {/* 1. Truss Rail Clamp */}
       <mesh position={[0, 0.08, 0]}>
         <boxGeometry args={[0.06, 0.12, 0.06]} />
         <meshStandardMaterial color="#1e293b" metalness={0.88} roughness={0.25} />
       </mesh>
 
-      {/* 2. Aiming Spotlight Fixture directed at Contestant Podium */}
+      {/* 2. Aiming Spotlight Fixture */}
       <group ref={aimGroupRef}>
-        {/* Compact Luminaire Canister (tilted down & outward towards podium) */}
         <mesh rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.065, 0.085, 0.18, quality === "LIGHT" ? 12 : 16]} />
           <meshStandardMaterial color="#0b1120" metalness={0.9} roughness={0.2} />
         </mesh>
-        {/* White Emissive Bulb Lens facing contestant */}
         <mesh position={[0, 0, 0.091]}>
           <circleGeometry args={[0.065, 16]} />
           <meshStandardMaterial
             ref={lensMatRef}
             color="#ffffff"
             emissive="#ffffff"
-            emissiveIntensity={isKD ? 1.5 : 0.3}
+            emissiveIntensity={0.7}
             roughness={0.1}
             toneMapped={false}
           />
         </mesh>
       </group>
 
-      {/* 3. Real Three.js SpotLight projecting white illumination onto podium desk & contestant */}
+      {/* 3. Real Three.js SpotLight */}
       <primitive object={targetObj} />
       <spotLight
         ref={spotRef}
         position={[0, 0, 0]}
         target={targetObj}
-        color="#ffffff"
-        intensity={isKD ? 8.5 : 0}
-        angle={0.35}
-        penumbra={0.75}
+        color="#fffcf5"
+        intensity={8.0}
+        angle={0.38}
+        penumbra={0.72}
         distance={15.0}
         decay={1.15}
         castShadow={false}
       />
 
-      {/* 4. Delicate misty pencil beam from ceiling fixture down to podium */}
-      {isKD && (
-        <VolumetricLightBeam
-          start={[0, 0, 0]}
-          target={localTarget}
-          color="#ffffff"
-          opacity={0.020}
-          radiusTop={0.008}
-          radiusBottom={0.065}
-        />
-      )}
+      {/* 4. Volumetric Beam (Persistently mounted, toggled smoothly via visible prop) */}
+      <VolumetricLightBeam
+        start={[0, 0, 0]}
+        target={localTarget}
+        color={beamColor}
+        opacity={beamOpacity}
+        radiusTop={0.010}
+        radiusBottom={isChased || isLocked ? 0.18 : 0.11}
+        visible={isSpecialBeam}
+      />
     </group>
   );
 }
@@ -3725,6 +3774,12 @@ export function KhoiDongCeilingBeams({
   kdStartCooldownUntil = null,
   currentRound = null,
   activeMainContestantSeat = null,
+  isContestantDimmed = false,
+  isSoloKd = false,
+  is5sBuzzerChasing = false,
+  spotlightChaseIndices,
+  lockedSpotlightSeat = null,
+  isIdle = false,
   quality = "HIGH",
   serverNow,
 }: {
@@ -3732,6 +3787,12 @@ export function KhoiDongCeilingBeams({
   kdStartCooldownUntil?: number | null;
   currentRound?: string | null;
   activeMainContestantSeat?: number | null;
+  isContestantDimmed?: boolean;
+  isSoloKd?: boolean;
+  is5sBuzzerChasing?: boolean;
+  spotlightChaseIndices?: number[];
+  lockedSpotlightSeat?: number | null;
+  isIdle?: boolean;
   quality?: "HIGH" | "MEDIUM" | "LIGHT";
   serverNow?: () => number;
 }) {
@@ -3741,6 +3802,13 @@ export function KhoiDongCeilingBeams({
       return getContestantPodiumWorldPos(idx, count, 0.22);
     });
   }, [count]);
+
+  const isCenterVeDichLit =
+    currentRound === "veDich" &&
+    isContestantDimmed &&
+    !isSoloKd &&
+    !is5sBuzzerChasing &&
+    lockedSpotlightSeat == null;
 
   return (
     <group name="khoi-dong-ceiling-beams">
@@ -3752,10 +3820,37 @@ export function KhoiDongCeilingBeams({
           kdStartCooldownUntil={kdStartCooldownUntil}
           currentRound={currentRound}
           activeMainContestantSeat={activeMainContestantSeat}
+          isContestantDimmed={isContestantDimmed}
+          isSoloKd={isSoloKd}
+          is5sBuzzerChasing={is5sBuzzerChasing}
+          spotlightChaseIndices={spotlightChaseIndices}
+          lockedSpotlightSeat={lockedSpotlightSeat}
+          isIdle={isIdle}
           quality={quality}
           serverNow={serverNow}
         />
       ))}
+      {/* Dedicated Ceiling Spotlight illuminating Về Đích Center Stage Contestant */}
+      <TargetedSpotLight
+        position={[0.45, 6.20, 0.40]}
+        targetPosition={[-0.20, 1.35, -0.25]}
+        color="#fffaf0"
+        intensity={isCenterVeDichLit ? 15.0 : 0.0}
+        angle={0.34}
+        penumbra={0.55}
+        distance={13.0}
+        decay={1.1}
+        castShadow={false}
+      />
+      <VolumetricLightBeam
+        start={[0.45, 6.20, 0.40]}
+        target={[-0.20, 1.35, -0.25]}
+        color="#fffaf0"
+        opacity={isCenterVeDichLit ? 0.032 : 0.0}
+        radiusTop={0.012}
+        radiusBottom={0.14}
+        visible={isCenterVeDichLit}
+      />
     </group>
   );
 }
@@ -3771,6 +3866,7 @@ export function StudioLighting({
   audienceFadeProgress = 0,
   quality = "HIGH",
   isVeDichDimmed = false,
+  isSoloKd = false,
   activeMainContestantSeat = null,
   is5sBuzzerChasing = false,
   spotlightChaseIndex = 0,
@@ -3949,12 +4045,11 @@ export function StudioLighting({
   );
 
   // Contestant Podiums Balanced Stage Lighting Rig Intensities:
-  // - Sector 1 Key: match 7.5, standby 4.0
-  // - Sector 2 Key: match 7.5, standby 4.0
-  // - Arc Fill Flood: match 4.5, standby 2.5
-  const tsSec1Intensity = THREE.MathUtils.lerp(4.0, 7.5 * (isVeDichDimmed ? 0.6 : 1.0), liveFactor);
-  const tsSec2Intensity = THREE.MathUtils.lerp(4.0, 7.5 * (isVeDichDimmed ? 0.6 : 1.0), liveFactor);
-  const tsArcIntensity = THREE.MathUtils.lerp(2.5, 4.5 * (isVeDichDimmed ? 0.6 : 1.0), liveFactor);
+  // Normal: Sector 1 = Sector 2 = 5.5, Arc Fill = 3.5 (even with per-seat ceiling spots).
+  // Dimmed (Solo KD / Về Đích): drop contestant podium row wash ~85% so active ceiling spot / 0.5s paired chase pops!
+  const tsSec1Intensity = THREE.MathUtils.lerp(3.2, isVeDichDimmed ? 0.65 : 5.5, liveFactor);
+  const tsSec2Intensity = THREE.MathUtils.lerp(3.2, isVeDichDimmed ? 0.65 : 5.5, liveFactor);
+  const tsArcIntensity = THREE.MathUtils.lerp(2.0, isVeDichDimmed ? 0.45 : 3.5, liveFactor);
 
   return (
     <group>
@@ -3981,14 +4076,12 @@ export function StudioLighting({
         shadow-camera-bottom={-9}
       />
 
-      {/* Fill Light (Stage Left) - Pruned in LIGHT mode */}
-      {quality !== "LIGHT" && (
-        <directionalLight
-          position={[-6.0, 10.0, 6.0]}
-          intensity={fillIntensity}
-          color="#e0f2fe"
-        />
-      )}
+      {/* Fill Light (Stage Left) - Always kept even in LIGHT mode so left/right contestants illuminate equally */}
+      <directionalLight
+        position={[-6.0, 10.0, 6.0]}
+        intensity={fillIntensity}
+        color="#e0f2fe"
+      />
 
       {/* Front Broadcast Key Flood Light (Preserved in LIGHT mode so /admin/sandbox podiums are bright) */}
       <directionalLight
@@ -4120,42 +4213,18 @@ export function StudioLighting({
         </>
       )}
 
-      {/* ── 3. VỀ ĐÍCH SPECIAL OVERHEAD SPOTLIGHTS (Dynamic Contestant Arc Positions) ── */}
-      {dynamicContestantPositions.map((pos, sIdx) => {
-        // Evaluate spotlight state for this seat
-        const isLocked = lockedSpotlightSeat === sIdx;
-        const isChased = is5sBuzzerChasing && (spotlightChaseIndices ? spotlightChaseIndices.includes(sIdx) : spotlightChaseIndex === sIdx);
-        const isMainActive = isVeDichDimmed && !is5sBuzzerChasing && lockedSpotlightSeat == null && activeMainContestantSeat === sIdx;
-        const isSoloKdActive = currentRound === "khoiDong" && activeMainContestantSeat === sIdx;
-
-        const isLit = isLocked || isChased || isMainActive || isSoloKdActive;
-        const chaseIntensity = spotlightChaseIndices && spotlightChaseIndices.length > 1 && spotlightChaseIndices[0] !== sIdx ? 6.5 : 9.5;
-        const spotIntensity = isLocked ? 13.0 : isChased ? chaseIntensity : isSoloKdActive ? 13.5 : isMainActive ? 8.5 : 0.0;
-        const spotColor = isLocked || isSoloKdActive ? "#ffffff" : isChased ? "#00e5ff" : "#fff8e7";
-
-        // Keep spotlights permanently mounted with intensity 0 when dormant
-        // to avoid shader recompilation hitches during 5s buzzer chase
-        return (
-          <TargetedSpotLight
-            key={`ts-spot-${sIdx}`}
-            position={[pos[0], 7.5, pos[2] + 0.8]}
-            targetPosition={[pos[0], 1.2, pos[2]]}
-            color={spotColor}
-            intensity={isLit ? spotIntensity : 0.0}
-            angle={0.4}
-            penumbra={0.3}
-            distance={11}
-            castShadow={false}
-          />
-        );
-      })}
-
-      {/* ── 3B. KHỞI ĐỘNG CEILING BEAMS (Dàn đèn beam trần 8 đèn Y = 8.5m rọi xuống dãy bục thí sinh Y = 0.22m) ── */}
+      {/* ── 3 & 3B. UNIFIED CONTESTANT CEILING BEAMS, VỀ ĐÍCH CENTER SPOTLIGHT & 0.5S PAIRED CHASE ── */}
       <KhoiDongCeilingBeams
         totalSeats={totalSeats}
         kdStartCooldownUntil={kdStartCooldownUntil}
         currentRound={currentRound}
         activeMainContestantSeat={activeMainContestantSeat}
+        isContestantDimmed={isVeDichDimmed}
+        isSoloKd={isSoloKd}
+        is5sBuzzerChasing={is5sBuzzerChasing}
+        spotlightChaseIndices={spotlightChaseIndices}
+        lockedSpotlightSeat={lockedSpotlightSeat}
+        isIdle={Boolean(isIdle)}
         quality={quality}
         serverNow={serverNow}
       />

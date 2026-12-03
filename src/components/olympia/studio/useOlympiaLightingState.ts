@@ -13,6 +13,7 @@ export interface StudioLightingState {
   idleFadeProgress: number;     // 1.0 (Dark Pre-Match Idle) to 0.0 (Active Broadcast)
   // Khởi Động Riêng & Về Đích Special Lighting Behaviors
   isContestantDimmed: boolean;  // True when solo Khởi Động or Về Đích turn is active
+  isSoloKd?: boolean;           // True strictly during Solo Khởi Động
   isVeDichDimmed: boolean;      // Kept for backwards compatibility
   activeMainContestantSeat: number | null;
   is5sBuzzerChasing: boolean;
@@ -265,6 +266,83 @@ export function evaluate5sStealSpotlights(
 }
 
 /**
+ * Paired 0.5s Về Đích Ceiling Steal Chasing Spotlights:
+ * - Excludes the active Về Đích contestant standing at the Center Podium (`ownerSeat`).
+ * - Every 0.5s highlights a pair of seated contestants' ceiling fixtures (or locks onto `buzzedSeat`).
+ */
+export function evaluatePairedStealSpotlights(
+  elapsedSec: number,
+  totalSeats: number = 4,
+  ownerSeat: number | null = null,
+  buzzedSeat: number | null = null,
+  buzzElapsedSec: number | null = null
+): {
+  isChasing: boolean;
+  activeLightIndices: number[];
+  lockedSeat: number | null;
+  activeLightCount: number;
+} {
+  const t = Math.max(0, elapsedSec);
+  const seats = Math.min(8, Math.max(1, totalSeats));
+  const rivals = Array.from({ length: seats }, (_, i) => i).filter((id) => id !== ownerSeat);
+
+  if (buzzedSeat != null) {
+    if (buzzElapsedSec != null && t >= buzzElapsedSec) {
+      const stepAtBuzz = Math.floor(buzzElapsedSec / 0.5);
+      const stepCompletionTime = (stepAtBuzz + 1) * 0.5;
+      if (t < stepCompletionTime && rivals.length > 0) {
+        const m = rivals.length;
+        const pIdx = m >= 2 ? [(stepAtBuzz * 2) % m, (stepAtBuzz * 2 + 1) % m] : [0];
+        const active = Array.from(new Set(pIdx.map((idx) => rivals[idx])));
+        return {
+          isChasing: true,
+          activeLightIndices: active,
+          lockedSeat: null,
+          activeLightCount: active.length,
+        };
+      }
+    }
+    return {
+      isChasing: false,
+      activeLightIndices: [buzzedSeat],
+      lockedSeat: buzzedSeat,
+      activeLightCount: 1,
+    };
+  }
+
+  if (t >= 5.0 || rivals.length === 0) {
+    return {
+      isChasing: false,
+      activeLightIndices: [],
+      lockedSeat: null,
+      activeLightCount: 0,
+    };
+  }
+
+  if (rivals.length === 1) {
+    return {
+      isChasing: true,
+      activeLightIndices: [rivals[0]],
+      lockedSeat: null,
+      activeLightCount: 1,
+    };
+  }
+
+  const stepIdx = Math.floor(t / 0.5);
+  const m = rivals.length;
+  const firstRival = rivals[(stepIdx * 2) % m];
+  const secondRival = rivals[(stepIdx * 2 + 1) % m];
+  const uniquePair = firstRival === secondRival ? [firstRival] : [firstRival, secondRival];
+
+  return {
+    isChasing: true,
+    activeLightIndices: uniquePair,
+    lockedSeat: null,
+    activeLightCount: uniquePair.length,
+  };
+}
+
+/**
  * Custom hook managing staggered multi-zone studio lighting transitions.
  */
 export function useOlympiaLightingState(
@@ -444,23 +522,22 @@ export function useOlympiaLightingState(
   const isVeDich = state?.stage === "playing" && state?.currentRound === "veDich";
   const vd = isVeDich ? state?.veDich : null;
   const isVeDichDimmed = Boolean(
-    isVeDich && vd && (vd.onStage || (vd.phase !== "idle" && vd.phase !== "seatDone"))
+    isVeDich && vd && (vd.onStage || vd.phase !== "seatDone")
   );
 
   const kd = state?.stage === "playing" && state?.currentRound === "khoiDong" ? state?.khoiDong : null;
   const curKdSeg = kd?.segments?.[kd.segIdx ?? 0];
   const isSoloKd = Boolean(
     kd &&
-    kd.started &&
     curKdSeg?.kind === "solo" &&
-    kd.phase !== "idle" &&
     kd.phase !== "segmentDone"
   );
   const soloKdSeat = isSoloKd ? (curKdSeg?.seat ?? 0) : null;
 
   const isContestantDimmed = isVeDichDimmed || isSoloKd;
+  const vdOwnerSeat = isVeDich && vd ? (vd.order?.[vd.turnIdx] ?? 0) : null;
   const activeMainContestantSeat = isVeDich
-    ? (vd ? (vd.order?.[vd.turnIdx] ?? 0) : null)
+    ? vdOwnerSeat
     : isSoloKd
       ? soloKdSeat
       : null;
@@ -489,14 +566,15 @@ export function useOlympiaLightingState(
       stealStartedAtRef.current = null;
       setChaseState({
         isChasing: false,
-        activeIndices: [0],
+        activeIndices: [],
         lockedSeat: null,
       });
       return;
     }
 
-    if (stealStartedAtRef.current == null) {
-      stealStartedAtRef.current = vd?.steal?.timer?.startedAt ?? getNow();
+    const timerStart = vd?.steal?.timer?.startedAt ?? null;
+    if (stealStartedAtRef.current == null || (timerStart != null && stealStartedAtRef.current !== timerStart)) {
+      stealStartedAtRef.current = timerStart ?? getNow();
     }
 
     if (rawBuzzedSeat != null && buzzTimestampRef.current == null) {
@@ -509,10 +587,10 @@ export function useOlympiaLightingState(
       const elapsedSec = Math.max(0, (now - startedAt) / 1000);
       const buzzElapsedSec =
         buzzTimestampRef.current != null ? Math.max(0, (buzzTimestampRef.current - startedAt) / 1000) : null;
-      const res = evaluate5sStealSpotlights(elapsedSec, totalSeats, rawBuzzedSeat, buzzElapsedSec);
+      const res = evaluatePairedStealSpotlights(elapsedSec, totalSeats, vdOwnerSeat, rawBuzzedSeat, buzzElapsedSec);
       setChaseState({
         isChasing: res.isChasing,
-        activeIndices: res.activeLightIndices.length > 0 ? res.activeLightIndices : [0],
+        activeIndices: res.activeLightIndices,
         lockedSeat: res.lockedSeat,
       });
     };
@@ -520,7 +598,7 @@ export function useOlympiaLightingState(
     updateChase();
     const interval = setInterval(updateChase, 40);
     return () => clearInterval(interval);
-  }, [isStealActive, rawBuzzedSeat, totalSeats, getNow, vd?.steal?.timer?.startedAt]);
+  }, [isStealActive, rawBuzzedSeat, totalSeats, vdOwnerSeat, getNow, vd?.steal?.timer?.startedAt]);
 
   const is5sBuzzerChasing = chaseState.isChasing || (isStealPhase && rawBuzzedSeat == null);
   const lockedSpotlightSeat = chaseState.lockedSeat ?? rawBuzzedSeat;
@@ -534,6 +612,7 @@ export function useOlympiaLightingState(
     idleFadeProgress: idleFadeVal,
     isSeatBuzzed: (seatId: number) => isSeatBuzzedIn3D(seatId, state),
     isContestantDimmed,
+    isSoloKd,
     isVeDichDimmed,
     activeMainContestantSeat,
     is5sBuzzerChasing,

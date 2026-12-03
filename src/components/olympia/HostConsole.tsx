@@ -57,20 +57,29 @@ function BoundedName({ name }: { name: string }) {
   const [scaleX, setScaleX] = useState<number>(1);
 
   useLayoutEffect(() => {
+    const el = containerRef.current;
+    const txt = textRef.current;
+    if (!el || !txt) return;
     const update = () => {
-      if (containerRef.current && textRef.current) {
-        const cW = containerRef.current.clientWidth;
-        const sW = textRef.current.scrollWidth;
-        if (sW > cW && cW > 0) {
-          setScaleX(Math.max(0.35, cW / sW));
-        } else {
-          setScaleX(1);
-        }
+      const cW = Math.max(0, el.clientWidth - 2);
+      const sW = txt.scrollWidth;
+      if (sW > cW && cW > 0) {
+        setScaleX(Math.max(0.45, cW / sW));
+      } else {
+        setScaleX(1);
       }
     };
     update();
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      ro = new ResizeObserver(update);
+      ro.observe(el);
+    }
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", update);
+    };
   }, [name]);
 
   return (
@@ -2750,7 +2759,7 @@ export const HostConsole = React.memo(function HostConsole({
             return (
               <div
                 key={s.id}
-                className="min-w-[160px] rounded-lg border border-cyan-500/25 bg-slate-900/95 px-2 py-1 flex flex-col justify-between gap-1 relative overflow-hidden shadow"
+                className="min-w-0 rounded-lg border border-cyan-500/25 bg-slate-900/95 px-1.5 py-1 flex flex-col justify-between gap-1 relative overflow-hidden shadow"
                 style={{ borderLeft: `3.5px solid ${SEAT_COLORS[idx % SEAT_COLORS.length] || "#00e5ff"}` }}
               >
                 {/* DÒNG TRÊN: Tên thí sinh (nếu tên dài thu nhỏ chiều ngang, giữ nguyên chiều dọc) */}
@@ -2778,21 +2787,21 @@ export const HostConsole = React.memo(function HostConsole({
                         className="text-xs font-black text-slate-100 bg-black/50 border border-cyan-400 rounded px-1 py-0.5 focus:outline-none w-full"
                       />
                     ) : (
-                      <div className="flex items-center gap-1 min-w-0 flex-1 group/name">
+                      <div className="flex items-center gap-0.5 min-w-0 flex-1 group/name">
                         <button
                           type="button"
                           onClick={() => setKickCandidate(s)}
-                          className="text-xs font-black text-slate-100 hover:text-rose-300 hover:bg-rose-500/20 px-1 py-0.5 rounded transition flex items-center gap-1 text-left cursor-pointer group-hover/name:border group-hover/name:border-rose-500/30 flex-1 min-w-0 overflow-hidden"
+                          className="text-[11px] font-black text-slate-100 hover:text-rose-300 hover:bg-rose-500/20 px-0.5 py-0.5 rounded transition flex items-center gap-1 text-left cursor-pointer group-hover/name:border group-hover/name:border-rose-500/30 flex-1 min-w-0 overflow-hidden"
                           title="Nhấp vào tên để kick thí sinh khỏi phòng"
                         >
-                          <span className={s.connected ? "text-emerald-400 text-[10px] shrink-0" : "text-slate-500 text-[10px] shrink-0"}>●</span>
+                          <span className={s.connected ? "text-emerald-400 text-[9px] shrink-0" : "text-slate-500 text-[9px] shrink-0"}>●</span>
                           <BoundedName name={s.name} />
-                          <span className="text-[10px] text-rose-400 opacity-0 group-hover/name:opacity-100 transition shrink-0">🚫</span>
+                          <span className="hidden group-hover/name:inline text-[10px] text-rose-400 transition shrink-0">🚫</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => setEditingSeatId(s.id)}
-                          className="text-[10px] text-slate-500 hover:text-amber-300 opacity-40 hover:opacity-100 transition shrink-0 p-0.5"
+                          className="text-[9px] text-slate-500 hover:text-amber-300 opacity-50 hover:opacity-100 transition shrink-0 p-0.5"
                           title="Đổi tên"
                         >
                           ✏️
@@ -2803,14 +2812,14 @@ export const HostConsole = React.memo(function HostConsole({
                             <button
                               type="button"
                               onClick={() => call("seat:setGender", { seat: s.id, gender: effG === "female" ? "male" : "female" })}
-                              className={`text-[10px] font-black px-1.5 py-0.5 rounded border transition shrink-0 cursor-pointer ${
+                              className={`text-[9px] font-black px-1 py-0.5 rounded border transition shrink-0 cursor-pointer leading-none ${
                                 effG === "female"
                                   ? "bg-pink-500/20 border-pink-400/50 text-pink-200 hover:bg-pink-500/35"
                                   : "bg-sky-500/20 border-sky-400/50 text-sky-200 hover:bg-sky-500/35"
                               }`}
                               title="Chuyển giới tính mẫu 3D (Nam/Nữ)"
                             >
-                              {effG === "female" ? "♀ Nữ" : "♂ Nam"}
+                              {effG === "female" ? "♀Nữ" : "♂Nam"}
                             </button>
                           );
                         })()}

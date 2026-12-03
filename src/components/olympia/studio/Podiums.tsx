@@ -2857,19 +2857,29 @@ export function ContestantPodium({
   // Dynamic Olympia Contestant Workstation Laptop Canvas Texture
   const laptopTexture = useOlympiaLaptopTexture(seatId, isBuzzed, Boolean(isDimmed), state, name);
 
-  // Smooth buzzer pop animation (zero-allocation per frame)
+  // Smooth buzzer pop animation (delta-clamped so resuming from paused frameloop never explodes scale)
   useFrame((_, delta) => {
+    const safeDelta = Math.min(typeof delta === "number" && delta > 0 ? delta : 0.016, 0.05);
     if (buzzerDomeRef.current) {
       const targetScale = isBuzzed ? 1.15 : 1.0;
-      const curScale = buzzerDomeRef.current.scale.x;
-      const newScale = THREE.MathUtils.lerp(curScale, targetScale, delta * 14);
+      const curScale = THREE.MathUtils.clamp(buzzerDomeRef.current.scale.x, 0.95, 1.2);
+      const newScale = THREE.MathUtils.clamp(
+        THREE.MathUtils.lerp(curScale, targetScale, Math.min(1, safeDelta * 14)),
+        0.95,
+        1.2
+      );
       buzzerDomeRef.current.scale.setScalar(newScale);
     }
     if (haloRef.current) {
       const targetOpacity = isBuzzed ? 0.9 : 0.0;
       const mat = haloRef.current.material as THREE.MeshBasicMaterial;
       if (mat) {
-        mat.opacity = THREE.MathUtils.lerp(mat.opacity, targetOpacity, delta * 12);
+        const curOp = THREE.MathUtils.clamp(mat.opacity, 0, 1);
+        mat.opacity = THREE.MathUtils.clamp(
+          THREE.MathUtils.lerp(curOp, targetOpacity, Math.min(1, safeDelta * 12)),
+          0,
+          1
+        );
       }
     }
   });

@@ -144,10 +144,10 @@ export function OlympiaBroadcastVideo({
     }
   }, [blobUrl]);
 
-  // 2. Play trigger only when BOTH isTiming is true AND video is 100% ready in RAM
+  // 2. Play trigger immediately when isTiming becomes true (do not block on full RAM download)
   useEffect(() => {
     const video = videoRef.current;
-    if (!video || !blobUrl || !isReady) return;
+    if (!video || !(blobUrl || resolvedSrc)) return;
 
     if (isTiming && !hasStartedPlaying && !isFinished) {
       setHasStartedPlaying(true);
@@ -155,7 +155,7 @@ export function OlympiaBroadcastVideo({
         console.warn("[OlympiaVideo] Playback attempt:", err);
       });
     }
-  }, [isTiming, isReady, hasStartedPlaying, isFinished, blobUrl]);
+  }, [isTiming, hasStartedPlaying, isFinished, blobUrl, resolvedSrc]);
 
   const handleEnded = useCallback(() => {
     setIsFinished(true);
@@ -167,7 +167,7 @@ export function OlympiaBroadcastVideo({
 
   if (!resolvedSrc) return null;
 
-  const showVideo = (isTiming || hasStartedPlaying) && isReady;
+  const showVideo = isTiming || hasStartedPlaying;
 
   return (
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-slate-950">
@@ -235,13 +235,14 @@ export function OlympiaBroadcastVideo({
       )}
 
       {/* ── Native HTML5 Video Element ── */}
-      {blobUrl && (
+      {(blobUrl || resolvedSrc) && (
         <video
           ref={videoRef}
-          src={blobUrl}
+          src={blobUrl || resolvedSrc}
           playsInline
           muted
           preload="auto"
+          onCanPlay={() => setIsReady(true)}
           onEnded={handleEnded}
           className={`${className} transition-opacity duration-300 ${
             showVideo ? "opacity-100" : "opacity-0 pointer-events-none"

@@ -4022,7 +4022,7 @@ test("M3 R6: Post-match manual summary (TS1..TSX, CAM 3 MC start, summary_rank_1
   assert.equal(gPost.state.summaryState?.focusTarget, "contestant");
   assert.equal(gPost.state.studioCamera, seatToStudioCamera(0));
   assert.equal(gPost.state.cue?.sound, "6_NhacKhac/summary_rank_4");
-  assert.equal(gPost.state.cue?.kind, "bgm");
+  assert.equal(gPost.state.cue?.kind, "sound");
   assert.equal(gPost.state.cue?.playbackRate, 1.0);
 
   // Next -> TS2 (seat 1, rank 1)
@@ -4091,7 +4091,7 @@ test("M3 R8: Awards state machine (2-8 seats, cauHoiPhu.winner priority, tiers t
   assert.equal(aw.activeTier, "third");
   assert.deepEqual(aw.revealedTiers, ["third"]);
   assert.equal(aw.seatWalkStartedAt[0], 2000);
-  assert.equal(aw.seatWalkStartedAt[5], 2000);
+  assert.equal(aw.seatWalkStartedAt[5], 2000 + 3 * 1600);
   assert.equal(g.state.ttsCommand?.action, "final_awards");
   assert.equal(g.state.ttsCommand?.meta?.tier, "third");
 

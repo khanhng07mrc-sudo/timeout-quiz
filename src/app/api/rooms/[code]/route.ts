@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { verifyHostOrAdmin, verifyAdminRequest } from "@/lib/security";
 import { ensureQuizBankExists } from "@/lib/quiz-bank-seeder";
+import { resolvePresetOlympiaBank } from "@/lib/olympia/olympia-storage";
 
 export async function GET(
   req: NextRequest,
@@ -58,7 +59,26 @@ export async function PATCH(
 
   const body = await req.json();
   // Prevent overriding critical immutable fields and non-scalar payload fields
-  const { id: _id, code: _c, hostKey: _hk, hostId: _hid, localBank, ...safeUpdates } = body;
+  const { id: _id, code: _c, hostKey: _hk, hostId: _hid, localBank, olympiaQuestionSet, quizBankTitle, ...safeUpdates } = body;
+
+  if (room.mode === "OLYMPIA" && (olympiaQuestionSet || safeUpdates.quizBankId)) {
+    const resolvedPreset = !olympiaQuestionSet
+      ? resolvePresetOlympiaBank(safeUpdates.quizBankId, quizBankTitle)
+      : null;
+    const nextOlympiaSet = olympiaQuestionSet || resolvedPreset?.set;
+    if (nextOlympiaSet) {
+      const currentConfig = (typeof room.config === "object" && room.config !== null) ? (room.config as any) : {};
+      safeUpdates.config = {
+        ...currentConfig,
+        customBankTitle: quizBankTitle || resolvedPreset?.name || currentConfig.customBankTitle,
+        olympia: {
+          ...(currentConfig.olympia || {}),
+          questionSet: nextOlympiaSet,
+        },
+        ...(body.config || {}),
+      };
+    }
+  }
 
   if (safeUpdates.quizBankId !== undefined) {
     if (safeUpdates.quizBankId) {

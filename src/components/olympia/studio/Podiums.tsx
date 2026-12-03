@@ -223,7 +223,7 @@ export function createPodiumScoreCanvas(
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillStyle = isClassic ? "#fef08a" : "#ffffff";
-    const displayName = (name || `THÍ SINH ${seatId + 1}`).toUpperCase();
+    const displayName = name || `Thí sinh ${seatId + 1}`;
     const nameFontSize = displayName.length > 20 ? 28 : displayName.length > 14 ? 32 : 36;
     ctx.font = `900 ${nameFontSize}px "Tahoma", sans-serif`;
     ctx.letterSpacing = "0.04em";
@@ -354,7 +354,7 @@ export function createPodiumScoreCanvas(
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = isPodiumGold ? "#ffffff" : isPodiumRed ? "#ffffff" : isClassic ? "#fef08a" : "#ffffff";
-  const displayName = (name || `Thí sinh ${seatId + 1}`).toUpperCase();
+  const displayName = name || `Thí sinh ${seatId + 1}`;
   const nameFontSize = displayName.length > 20 ? 28 : displayName.length > 14 ? 32 : 36;
   ctx.font = `900 ${nameFontSize}px "Tahoma", sans-serif`;
   ctx.letterSpacing = "0.04em";
@@ -2276,7 +2276,7 @@ function renderLaptopScreenCanvas(
     ctx.font = '800 46px "Plus Jakarta Sans", sans-serif';
     ctx.fillStyle = "#fef08a";
     ctx.shadowBlur = 16;
-    ctx.fillText(`${seatName.toUpperCase()} GIÀNH QUYỀN TRẢ LỜI`, W / 2, 290);
+    ctx.fillText(`${seatName} GIÀNH QUYỀN TRẢ LỜI`, W / 2, 290);
     ctx.shadowBlur = 0;
 
     // Signal Timestamp Badge

@@ -1905,7 +1905,7 @@ export function ClassicUnifiedLowerThird({
                       : "bg-[#181c24]/90 border border-amber-500/40 text-slate-100 shadow-inner"
                   }`}
                 >
-                  <span className="font-black truncate uppercase text-xs sm:text-sm md:text-base tracking-tight">
+                  <span className="font-black truncate text-xs sm:text-sm md:text-base tracking-tight">
                     {seat.name || `TS ${seat.id + 1}`}
                   </span>
                   <span
@@ -3030,7 +3030,7 @@ export function VcnvAnswerRevealGraphic({
                               letterSpacing={isLongName ? "0.01em" : "0.04em"}
                               textLength={isLongName ? maxNameW : undefined}
                               lengthAdjust={isLongName ? "spacingAndGlyphs" : undefined}
-                              className="uppercase font-v3-avo"
+                              className="font-v3-avo"
                               style={{
                                 fontFamily: "'UTM Avo', 'Montserrat', 'Be Vietnam Pro', system-ui, sans-serif",
                                 filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.85))",
@@ -3727,7 +3727,7 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
                               letterSpacing={isLongName ? "0.01em" : "0.05em"}
                               textLength={isLongName ? maxNameW : undefined}
                               lengthAdjust={isLongName ? "spacingAndGlyphs" : undefined}
-                              className="uppercase font-sans"
+                              className="font-sans"
                               style={{ filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.85))" }}
                             >
                               {candName}
@@ -4319,7 +4319,7 @@ export function Vtv3ClassicSummaryGraphic({
                         : "bg-black/50 border border-amber-500/30 text-slate-300"
                     }`}
                   >
-                    <span className="uppercase truncate max-w-[80px] sm:max-w-[120px]">
+                    <span className="truncate max-w-[80px] sm:max-w-[120px]">
                       {s?.name || `Thí sinh ${seatId + 1}`}
                     </span>
                     <span className={`font-black ${isSelected ? "text-amber-200" : "text-amber-400"}`}>
@@ -4337,7 +4337,7 @@ export function Vtv3ClassicSummaryGraphic({
               <div className="text-xs sm:text-sm font-bold text-amber-400 uppercase tracking-widest">
                 {isLast ? "🏆 ĐIỂM SỐ CAO NHẤT" : `THÍ SINH ${currentIdx + 1}/${sorted.length}`}
               </div>
-              <div className="text-3xl sm:text-4xl md:text-5xl font-black text-white uppercase truncate drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
+              <div className="text-3xl sm:text-4xl md:text-5xl font-black text-white truncate drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)]">
                 {currentName}
               </div>
               {currentSeat?.school && (
@@ -4802,7 +4802,7 @@ function SlantedTabLabel({
           ? `translate(${cx}, ${baselineY}) scale(${sx}, 1) translate(${-cx}, ${-baselineY})`
           : undefined
       }
-      className="uppercase font-v3-avo"
+      className="font-v3-avo"
       style={{
         fontFamily: "'UTM Avo', 'Montserrat', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif",
         filter: textShadow,
@@ -4860,7 +4860,7 @@ function FlexAutoFitTabLabel({
   return (
     <span
       ref={ref}
-      className={`text-[15px] sm:text-[18px] font-bold uppercase tracking-wide whitespace-nowrap leading-none font-v3-avo ${className}`}
+      className={`text-[15px] sm:text-[18px] font-bold tracking-wide whitespace-nowrap leading-none font-v3-avo ${className}`}
       style={{
         fontFamily: "'UTM Avo', 'Montserrat', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif",
         display: "inline-block",
@@ -4919,7 +4919,7 @@ export function AwardsCeremonyLowerThird({ state }: { state: OlympiaState }) {
                 <div className="text-xs sm:text-sm font-black text-amber-400 uppercase tracking-widest flex items-center gap-1.5">
                   <span>👑</span> QUÁN QUÂN ĐƯỜNG LÊN ĐỈNH OLYMPIA
                 </div>
-                <div className="text-2xl sm:text-4xl font-black text-white uppercase mt-0.5 drop-shadow">
+                <div className="text-2xl sm:text-4xl font-black text-white mt-0.5 drop-shadow">
                   {tiers.first.map((id) => state.seats[id]?.name || `Thí sinh ${id + 1}`).join(", ")}
                 </div>
                 {tiers.first[0] != null && state.seats[tiers.first[0]]?.school && (
@@ -4941,7 +4941,7 @@ export function AwardsCeremonyLowerThird({ state }: { state: OlympiaState }) {
                 <div className="text-xs sm:text-sm font-black text-cyan-300 uppercase tracking-widest flex items-center gap-1.5">
                   <span>🥈</span> GIẢI NHÌ
                 </div>
-                <div className="text-xl sm:text-3xl font-black text-white uppercase mt-0.5 drop-shadow">
+                <div className="text-xl sm:text-3xl font-black text-white mt-0.5 drop-shadow">
                   {tiers.second.map((id) => state.seats[id]?.name || `Thí sinh ${id + 1}`).join(", ")}
                 </div>
                 {tiers.second[0] != null && state.seats[tiers.second[0]]?.school && (
@@ -4963,7 +4963,7 @@ export function AwardsCeremonyLowerThird({ state }: { state: OlympiaState }) {
                 <div className="text-xs sm:text-sm font-black text-blue-300 uppercase tracking-widest flex items-center gap-1.5">
                   <span>🥉</span> ĐỒNG GIẢI BA
                 </div>
-                <div className="text-xl sm:text-3xl font-black text-white uppercase mt-0.5 drop-shadow">
+                <div className="text-xl sm:text-3xl font-black text-white mt-0.5 drop-shadow">
                   {tiers.third.map((id) => state.seats[id]?.name || `Thí sinh ${id + 1}`).join(", ")}
                 </div>
               </div>
@@ -5921,7 +5921,7 @@ export function ClassicVeDichGoldenTabletsGraphic({
                       : "bg-[#181c24]/90 border border-amber-500/40 text-slate-100 shadow-inner"
                   }`}
                 >
-                  <span className="font-black truncate uppercase text-xs sm:text-sm md:text-base tracking-tight">
+                  <span className="font-black truncate text-xs sm:text-sm md:text-base tracking-tight">
                     {seat.name || `TS ${seat.id + 1}`}
                   </span>
                   <span className={`font-black shrink-0 text-xs sm:text-sm md:text-base font-mono ${isTurn ? "text-yellow-300" : "text-amber-300"}`}>

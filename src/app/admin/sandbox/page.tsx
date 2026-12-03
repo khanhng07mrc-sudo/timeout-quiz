@@ -2980,8 +2980,11 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       return;
     }
     const isMw = (roomState?.mode || selectedMode) === "MAGIC_WHEEL";
-    const selectedBank = quizBanks.find((b) => b.id === bankId) || (bankId ? offlineStorage.getLocalBankById(bankId) : null);
-    if (bankId && selectedBank) {
+    const selectedBank =
+      compatibleBanks.find((b) => b.id === bankId) ||
+      quizBanks.find((b) => b.id === bankId) ||
+      (bankId ? offlineStorage.getLocalBankById(bankId) : null);
+    if (bankId && selectedBank && effectiveActiveMode !== "OLYMPIA") {
       const isWp = isWordPuzzleBank(selectedBank);
       if (isMw && !isWp) {
         alert("⚠️ chế độ Vòng Quay Trí Tuệ chỉ chấp nhận bộ đề Ô Chữ (Word Puzzle)! Vui lòng chọn bộ đề Ô Chữ phù hợp.");
@@ -3000,12 +3003,20 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       if (token) headers["Authorization"] = `Bearer ${token}`;
       if (storedHostKey) headers["x-host-key"] = storedHostKey;
 
+      const isOlympiaPreset = !bankId || bankId.startsWith("olympia_preset");
+      const olympiaSetToPersist =
+        effectiveActiveMode === "OLYMPIA" && !isOlympiaPreset
+          ? (selectedBank as any)?.set
+          : undefined;
+
       const res = await fetch(`/api/rooms/${code}?sandbox=1`, {
         method: "PATCH",
         headers,
         body: JSON.stringify({ 
           quizBankId: bankId || null,
-          localBank: selectedBank || undefined,
+          quizBankTitle: selectedBank?.title || undefined,
+          olympiaQuestionSet: olympiaSetToPersist,
+          localBank: effectiveActiveMode === "OLYMPIA" ? undefined : (selectedBank || undefined),
         }),
       });
       if (res.ok) {

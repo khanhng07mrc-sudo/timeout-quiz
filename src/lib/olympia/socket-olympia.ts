@@ -1,5 +1,5 @@
 import { SAMPLE_QUESTION_SET, BAC_AI_QUESTION_SET } from "./sample-questions";
-import { getPresetOlympiaBanks } from "./olympia-storage";
+import { getPresetOlympiaBanks, resolvePresetOlympiaBank } from "./olympia-storage";
 // Olympia socket layer: isolated "/olympia" namespace — does not touch the existing room handlers.
 import type { Server as SocketIOServer, Socket } from "socket.io";
 import { prisma } from "../prisma";
@@ -386,12 +386,9 @@ export function registerOlympiaSocket(io: SocketIOServer<any, any>) {
       if (!entry || !info || info.role !== "host") return ack?.({ ok: false, error: "Không có quyền" });
       let newSet = payload.questionSet;
       if (!newSet && payload.quizBankId) {
-        if (payload.quizBankId === "olympia_preset_dauthau_bacai" || payload.quizBankId.includes("bacai")) {
-          newSet = BAC_AI_QUESTION_SET;
-        } else {
-          const preset = getPresetOlympiaBanks().find((b) => b.id === payload.quizBankId);
-          if (preset) newSet = preset.set;
-        }
+        const preset = resolvePresetOlympiaBank(payload.quizBankId)
+          || getPresetOlympiaBanks().find((b) => b.id === payload.quizBankId);
+        if (preset) newSet = preset.set;
       }
       if (newSet) {
         entry.game.setQuestionSet(newSet);

@@ -132,6 +132,38 @@ export function getOlympiaBankById(id: string): OlympiaBankItem | null {
   return all.find((b) => b.id === id) ?? null;
 }
 
+export function resolvePresetOlympiaBank(bankId?: string | null, bankTitle?: string | null): OlympiaBankItem | null {
+  const presets = getPresetOlympiaBanks();
+  const id = String(bankId || "").trim();
+  const title = String(bankTitle || "").trim().toLowerCase();
+
+  if (id) {
+    const exact = presets.find((p) => p.id === id);
+    if (exact) return exact;
+  }
+
+  if (id.includes("mrc") || title.includes("mrc") || title.includes("nghiên cứu thị trường") || title.includes("nghien cuu thi truong")) {
+    return presets.find((p) => p.id === "olympia_preset_mrc_ftu") ?? null;
+  }
+  if (id.includes("quan_ly_hoc") || id.includes("qlh") || title.includes("quản lý học") || title.includes("quan ly hoc") || title.includes("qlh-250")) {
+    return presets.find((p) => p.id === "olympia_preset_quan_ly_hoc") ?? null;
+  }
+  if (
+    id.includes("bacai") ||
+    id.includes("dauthau") ||
+    title.includes("bác ái") ||
+    title.includes("bac ai") ||
+    title.includes("đấu thầu") ||
+    title.includes("dau thau")
+  ) {
+    return presets.find((p) => p.id === "olympia_preset_dauthau_bacai") ?? null;
+  }
+  if (id.includes("o25") || id.includes("o26") || id.includes("standard") || title.includes("25–26") || title.includes("25-26")) {
+    return presets.find((p) => p.id === "olympia_preset_o25_o26_full") ?? null;
+  }
+  return null;
+}
+
 export function saveOlympiaBank(item: Omit<OlympiaBankItem, "updatedAt"> & { updatedAt?: string }): OlympiaBankItem {
   const all = getOlympiaBanks();
   const now = new Date().toISOString();

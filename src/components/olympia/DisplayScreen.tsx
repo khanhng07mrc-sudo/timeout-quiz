@@ -177,7 +177,7 @@ function ContestantIntroChyron({ state }: { state: OlympiaState }) {
   const currentSeat = state.seats[currentIdx];
   if (!currentSeat) return null;
 
-  const seatName = (currentSeat.name || `Thí sinh ${currentIdx + 1}`).toUpperCase();
+  const seatName = currentSeat.name || `Thí sinh ${currentIdx + 1}`;
   const seatSchool = currentSeat.school?.trim();
   const seatNumber = currentIdx + 1;
   const seatColor = SEAT_COLORS[currentIdx] || "#00f0ff";

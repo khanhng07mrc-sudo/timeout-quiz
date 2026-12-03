@@ -7,7 +7,8 @@ import { getDefaultAllowedPowerupsForMode, distributeCategorizedCardsToTeams } f
 import { calculateModeDerivedConfig } from "@/lib/game-engine/question-allocator";
 import { MODE_DISPLAY_NAMES } from "@/lib/game-engine/game-modes-meta";
 import { ensureQuizBankExists } from "@/lib/quiz-bank-seeder";
-import { SAMPLE_QUESTION_SET, BAC_AI_QUESTION_SET } from "@/lib/olympia/sample-questions";
+import { SAMPLE_QUESTION_SET } from "@/lib/olympia/sample-questions";
+import { resolvePresetOlympiaBank } from "@/lib/olympia/olympia-storage";
 
 const DEFAULT_SANDBOX_CONFIG = {
   powerupEnabled: true,
@@ -197,19 +198,8 @@ export async function POST(req: NextRequest) {
       const bankTitle = String(customQuizBankTitle || body.quizBankTitle || "").toLowerCase();
 
       if (!qSet) {
-        if (
-          bankId === "olympia_preset_dauthau_bacai" ||
-          bankTitle.includes("bác ái") ||
-          bankTitle.includes("bac ai") ||
-          bankTitle.includes("đấu thầu") ||
-          bankTitle.includes("dau thau") ||
-          bankId.includes("bacai") ||
-          bankId.includes("dauthau")
-        ) {
-          qSet = BAC_AI_QUESTION_SET;
-        } else {
-          qSet = SAMPLE_QUESTION_SET;
-        }
+        const resolvedPreset = resolvePresetOlympiaBank(bankId, bankTitle);
+        qSet = resolvedPreset?.set ?? SAMPLE_QUESTION_SET;
       }
 
       (sandboxConfig as any).olympia = {

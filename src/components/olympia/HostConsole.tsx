@@ -647,6 +647,19 @@ export const HostConsole = React.memo(function HostConsole({
             <span>{state.themeMode === "o26_classic" ? (isSandboxMode ? "O26 Cổ Điển" : "Theme: O26 Cổ Điển") : (isSandboxMode ? "Mũi Tên V3" : "Theme: Mũi Tên V3")}</span>
           </button>
 
+          {/* Global Undo Button (works across ALL rounds: KD, VCNV, TT, VD, CHP) */}
+          <button
+            type="button"
+            onClick={() => call("system:undo")}
+            className={`rounded-lg font-black text-[10px] sm:text-[11px] border shadow cursor-pointer flex items-center gap-1 shrink-0 transition bg-sky-500/15 hover:bg-sky-500/30 border-sky-400/40 text-sky-200 ${
+              isSandboxMode ? "px-1.5 py-0.5" : "px-2 py-1"
+            }`}
+            title="Hoàn tác thao tác gần nhất (hỗ trợ mọi vòng thi, kể cả chấm CNV)"
+          >
+            <span>↩️</span>
+            <span>Hoàn tác</span>
+          </button>
+
           {/* Buzzer Test Mode Toggle */}
           <button
             type="button"

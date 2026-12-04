@@ -699,10 +699,28 @@ export default function DisplayScreen({ code }: { code: string }) {
     ts: number;
   } | null>(null);
   const liveSpeechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const contestantAudioRef = useRef<HTMLAudioElement | null>(null);
+  const contestantAudioUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
     const ch = new BroadcastChannel("quizorra_olympia_bot_speech");
+    const stopContestantAudio = () => {
+      try {
+        if (contestantAudioRef.current) {
+          contestantAudioRef.current.pause();
+          contestantAudioRef.current.src = "";
+          contestantAudioRef.current = null;
+        }
+        if (contestantAudioUrlRef.current) {
+          URL.revokeObjectURL(contestantAudioUrlRef.current);
+          contestantAudioUrlRef.current = null;
+        }
+      } catch {
+        // ignore
+      }
+    };
+
     ch.onmessage = (e: MessageEvent) => {
       const d = e.data;
       if (!d || typeof d.text !== "string" || !d.text.trim()) return;
@@ -722,10 +740,80 @@ export default function DisplayScreen({ code }: { code: string }) {
       liveSpeechTimerRef.current = setTimeout(() => {
         setLiveSpeechSubtitle(null);
         (window as any).__olympiaSpeakingSeat = null;
-      }, !isContestant ? 5200 : 3400);
+      }, !isContestant ? 5200 : 4200);
+
+      // Independent Contestant TTS channel: never killed by MC smoothStopOlympiaTTS,
+      // supports distinct per-seat voice timbre, concurrent chorus ("Rồi ạ!"), and drives 3D lip-sync!
+      if (isContestant && d.playAudio && d.ttsEnabled) {
+        const isChorus = Boolean(d.chorus);
+        if (!isChorus) {
+          stopContestantAudio();
+        }
+        const seatIdNum = typeof d.seatId === "number" ? d.seatId : null;
+        const seatIdx = seatIdNum ?? 0;
+        const role = d.gender === "female" ? "khanh_vy" : "ngoc_huy";
+        // Distinct per-seat timbre/speed so TS1..TS4 sound noticeably different
+        const seatRateOffsets = [1.08, 1.16, 1.22, 1.03];
+        const seatPlaybackRates = [0.97, 1.04, 1.08, 0.94];
+        const baseRate = seatRateOffsets[seatIdx % seatRateOffsets.length];
+        const rate = d.rapidFire ? Math.min(1.38, baseRate + 0.14) : baseRate;
+        const playbackRate = seatPlaybackRates[seatIdx % seatPlaybackRates.length];
+        void (async () => {
+          try {
+            const resp = await fetch("/api/olympia/tts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                text: d.text.trim(),
+                role,
+                rate,
+              }),
+            });
+            if (!resp.ok) return;
+            const blob = await resp.blob();
+            const objUrl = URL.createObjectURL(blob);
+            if (!isChorus) {
+              stopContestantAudio();
+              contestantAudioUrlRef.current = objUrl;
+            }
+            const audio = new Audio(objUrl);
+            audio.volume = isChorus ? 0.8 : 0.96;
+            audio.playbackRate = playbackRate;
+            if (!isChorus) {
+              contestantAudioRef.current = audio;
+            }
+            audio.onplay = () => {
+              if (seatIdNum !== null) {
+                (window as any).__olympiaSpeakingSeat = seatIdNum;
+              }
+            };
+            audio.onended = () => {
+              if (seatIdNum !== null && (window as any).__olympiaSpeakingSeat === seatIdNum) {
+                (window as any).__olympiaSpeakingSeat = null;
+              }
+              if (isChorus) {
+                try { URL.revokeObjectURL(objUrl); } catch {}
+              } else {
+                stopContestantAudio();
+              }
+            };
+            audio.onerror = () => {
+              if (isChorus) {
+                try { URL.revokeObjectURL(objUrl); } catch {}
+              } else {
+                stopContestantAudio();
+              }
+            };
+            await audio.play().catch(() => {});
+          } catch {
+            // non-fatal audio fallback
+          }
+        })();
+      }
     };
     return () => {
       if (liveSpeechTimerRef.current) clearTimeout(liveSpeechTimerRef.current);
+      stopContestantAudio();
       (window as any).__olympiaSpeakingSeat = null;
       ch.close();
     };
@@ -1897,7 +1985,7 @@ export default function DisplayScreen({ code }: { code: string }) {
         segIdx: state.currentRound === "khoiDong" ? state.khoiDong?.segIdx : undefined,
         rowIdx: state.currentRound === "vcnv" ? state.vcnv?.currentRow : undefined,
         queueAfterActive:
-          state.currentRound === "khoiDong" && state.khoiDong?.qIdx === 0
+          state.currentRound === "khoiDong"
             ? true
             : undefined,
       });

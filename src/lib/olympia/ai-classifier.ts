@@ -104,7 +104,7 @@ const SUBJECT_KEYWORDS: Record<KhoiDongSubject, { weight: number; patterns: RegE
     },
     {
       weight: 2,
-      patterns: [/\b(tính|bằng bao nhiêu|tổng của|tích của|hiệu của|thương của|chữ số|hình chữ nhật|hình vuông|hình tròn|bán kính|đường kính|nhị phân|thuật toán)\b/i],
+      patterns: [/\b(tính giá trị|tính tổng|tính tích|bằng bao nhiêu|tổng của|tích của|hiệu của|thương của|chữ số|hình chữ nhật|hình vuông|hình tròn|bán kính|đường kính|nhị phân|thuật toán)\b/i],
     },
   ],
   Lý: [
@@ -164,7 +164,7 @@ const SUBJECT_KEYWORDS: Record<KhoiDongSubject, { weight: number; patterns: RegE
     },
     {
       weight: 2,
-      patterns: [/\b(năm \d{3,4}|thế kỷ|thời kỳ|cổ đại|trung đại|cận đại|hiện đại|di chỉ|văn hóa đông sơn)\b/i],
+      patterns: [/\b(năm \d{3,4}|thế kỷ|thời cổ đại|thời trung đại|thời cận đại|di chỉ|văn hóa đông sơn|triều đình|kháng chiến)\b/i],
     },
   ],
   Địa: [
@@ -217,9 +217,15 @@ const SUBJECT_KEYWORDS: Record<KhoiDongSubject, { weight: number; patterns: RegE
   ],
   "Lĩnh vực khác": [
     {
+      weight: 4,
+      patterns: [
+        /\b(quản lý|quản trị|lãnh đạo|nhà quản lý|nhân viên|nhân sự|doanh nghiệp|kinh tế|marketing|thị trường|tài chính|kế toán|ngân sách|chiến lược kinh doanh|tổ chức doanh nghiệp|phong cách lãnh đạo|khách hàng|tâm lý học|pháp luật|hiến pháp|luật dân sự|luật hình sự|trí tuệ nhân tạo|an ninh mạng)\b/i,
+      ],
+    },
+    {
       weight: 2,
       patterns: [
-        /\b(hiểu biết chung|pháp luật|hiến pháp|giao thông|tổ chức quốc tế|liên hợp quốc|unesco|unicef|who|asean|wto|internet|mạng xã hội|ẩm thực|món ăn|lễ hội|tết|danh lam|kỳ quan|nobel|giải thưởng|tiền tệ|ngân hàng)\b/i,
+        /\b(hiểu biết chung|giao thông|tổ chức quốc tế|liên hợp quốc|unesco|unicef|who|asean|wto|internet|mạng xã hội|ẩm thực|món ăn|lễ hội|tết|danh lam|kỳ quan|nobel|giải thưởng|tiền tệ|ngân hàng|mô hình quản|kỹ năng mềm)\b/i,
       ],
     },
   ],
@@ -240,7 +246,20 @@ export function normalizeSubjectLabel(raw?: string): KhoiDongSubject | null {
   if (s.includes("thể thao") || s.includes("sport")) return "Thể thao";
   if (s.includes("nghệ thuật") || s.includes("âm nhạc") || s.includes("mỹ thuật") || s.includes("art") || s.includes("music")) return "Nghệ thuật";
   if (s.includes("anh") || s.includes("english") || s.includes("ngoại ngữ")) return "Tiếng Anh";
-  if (s.includes("khác") || s.includes("hiểu biết") || s.includes("general") || s.includes("xã hội") || s.includes("đời sống")) return "Lĩnh vực khác";
+  if (
+    s.includes("khác") ||
+    s.includes("hiểu biết") ||
+    s.includes("general") ||
+    s.includes("xã hội") ||
+    s.includes("đời sống") ||
+    s.includes("quản lý") ||
+    s.includes("quản trị") ||
+    s.includes("kinh tế") ||
+    s.includes("chương ") ||
+    s.includes("tâm lý") ||
+    s.includes("pháp luật")
+  )
+    return "Lĩnh vực khác";
   return null;
 }
 
@@ -302,8 +321,8 @@ export function classifyOlympiaQuestion(
     scores["Tiếng Anh"] += 10;
   }
 
-  // Detect math operators/numbers density
-  if (/[+\-*/=^]|(\b\d+\s*[+\-x*÷:]\s*\d+)/.test(qText)) {
+  // Detect math operators/numbers density (avoid matching normal Vietnamese hyphens like '25-26' or 'mô hình - quản lý')
+  if (/(\b\d+\s*[+\-x*÷:=^]\s*\d+)|(\b\d+\s*\/\s*\d+\s*=)/.test(qText)) {
     scores["Toán"] += 5;
   }
 

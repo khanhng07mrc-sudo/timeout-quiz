@@ -1140,9 +1140,10 @@ export function AnatomicalMouth3D({
       speechFactor = primary * secondary;
     }
 
-    const jawDrop = speechFactor * 0.0055;
-    const upperLipLift = speechFactor * 0.0012;
-    const tongueLift = speechFactor * (Math.sin(t * 18.0) * 0.0015 + 0.0012);
+    const isContestantVoice = seatId !== undefined && !role;
+    const jawDrop = speechFactor * (isContestantVoice ? 0.012 : 0.0055);
+    const upperLipLift = speechFactor * (isContestantVoice ? 0.0024 : 0.0012);
+    const tongueLift = speechFactor * (Math.sin(t * 18.0) * 0.0018 + 0.0014);
     const tongueSlide = speechFactor * (Math.cos(t * 12.0) * 0.0012);
 
     if (jawRef.current) {

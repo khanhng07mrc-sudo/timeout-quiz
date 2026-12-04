@@ -102571,7 +102571,7 @@ var SUBJECT_KEYWORDS = {
     },
     {
       weight: 2,
-      patterns: [/\b(tính|bằng bao nhiêu|tổng của|tích của|hiệu của|thương của|chữ số|hình chữ nhật|hình vuông|hình tròn|bán kính|đường kính|nhị phân|thuật toán)\b/i]
+      patterns: [/\b(tính giá trị|tính tổng|tính tích|bằng bao nhiêu|tổng của|tích của|hiệu của|thương của|chữ số|hình chữ nhật|hình vuông|hình tròn|bán kính|đường kính|nhị phân|thuật toán)\b/i]
     }
   ],
   L\u00FD: [
@@ -102631,7 +102631,7 @@ var SUBJECT_KEYWORDS = {
     },
     {
       weight: 2,
-      patterns: [/\b(năm \d{3,4}|thế kỷ|thời kỳ|cổ đại|trung đại|cận đại|hiện đại|di chỉ|văn hóa đông sơn)\b/i]
+      patterns: [/\b(năm \d{3,4}|thế kỷ|thời cổ đại|thời trung đại|thời cận đại|di chỉ|văn hóa đông sơn|triều đình|kháng chiến)\b/i]
     }
   ],
   \u0110\u1ECBa: [
@@ -102684,9 +102684,15 @@ var SUBJECT_KEYWORDS = {
   ],
   "L\u0129nh v\u1EF1c kh\xE1c": [
     {
+      weight: 4,
+      patterns: [
+        /\b(quản lý|quản trị|lãnh đạo|nhà quản lý|nhân viên|nhân sự|doanh nghiệp|kinh tế|marketing|thị trường|tài chính|kế toán|ngân sách|chiến lược kinh doanh|tổ chức doanh nghiệp|phong cách lãnh đạo|khách hàng|tâm lý học|pháp luật|hiến pháp|luật dân sự|luật hình sự|trí tuệ nhân tạo|an ninh mạng)\b/i
+      ]
+    },
+    {
       weight: 2,
       patterns: [
-        /\b(hiểu biết chung|pháp luật|hiến pháp|giao thông|tổ chức quốc tế|liên hợp quốc|unesco|unicef|who|asean|wto|internet|mạng xã hội|ẩm thực|món ăn|lễ hội|tết|danh lam|kỳ quan|nobel|giải thưởng|tiền tệ|ngân hàng)\b/i
+        /\b(hiểu biết chung|giao thông|tổ chức quốc tế|liên hợp quốc|unesco|unicef|who|asean|wto|internet|mạng xã hội|ẩm thực|món ăn|lễ hội|tết|danh lam|kỳ quan|nobel|giải thưởng|tiền tệ|ngân hàng|mô hình quản|kỹ năng mềm)\b/i
       ]
     }
   ]
@@ -102705,7 +102711,8 @@ function normalizeSubjectLabel(raw) {
   if (s.includes("th\u1EC3 thao") || s.includes("sport")) return "Th\u1EC3 thao";
   if (s.includes("ngh\u1EC7 thu\u1EADt") || s.includes("\xE2m nh\u1EA1c") || s.includes("m\u1EF9 thu\u1EADt") || s.includes("art") || s.includes("music")) return "Ngh\u1EC7 thu\u1EADt";
   if (s.includes("anh") || s.includes("english") || s.includes("ngo\u1EA1i ng\u1EEF")) return "Ti\u1EBFng Anh";
-  if (s.includes("kh\xE1c") || s.includes("hi\u1EC3u bi\u1EBFt") || s.includes("general") || s.includes("x\xE3 h\u1ED9i") || s.includes("\u0111\u1EDDi s\u1ED1ng")) return "L\u0129nh v\u1EF1c kh\xE1c";
+  if (s.includes("kh\xE1c") || s.includes("hi\u1EC3u bi\u1EBFt") || s.includes("general") || s.includes("x\xE3 h\u1ED9i") || s.includes("\u0111\u1EDDi s\u1ED1ng") || s.includes("qu\u1EA3n l\xFD") || s.includes("qu\u1EA3n tr\u1ECB") || s.includes("kinh t\u1EBF") || s.includes("ch\u01B0\u01A1ng ") || s.includes("t\xE2m l\xFD") || s.includes("ph\xE1p lu\u1EADt"))
+    return "L\u0129nh v\u1EF1c kh\xE1c";
   return null;
 }
 function classifyOlympiaQuestion(qText, aText = "", existingSubject, existingKdZone, existingVdZone) {
@@ -102748,7 +102755,7 @@ function classifyOlympiaQuestion(qText, aText = "", existingSubject, existingKdZ
   if (!hasViDiacritics && words.length >= 5 && /\b(the|is|are|what|which|who|where|when|how|of|in|to|for|and)\b/i.test(qText)) {
     scores["Ti\u1EBFng Anh"] += 10;
   }
-  if (/[+\-*/=^]|(\b\d+\s*[+\-x*÷:]\s*\d+)/.test(qText)) {
+  if (/(\b\d+\s*[+\-x*÷:=^]\s*\d+)|(\b\d+\s*\/\s*\d+\s*=)/.test(qText)) {
     scores["To\xE1n"] += 5;
   }
   for (const subj of KHOI_DONG_SUBJECTS) {
@@ -107010,6 +107017,7 @@ function sortRounds(rounds) {
 }
 var OlympiaGame = class _OlympiaGame {
   constructor(code, config, now = Date.now()) {
+    this.undoHistory = [];
     // ── views ──
     this._cachedViews = {
       version: -1,
@@ -107291,6 +107299,8 @@ var OlympiaGame = class _OlympiaGame {
     v.piecesRevealed[4] = true;
     v.phase = "done";
     v.currentRow = 4;
+    this.state.roundStatus.vcnv = "done";
+    this.state.pendingCnvWin = null;
     pauseTimer(v.timer, now);
     const buzzers = v.bells.map((b, idx) => ({
       order: idx + 1,
@@ -107882,10 +107892,17 @@ var OlympiaGame = class _OlympiaGame {
   hostAction(action, now) {
     const st = this.state;
     const type = String(action.type || "");
+    const shouldSnapshot = type !== "system:undo" && !type.startsWith("tts:") && !type.startsWith("audio:") && !type.startsWith("camera:") && !type.startsWith("director:") && !type.startsWith("graphics:") && !type.startsWith("bgm:");
+    const prevSnap = shouldSnapshot ? JSON.stringify(st) : null;
     const result = this.dispatch(type, action, now);
     if (result.ok) {
+      if (prevSnap) {
+        this.undoHistory.push(prevSnap);
+        if (this.undoHistory.length > 25) {
+          this.undoHistory.shift();
+        }
+      }
       this.touch(now);
-      void st;
     }
     return result;
   }
@@ -107893,6 +107910,18 @@ var OlympiaGame = class _OlympiaGame {
     const st = this.state;
     const num = (k) => Number(a[k]);
     switch (type) {
+      case "system:undo": {
+        const snap = this.undoHistory.pop();
+        if (!snap) return fail("Kh\xF4ng c\xF3 thao t\xE1c n\xE0o \u0111\u1EC3 ho\xE0n t\xE1c");
+        try {
+          const restored = JSON.parse(snap);
+          this.state = restored;
+          this.logMsg("\u21A9\uFE0F \u0110\xE3 ho\xE0n t\xE1c thao t\xE1c g\u1EA7n nh\u1EA5t");
+          return OK;
+        } catch {
+          return fail("L\u1ED7i khi kh\xF4i ph\u1EE5c tr\u1EA1ng th\xE1i ho\xE0n t\xE1c");
+        }
+      }
       case "game:start": {
         if (st.stage !== "lobby") return fail("Tr\u1EADn \u0111\xE3 b\u1EAFt \u0111\u1EA7u");
         const approvedSeats = this.state.seats.filter(
@@ -109912,6 +109941,9 @@ var OlympiaGame = class _OlympiaGame {
         return OK;
       }
       case "vcnv:selectRow": {
+        if (v.phase === "done" || v.solvedBy != null) {
+          return fail("Ph\u1EA7n thi VCNV \u0111\xE3 c\xF3 ng\u01B0\u1EDDi gi\u1EA3i \u0111\u01B0\u1EE3c CNV \u2014 Ho\xE0n t\xE1c n\u1EBFu mu\u1ED1n ti\u1EBFp t\u1EE5c");
+        }
         const i = Number(a.row);
         if (!(i >= 0 && i <= 4)) return fail("H\xE0ng kh\xF4ng h\u1EE3p l\u1EC7");
         v.gridRevealed = true;
@@ -111425,6 +111457,12 @@ var OlympiaGame = class _OlympiaGame {
         const v = st.vcnv;
         if (!v || v.phase === "done" || v.solvedBy != null || st.roundStatus?.vcnv === "done" || st.summaryState?.active) {
           return fail("Ph\u1EA7n thi V\u01B0\u1EE3t Ch\u01B0\u1EDBng Ng\u1EA1i V\u1EADt \u0111\xE3 k\u1EBFt th\xFAc");
+        }
+        if (!v.gridRevealed) {
+          return fail("Ch\u01B0a m\u1EDF b\u1EA3ng h\xE0ng ngang \u2014 ch\u01B0a th\u1EC3 b\u1EA5m chu\xF4ng CNV");
+        }
+        if (st.graphicsOnAir === false && v.currentRow < 0 && v.openedCount === 0 && !v.centerOpened) {
+          return fail("\u0110\u1ED3 h\u1ECDa VCNV \u0111ang \u1EA9n \u2014 ch\u01B0a th\u1EC3 b\u1EA5m chu\xF4ng CNV");
         }
         if (v.eliminatedSeats.includes(seatId)) return fail("B\u1EA1n \u0111\xE3 b\u1ECB lo\u1EA1i kh\u1ECFi l\u01B0\u1EE3t \u0111o\xE1n CNV");
         if (v.bells.some((b) => b.seat === seatId)) return fail("B\u1EA1n \u0111\xE3 b\u1EA5m chu\xF4ng");

@@ -18,6 +18,7 @@ import {
   updateMentalAfterResult,
 } from "./bot-engine";
 import { cleanVcnvWord, normalizeAnswer } from "./engine";
+import { classifyOlympiaQuestion } from "./ai-classifier";
 
 test("5 Olympia tier presets increase monotonically in knowledge, speed, boldness, composure", () => {
   for (let i = 1; i < BOT_TIER_ORDER.length; i++) {
@@ -304,4 +305,27 @@ test("Rapid Khởi Động & Buzzer use organic 3-tier timing distributions (fas
   });
   assert.ok(fastBuzz.delayMs < 450, `Expected fast buzz < 450ms, got ${fastBuzz.delayMs}`);
   assert.ok(lateBuzz.delayMs >= 1200, `Expected late buzz >= 1200ms, got ${lateBuzz.delayMs}`);
+});
+
+test("AI Classifier & semantic distractor prevent mis-tagging 'hiện đại' as Sử and never output 'Truyện Kiều' for management Qs", () => {
+  const qText =
+    "Phong cách lãnh đạo trong đó nhà quản lý vừa chú trọng kết quả công việc vừa quan tâm hỗ trợ nhân viên theo mô hình hiện đại gọi là phong cách gì?";
+  const classified = classifyOlympiaQuestion(qText, "Lãnh đạo hỗ trợ", "Chương 7");
+  assert.equal(classified.subject, "Lĩnh vực khác");
+
+  const botDomain = classifyQuestionDomain("Sử", qText);
+  assert.equal(botDomain, "hieu_biet_chung");
+
+  for (let i = 0; i < 25; i++) {
+    const wrong = generatePlausibleWrongAnswer({
+      correctAnswer: "Lãnh đạo hỗ trợ",
+      domain: botDomain,
+      mode: "oral",
+      questionText: qText,
+    });
+    assert.ok(
+      !/truyện kiều|trần hưng đạo|nguyễn du/i.test(wrong),
+      `Unexpected off-context distractor: ${wrong}`
+    );
+  }
 });

@@ -1507,19 +1507,28 @@ function InteractionZone({
         (v.phase === "question" || v.phase === "waitingAnswer") &&
         v.currentRow >= 0 &&
         v.currentRow <= 4;
-      const canBuzzCnv = !out && !hasBuzzed && v.phase !== "done";
+      const canBuzzCnv =
+        !out &&
+        !hasBuzzed &&
+        v.phase !== "done" &&
+        v.solvedBy == null &&
+        Boolean(v.gridRevealed) &&
+        state.graphicsOnAir !== false &&
+        !state.summaryState?.active;
       const submittedText = v.answers[seatId]?.text;
 
       return (
         <div className={`w-full h-full flex items-center justify-between ${isSandbox ? "gap-2" : "gap-3 sm:gap-5"}`}>
           {/* Left / Center: Fixed Horizontal Answer Input Bar */}
-          <div className={`flex-1 min-w-0 flex flex-col justify-center ${isSandbox ? "gap-0.5" : "gap-2"}`}>
+          <div className={`flex-1 min-w-0 flex flex-col justify-center ${isSandbox ? "gap-0.5" : "gap-1.5"}`}>
             <HorizontalAnswerBar
               enabled={canAnswerRow}
               emit={emit}
               placeholder={
-                out || hasBuzzed
-                  ? "Đã dừng quyền nhập đáp án hàng ngang"
+                hasBuzzed
+                  ? "🔔 Bạn đã bấm chuông CNV — Chờ MC chấm"
+                  : out
+                  ? "🔒 Quyền chơi VCNV đang khóa"
                   : isSandbox
                   ? "Nhập đáp án hàng ngang…"
                   : "Nhập đáp án hàng ngang rồi nhấn Enter hoặc GỬI…"
@@ -1529,10 +1538,10 @@ function InteractionZone({
               isClassic={isClassic}
               isSandbox={isSandbox}
             />
-            {(hasBuzzed || out) && (
-              <div className={`${isSandbox ? "text-[10px]" : "text-xs sm:text-sm"} font-extrabold flex items-center gap-1.5 ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
-                <span>🔔</span>
-                <span>
+            {!isSandbox && (hasBuzzed || out) && (
+              <div className={`text-xs sm:text-sm font-extrabold flex items-center gap-1.5 truncate ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
+                <span className="shrink-0">🔔</span>
+                <span className="truncate">
                   {hasBuzzed
                     ? "Bạn đã bấm chuông CNV — Chờ MC chấm."
                     : "Quyền chơi VCNV đang khóa."}

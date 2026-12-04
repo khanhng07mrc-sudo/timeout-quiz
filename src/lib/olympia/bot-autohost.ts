@@ -510,16 +510,17 @@ export function planNextAutoHostAction(
     }
 
     if (kd.phase === "result") {
-      // O13-O22 timed Khởi Động: brisk but natural breathing room (jittered ±25% at runtime)
+      // O13-O22 timed Khởi Động & O24+ Khởi Động: brisk flow without stalling on MC verdict
+      // (DisplayScreen chains the next question smoothly via queueAfterActive so nothing is clipped!)
       const isRapidTimed = Boolean(kd.globalTimer);
       return {
         step: {
           key: `ah:kd:nextAfterResult:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs: isRapidTimed ? 680 : ttsEnabled ? 1700 : 1200,
+          delayMs: isRapidTimed ? 680 : ttsEnabled ? 1150 : 850,
           statusText: "Chuyển câu Khởi Động tiếp theo",
         },
-        statusLabel: isRapidTimed ? "Chuyển câu tiếp theo..." : "Nghỉ nhịp trước câu tiếp theo...",
+        statusLabel: isRapidTimed ? "Chuyển câu tiếp theo..." : "Mở câu Khởi Động tiếp theo...",
         waitingForHuman: false,
       };
     }
@@ -528,7 +529,7 @@ export function planNextAutoHostAction(
   // ── 2. VƯỢT CHƯỚNG NGẠI VẬT ──────────────────────────────────────────────
   if (round === "vcnv" && state.vcnv) {
     const v = state.vcnv;
-    if (v.phase === "done") {
+    if (v.phase === "done" || v.solvedBy != null || state.roundStatus?.vcnv === "done") {
       return planEndOfRoundTransition("Vượt Chướng Ngại Vật");
     }
 
@@ -543,7 +544,21 @@ export function planNextAutoHostAction(
       }
       return {
         step: null,
-        statusLabel: `Bot ${seatName(pendingBell.seat)} bấm chuông CNV...`,
+        statusLabel: `Bot ${seatName(pendingBell.seat)} bấm chuông CNV — Đang trình bày...`,
+        waitingForHuman: false,
+      };
+    }
+
+    // After ALL CNV bells have been judged wrong, automatically clear bell signals before continuing!
+    if (v.bells && v.bells.length > 0 && v.bells.every((b) => b.judgedWrong)) {
+      return {
+        step: {
+          key: `ah:vcnv:clearBells:${v.bells.map((b) => b.seat).join("-")}:${v.lastJudgedWrongAt ?? 0}`,
+          actionType: "vcnv:clearBells",
+          delayMs: ttsEnabled ? 1500 : 900,
+          statusText: "Tắt tín hiệu chuông CNV (đã chấm sai)",
+        },
+        statusLabel: "Tắt tín hiệu chuông CNV sau khi chấm sai...",
         waitingForHuman: false,
       };
     }

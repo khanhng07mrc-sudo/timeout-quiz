@@ -267,16 +267,43 @@ test("Auto-Host drives Về Đích O14 Bot turn (onStage -> showPackage -> Bot p
   assert.equal(planNextAutoHostAction(g.state, botSeats, now + 2500).step?.actionType, "vd:openSteal");
 });
 
-test("VCNV strictly blocks CNV bell after round ends or keyword is solved", () => {
+test("VCNV strictly blocks CNV bell before grid/graphics open, after solved, auto-clears judged-wrong bells, and supports global Undo", () => {
   const { g, now } = makeActiveRoundGame("O26", "vcnv");
-  g.state.vcnv!.solvedBy = 0;
-  const resSolved = g.playerBuzz(1, now + 100);
-  assert.equal(resSolved.ok, false);
+  const botSeats = new Set([0, 1, 2, 3]);
 
-  g.state.vcnv!.solvedBy = null;
-  g.state.vcnv!.phase = "done";
-  const resDone = g.playerBuzz(2, now + 200);
-  assert.equal(resDone.ok, false);
+  // Before grid is revealed -> bell MUST be blocked
+  g.state.vcnv!.gridRevealed = false;
+  assert.equal(g.playerBuzz(0, now + 50).ok, false);
+
+  // Reveal grid, hide graphics -> bell MUST be blocked
+  assert.equal(g.hostAction({ type: "vcnv:showGrid" }, now + 100).ok, true);
+  g.state.graphicsOnAir = false;
+  assert.equal(g.playerBuzz(0, now + 150).ok, false);
+
+  // Restore graphics -> bell succeeds
+  g.state.graphicsOnAir = true;
+  assert.equal(g.playerBuzz(1, now + 200).ok, true);
+
+  // Judge wrong -> Auto-Host automatically emits vcnv:clearBells!
+  assert.equal(g.hostAction({ type: "vcnv:wrongCNV", seat: 1 }, now + 300).ok, true);
+  const clearEval = planNextAutoHostAction(g.state, botSeats, now + 400);
+  assert.equal(clearEval.step?.actionType, "vcnv:clearBells");
+  assert.equal(g.hostAction({ type: "vcnv:clearBells" }, now + 500).ok, true);
+  assert.equal(g.state.vcnv!.bells.length, 0);
+
+  // Another seat rings and gets judged CORRECT -> VCNV stops immediately & blocks further bells or rows
+  assert.equal(g.playerBuzz(2, now + 600).ok, true);
+  assert.equal(g.hostAction({ type: "vcnv:correctCNV", seat: 2 }, now + 700).ok, true);
+  assert.equal(g.state.vcnv!.phase, "done");
+  assert.equal(g.state.roundStatus.vcnv, "done");
+  assert.equal(g.playerBuzz(3, now + 800).ok, false);
+  assert.equal(g.hostAction({ type: "vcnv:selectRow", row: 0 }, now + 850).ok, false);
+
+  // Global system:undo reverses vcnv:correctCNV and re-enables buzzing!
+  assert.equal(g.hostAction({ type: "system:undo" }, now + 900).ok, true);
+  assert.equal(g.state.vcnv!.solvedBy, null);
+  assert.notEqual(g.state.vcnv!.phase, "done");
+  assert.equal(g.playerBuzz(3, now + 950).ok, true);
 });
 
 test("Tăng Tốc Auto-Host strictly waits until timer expires before tt:reveal (never reveals early even if all bots submitted)", () => {

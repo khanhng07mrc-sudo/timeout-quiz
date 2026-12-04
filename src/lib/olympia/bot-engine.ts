@@ -270,6 +270,13 @@ function matchDomainFromText(raw: string): BotSubjectDomain | null {
     return "sinh_dia";
   }
   if (
+    /\b(quan ly|quan tri|lanh dao|nha quan ly|nhan vien|nhan su|doanh nghiep|kinh te|marketing|thi truong|tai chinh|ke toan|ngan sach|chien luoc kinh doanh|khach hang|tam ly hoc|phap luat|hien phap|luat dan su|tri tue nhan tao)\b/.test(
+      raw
+    )
+  ) {
+    return "hieu_biet_chung";
+  }
+  if (
     /\b(tieng anh|english|nghe thuat|am nhac|hoi hoa|dien anh|nhac si|hoa si|ca khuc|dan ca|san khau|kien truc|translate|meaning|synonym)\b/.test(
       raw
     )
@@ -281,15 +288,25 @@ function matchDomainFromText(raw: string): BotSubjectDomain | null {
 
 /**
  * Classifies an Olympia question's subject & text into one of 6 concrete domains.
- * Prioritizes explicit `subject` metadata before falling back to question text keywords.
+ * If the question text strongly signals management/economics/general or a clear domain,
+ * guards against mis-tagged `subject` metadata (e.g. a management question tagged 'Sử').
  */
 export function classifyQuestionDomain(
   subject?: string | null,
   questionText?: string | null
 ): BotSubjectDomain {
+  const cleanQ = stripAccentsLower(questionText ?? "");
+  // Strong management/economics/business content always overrides stale/wrong 'Sử'/'Văn' tags
+  if (
+    /\b(quan ly|quan tri|lanh dao|nha quan ly|nhan vien|nhan su|doanh nghiep|kinh te|marketing|thi truong|tai chinh|ke toan|ngan sach|khach hang)\b/.test(
+      cleanQ
+    )
+  ) {
+    return "hieu_biet_chung";
+  }
   const fromSubject = matchDomainFromText(stripAccentsLower(subject ?? ""));
   if (fromSubject) return fromSubject;
-  const fromText = matchDomainFromText(stripAccentsLower(questionText ?? ""));
+  const fromText = matchDomainFromText(cleanQ);
   return fromText ?? "hieu_biet_chung";
 }
 
@@ -560,20 +577,82 @@ export function formatNaturalSpokenAnswer(opts: {
  * - Tăng Tốc: numeric offset, sequence swap (A-C-B-D), rare (~10%) witty candid student answer, or same-domain distractor.
  * - Oral: same-domain distractor or realistic "Em xin bỏ qua câu này ạ!".
  */
+const LEADERSHIP_STYLE_DISTRACTORS = [
+  "Lãnh đạo dân chủ",
+  "Lãnh đạo độc đoán",
+  "Lãnh đạo tự do",
+  "Lãnh đạo định hướng",
+  "Lãnh đạo chuyển đổi",
+  "Lãnh đạo giao dịch",
+  "Lãnh đạo ủy quyền",
+];
+
+const PERSON_DISTRACTORS_BY_DOMAIN: Partial<Record<BotSubjectDomain, string[]>> = {
+  toan_tin: ["Pythagore", "Euler", "Gauss", "Descartes", "Alan Turing", "Lê Văn Thiêm"],
+  ly_hoa: ["Isaac Newton", "Albert Einstein", "Marie Curie", "Mendeleev", "Galileo", "Faraday"],
+  sinh_dia: ["Charles Darwin", "Gregor Mendel", "Louis Pasteur", "Hippocrates"],
+  van_su: ["Nguyễn Du", "Trần Hưng Đạo", "Lý Thái Tổ", "Nguyễn Trãi", "Nam Cao", "Tố Hữu", "Quang Trung", "Lê Lợi"],
+  anh_nghe_thuat: ["Mozart", "Beethoven", "Picasso", "Leonardo da Vinci", "Văn Cao", "Trịnh Công Sơn"],
+};
+
 export function generatePlausibleWrongAnswer(opts: {
   correctAnswer: string;
   domain: BotSubjectDomain;
   mode: "vcnv" | "tangToc" | "oral";
+  questionText?: string;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
   const correct = String(opts.correctAnswer ?? "").trim();
   const correctNorm = normalizeAnswer(correct);
+  const qNorm = stripAccentsLower(opts.questionText ?? "");
 
   // 0. Rare (~10%) witty / candid student answer in Tăng Tốc when Bot truly doesn't know
   if (opts.mode === "tangToc" && rng() < 0.1) {
     return WITTY_CANDID_MISSES_TT[Math.floor(rng() * WITTY_CANDID_MISSES_TT.length)];
+  }
+
+  // 0b. Semantic Answer-Shape Matching so Bot never gives absurd off-type answers (e.g. "Truyện Kiều" for a leadership style!)
+  if (opts.mode !== "vcnv" && qNorm) {
+    if (/\bphong cach\b/.test(qNorm) && /\b(lanh dao|quan ly|quan tri|nhan vien)\b/.test(qNorm)) {
+      const styleCandidates = LEADERSHIP_STYLE_DISTRACTORS.filter(
+        (s) => normalizeAnswer(s) !== correctNorm
+      );
+      if (opts.mode === "oral" && rng() < 0.35) {
+        return "Em xin bỏ qua câu này ạ!";
+      }
+      if (styleCandidates.length > 0) {
+        return styleCandidates[Math.floor(rng() * styleCandidates.length)];
+      }
+    }
+
+    // Abstract concept / model / principle / method / strategy questions -> avoid random concrete nouns/poems
+    if (
+      opts.mode === "oral" &&
+      /\b(mo hinh|phuong phap|nguyen tac|chuc nang|chien luoc|hoc thuyet|khai niem|quy trinh|co cau|ky nang|phong cach|yeu to|nhom nhu cau|quan diem)\b/.test(
+        qNorm
+      )
+    ) {
+      return "Em xin bỏ qua câu này ạ!";
+    }
+
+    // Person questions ("ai là...", "tác giả nào...", "nhà văn/thơ/khoa học nào...") -> only pick person names!
+    if (
+      /\b(ai la|la ai|tac gia nao|nha van nao|nha tho nao|nha khoa hoc nao|nha toan hoc nao|nhac si nao|hoa si nao|danh tuong nao|vi vua nao|nhan vat nao)\b/.test(
+        qNorm
+      )
+    ) {
+      const people = (
+        PERSON_DISTRACTORS_BY_DOMAIN[opts.domain] ??
+        PERSON_DISTRACTORS_BY_DOMAIN.van_su ??
+        []
+      ).filter((p) => normalizeAnswer(p) !== correctNorm);
+      if (people.length > 0) {
+        if (opts.mode === "oral" && rng() < 0.3) return "Em xin bỏ qua câu này ạ!";
+        return people[Math.floor(rng() * people.length)];
+      }
+    }
   }
 
   // 1. Numeric / Year answers (e.g. "1975", "42", "3.14", "180 độ")
@@ -648,7 +727,7 @@ export function generatePlausibleWrongAnswer(opts: {
   ].filter((w) => normalizeAnswer(w) !== correctNorm);
 
   if (domainPool.length > 0) {
-    if (opts.mode === "oral" && rng() < 0.35) {
+    if (opts.mode === "oral" && rng() < 0.55) {
       return "Em xin bỏ qua câu này ạ!";
     }
     const picked = domainPool[Math.floor(rng() * domainPool.length)];

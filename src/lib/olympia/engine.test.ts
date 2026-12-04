@@ -2055,7 +2055,8 @@ test("VCNV immediate self-lock on bell press, manual per-seat unlock, letterCoun
   act(g, "bell:toggleTest");
   assert.equal(g.state.bellTestMode, false);
 
-  // 3. Real VCNV bell press places contestant into v.bells (locking buzzer and row typing)
+  // 3. Real VCNV bell press requires grid revealed first, then places contestant into v.bells
+  act(g, "vcnv:showGrid");
   assert.ok(g.playerBuzz(1, 2000).ok);
   assert.equal(g.state.vcnv!.bells[0].seat, 1);
   // Seat 1 cannot submit row answers while having buzzed
@@ -2119,6 +2120,8 @@ test("VCNV CNV grading strictly requires active bell signal and rejects cleared 
   const noBellRes = g.hostAction({ type: "vcnv:correctCNV", seat: 2 }, 1000);
   assert.equal(noBellRes.ok, false, "Seat without bell cannot be graded for CNV");
 
+  // Reveal VCNV grid before contestants buzz for CNV
+  act(g, "vcnv:showGrid");
   // Seat 0 and Seat 1 buzz for CNV
   assert.ok(g.playerBuzz(0, 1500).ok);
   assert.ok(g.playerBuzz(1, 1600).ok);

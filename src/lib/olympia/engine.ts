@@ -487,6 +487,8 @@ export class OlympiaGame {
       ...(playbackRate != null ? { playbackRate } : {}),
     };
   }
+  private undoHistory: string[] = [];
+
   private nextTtsSeq(): number {
     this.state.ttsSeq = (this.state.ttsSeq ?? 0) + 1;
     return this.state.ttsSeq;
@@ -601,6 +603,8 @@ export class OlympiaGame {
     v.piecesRevealed[4] = true;
     v.phase = "done";
     v.currentRow = 4;
+    this.state.roundStatus.vcnv = "done";
+    this.state.pendingCnvWin = null;
     pauseTimer(v.timer, now);
     const buzzers: TranscriptBuzzerItem[] = v.bells.map((b, idx) => ({
       order: idx + 1,
@@ -1263,10 +1267,24 @@ export class OlympiaGame {
   hostAction(action: HostAction, now: number): ActionResult {
     const st = this.state;
     const type = String(action.type || "");
+    const shouldSnapshot =
+      type !== "system:undo" &&
+      !type.startsWith("tts:") &&
+      !type.startsWith("audio:") &&
+      !type.startsWith("camera:") &&
+      !type.startsWith("director:") &&
+      !type.startsWith("graphics:") &&
+      !type.startsWith("bgm:");
+    const prevSnap = shouldSnapshot ? JSON.stringify(st) : null;
     const result = this.dispatch(type, action, now);
     if (result.ok) {
+      if (prevSnap) {
+        this.undoHistory.push(prevSnap);
+        if (this.undoHistory.length > 25) {
+          this.undoHistory.shift();
+        }
+      }
       this.touch(now);
-      void st;
     }
     return result;
   }
@@ -1277,6 +1295,18 @@ export class OlympiaGame {
 
     // generic
     switch (type) {
+      case "system:undo": {
+        const snap = this.undoHistory.pop();
+        if (!snap) return fail("Không có thao tác nào để hoàn tác");
+        try {
+          const restored = JSON.parse(snap) as OlympiaState;
+          this.state = restored;
+          this.logMsg("↩️ Đã hoàn tác thao tác gần nhất");
+          return OK;
+        } catch {
+          return fail("Lỗi khi khôi phục trạng thái hoàn tác");
+        }
+      }
       case "game:start": {
         if (st.stage !== "lobby") return fail("Trận đã bắt đầu");
         const approvedSeats = this.state.seats.filter(
@@ -3444,6 +3474,9 @@ export class OlympiaGame {
         return OK;
       }
       case "vcnv:selectRow": {
+        if (v.phase === "done" || v.solvedBy != null) {
+          return fail("Phần thi VCNV đã có người giải được CNV — Hoàn tác nếu muốn tiếp tục");
+        }
         const i = Number(a.row);
         if (!(i >= 0 && i <= 4)) return fail("Hàng không hợp lệ");
         v.gridRevealed = true;
@@ -5028,6 +5061,12 @@ export class OlympiaGame {
           st.summaryState?.active
         ) {
           return fail("Phần thi Vượt Chướng Ngại Vật đã kết thúc");
+        }
+        if (!v.gridRevealed) {
+          return fail("Chưa mở bảng hàng ngang — chưa thể bấm chuông CNV");
+        }
+        if (st.graphicsOnAir === false && v.currentRow < 0 && v.openedCount === 0 && !v.centerOpened) {
+          return fail("Đồ họa VCNV đang ẩn — chưa thể bấm chuông CNV");
         }
         if (v.eliminatedSeats.includes(seatId)) return fail("Bạn đã bị loại khỏi lượt đoán CNV");
         if (v.bells.some((b) => b.seat === seatId)) return fail("Bạn đã bấm chuông");

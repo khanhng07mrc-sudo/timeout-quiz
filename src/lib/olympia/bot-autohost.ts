@@ -1,4 +1,5 @@
 import type { OlympiaState } from "./types";
+import { canStartScoreSummary } from "./types";
 import { normalizeAnswer } from "./engine";
 
 export interface AutoHostStep {
@@ -8,10 +9,12 @@ export interface AutoHostStep {
   actionType: string;
   /** Optional payload for the host action */
   payload?: Record<string, unknown>;
-  /** Broadcast pacing delay in ms before dispatching */
+  /** Dynamic rhythm-driven pacing delay in ms before dispatching */
   delayMs: number;
   /** Human-readable status text shown in the Sandbox Auto-Host pill */
   statusText: string;
+  /** Optional round key to mark summary completed once this action fires */
+  markSummaryRound?: string;
 }
 
 export interface AutoHostEvaluation {
@@ -19,6 +22,24 @@ export interface AutoHostEvaluation {
   /** Short live status label even when paused waiting for Human/Timer */
   statusLabel: string;
   waitingForHuman: boolean;
+}
+
+/**
+ * Computes a natural reading/speaking rhythm delay based on actual text length
+ * and whether MC TTS is enabled (no fixed robotic delays!).
+ */
+export function estimateReadingMs(
+  text: string | null | undefined,
+  ttsEnabled: boolean
+): number {
+  const clean = String(text ?? "").trim();
+  if (!clean) return ttsEnabled ? 1300 : 900;
+  const words = clean.split(/\s+/).filter(Boolean).length;
+  const perWord = ttsEnabled ? 230 : 95;
+  const base = ttsEnabled ? 950 : 700;
+  return Math.round(
+    Math.max(950, Math.min(ttsEnabled ? 9500 : 4200, base + words * perWord))
+  );
 }
 
 function isTimerRunning(t?: { startedAt: number | null; remainingMs: number } | null): boolean {
@@ -48,71 +69,80 @@ function getTimerElapsedMs(
   return Math.max(0, t.totalMs - t.remainingMs);
 }
 
+function hasTopTie(state: OlympiaState): boolean {
+  if (!state.seats || state.seats.length < 2) return false;
+  const maxScore = Math.max(...state.seats.map((s) => s.score));
+  return state.seats.filter((s) => s.score === maxScore).length >= 2;
+}
+
 /**
- * Pure, deterministic, seat-aware Auto-Host planner for VTV3 broadcast flow:
- * - Lobby Opening Ceremony: 12s MC intro -> contestant walk-down entrance -> game:start
- * - Round Intro guard: never acts during round banner or immediate MC lead-in
- * - Strict Khởi Động rules: 5s solo (O24+), 3s buzz/answer (O22-O23 & O24+ shared)
- * - Strict VCNV sequence including revealTile after opening a horizontal row
- * - Explanation breathing room in Tăng Tốc & Về Đích
- * - Cleanly PAUSES for Human seat strategy/oral turns
+ * Pure, deterministic, seat-aware & rhythm-driven Auto-Host planner covering the ENTIRE VTV3 match:
+ * 1. Lobby -> game:start (once) -> 12s MC Opening Duo -> entrance:start -> entranceCompleted -> round:force(R1)
+ * 2. Round Banner & MC lead-in breather (never cuts off intro!)
+ * 3. All 5 Rounds with dynamic text-based delays & strict Olympia timers (5s/3s KĐ, VCNV revealTile, TT/VD explanations)
+ * 4. End-of-round Score Summary (summary:start -> summary:next... -> summary:stop) -> round:next
+ * 5. Post-match Summary -> Câu Hỏi Phụ (if tied) -> 3D Awards Ceremony (awards:start -> third -> second -> champion)
  */
 export function planNextAutoHostAction(
   state: OlympiaState,
   botSeatIds: Set<number>,
-  now = Date.now()
+  now = Date.now(),
+  completedSummaryRounds: Set<string> = new Set()
 ): AutoHostEvaluation {
-  // ── 0. LOBBY OPENING CEREMONY (VTV3 Broadcast Sequence) ───────────────────
+  const ttsEnabled = Boolean(state.ttsSettings?.enabled);
+
+  // ── 0. LOBBY -> START SHOW (Exits lobby ONCE so DisplayScreen plays authentic 2-MC Opening Duo) ──
   if (state.stage === "lobby") {
     const activeCount = state.seats.filter((s) => s.name && s.approved !== false).length;
     if (activeCount < 2) {
       return {
         step: null,
-        statusLabel: "Cần tối thiểu 2 thí sinh để bắt đầu lễ nghi mở màn",
+        statusLabel: "Cần tối thiểu 2 thí sinh để bắt đầu chương trình",
         waitingForHuman: false,
       };
     }
+    return {
+      step: {
+        key: "ah:lobby:gameStart",
+        actionType: "game:start",
+        delayMs: 1500,
+        statusText: "Bắt đầu chương trình & kích hoạt 2 MC chào mở màn",
+      },
+      statusLabel: "Chuẩn bị bắt đầu chương trình...",
+      waitingForHuman: false,
+    };
+  }
 
-    // Step 1: 12s MC Opening Intro
-    if (!state.introStandby && !state.entranceCompleted && !state.entranceState?.active) {
-      return {
-        step: {
-          key: "ah:lobby:intro",
-          actionType: "intro:start",
-          delayMs: 1200,
-          statusText: "Chạy hoạt cảnh MC mở màn (12s)",
-        },
-        statusLabel: "Chuẩn bị hoạt cảnh MC mở màn (12s)...",
-        waitingForHuman: false,
-      };
-    }
+  if (state.stage !== "playing" && !state.awardsState?.active) {
+    return { step: null, statusLabel: "Trận đấu đã kết thúc", waitingForHuman: false };
+  }
 
-    // Step 2: Wait 12s MC intro then trigger Contestant Entrance
-    if (state.introStandby && !state.entranceCompleted && !state.entranceState?.active) {
+  // ── 0B. OPENING CEREMONY (stage === "playing" && introStandby === true) ───
+  if (state.introStandby) {
+    if (!state.entranceCompleted && !state.entranceState?.active) {
       const elapsedIntroMs = getTimerElapsedMs(state.introTimer, now);
       if (elapsedIntroMs < 12000) {
         const remainSec = Math.max(1, Math.ceil((12000 - elapsedIntroMs) / 1000));
         return {
           step: null,
-          statusLabel: `Hoạt cảnh MC mở màn (còn ~${remainSec}s trước khi chào sân)...`,
+          statusLabel: `2 MC đang chào mở màn (còn ~${remainSec}s trước khi chào sân)...`,
           waitingForHuman: false,
         };
       }
       return {
         step: {
-          key: "ah:lobby:entrance",
+          key: "ah:ceremony:entrance",
           actionType: "entrance:start",
-          delayMs: 900,
+          delayMs: 1200,
           statusText: "Mời các thí sinh chào sân bước xuống bục",
         },
-        statusLabel: "Mời thí sinh chào sân...",
+        statusLabel: "Đợi MC chào xong rồi mời thí sinh chào sân...",
         waitingForHuman: false,
       };
     }
 
-    // Step 3: Wait while contestants walk down to podiums
     if (state.entranceState?.active) {
-      const idx = state.entranceState.currentSeatIdx + 1;
+      const idx = (state.entranceState.currentSeatIdx ?? 0) + 1;
       const total = state.seats.length;
       return {
         step: null,
@@ -121,34 +151,113 @@ export function planNextAutoHostAction(
       };
     }
 
-    // Step 4: Entrance completed -> start match & run Round 1 intro banner
     if (state.entranceCompleted && !state.entranceState?.active) {
+      const firstRound = state.rounds?.[0] ?? "khoiDong";
       return {
         step: {
-          key: "ah:lobby:gameStart",
-          actionType: "game:start",
-          delayMs: 1800,
-          statusText: "Bắt đầu trận đấu & chạy Intro vòng thi",
+          key: `ah:ceremony:beginRound:${firstRound}`,
+          actionType: "round:force",
+          payload: { round: firstRound },
+          delayMs: 2600,
+          statusText: "Chạy Intro vòng thi đầu tiên",
         },
-        statusLabel: "Hoàn tất chào sân — Chuẩn bị vào vòng 1...",
+        statusLabel: "Hoàn tất chào sân — Chuẩn bị chạy Intro vòng 1...",
         waitingForHuman: false,
       };
     }
 
-    return { step: null, statusLabel: "Đang chuẩn bị Sảnh chờ...", waitingForHuman: false };
+    return { step: null, statusLabel: "Đang chạy lễ nghi mở màn...", waitingForHuman: false };
   }
 
-  if (state.stage !== "playing") {
-    return { step: null, statusLabel: "Trận đấu đã kết thúc", waitingForHuman: false };
+  // ── 0C. ACTIVE SCORE SUMMARY ORCHESTRATION (summary:next -> summary:stop) ─
+  if (state.summaryState?.active) {
+    const sum = state.summaryState;
+    const totalRanked = sum.orderedSeats?.length ?? state.seats.length;
+    const curIdx = sum.currentIndex ?? -1;
+    const summaryRoundKey = `${state.currentRound ?? "match"}:${state.roundIdx}`;
+
+    if (curIdx < totalRanked - 1) {
+      return {
+        step: {
+          key: `ah:summary:next:${summaryRoundKey}:${curIdx}`,
+          actionType: "summary:next",
+          delayMs: curIdx < 0 ? 2200 : ttsEnabled ? 3400 : 2400,
+          statusText: `Tổng kết điểm (${Math.max(1, curIdx + 2)}/${totalRanked})`,
+        },
+        statusLabel: `Đang tổng kết điểm (${Math.max(0, curIdx + 1)}/${totalRanked})...`,
+        waitingForHuman: false,
+      };
+    }
+
+    return {
+      step: {
+        key: `ah:summary:stop:${summaryRoundKey}`,
+        actionType: "summary:stop",
+        delayMs: ttsEnabled ? 3800 : 2600,
+        statusText: "Hoàn tất Tổng kết điểm",
+        markSummaryRound: summaryRoundKey,
+      },
+      statusLabel: "Hoàn tất bảng tổng kết điểm...",
+      waitingForHuman: false,
+    };
   }
 
-  // Never jump ahead while a Round Banner, Summary, or Awards Ceremony is active
-  if (state.banner || state.summaryState?.active || state.awardsState?.active) {
-    return { step: null, statusLabel: "Đang chạy Intro / hiệu ứng sân khấu...", waitingForHuman: false };
+  // ── 0D. ACTIVE 3D AWARDS CEREMONY ORCHESTRATION ───────────────────────────
+  if (state.awardsState?.active) {
+    const aw = state.awardsState;
+    if (!aw.revealedTiers?.includes("third")) {
+      return {
+        step: {
+          key: "ah:awards:third",
+          actionType: "awards:callTier",
+          payload: { tier: "third" },
+          delayMs: 3200,
+          statusText: "Lễ Trao Giải: Gọi Giải Ba",
+        },
+        statusLabel: "Lễ Trao Giải — Chuẩn bị gọi Giải Ba...",
+        waitingForHuman: false,
+      };
+    }
+    if (!aw.revealedTiers?.includes("second")) {
+      return {
+        step: {
+          key: "ah:awards:second",
+          actionType: "awards:callTier",
+          payload: { tier: "second" },
+          delayMs: 4200,
+          statusText: "Lễ Trao Giải: Gọi Giải Nhì",
+        },
+        statusLabel: "Lễ Trao Giải — Chuẩn bị gọi Giải Nhì...",
+        waitingForHuman: false,
+      };
+    }
+    if (!aw.revealedTiers?.includes("first")) {
+      return {
+        step: {
+          key: "ah:awards:first",
+          actionType: "awards:callTier",
+          payload: { tier: "first" },
+          delayMs: 4500,
+          statusText: "Lễ Trao Giải: Vinh danh Quán quân & Trao Vòng Nguyệt Quế",
+        },
+        statusLabel: "Lễ Trao Giải — Chuẩn bị trao Vòng Nguyệt Quế...",
+        waitingForHuman: false,
+      };
+    }
+    return {
+      step: null,
+      statusLabel: "🏆 Đã hoàn tất Lễ Trao Giải!",
+      waitingForHuman: false,
+    };
   }
 
-  // Post-banner MC lead-in breather (1.8s) so round never starts abruptly right as banner fades
-  if (state.roundIntroDoneAt && now - state.roundIntroDoneAt < 1800) {
+  // Never jump ahead while a Round Banner is active
+  if (state.banner) {
+    return { step: null, statusLabel: "Đang chạy Intro vòng thi...", waitingForHuman: false };
+  }
+
+  // Post-banner MC lead-in breather so round never starts abruptly right as banner fades
+  if (state.roundIntroDoneAt && now - state.roundIntroDoneAt < (ttsEnabled ? 3200 : 1800)) {
     return {
       step: null,
       statusLabel: "MC đang dẫn dắt vào vòng thi...",
@@ -159,23 +268,81 @@ export function planNextAutoHostAction(
   const seatName = (id: number) => state.seats[id]?.name || `TS${id + 1}`;
   const activeSeatIds = state.seats.map((s) => s.id);
   const round = state.currentRound;
+  const summaryRoundKey = `${round ?? "match"}:${state.roundIdx}`;
+
+  // Helper: End-of-round transition -> Summary first, then Next Round or Awards!
+  const planEndOfRoundTransition = (roundLabel: string): AutoHostEvaluation => {
+    if (!completedSummaryRounds.has(summaryRoundKey) && canStartScoreSummary(state)) {
+      return {
+        step: {
+          key: `ah:summary:start:${summaryRoundKey}`,
+          actionType: "summary:start",
+          delayMs: 2400,
+          statusText: `Mở Tổng kết điểm sau vòng ${roundLabel}`,
+        },
+        statusLabel: `Chuẩn bị tổng kết điểm sau ${roundLabel}...`,
+        waitingForHuman: false,
+      };
+    }
+
+    const curPos = round && state.rounds ? state.rounds.indexOf(round) : state.roundIdx;
+    const hasMoreScheduledRounds = curPos >= 0 && curPos + 1 < (state.rounds?.length ?? 0);
+    if (hasMoreScheduledRounds) {
+      const nextRoundId = state.rounds[curPos + 1];
+      return {
+        step: {
+          key: `ah:round:next:${summaryRoundKey}:${nextRoundId}`,
+          actionType: "round:force",
+          payload: { round: nextRoundId },
+          delayMs: 2200,
+          statusText: "Chuyển sang vòng thi tiếp theo",
+        },
+        statusLabel: "Chuyển sang vòng thi kế tiếp...",
+        waitingForHuman: false,
+      };
+    }
+
+    // Final round finished: if tied for 1st and not yet in CHP -> start CHP; else Awards!
+    if (round !== "cauHoiPhu" && hasTopTie(state)) {
+      return {
+        step: {
+          key: `ah:round:chp:${summaryRoundKey}`,
+          actionType: "round:next",
+          delayMs: 2200,
+          statusText: "Bằng điểm dẫn đầu — Mở vòng Câu Hỏi Phụ",
+        },
+        statusLabel: "Chuẩn bị vòng Câu Hỏi Phụ...",
+        waitingForHuman: false,
+      };
+    }
+
+    return {
+      step: {
+        key: `ah:awards:start:${summaryRoundKey}`,
+        actionType: "awards:start",
+        delayMs: 2400,
+        statusText: "Mở Lễ Trao Giải Thưởng 3D",
+      },
+      statusLabel: "Chuẩn bị Lễ Trao Giải Thưởng...",
+      waitingForHuman: false,
+    };
+  };
 
   // ── 1. KHỞI ĐỘNG ──────────────────────────────────────────────────────────
   if (round === "khoiDong" && state.khoiDong) {
     const kd = state.khoiDong;
     const seg = kd.segments[kd.segIdx];
     if (!seg) {
-      return { step: null, statusLabel: "Hoàn tất Khởi Động", waitingForHuman: false };
+      return planEndOfRoundTransition("Khởi Động");
     }
 
-    // Start turn frame (gives MC lead-in time before opening Q1)
     if (!kd.started || kd.phase === "intro" || kd.phase === "idle") {
       if (!kd.started) {
         return {
           step: {
             key: `ah:kd:start:${kd.segIdx}`,
             actionType: "kd:start",
-            delayMs: 1800,
+            delayMs: ttsEnabled ? 2000 : 1200,
             statusText: `Mở lượt ${seg.label}`,
           },
           statusLabel: `MC dẫn vào ${seg.label}...`,
@@ -186,7 +353,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:kd:next:idle:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs: 1400,
+          delayMs: 1300,
           statusText: "Mở câu hỏi Khởi Động",
         },
         statusLabel: "Đang mở câu hỏi Khởi Động...",
@@ -194,14 +361,13 @@ export function planNextAutoHostAction(
       };
     }
 
-    // Started but question content not yet revealed
     if (kd.phase === "question" && !kd.questionRevealed) {
       const waitCooldown = kd.startCooldownUntil ? Math.max(0, kd.startCooldownUntil - now) : 0;
       return {
         step: {
           key: `ah:kd:reveal:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs: Math.max(1200, waitCooldown + 350),
+          delayMs: Math.max(1100, waitCooldown + 350),
           statusText: "Mở câu hỏi tiếp theo",
         },
         statusLabel: "Chuẩn bị câu hỏi Khởi Động...",
@@ -223,15 +389,16 @@ export function planNextAutoHostAction(
       };
     }
 
-    // Active question: enforce strict 5s solo (O24+) and 3s buzz/answer (O22-O23 & O24+ shared)
     if (kd.phase === "question" && kd.questionRevealed) {
       if (seg.kind === "solo" && typeof seg.seat === "number") {
-        // O24-O27 solo: 5s per question (from timer or questionRevealedAt) -> if expired with no answer, auto-mark wrong!
+        // O24-O27 solo: 5s after MC finishes reading (or questionRevealedAt when TTS off)
         const soloLimitMs = seg.perQuestionMs || 5000;
+        const readBudgetMs = ttsEnabled ? estimateReadingMs(kd.current?.q, true) : 0;
         const soloTimedOut =
           !kd.globalTimer &&
           (isTimerExpired(kd.timer, now) ||
-            (kd.questionRevealedAt != null && now - kd.questionRevealedAt >= soloLimitMs));
+            (kd.questionRevealedAt != null &&
+              now - kd.questionRevealedAt >= soloLimitMs + readBudgetMs));
         if (soloTimedOut) {
           return {
             step: {
@@ -260,7 +427,6 @@ export function planNextAutoHostAction(
 
       // Shared / Turn Khởi Động (O22-O23 & O24+ shared)
       if (kd.buzzedSeat != null) {
-        // 3s after buzz -> if no answer given in 3s, auto-mark wrong!
         if (isTimerExpired(kd.timer, now)) {
           return {
             step: {
@@ -287,7 +453,7 @@ export function planNextAutoHostAction(
         };
       }
 
-      // Nobody buzzed: check 3s buzz window after buzzUnlockAt (or timer expiration)
+      // 3s buzz window after buzzUnlockAt / reading
       const buzzWindowExpired =
         (!kd.globalTimer && isTimerExpired(kd.timer, now)) ||
         (kd.buzzUnlockAt != null && now - kd.buzzUnlockAt >= 3000 && kd.buzzOpen);
@@ -312,13 +478,12 @@ export function planNextAutoHostAction(
       };
     }
 
-    // After question graded ("result") -> pause briefly before advancing to next question
     if (kd.phase === "result") {
       return {
         step: {
           key: `ah:kd:nextAfterResult:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs: 1600,
+          delayMs: ttsEnabled ? 1700 : 1200,
           statusText: "Chuyển câu Khởi Động tiếp theo",
         },
         statusLabel: "Nghỉ nhịp trước câu tiếp theo...",
@@ -326,7 +491,6 @@ export function planNextAutoHostAction(
       };
     }
 
-    // Segment done -> move to next segment after MC breather
     if (kd.phase === "segmentDone") {
       if (kd.segIdx + 1 < kd.segments.length) {
         return {
@@ -334,14 +498,14 @@ export function planNextAutoHostAction(
             key: `ah:kd:nextSeg:${kd.segIdx}`,
             actionType: "kd:selectSegment",
             payload: { segIdx: kd.segIdx + 1 },
-            delayMs: 2600,
+            delayMs: ttsEnabled ? 2800 : 1800,
             statusText: `Chuyển sang ${kd.segments[kd.segIdx + 1].label}`,
           },
           statusLabel: "MC dẫn chuyển lượt Khởi Động kế tiếp...",
           waitingForHuman: false,
         };
       }
-      return { step: null, statusLabel: "Hoàn tất vòng Khởi Động", waitingForHuman: false };
+      return planEndOfRoundTransition("Khởi Động");
     }
   }
 
@@ -349,10 +513,9 @@ export function planNextAutoHostAction(
   if (round === "vcnv" && state.vcnv) {
     const v = state.vcnv;
     if (v.phase === "done") {
-      return { step: null, statusLabel: "Hoàn tất VCNV", waitingForHuman: false };
+      return planEndOfRoundTransition("Vượt Chướng Ngại Vật");
     }
 
-    // If a Human rang the CNV bell, pause for Host to judge!
     const pendingBell = v.bells?.find((b) => !b.judgedWrong);
     if (pendingBell) {
       if (!botSeatIds.has(pendingBell.seat)) {
@@ -369,13 +532,12 @@ export function planNextAutoHostAction(
       };
     }
 
-    // Step 1: Reveal grid
     if (!v.gridRevealed) {
       return {
         step: {
           key: "ah:vcnv:showGrid",
           actionType: "vcnv:showGrid",
-          delayMs: 1600,
+          delayMs: ttsEnabled ? 1800 : 1200,
           statusText: "Mở bảng hàng ngang VCNV",
         },
         statusLabel: "MC dẫn mở lưới hàng ngang...",
@@ -383,7 +545,6 @@ export function planNextAutoHostAction(
       };
     }
 
-    // Step 2: If any opened horizontal row (0..3) hasn't flipped its picture piece yet -> revealTile!
     const unflippedOpenedRow = v.rows.findIndex(
       (r, idx) => r.opened && !v.piecesRevealed[idx]
     );
@@ -393,7 +554,7 @@ export function planNextAutoHostAction(
           key: `ah:vcnv:revealTile:${unflippedOpenedRow}`,
           actionType: "vcnv:revealTile",
           payload: { row: unflippedOpenedRow },
-          delayMs: 1500,
+          delayMs: ttsEnabled ? 1800 : 1200,
           statusText: `Lật mở mảnh ghép số ${unflippedOpenedRow + 1}`,
         },
         statusLabel: `Lật mở mảnh ghép số ${unflippedOpenedRow + 1}...`,
@@ -401,7 +562,6 @@ export function planNextAutoHostAction(
       };
     }
 
-    // Step 3: Selecting next row
     if (v.currentRow < 0) {
       const selector = v.selectorSeat ?? 0;
       const unopened = v.rows
@@ -421,7 +581,16 @@ export function planNextAutoHostAction(
             waitingForHuman: false,
           };
         }
-        return { step: null, statusLabel: "Đã mở hết các hàng ngang", waitingForHuman: false };
+        return {
+          step: {
+            key: "ah:vcnv:endRound",
+            actionType: "vcnv:end",
+            delayMs: 2600,
+            statusText: "Kết thúc vòng VCNV",
+          },
+          statusLabel: "Hoàn tất các hàng ngang — Chuẩn bị tổng kết VCNV...",
+          waitingForHuman: false,
+        };
       }
       if (!botSeatIds.has(selector)) {
         return {
@@ -437,8 +606,8 @@ export function planNextAutoHostAction(
       };
     }
 
-    // Step 4: Row selected -> openQuestion -> start 15s timer -> reveal -> grade
     const row = v.currentRow;
+    const rowQText = row === 4 ? v.centerQuestion?.q : v.rows[row]?.hint;
     const qRevealed =
       row === 4
         ? Boolean(v.centerQuestionRevealed)
@@ -454,7 +623,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vcnv:openQ:${row}`,
             actionType: "vcnv:openQuestion",
-            delayMs: 1400,
+            delayMs: ttsEnabled ? 1600 : 1000,
             statusText: `Mở câu hỏi hàng ${row + 1}`,
           },
           statusLabel: `Mở câu hỏi hàng ${row + 1}...`,
@@ -469,7 +638,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vcnv:timer:${row}`,
             actionType: "vcnv:timer",
-            delayMs: 1600,
+            delayMs: estimateReadingMs(rowQText, ttsEnabled),
             statusText: "Bắt đầu đếm 15 giây",
           },
           statusLabel: "Đợi MC đọc câu hỏi rồi chạy 15s...",
@@ -522,7 +691,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:vcnv:grade:${row}:${v.revealCount ?? 0}`,
           actionType: anyCorrect ? "vcnv:correct" : "vcnv:wrong",
-          delayMs: 2400,
+          delayMs: ttsEnabled ? 2600 : 1800,
           statusText: anyCorrect ? "Chấm Đúng hàng ngang" : "Không ai đúng hàng ngang",
         },
         statusLabel: "Đang chấm đáp án hàng ngang...",
@@ -540,7 +709,7 @@ export function planNextAutoHostAction(
           step: {
             key: "ah:tt:next:0",
             actionType: "tt:next",
-            delayMs: 1500,
+            delayMs: ttsEnabled ? 1700 : 1100,
             statusText: "Chuẩn bị câu Tăng Tốc 1",
           },
           statusLabel: "MC dẫn vào câu Tăng Tốc 1...",
@@ -551,7 +720,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:tt:show:${tt.qIdx}`,
           actionType: "tt:show",
-          delayMs: 1400,
+          delayMs: ttsEnabled ? 1500 : 1000,
           statusText: `Hiện câu hỏi Tăng Tốc ${tt.qIdx + 1}`,
         },
         statusLabel: `Hiện câu Tăng Tốc ${tt.qIdx + 1}...`,
@@ -560,12 +729,13 @@ export function planNextAutoHostAction(
     }
 
     if (tt.phase === "question") {
+      const ttQText = tt.questions[tt.qIdx]?.q;
       if (!isTimerRunning(tt.timer) && !isTimerExpired(tt.timer, now)) {
         return {
           step: {
             key: `ah:tt:timer:${tt.qIdx}`,
             actionType: "tt:timer",
-            delayMs: 1700,
+            delayMs: estimateReadingMs(ttQText, ttsEnabled),
             statusText: `Bắt đầu đồng hồ Tăng Tốc câu ${tt.qIdx + 1}`,
           },
           statusLabel: `Đợi MC đọc câu ${tt.qIdx + 1} rồi chạy giờ...`,
@@ -603,7 +773,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:tt:grade:${tt.qIdx}`,
           actionType: "tt:grade",
-          delayMs: 2200,
+          delayMs: ttsEnabled ? 2400 : 1700,
           statusText: `Chấm & cộng điểm Tăng Tốc câu ${tt.qIdx + 1}`,
         },
         statusLabel: "Chấm điểm Tăng Tốc...",
@@ -612,22 +782,23 @@ export function planNextAutoHostAction(
     }
 
     if (tt.phase === "graded") {
+      const expText = tt.questions[tt.qIdx]?.explanation?.trim();
+      const expDelay = expText ? estimateReadingMs(expText, ttsEnabled) + 1400 : 2800;
       if (tt.qIdx + 1 < tt.questions.length) {
-        const hasExplanation = Boolean(tt.questions[tt.qIdx]?.explanation?.trim());
         return {
           step: {
             key: `ah:tt:next:${tt.qIdx + 1}`,
             actionType: "tt:next",
-            delayMs: hasExplanation ? 4600 : 3200,
+            delayMs: expDelay,
             statusText: `Chuyển Tăng Tốc câu ${tt.qIdx + 2}`,
           },
-          statusLabel: hasExplanation
+          statusLabel: expText
             ? "MC giải thích đáp án trước khi sang câu tiếp..."
             : `Chuẩn bị câu Tăng Tốc ${tt.qIdx + 2}...`,
           waitingForHuman: false,
         };
       }
-      return { step: null, statusLabel: "Hoàn tất vòng Tăng Tốc", waitingForHuman: false };
+      return planEndOfRoundTransition("Tăng Tốc");
     }
   }
 
@@ -636,7 +807,7 @@ export function planNextAutoHostAction(
     const vd = state.veDich;
     const ownerSeat = vd.order[vd.turnIdx];
     if (ownerSeat == null) {
-      return { step: null, statusLabel: "Hoàn tất vòng Về Đích", waitingForHuman: false };
+      return planEndOfRoundTransition("Về Đích");
     }
     const ownerIsBot = botSeatIds.has(ownerSeat);
 
@@ -646,7 +817,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:onStage:${vd.turnIdx}:${ownerSeat}`,
             actionType: "vd:onStage",
-            delayMs: 1600,
+            delayMs: ttsEnabled ? 1800 : 1200,
             statusText: `Mời ${seatName(ownerSeat)} lên sân khấu`,
           },
           statusLabel: `MC mời ${seatName(ownerSeat)} lên bục Về Đích...`,
@@ -657,7 +828,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:vd:showPkg:${vd.turnIdx}:${ownerSeat}`,
           actionType: "vd:showPackageGraphic",
-          delayMs: 1800,
+          delayMs: ttsEnabled ? 2000 : 1300,
           statusText: "Mở bảng chọn gói câu hỏi",
         },
         statusLabel: "Mở bảng chọn gói câu hỏi...",
@@ -685,7 +856,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:vd:startQ0:${vd.turnIdx}:${ownerSeat}`,
           actionType: "vd:startQuestion",
-          delayMs: 1900,
+          delayMs: ttsEnabled ? 2200 : 1400,
           statusText: "Mở câu hỏi Về Đích đầu tiên",
         },
         statusLabel: "MC dẫn mở câu Về Đích 1...",
@@ -699,7 +870,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:timer:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:timer",
-            delayMs: ownerIsBot ? 2200 : 1800,
+            delayMs: estimateReadingMs(vd.current?.q?.q, ttsEnabled) + (ownerIsBot ? 500 : 0),
             statusText: "Bắt đầu tính giờ Về Đích",
           },
           statusLabel: "Đợi MC đọc câu hỏi rồi chạy giờ Về Đích...",
@@ -760,7 +931,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:openSteal:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:openSteal",
-            delayMs: 1300,
+            delayMs: ttsEnabled ? 1500 : 1000,
             statusText: "Mở 5 giây cướp điểm",
           },
           statusLabel: "MC mời các thí sinh còn lại cướp điểm (5s)...",
@@ -768,16 +939,17 @@ export function planNextAutoHostAction(
         };
       }
       const totalQs = vd.packages?.[ownerSeat]?.length ?? 3;
-      const hasExplanation = Boolean(vd.current?.q?.explanation?.trim());
+      const expText = vd.current?.q?.explanation?.trim();
+      const expDelay = expText ? estimateReadingMs(expText, ttsEnabled) + 1200 : 2100;
       if (vd.qIdx + 1 < totalQs) {
         return {
           step: {
             key: `ah:vd:nextQ:${vd.turnIdx}:${vd.qIdx + 1}`,
             actionType: "vd:startQuestion",
-            delayMs: hasExplanation ? 3800 : 2200,
+            delayMs: expDelay,
             statusText: `Mở câu Về Đích ${vd.qIdx + 2}/${totalQs}`,
           },
-          statusLabel: hasExplanation
+          statusLabel: expText
             ? "MC giải thích đáp án trước khi sang câu tiếp..."
             : `Chuyển câu Về Đích ${vd.qIdx + 2}...`,
           waitingForHuman: false,
@@ -787,7 +959,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:vd:finishTurn:${vd.turnIdx}:${ownerSeat}`,
           actionType: "vd:finishTurn",
-          delayMs: hasExplanation ? 3800 : 2200,
+          delayMs: expDelay,
           statusText: `${seatName(ownerSeat)} hoàn thành lượt Về Đích`,
         },
         statusLabel: "Kết thúc lượt Về Đích...",
@@ -801,20 +973,23 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:nextSeat:${vd.turnIdx}`,
             actionType: "vd:nextSeat",
-            delayMs: 2600,
+            delayMs: ttsEnabled ? 2800 : 1800,
             statusText: "Chuyển thí sinh Về Đích tiếp theo",
           },
           statusLabel: "Chuyển thí sinh kế tiếp...",
           waitingForHuman: false,
         };
       }
-      return { step: null, statusLabel: "Hoàn tất vòng Về Đích", waitingForHuman: false };
+      return planEndOfRoundTransition("Về Đích");
     }
   }
 
   // ── 5. CÂU HỎI PHỤ ────────────────────────────────────────────────────────
   if (round === "cauHoiPhu" && state.cauHoiPhu) {
     const chp = state.cauHoiPhu;
+    if (chp.phase === "done") {
+      return planEndOfRoundTransition("Câu Hỏi Phụ");
+    }
     if (chp.phase === "idle" || chp.phase === "result") {
       if (chp.qIdx + 1 < chp.questions.length) {
         return {
@@ -828,6 +1003,7 @@ export function planNextAutoHostAction(
           waitingForHuman: false,
         };
       }
+      return planEndOfRoundTransition("Câu Hỏi Phụ");
     }
     if (chp.phase === "question") {
       if (chp.buzzedSeat != null) {
@@ -845,11 +1021,12 @@ export function planNextAutoHostAction(
         };
       }
       if (!isTimerRunning(chp.timer) && !isTimerExpired(chp.timer, now)) {
+        const chpQText = chp.questions[chp.qIdx]?.q;
         return {
           step: {
             key: `ah:chp:timer:${chp.qIdx}`,
             actionType: "chp:timer",
-            delayMs: 1500,
+            delayMs: estimateReadingMs(chpQText, ttsEnabled),
             statusText: "Bắt đầu đồng hồ 15s CHP",
           },
           statusLabel: "Đợi MC đọc xong rồi chạy giờ CHP...",

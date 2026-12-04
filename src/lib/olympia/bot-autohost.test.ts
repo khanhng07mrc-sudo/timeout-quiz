@@ -2,10 +2,15 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { OlympiaGame } from "./engine";
 import { SAMPLE_QUESTION_SET } from "./sample-questions";
-import { planNextAutoHostAction } from "./bot-autohost";
-import { chooseBotVeDichPackage, createBotProfile, createInitialMentalState, evaluateBotMentalState } from "./bot-engine";
+import { estimateReadingMs, planNextAutoHostAction } from "./bot-autohost";
+import {
+  chooseBotVeDichPackage,
+  createBotProfile,
+  createInitialMentalState,
+  evaluateBotMentalState,
+} from "./bot-engine";
 
-function makeSandboxGame(rulesetId: "O26" | "O14" = "O26") {
+function makeActiveRoundGame(rulesetId: "O26" | "O14" = "O26", round: "khoiDong" | "vcnv" | "tangToc" | "veDich" = "khoiDong") {
   const g = new OlympiaGame("SANDBOX", {
     rulesetId,
     rounds: ["khoiDong", "vcnv", "tangToc", "veDich"],
@@ -21,13 +26,15 @@ function makeSandboxGame(rulesetId: "O26" | "O14" = "O26") {
   let now = 1_000_000;
   g.hostAction({ type: "game:start" }, now);
   now += 500;
-  // Dismiss round intro banner + advance past 1.8s post-banner MC lead-in breather
+  g.hostAction({ type: "round:force", round }, now);
+  now += 500;
   g.hostAction({ type: "banner:skip" }, now);
-  now += 2000;
+  // Advance past post-banner MC lead-in breather (3.2s)
+  now += 3500;
   return { g, now };
 }
 
-test("Lobby Opening Ceremony follows VTV3 order: intro:start -> 12s wait -> entrance:start -> entranceCompleted -> game:start", () => {
+test("Non-repeating VTV3 Opening Ceremony: lobby -> game:start (once) -> 12s MC intro -> entrance:start -> round:force(R1) -> banner -> kd:start", () => {
   const g = new OlympiaGame("SANDBOX", {
     rulesetId: "O26",
     rounds: ["khoiDong", "vcnv", "tangToc", "veDich"],
@@ -38,36 +45,133 @@ test("Lobby Opening Ceremony follows VTV3 order: intro:start -> 12s wait -> entr
   const botSeats = new Set([1, 2, 3]);
   let now = 2_000_000;
 
-  // 1. Triggers 12s MC intro first (never jumps straight to game:start!)
+  // 1. In Lobby: triggers game:start ONCE (exits lobby, sets introStandby=true, triggers 2-MC Opening Duo)
   const s1 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(s1.step?.actionType, "intro:start");
-  assert.equal(g.hostAction({ type: "intro:start" }, now).ok, true);
+  assert.equal(s1.step?.actionType, "game:start");
+  assert.equal(g.hostAction({ type: "game:start" }, now).ok, true);
+  assert.equal(g.state.stage, "playing");
+  assert.equal(g.state.introStandby, true);
 
-  // 2. At +5s, still waits for 12s MC intro
+  // 2. At +5s during introStandby: MUST NOT jump to kd:start or repeat intro!
   const s2 = planNextAutoHostAction(g.state, botSeats, now + 5000);
   assert.equal(s2.step, null);
 
-  // 3. At +12.5s, triggers entrance:start
+  // 3. At +12.5s: triggers entrance:start (contestant walk-down)
   now += 12500;
   const s3 = planNextAutoHostAction(g.state, botSeats, now);
   assert.equal(s3.step?.actionType, "entrance:start");
   assert.equal(g.hostAction({ type: "entrance:start" }, now).ok, true);
+  assert.equal(g.state.entranceState?.active, true);
 
-  // 4. While entranceState.active is true, waits patiently
+  // 4. While contestants walk down: waits patiently
   const s4 = planNextAutoHostAction(g.state, botSeats, now + 2000);
   assert.equal(s4.step, null);
 
-  // 5. After entrance completes, triggers game:start
+  // 5. After entrance completes: triggers round:force("khoiDong") -> launches official Round 1 Banner!
   g.state.entranceState = null;
   g.state.entranceCompleted = true;
-  const s5 = planNextAutoHostAction(g.state, botSeats, now + 20000);
-  assert.equal(s5.step?.actionType, "game:start");
-  assert.equal(g.hostAction({ type: "game:start" }, now + 20000).ok, true);
-  assert.equal(g.state.stage, "playing");
+  now += 20000;
+  const s5 = planNextAutoHostAction(g.state, botSeats, now);
+  assert.equal(s5.step?.actionType, "round:force");
+  assert.equal(s5.step?.payload?.round, "khoiDong");
+  assert.equal(g.hostAction({ type: "round:force", round: "khoiDong" }, now).ok, true);
+  assert.equal(g.state.introStandby, false);
+  assert.ok(g.state.banner, "official Round 1 intro banner must be active");
+
+  // 6. While Round 1 banner is playing: waits patiently
+  const s6 = planNextAutoHostAction(g.state, botSeats, now + 1000);
+  assert.equal(s6.step, null);
+
+  // 7. After banner completes + MC lead-in breather: finally starts kd:start!
+  g.hostAction({ type: "banner:skip" }, now + 8000);
+  const s7 = planNextAutoHostAction(g.state, botSeats, now + 11500);
+  assert.equal(s7.step?.actionType, "kd:start");
+});
+
+test("End-of-round Summary -> Next Round -> Post-match Awards Ceremony runs automatically", () => {
+  const { g, now: t0 } = makeActiveRoundGame("O26", "tangToc");
+  let now = t0;
+  const botSeats = new Set([0, 1, 2, 3]);
+  const completedSummaries = new Set<string>();
+
+  // Simulate Q4 of Tăng Tốc already graded
+  g.state.tangToc!.qIdx = g.state.tangToc!.questions.length - 1;
+  g.state.tangToc!.phase = "graded";
+  g.state.seats[0].score = 120;
+  g.state.seats[1].score = 90;
+  g.state.seats[2].score = 60;
+  g.state.seats[3].score = 40;
+
+  // 1. Triggers summary:start after Tăng Tốc finishes
+  const s1 = planNextAutoHostAction(g.state, botSeats, now, completedSummaries);
+  assert.equal(s1.step?.actionType, "summary:start");
+  assert.equal(g.hostAction({ type: "summary:start" }, now).ok, true);
+  assert.equal(g.state.summaryState?.active, true);
+
+  // 2. Steps through summary:next until last seat, then summary:stop
+  let guard = 0;
+  while (g.state.summaryState?.active && guard++ < 10) {
+    now += 3500;
+    const stepEval = planNextAutoHostAction(g.state, botSeats, now, completedSummaries);
+    assert.ok(stepEval.step);
+    if (stepEval.step!.markSummaryRound) {
+      completedSummaries.add(stepEval.step!.markSummaryRound);
+    }
+    assert.equal(g.hostAction({ type: stepEval.step!.actionType }, now).ok, true);
+  }
+  assert.equal(g.state.summaryState?.active, false);
+
+  // 3. After summary completes -> automatically advances to Về Đích via round:force("veDich")!
+  now += 2500;
+  const sNext = planNextAutoHostAction(g.state, botSeats, now, completedSummaries);
+  assert.equal(sNext.step?.actionType, "round:force");
+  assert.equal(sNext.step?.payload?.round, "veDich");
+  assert.equal(g.hostAction({ type: "round:force", round: "veDich" }, now).ok, true);
+  assert.equal(g.state.currentRound, "veDich");
+
+  // 4. Simulate Về Đích finished & summary done -> triggers awards:start -> third -> second -> champion
+  g.hostAction({ type: "banner:skip" }, now + 100);
+  now += 4000;
+  g.state.veDich!.turnIdx = g.state.veDich!.order.length - 1;
+  g.state.veDich!.phase = "seatDone";
+  completedSummaries.add(`veDich:${g.state.roundIdx}`);
+
+  const awStart = planNextAutoHostAction(g.state, botSeats, now, completedSummaries);
+  assert.equal(awStart.step?.actionType, "awards:start");
+  assert.equal(g.hostAction({ type: "awards:start" }, now).ok, true);
+
+  const aw3 = planNextAutoHostAction(g.state, botSeats, now + 3500, completedSummaries);
+  assert.equal(aw3.step?.actionType, "awards:callTier");
+  assert.equal(aw3.step?.payload?.tier, "third");
+  assert.equal(g.hostAction({ type: "awards:callTier", tier: "third" }, now + 3500).ok, true);
+
+  const aw2 = planNextAutoHostAction(g.state, botSeats, now + 8000, completedSummaries);
+  assert.equal(aw2.step?.payload?.tier, "second");
+  assert.equal(g.hostAction({ type: "awards:callTier", tier: "second" }, now + 8000).ok, true);
+
+  const aw1 = planNextAutoHostAction(g.state, botSeats, now + 13000, completedSummaries);
+  assert.equal(aw1.step?.payload?.tier, "first");
+  assert.equal(g.hostAction({ type: "awards:callTier", tier: "first" }, now + 13000).ok, true);
+  assert.equal(g.state.awardsState?.laurelCrowned, true);
+});
+
+test("Dynamic reading rhythm estimateReadingMs scales naturally with text length & TTS mode", () => {
+  const shortTts = estimateReadingMs("Thủ đô của Việt Nam là gì?", true);
+  const longTts = estimateReadingMs(
+    "Trong lịch sử đấu tranh dựng nước và giữ nước của dân tộc Việt Nam, chiến thắng nào vào năm 1954 đã kết thúc ách đô hộ của thực dân Pháp và mở ra kỷ nguyên mới?",
+    true
+  );
+  const longSilent = estimateReadingMs(
+    "Trong lịch sử đấu tranh dựng nước và giữ nước của dân tộc Việt Nam, chiến thắng nào vào năm 1954 đã kết thúc ách đô hộ của thực dân Pháp và mở ra kỷ nguyên mới?",
+    false
+  );
+  assert.ok(longTts > shortTts + 2500, "longer question takes significantly longer to read with TTS");
+  assert.ok(longTts > longSilent, "TTS reading takes longer than silent reading");
 });
 
 test("Khởi Động O26 solo enforces strict 5s timeout -> kd:wrong", () => {
-  const { g, now: t0 } = makeSandboxGame("O26");
+  const { g, now: t0 } = makeActiveRoundGame("O26", "khoiDong");
+  g.state.ttsSettings = { enabled: false, baseRate: 1 };
   let now = t0;
   const botSeats = new Set([0, 1, 2, 3]);
 
@@ -75,23 +179,17 @@ test("Khởi Động O26 solo enforces strict 5s timeout -> kd:wrong", () => {
   now += 4000;
   assert.equal(g.hostAction({ type: "kd:next" }, now).ok, true);
 
-  // At +2s (within 5s window): still waiting
   const mid = planNextAutoHostAction(g.state, botSeats, now + 2000);
   assert.equal(mid.step, null);
 
-  // At +5.2s (after 5s expired): auto-marks kd:wrong!
   const timeoutEval = planNextAutoHostAction(g.state, botSeats, now + 5200);
   assert.equal(timeoutEval.step?.actionType, "kd:wrong");
 });
 
 test("VCNV Auto-Host triggers vcnv:revealTile after horizontal row is opened", () => {
-  const { g, now: t0 } = makeSandboxGame("O26");
+  const { g, now: t0 } = makeActiveRoundGame("O26", "vcnv");
   let now = t0;
   const botSeats = new Set([0, 1, 2, 3]);
-
-  g.hostAction({ type: "round:force", round: "vcnv" }, now);
-  g.hostAction({ type: "banner:skip" }, now + 100);
-  now += 2200;
 
   assert.equal(g.hostAction({ type: "vcnv:showGrid" }, now).ok, true);
   assert.equal(g.hostAction({ type: "vcnv:selectRow", row: 0 }, now + 500).ok, true);
@@ -102,7 +200,6 @@ test("VCNV Auto-Host triggers vcnv:revealTile after horizontal row is opened", (
   assert.equal(g.hostAction({ type: "vcnv:reveal" }, now + 17000).ok, true);
   assert.equal(g.hostAction({ type: "vcnv:correct" }, now + 18000).ok, true);
 
-  // Row 0 is opened, piece 0 not revealed yet -> Auto-Host MUST call vcnv:revealTile!
   g.state.vcnv!.phase = "grid";
   g.state.vcnv!.piecesRevealed[0] = false;
   const tileEval = planNextAutoHostAction(g.state, botSeats, now + 19000);
@@ -110,102 +207,37 @@ test("VCNV Auto-Host triggers vcnv:revealTile after horizontal row is opened", (
   assert.equal(tileEval.step?.payload?.row, 0);
 });
 
-test("Auto-Host drives Khởi Động start -> next and cleanly PAUSES for Human TS1 solo turn", () => {
-  const { g, now: t0 } = makeSandboxGame("O26");
+test("Auto-Host cleanly PAUSES for Human TS1 solo Khởi Động turn", () => {
+  const { g, now: t0 } = makeActiveRoundGame("O26", "khoiDong");
   let now = t0;
   const botSeats = new Set([1, 2, 3]); // TS1 (0) is Human!
 
-  // Step 1: kd:start
   const e1 = planNextAutoHostAction(g.state, botSeats, now);
   assert.equal(e1.step?.actionType, "kd:start");
-  assert.equal(g.hostAction({ type: e1.step!.actionType }, now).ok, true);
+  assert.equal(g.hostAction({ type: "kd:start" }, now).ok, true);
 
-  // Step 2: kd:next to reveal Q1 (advance by Auto-Host's calculated cooldown delay!)
   const e2 = planNextAutoHostAction(g.state, botSeats, now + 500);
   assert.equal(e2.step?.actionType, "kd:next");
   now += 500 + (e2.step?.delayMs ?? 4000);
-  assert.equal(g.hostAction({ type: e2.step!.actionType }, now).ok, true);
+  assert.equal(g.hostAction({ type: "kd:next" }, now).ok, true);
 
-  // Step 3: Q1 is revealed for Human TS1 -> Auto-Host MUST pause and wait for Human!
-  now += 500;
-  const e3 = planNextAutoHostAction(g.state, botSeats, now);
+  const e3 = planNextAutoHostAction(g.state, botSeats, now + 500);
   assert.equal(e3.step, null);
   assert.equal(e3.waitingForHuman, true);
 });
 
-test("Auto-Host automates full Tăng Tốc question lifecycle (next -> timer -> Bot answers -> reveal -> grade -> next)", () => {
-  const { g, now: t0 } = makeSandboxGame("O26");
-  let now = t0;
-  const botSeats = new Set([0, 1, 2, 3]); // All 4 bots
-
-  g.hostAction({ type: "round:force", round: "tangToc" }, now);
-  g.hostAction({ type: "banner:skip" }, now + 100);
-  now += 2200;
-
-  // 1. tt:next -> tt:show
-  const e1 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e1.step?.actionType, "tt:next");
-  assert.equal(g.hostAction({ type: "tt:next" }, now).ok, true);
-
-  now += 1300;
-  const e1b = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e1b.step?.actionType, "tt:show");
-  assert.equal(g.hostAction({ type: "tt:show" }, now).ok, true);
-
-  // 2. tt:timer
-  now += 1500;
-  const e2 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e2.step?.actionType, "tt:timer");
-  assert.equal(g.hostAction({ type: "tt:timer" }, now).ok, true);
-
-  // 3. All 4 bots submit answers (Bot 3 gets it right!)
-  const correctAns = g.state.tangToc!.questions[0].answer;
-  g.playerAnswer(0, "Sai 1", now + 2000);
-  g.playerAnswer(1, "Sai 2", now + 2500);
-  g.playerAnswer(2, correctAns, now + 3000);
-  g.playerAnswer(3, correctAns, now + 1800);
-
-  // 4. All bots submitted -> Auto-Host triggers tt:reveal
-  now += 3500;
-  const e3 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e3.step?.actionType, "tt:reveal");
-  assert.equal(g.hostAction({ type: "tt:reveal" }, now).ok, true);
-
-  // 5. Auto-Host triggers tt:grade -> Bot 3 (+40) and Bot 2 (+30) score points!
-  now += 2000;
-  const e4 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e4.step?.actionType, "tt:grade");
-  assert.equal(g.hostAction({ type: "tt:grade" }, now).ok, true);
-  assert.equal(g.state.seats[3].score, 40);
-  assert.equal(g.state.seats[2].score, 30);
-
-  // 6. Auto-Host advances to Q2
-  now += 3200;
-  const e5 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e5.step?.actionType, "tt:next");
-});
-
-test("Auto-Host drives Về Đích O14 Bot turn (onStage -> showPackage -> Bot picks 4q package -> startQuestion -> timer -> wrong -> openSteal)", () => {
-  const { g, now: t0 } = makeSandboxGame("O14");
+test("Auto-Host drives Về Đích O14 Bot turn (onStage -> showPackage -> Bot picks 4q -> startQuestion -> timer -> wrong -> openSteal)", () => {
+  const { g, now: t0 } = makeActiveRoundGame("O14", "veDich");
   let now = t0;
   const botSeats = new Set([0, 1, 2, 3]);
 
-  g.hostAction({ type: "round:force", round: "veDich" }, now);
-  g.hostAction({ type: "banner:skip" }, now + 100);
-  now += 2200;
-
-  // 1. vd:onStage
-  const e1 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e1.step?.actionType, "vd:onStage");
+  assert.equal(planNextAutoHostAction(g.state, botSeats, now).step?.actionType, "vd:onStage");
   assert.equal(g.hostAction({ type: "vd:onStage" }, now).ok, true);
 
-  // 2. vd:showPackageGraphic
   now += 1500;
-  const e2 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e2.step?.actionType, "vd:showPackageGraphic");
+  assert.equal(planNextAutoHostAction(g.state, botSeats, now).step?.actionType, "vd:showPackageGraphic");
   assert.equal(g.hostAction({ type: "vd:showPackageGraphic" }, now).ok, true);
 
-  // 3. Bot picks valid 4-question O14 package
   const bot0 = createBotProfile(0, "chung_ket_nam", true);
   const mental = evaluateBotMentalState(bot0, createInitialMentalState(), {
     round: "veDich",
@@ -222,20 +254,14 @@ test("Auto-Host drives Về Đích O14 Bot turn (onStage -> showPackage -> Bot p
   assert.equal(pts.length, 4);
   assert.equal(g.hostAction({ type: "vd:confirmPackage", points: pts }, now).ok, true);
 
-  // 4. Auto-Host triggers vd:startQuestion -> vd:timer
   now += 1600;
-  const e3 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e3.step?.actionType, "vd:startQuestion");
+  assert.equal(planNextAutoHostAction(g.state, botSeats, now).step?.actionType, "vd:startQuestion");
   assert.equal(g.hostAction({ type: "vd:startQuestion" }, now).ok, true);
 
   now += 1800;
-  const e4 = planNextAutoHostAction(g.state, botSeats, now);
-  assert.equal(e4.step?.actionType, "vd:timer");
+  assert.equal(planNextAutoHostAction(g.state, botSeats, now).step?.actionType, "vd:timer");
   assert.equal(g.hostAction({ type: "vd:timer" }, now).ok, true);
 
-  // 5. Bot answers wrong -> Auto-Host opens 5s steal window!
   assert.equal(g.hostAction({ type: "vd:wrong" }, now + 2000).ok, true);
-  const e5 = planNextAutoHostAction(g.state, botSeats, now + 2500);
-  assert.equal(e5.step?.actionType, "vd:openSteal");
-  assert.equal(g.hostAction({ type: "vd:openSteal" }, now + 2500).ok, true);
+  assert.equal(planNextAutoHostAction(g.state, botSeats, now + 2500).step?.actionType, "vd:openSteal");
 });

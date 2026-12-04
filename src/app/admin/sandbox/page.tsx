@@ -12486,7 +12486,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
               setAutoHostEnabled={olympiaBots.setAutoHostEnabled}
               autoHostStatus={olympiaBots.autoHostStatus}
               waitingForHuman={olympiaBots.waitingForHuman}
-              isLobbyStage={olympiaState?.stage === "lobby"}
+              isLobbyStage={olympiaState?.stage === "lobby" || Boolean(olympiaState?.introStandby)}
               onSkipCeremony={olympiaBots.skipOpeningCeremony}
               enabledBotCount={olympiaBots.enabledBotCount}
               botProfiles={olympiaBots.profiles}

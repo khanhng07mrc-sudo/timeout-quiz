@@ -326,8 +326,9 @@ export function useOlympiaSandboxBots(opts: {
   );
 
   const skipOpeningCeremony = useCallback(() => {
-    addLog("⏭ Bỏ qua lễ nghi mở màn — Vào thẳng vòng thi!");
-    sendOlympiaAction("game:start");
+    const firstRound = liveStateRef.current?.rounds?.[0] ?? "khoiDong";
+    addLog("⏭ Bỏ qua lễ nghi mở màn — Vào thẳng Intro vòng 1!");
+    sendOlympiaAction("round:force", { round: firstRound });
   }, [addLog, sendOlympiaAction]);
 
   const updateProfile = useCallback(
@@ -411,6 +412,7 @@ export function useOlympiaSandboxBots(opts: {
   // Timer management
   const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const executedKeysRef = useRef<Set<string>>(new Set());
+  const completedSummaryRoundsRef = useRef<Set<string>>(new Set());
   const prevSeatScoresRef = useRef<Record<number, number>>({});
 
   const clearScheduledTimers = useCallback(() => {
@@ -429,25 +431,26 @@ export function useOlympiaSandboxBots(opts: {
 
   /**
    * TTS-aware scheduler: when MC TTS is enabled, waits for MC to finish speaking
-   * (+ natural 500ms breather) before executing, with a safe maxWaitMs cap so it never deadlocks.
+   * (+ natural breather) before executing, with a generous maxWaitMs cap (24s default)
+   * so long dual-MC scripts never get cut off mid-sentence.
    */
   const scheduleTtsAware = useCallback(
-    (fn: () => void, baseDelayMs: number, ttsEnabled: boolean, maxWaitMs = 11000) => {
+    (fn: () => void, baseDelayMs: number, ttsEnabled: boolean, maxWaitMs = 24000) => {
       if (!ttsEnabled) {
         schedule(fn, baseDelayMs);
         return;
       }
       const startEpoch = Date.now();
-      const extraInitial = 450;
+      const extraInitial = 900;
       const checkAndRun = () => {
         if (!activeRef.current || !botsMasterEnabledRef.current) return;
         const elapsed = Date.now() - startEpoch;
         if (isMcSpeakingRef.current && elapsed < maxWaitMs) {
-          schedule(checkAndRun, 260);
+          schedule(checkAndRun, 280);
           return;
         }
-        // Small post-sentence breather so MC voice never clips
-        schedule(fn, isMcSpeakingRef.current ? 150 : 480);
+        // Natural post-sentence breather so MC voice never clips
+        schedule(fn, isMcSpeakingRef.current ? 150 : 650);
       };
       schedule(checkAndRun, baseDelayMs + extraInitial);
     },
@@ -462,7 +465,7 @@ export function useOlympiaSandboxBots(opts: {
         !activeRef.current ||
         !botsMasterEnabledRef.current ||
         !s ||
-        (s.stage !== "playing" && s.stage !== "lobby")
+        (s.stage !== "playing" && s.stage !== "lobby" && !s.awardsState?.active)
       ) {
         setAutoHostStatus("");
         setWaitingForHuman(false);
@@ -496,9 +499,14 @@ export function useOlympiaSandboxBots(opts: {
       const autoJudge = autoJudgeRef.current;
       const autoHost = autoHostRef.current;
 
-      // 2. Auto-Host Orchestrator (seat-aware + TTS-aware)
+      // 2. Auto-Host Orchestrator (seat-aware + TTS-aware + full-match summary/awards)
       if (autoHost) {
-        const ahEval = planNextAutoHostAction(s, botSeatIds, Date.now());
+        const ahEval = planNextAutoHostAction(
+          s,
+          botSeatIds,
+          Date.now(),
+          completedSummaryRoundsRef.current
+        );
         setAutoHostStatus(ahEval.statusLabel);
         setWaitingForHuman(ahEval.waitingForHuman);
 
@@ -510,8 +518,16 @@ export function useOlympiaSandboxBots(opts: {
               const latest = liveStateRef.current;
               if (!latest || !autoHostRef.current || !botsMasterEnabledRef.current) return;
               // Re-validate against latest live state so manual Host actions are never overridden!
-              const recheck = planNextAutoHostAction(latest, botSeatIds, Date.now());
+              const recheck = planNextAutoHostAction(
+                latest,
+                botSeatIds,
+                Date.now(),
+                completedSummaryRoundsRef.current
+              );
               if (!recheck.step || recheck.step.key !== step.key) return;
+              if (step.markSummaryRound) {
+                completedSummaryRoundsRef.current.add(step.markSummaryRound);
+              }
               addLog(`🎬 Auto-Host: ${step.statusText}`);
               sendOlympiaAction(step.actionType, step.payload);
             },
@@ -1419,6 +1435,10 @@ export function useOlympiaSandboxBots(opts: {
       processLiveState(liveStateRef.current);
     }
   }, [code, botsMasterEnabled, autoHostEnabled, autoJudgeAndStrategy, clearScheduledTimers, processLiveState]);
+
+  useEffect(() => {
+    completedSummaryRoundsRef.current.clear();
+  }, [code]);
 
   // Direct live subscription on olympiaSocketRef (bypasses throttled React olympiaState!)
   useEffect(() => {

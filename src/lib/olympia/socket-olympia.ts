@@ -434,6 +434,43 @@ export function registerOlympiaSocket(io: SocketIOServer<any, any>) {
       if (res.ok) broadcast(info.code);
     });
 
+    socket.on(
+      "sandbox:bot",
+      (
+        p: { kind?: "buzz" | "answer" | "pick"; seatId?: number; text?: string; points?: number[] } | undefined,
+        ack?: (r: { ok: boolean; error?: string }) => void
+      ) => {
+        const entry = withEntry();
+        if (!entry || !info || info.role !== "host") {
+          return ack?.({ ok: false, error: "Không có quyền" });
+        }
+        const isSandboxRoom =
+          Boolean((entry.baseConfig as any)?.sandbox) ||
+          entry.roomId?.includes("sandbox") ||
+          /^\d{6}$/.test(info.code);
+        if (!isSandboxRoom) {
+          return ack?.({ ok: false, error: "Chỉ hỗ trợ Bot trong phòng Sandbox" });
+        }
+        const seatId = Number(p?.seatId);
+        if (!Number.isInteger(seatId) || seatId < 0 || seatId >= entry.game.state.seats.length) {
+          return ack?.({ ok: false, error: "Ghế thí sinh không hợp lệ" });
+        }
+        const now = Date.now();
+        let res: { ok: boolean; error?: string };
+        if (p?.kind === "buzz") {
+          res = entry.game.playerBuzz(seatId, now);
+        } else if (p?.kind === "answer") {
+          res = entry.game.playerAnswer(seatId, String(p?.text ?? ""), now);
+        } else if (p?.kind === "pick") {
+          res = entry.game.playerPickPackage(seatId, (p?.points ?? []).map(Number), now);
+        } else {
+          return ack?.({ ok: false, error: "Hành động Bot không hợp lệ" });
+        }
+        ack?.(res);
+        if (res.ok) broadcast(info.code);
+      }
+    );
+
     socket.on("disconnect", () => {
       if (!info) return;
       const entry = games.get(info.code);

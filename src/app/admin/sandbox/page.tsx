@@ -37,6 +37,17 @@ import OlympiaSandboxStudio from "@/components/olympia/OlympiaSandboxStudio";
 import { TtsManagerModal } from "@/components/olympia/TtsManagerModal";
 import HostConsole from "@/components/olympia/HostConsole";
 import PlayerPad from "@/components/olympia/PlayerPad";
+import OlympiaBotConfigModal from "@/components/olympia/OlympiaBotConfigModal";
+import {
+  useOlympiaSandboxBots,
+  type BotSpeechAnnouncement,
+} from "@/components/olympia/useOlympiaSandboxBots";
+import {
+  BOT_MOOD_META,
+  BOT_TIER_PRESETS,
+  type BotMentalState,
+  type OlympiaBotProfile,
+} from "@/lib/olympia/bot-engine";
 import { ROUND_LABELS, type ChpQuestionLimit, type OlympiaState, type RulesetId } from "@/lib/olympia/types";
 import { getOlympiaBanks, getPresetOlympiaBanks } from "@/lib/olympia/olympia-storage";
 import { RULESET_YEAR_BUTTONS, RULESETS } from "@/lib/olympia/rulesets";
@@ -688,6 +699,15 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       olympiaSocketRef.current.emit("action", { type, ...extra });
     }
   }, []);
+
+  const [showOlympiaBotModal, setShowOlympiaBotModal] = useState(false);
+  const olympiaBots = useOlympiaSandboxBots({
+    active: effectiveActiveMode === "OLYMPIA" && Boolean(code),
+    olympiaState,
+    olympiaSocketRef,
+    sendOlympiaAction,
+    addLog,
+  });
 
 
 
@@ -12456,6 +12476,15 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
               teams={sandboxCustomTeams}
               autoTurnSignal={olympiaAutoTurnSignal}
               olympiaSocketRef={olympiaSocketRef}
+              botsMasterEnabled={olympiaBots.botsMasterEnabled}
+              autoJudgeAndStrategy={olympiaBots.autoJudgeAndStrategy}
+              enabledBotCount={olympiaBots.enabledBotCount}
+              botProfiles={olympiaBots.profiles}
+              mentalStates={olympiaBots.mentalStates}
+              latestBotSpeech={olympiaBots.latestBotSpeech}
+              onDismissBotSpeech={olympiaBots.dismissBotSpeech}
+              onOpenBotModal={() => setShowOlympiaBotModal(true)}
+              onQuickGradeAction={sendOlympiaAction}
             />
           </div>
 
@@ -15277,6 +15306,24 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
         isOpen={showGlobalSettingsModal}
         onClose={() => setShowGlobalSettingsModal(false)}
       />
+
+      <OlympiaBotConfigModal
+        open={showOlympiaBotModal}
+        onClose={() => setShowOlympiaBotModal(false)}
+        seatNames={
+          olympiaState?.seats?.map((s, i) => s.name || sandboxCustomTeams[i]?.name || `Thí sinh ${i + 1}`) ??
+          sandboxCustomTeams.map((t, i) => t.name || `Thí sinh ${i + 1}`)
+        }
+        botsMasterEnabled={olympiaBots.botsMasterEnabled}
+        setBotsMasterEnabled={olympiaBots.setBotsMasterEnabled}
+        autoJudgeAndStrategy={olympiaBots.autoJudgeAndStrategy}
+        setAutoJudgeAndStrategy={olympiaBots.setAutoJudgeAndStrategy}
+        profiles={olympiaBots.profiles}
+        mentalStates={olympiaBots.mentalStates}
+        updateProfile={olympiaBots.updateProfile}
+        setSeatTier={olympiaBots.setSeatTier}
+        applyRoomPreset={olympiaBots.applyRoomPreset}
+      />
     </div>
   );
 }
@@ -15287,11 +15334,29 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
   teams,
   autoTurnSignal,
   olympiaSocketRef,
+  botsMasterEnabled,
+  autoJudgeAndStrategy,
+  enabledBotCount,
+  botProfiles,
+  mentalStates,
+  latestBotSpeech,
+  onDismissBotSpeech,
+  onOpenBotModal,
+  onQuickGradeAction,
 }: {
   code: string;
   teams: { name: string; color: string }[];
   autoTurnSignal: { key: string; seat: number } | null;
   olympiaSocketRef: MutableRefObject<Socket<any, any> | null>;
+  botsMasterEnabled: boolean;
+  autoJudgeAndStrategy: boolean;
+  enabledBotCount: number;
+  botProfiles: OlympiaBotProfile[];
+  mentalStates: Record<number, BotMentalState>;
+  latestBotSpeech: BotSpeechAnnouncement | null;
+  onDismissBotSpeech: () => void;
+  onOpenBotModal: () => void;
+  onQuickGradeAction: (type: string, extra?: Record<string, unknown>) => void;
 }) {
   const [activeSeat, setActiveSeat] = useState<number>(0);
   const [isAutoFollow, setIsAutoFollow] = useState<boolean>(true);
@@ -15365,6 +15430,23 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
           )}
           <button
             type="button"
+            onClick={onOpenBotModal}
+            title="Cấu hình Bot AI tự chơi (cấp độ thông minh, tâm lý, bản lĩnh & tủ môn)"
+            className={`px-2 py-0.5 rounded border text-[10px] font-black transition cursor-pointer whitespace-nowrap flex items-center gap-1 ${
+              botsMasterEnabled && enabledBotCount > 0
+                ? "bg-cyan-500/25 hover:bg-cyan-500/40 text-cyan-100 border-cyan-400/60 shadow-[0_0_10px_rgba(34,211,238,0.25)]"
+                : "bg-white/10 hover:bg-white/20 text-slate-200 border-white/15"
+            }`}
+          >
+            <span>🤖</span>
+            <span>
+              {botsMasterEnabled && enabledBotCount > 0
+                ? `Bot AI (${enabledBotCount}/${seatCount})${autoJudgeAndStrategy ? " ⚡" : ""}`
+                : "Bot AI: Tắt"}
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={handleRandomBuzz}
             title="Chọn ngẫu nhiên 1 thí sinh hợp lệ và bấm chuông ngay"
             className="px-2 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/40 text-[10px] font-black transition cursor-pointer whitespace-nowrap"
@@ -15387,6 +15469,12 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
         <span className="text-[10px] text-slate-400 font-bold shrink-0">Thí sinh:</span>
         {Array.from({ length: seatCount }, (_, sIdx) => {
           const tName = teams[sIdx]?.name || `Ghế ${sIdx + 1}`;
+          const bp = botProfiles[sIdx];
+          const isBotSeat = Boolean(botsMasterEnabled && bp?.enabled);
+          const moodIcon = isBotSeat
+            ? BOT_MOOD_META[mentalStates[sIdx]?.mood ?? "calm"].icon
+            : "";
+          const tierShort = isBotSeat ? BOT_TIER_PRESETS[bp.tier].shortLabel : "";
           return (
             <button
               key={sIdx}
@@ -15396,13 +15484,32 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
                 manualPinnedRef.current = true;
                 setIsAutoFollow(false);
               }}
-              className={`px-2 py-0.5 rounded text-[11px] font-bold transition cursor-pointer ${
+              title={
+                isBotSeat
+                  ? `${tName} — Bot AI (${BOT_TIER_PRESETS[bp.tier].label})`
+                  : `${tName} — Người thật`
+              }
+              className={`px-2 py-0.5 rounded text-[11px] font-bold transition cursor-pointer whitespace-nowrap flex items-center gap-1 ${
                 activeSeat === sIdx
                   ? "bg-sky-500 text-slate-950 font-black shadow"
+                  : isBotSeat
+                  ? "bg-cyan-500/15 text-cyan-100 border border-cyan-400/30 hover:bg-cyan-500/25"
                   : "bg-white/10 text-slate-300 hover:bg-white/20"
               }`}
             >
-              {tName}
+              {isBotSeat && <span className="text-[10px]">🤖</span>}
+              <span>{tName}</span>
+              {isBotSeat && (
+                <span
+                  className={`text-[9px] px-1 rounded ${
+                    activeSeat === sIdx
+                      ? "bg-slate-950/20 text-slate-950"
+                      : "bg-black/40 text-cyan-200"
+                  }`}
+                >
+                  {moodIcon} {tierShort}
+                </span>
+              )}
             </button>
           );
         })}
@@ -15427,6 +15534,81 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
           {isAutoFollow ? "🎯 Theo lượt" : "📌 Ghim tab"}
         </button>
       </div>
+
+      {/* Live Bot Oral Answer Speech Bubble */}
+      {latestBotSpeech && (
+        <div className="px-2.5 py-1.5 bg-gradient-to-r from-[#0e1f3d] via-[#102549] to-[#0e1f3d] border-b border-cyan-400/40 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+            <span className="px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 font-black text-[10px]">
+              🤖 {latestBotSpeech.seatName}
+            </span>
+            <span
+              className={`px-1.5 py-0.5 rounded-full border text-[10px] font-bold ${
+                BOT_MOOD_META[latestBotSpeech.mood].badgeClass
+              }`}
+            >
+              {BOT_MOOD_META[latestBotSpeech.mood].icon} {BOT_MOOD_META[latestBotSpeech.mood].label}
+            </span>
+            <span className="text-[11px] text-slate-300 font-semibold">
+              ({latestBotSpeech.roundLabel}):
+            </span>
+            <span className="font-black text-amber-300">
+              &ldquo;{latestBotSpeech.spokenAnswer}&rdquo;
+            </span>
+            <span
+              className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                latestBotSpeech.isCorrect
+                  ? "bg-emerald-500/20 text-emerald-300"
+                  : "bg-rose-500/20 text-rose-300"
+              }`}
+            >
+              {latestBotSpeech.isCorrect ? "Khớp đáp án" : "Chưa đúng"}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {!latestBotSpeech.autoGraded && latestBotSpeech.correctAction && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onQuickGradeAction(
+                      latestBotSpeech.correctAction!.type,
+                      latestBotSpeech.correctAction!.payload
+                    );
+                    onDismissBotSpeech();
+                  }}
+                  className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black cursor-pointer"
+                >
+                  ✓ Chấm Đúng
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (latestBotSpeech.wrongAction) {
+                      onQuickGradeAction(
+                        latestBotSpeech.wrongAction.type,
+                        latestBotSpeech.wrongAction.payload
+                      );
+                    }
+                    onDismissBotSpeech();
+                  }}
+                  className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-black cursor-pointer"
+                >
+                  ✗ Chấm Sai
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={onDismissBotSpeech}
+              className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-slate-300 text-[10px] font-bold cursor-pointer"
+              title="Ẩn thông báo"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="flex-1 min-h-0 bg-[#0f0f1a] relative overflow-hidden">
         <PlayerPad

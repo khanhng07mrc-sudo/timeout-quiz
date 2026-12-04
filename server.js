@@ -112101,6 +112101,36 @@ function registerOlympiaSocket(io2) {
       ack?.(res);
       if (res.ok) broadcast(info.code);
     });
+    socket.on(
+      "sandbox:bot",
+      (p, ack) => {
+        const entry = withEntry();
+        if (!entry || !info || info.role !== "host") {
+          return ack?.({ ok: false, error: "Kh\xF4ng c\xF3 quy\u1EC1n" });
+        }
+        const isSandboxRoom = Boolean(entry.baseConfig?.sandbox) || entry.roomId?.includes("sandbox") || /^\d{6}$/.test(info.code);
+        if (!isSandboxRoom) {
+          return ack?.({ ok: false, error: "Ch\u1EC9 h\u1ED7 tr\u1EE3 Bot trong ph\xF2ng Sandbox" });
+        }
+        const seatId = Number(p?.seatId);
+        if (!Number.isInteger(seatId) || seatId < 0 || seatId >= entry.game.state.seats.length) {
+          return ack?.({ ok: false, error: "Gh\u1EBF th\xED sinh kh\xF4ng h\u1EE3p l\u1EC7" });
+        }
+        const now = Date.now();
+        let res;
+        if (p?.kind === "buzz") {
+          res = entry.game.playerBuzz(seatId, now);
+        } else if (p?.kind === "answer") {
+          res = entry.game.playerAnswer(seatId, String(p?.text ?? ""), now);
+        } else if (p?.kind === "pick") {
+          res = entry.game.playerPickPackage(seatId, (p?.points ?? []).map(Number), now);
+        } else {
+          return ack?.({ ok: false, error: "H\xE0nh \u0111\u1ED9ng Bot kh\xF4ng h\u1EE3p l\u1EC7" });
+        }
+        ack?.(res);
+        if (res.ok) broadcast(info.code);
+      }
+    );
     socket.on("disconnect", () => {
       if (!info) return;
       const entry = games.get(info.code);

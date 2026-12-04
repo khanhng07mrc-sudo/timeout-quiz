@@ -767,6 +767,22 @@ export default function DisplayScreen({ code }: { code: string }) {
     };
   }, []);
 
+  // Keep Về Đích lower-third graphic visible on steal buzz until camera finishes cutting to the buzzing seat (~700ms)
+  const vdStealBuzzedSeat =
+    state?.currentRound === "veDich" && state?.veDich?.phase === "stealing"
+      ? state.veDich.steal?.buzzedSeat ?? null
+      : null;
+  const [vdStealCamArrived, setVdStealCamArrived] = useState(false);
+  useEffect(() => {
+    if (vdStealBuzzedSeat == null) {
+      setVdStealCamArrived(false);
+      return;
+    }
+    setVdStealCamArrived(false);
+    const t = setTimeout(() => setVdStealCamArrived(true), 700);
+    return () => clearTimeout(t);
+  }, [vdStealBuzzedSeat]);
+
   useEffect(() => {
     (window as any).__OLYMPIA_CALL__ = (actionType: string, payload?: any) => {
       emit("action", { type: actionType, ...(payload || {}) });
@@ -2919,7 +2935,7 @@ export default function DisplayScreen({ code }: { code: string }) {
       : state.manualHideOverlay !== undefined
       ? !Boolean(state.manualHideOverlay)
       : !((state.currentRound === "tangToc" && Boolean(state.tangToc?.hideOverlay)) || cameraState.isOverlayHidden);
-  const isOverlayHidden = !effectiveGraphicsOnAir;
+  const isOverlayHidden = !effectiveGraphicsOnAir || vdStealCamArrived;
   const activeRoundContent = hasActiveRoundContent(state);
   const isVcnvUnrevealedStudio =
     state.currentRound === "vcnv" &&

@@ -803,9 +803,39 @@ export function useOlympiaAudio(
   const isAudioUnlockedRef = useRef(false);
   const isBgmPausedExplicitlyRef = useRef(false);
 
-  // Automatically duck background music to ~30% while a Sandbox Bot contestant is speaking
+  // Smooth crossfade BGM ducking (~220ms fade down to 28%, ~400ms fade back up) while contestant speaks
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const rampAudioVolume = (a: HTMLAudioElement, targetVol: number, durationMs: number) => {
+      const prevRaf = (a as any).__duckRafId;
+      if (typeof prevRaf === "number") {
+        cancelAnimationFrame(prevRaf);
+      }
+      const startVol = a.volume;
+      const clampedTarget = Math.max(0, Math.min(1, targetVol));
+      if (Math.abs(clampedTarget - startVol) < 0.005 || durationMs <= 0) {
+        a.volume = clampedTarget;
+        return;
+      }
+      const startAt = performance.now();
+      const step = (now: number) => {
+        const t = Math.min(1, (now - startAt) / durationMs);
+        // Smooth cubic ease-out
+        const eased = 1 - Math.pow(1 - t, 3);
+        try {
+          a.volume = Math.max(0, Math.min(1, startVol + (clampedTarget - startVol) * eased));
+        } catch {
+          return;
+        }
+        if (t < 1) {
+          (a as any).__duckRafId = requestAnimationFrame(step);
+        } else {
+          delete (a as any).__duckRafId;
+        }
+      };
+      (a as any).__duckRafId = requestAnimationFrame(step);
+    };
+
     const onContestantDuck = (e: Event) => {
       const active = Boolean((e as CustomEvent)?.detail?.active);
       const targets = new Set<HTMLAudioElement>();
@@ -818,10 +848,11 @@ export function useOlympiaAudio(
               (a as any).__preDuckVol = a.volume;
             }
             const base = typeof (a as any).__preDuckVol === "number" ? (a as any).__preDuckVol : 0.85;
-            a.volume = Math.max(0.05, Math.min(a.volume, base * 0.28));
+            rampAudioVolume(a, Math.max(0.05, base * 0.28), 220);
           } else if (typeof (a as any).__preDuckVol === "number") {
-            a.volume = (a as any).__preDuckVol;
+            const restore = (a as any).__preDuckVol;
             delete (a as any).__preDuckVol;
+            rampAudioVolume(a, restore, 400);
           }
         } catch {
           // ignore

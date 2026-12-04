@@ -682,12 +682,12 @@ export function VictoryPodium3D({ awardsState, seats, totalSeats = 4 }: VictoryP
   const ledTex2 = useMemo(() => createLedRiserNameTexture("second", secondNames, revealedSecond), [secondNames, revealedSecond]);
   const ledTex3 = useMemo(() => createLedRiserNameTexture("third", thirdNames, revealedThird), [thirdNames, revealedThird]);
 
-  // Electronic LED Name Riser positions tangent to the front curve of each tier
-  const tier1LedPos = useMemo(() => arcPointLocal(0, ARC_R_IN - 0.025, TIER1_HEIGHT * 0.50), []);
+  // Electronic LED Name Riser positions cleanly clear of concave arc sagitta (~0.05m) so text NEVER clips into podium!
+  const tier1LedPos = useMemo(() => arcPointLocal(0, ARC_R_IN - 0.095, TIER1_HEIGHT * 0.50), []);
   const tier2MidAng = (TIER2_START_ANG + -TIER1_HALF_ANG) / 2;
-  const tier2LedPos = useMemo(() => arcPointLocal(tier2MidAng, ARC_R_IN - 0.025, TIER2_HEIGHT * 0.52), [tier2MidAng]);
+  const tier2LedPos = useMemo(() => arcPointLocal(tier2MidAng, ARC_R_IN - 0.095, TIER2_HEIGHT * 0.52), [tier2MidAng]);
   const tier3MidAng = (TIER1_HALF_ANG + tier3EndAng) / 2;
-  const tier3LedPos = useMemo(() => arcPointLocal(tier3MidAng, ARC_R_IN - 0.025, TIER3_HEIGHT * 0.56), [tier3MidAng]);
+  const tier3LedPos = useMemo(() => arcPointLocal(tier3MidAng, ARC_R_IN - 0.095, TIER3_HEIGHT * 0.56), [tier3MidAng]);
 
   useFrame((_, delta) => {
     if (!rootRef.current) return;

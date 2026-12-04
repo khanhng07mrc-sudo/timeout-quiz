@@ -1463,8 +1463,8 @@ export function ContestantHeadLaurelWreath({
       scale: number;
     }> = [];
     const numLeaves = 7; // 7 per side = 14 paired laurel leaves
-    const radiusX = 0.086;
-    const radiusY = 0.090;
+    const radiusX = 0.112;
+    const radiusY = 0.116;
 
     for (const side of [-1, 1]) {
       for (let i = 0; i < numLeaves; i++) {
@@ -1472,8 +1472,8 @@ export function ContestantHeadLaurelWreath({
         const theta = (t * 0.82 + 0.09) * Math.PI;
 
         const x = side * Math.sin(theta) * radiusX;
-        const y = -Math.cos(theta) * radiusY * 0.35 + 0.02;
-        const z = Math.cos(theta) * radiusY * 0.85;
+        const y = -Math.cos(theta) * radiusY * 0.34 + 0.052;
+        const z = Math.cos(theta) * radiusY * 0.90;
 
         const leafRotZ = side === 1 ? -theta * 0.6 + 0.2 : theta * 0.6 - 0.2;
         const leafRotY = side * 0.3;
@@ -1515,13 +1515,13 @@ export function ContestantHeadLaurelWreath({
 
   return (
     <group position={position} rotation={rotation} scale={scale}>
-      {/* Twin Arch Golden Branches */}
-      <mesh position={[-0.005, 0, 0]} rotation={[0, 0, 0.15]}>
-        <torusGeometry args={[0.088, 0.0032, 10, 36, Math.PI * 0.92]} />
+      {/* Twin Arch Golden Branches (widened & lifted cleanly outside hair silhouette) */}
+      <mesh position={[-0.005, 0.032, 0]} rotation={[0, 0, 0.15]}>
+        <torusGeometry args={[0.114, 0.0038, 10, 36, Math.PI * 0.92]} />
         <primitive object={goldMaterial} attach="material" />
       </mesh>
-      <mesh position={[0.005, 0, 0]} rotation={[0, Math.PI, -0.15]}>
-        <torusGeometry args={[0.088, 0.0032, 10, 36, Math.PI * 0.92]} />
+      <mesh position={[0.005, 0.032, 0]} rotation={[0, Math.PI, -0.15]}>
+        <torusGeometry args={[0.114, 0.0038, 10, 36, Math.PI * 0.92]} />
         <primitive object={goldMaterial} attach="material" />
       </mesh>
 

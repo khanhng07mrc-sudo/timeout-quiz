@@ -1494,69 +1494,170 @@ export function useOlympiaSandboxBots(opts: {
                   pool,
                 })
               : "";
-            const spoken =
-              didReviseAloud && firstGuess && !/^em xin bỏ qua/i.test(firstGuess) && !/^em xin bỏ qua/i.test(rawFinal)
-                ? `Uhm... ${firstGuess}... à không, ${rawFinal} ạ!`
-                : formatNaturalSpokenAnswer({
-                    rawAnswer: rawFinal,
-                    isCorrect,
-                    mood: mentalEval.mental.mood,
-                  });
             const totalMs = vd.timer.totalMs || 15000;
             const speedNorm = ownerBot.speed / 100;
-            const delayMs = Math.round(
-              Math.min(
-                totalMs - 1800,
-                (5200 - speedNorm * 2600 + Math.random() * 1400) * mentalEval.delayMultiplier
-              )
-            );
+            const canTwoStepRevise =
+              didReviseAloud &&
+              totalMs >= 12000 &&
+              Boolean(firstGuess) &&
+              !/^em xin bỏ qua/i.test(firstGuess) &&
+              !/^em xin bỏ qua/i.test(rawFinal);
 
-            schedule(() => {
-              const latestState = liveStateRef.current;
-              const latestVd = latestState?.veDich;
-              if (!latestState || !latestVd || latestVd.phase !== "thinking" || latestVd.qIdx !== vd.qIdx) return;
-              const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-              addLog(
-                `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] trả lời câu ${pts}đ${
-                  vd.hopeStarActive ? " ⭐NSHV" : ""
-                }: "${spoken}" ${isCorrect ? "✅" : "❌"}`
+            // Helper to schedule final grading strictly AFTER thinking timer fully expires
+            const scheduleFinalVdGrade = (spId: string) => {
+              if (!autoJudgeRef.current) return;
+              waitForContestantSpeechDone(
+                spId,
+                () => {
+                  const checkVd = liveStateRef.current?.veDich;
+                  if (!checkVd || checkVd.phase !== "thinking" || checkVd.qIdx !== vd.qIdx) return;
+                  const remainingTimerMs =
+                    checkVd.timer?.startedAt != null
+                      ? Math.max(0, checkVd.timer.remainingMs - (Date.now() - checkVd.timer.startedAt))
+                      : 0;
+                  const waitUntilEndMs = remainingTimerMs > 0 ? remainingTimerMs + 350 : 200;
+                  schedule(() => {
+                    const finalVd = liveStateRef.current?.veDich;
+                    if (!finalVd || finalVd.phase !== "thinking" || finalVd.qIdx !== vd.qIdx) return;
+                    sendOlympiaAction(isCorrect ? "vd:correct" : "vd:wrong");
+                  }, waitUntilEndMs);
+                },
+                220,
+                5500
               );
-              const spId = speakContestantAnswer(
-                latestState,
-                ownerSeat,
-                "veDich",
-                `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
-                spoken,
-                isCorrect,
-                mentalEval.mental.mood
+            };
+
+            if (canTwoStepRevise) {
+              // Two SEPARATE utterances at distinct timestamps during the thinking clock!
+              // Only the FINAL answer spoken before timeout counts!
+              const firstAtMs = Math.round(Math.min(totalMs * 0.35, 3200 + Math.random() * 2000));
+              const secondAtMs = Math.round(
+                Math.min(totalMs - 1800, firstAtMs + 3400 + Math.random() * 2200)
               );
-              setLatestBotSpeech({
-                id: `${key}-${Date.now()}`,
-                seatId: ownerSeat,
-                seatName: getSeatName(ownerSeat),
-                roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
-                spokenAnswer: spoken,
-                correctAnswer: vdAnswer,
+              const firstSpoken = formatNaturalSpokenAnswer({
+                rawAnswer: firstGuess,
+                isCorrect: false,
+                mood: mentalEval.mental.mood,
+              });
+              const secondSpoken = `À không, em đổi thành ${rawFinal} ạ!`;
+
+              schedule(() => {
+                const st1 = liveStateRef.current;
+                const vd1 = st1?.veDich;
+                if (!st1 || !vd1 || vd1.phase !== "thinking" || vd1.qIdx !== vd.qIdx) return;
+                const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                addLog(
+                  `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] nêu đáp án lần 1: "${firstSpoken}"`
+                );
+                speakContestantAnswer(
+                  st1,
+                  ownerSeat,
+                  "veDich",
+                  `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                  firstSpoken,
+                  false,
+                  mentalEval.mental.mood
+                );
+                setLatestBotSpeech({
+                  id: `${key}-1-${Date.now()}`,
+                  seatId: ownerSeat,
+                  seatName: getSeatName(ownerSeat),
+                  roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                  spokenAnswer: firstSpoken,
+                  correctAnswer: vdAnswer,
+                  isCorrect: false,
+                  mood: mentalEval.mental.mood,
+                  autoGraded: autoJudgeRef.current,
+                  correctAction: { type: "vd:correct" },
+                  wrongAction: { type: "vd:wrong" },
+                  timestamp: Date.now(),
+                });
+              }, Math.max(1600, firstAtMs));
+
+              schedule(() => {
+                const st2 = liveStateRef.current;
+                const vd2 = st2?.veDich;
+                if (!st2 || !vd2 || vd2.phase !== "thinking" || vd2.qIdx !== vd.qIdx) return;
+                const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                addLog(
+                  `🔄🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] đổi sang đáp án cuối: "${secondSpoken}" ${
+                    isCorrect ? "✅" : "❌"
+                  }`
+                );
+                const spId2 = speakContestantAnswer(
+                  st2,
+                  ownerSeat,
+                  "veDich",
+                  `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                  secondSpoken,
+                  isCorrect,
+                  mentalEval.mental.mood
+                );
+                setLatestBotSpeech({
+                  id: `${key}-2-${Date.now()}`,
+                  seatId: ownerSeat,
+                  seatName: getSeatName(ownerSeat),
+                  roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                  spokenAnswer: secondSpoken,
+                  correctAnswer: vdAnswer,
+                  isCorrect,
+                  mood: mentalEval.mental.mood,
+                  autoGraded: autoJudgeRef.current,
+                  correctAction: { type: "vd:correct" },
+                  wrongAction: { type: "vd:wrong" },
+                  timestamp: Date.now(),
+                });
+                scheduleFinalVdGrade(spId2);
+              }, Math.max(firstAtMs + 2800, secondAtMs));
+            } else {
+              const spoken = formatNaturalSpokenAnswer({
+                rawAnswer: rawFinal,
                 isCorrect,
                 mood: mentalEval.mental.mood,
-                autoGraded: autoJudgeRef.current,
-                correctAction: { type: "vd:correct" },
-                wrongAction: { type: "vd:wrong" },
-                timestamp: Date.now(),
               });
-              if (autoJudgeRef.current) {
-                waitForContestantSpeechDone(
-                  spId,
-                  () => {
-                    const checkVd = liveStateRef.current?.veDich;
-                    if (!checkVd || checkVd.phase !== "thinking" || checkVd.qIdx !== vd.qIdx) return;
-                    sendOlympiaAction(isCorrect ? "vd:correct" : "vd:wrong");
-                  },
-                  260,
-                  5500
+              const delayMs = Math.round(
+                Math.min(
+                  totalMs - 1800,
+                  (5200 - speedNorm * 2600 + Math.random() * 1400) * mentalEval.delayMultiplier
+                )
+              );
+
+              schedule(() => {
+                const latestState = liveStateRef.current;
+                const latestVd = latestState?.veDich;
+                if (!latestState || !latestVd || latestVd.phase !== "thinking" || latestVd.qIdx !== vd.qIdx) return;
+                const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                addLog(
+                  `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] trả lời câu ${pts}đ${
+                    vd.hopeStarActive ? " ⭐NSHV" : ""
+                  }: "${spoken}" ${isCorrect ? "✅" : "❌"}`
                 );
-              }
-            }, Math.max(1600, delayMs));
+                const spId = speakContestantAnswer(
+                  latestState,
+                  ownerSeat,
+                  "veDich",
+                  `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                  spoken,
+                  isCorrect,
+                  mentalEval.mental.mood
+                );
+                setLatestBotSpeech({
+                  id: `${key}-${Date.now()}`,
+                  seatId: ownerSeat,
+                  seatName: getSeatName(ownerSeat),
+                  roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                  spokenAnswer: spoken,
+                  correctAnswer: vdAnswer,
+                  isCorrect,
+                  mood: mentalEval.mental.mood,
+                  autoGraded: autoJudgeRef.current,
+                  correctAction: { type: "vd:correct" },
+                  wrongAction: { type: "vd:wrong" },
+                  timestamp: Date.now(),
+                });
+                scheduleFinalVdGrade(spId);
+              }, Math.max(1600, delayMs));
+            }
           }
         }
 

@@ -426,6 +426,14 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
     target: [0.00, 1.82, -0.60],
     fov: 36,
   },
+  32: {
+    id: 32,
+    label: "2 MC Trên Sân Khấu Trao Giải",
+    // Frames the presenting MCs standing beside the Victory Podium (instead of the empty rear MC desk!)
+    pos: [-2.55, 2.05, 4.35],
+    target: [0.45, 1.52, -0.45],
+    fov: 44,
+  },
 };
 
 interface CameraControllerProps {

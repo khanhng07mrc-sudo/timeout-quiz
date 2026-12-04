@@ -2573,7 +2573,8 @@ export class OlympiaGame {
         }
         aw.cameraMode = mode;
         if (mode === "mc") {
-          st.studioCamera = 3;
+          // Point at the MCs standing on the Awards stage beside the Victory Podium (CAM 32), not the empty MC desk!
+          st.studioCamera = 32;
           st.studioCameraManual = true;
         } else if (mode === "podium_wide") {
           st.studioCamera = 30;
@@ -5086,7 +5087,7 @@ export class OlympiaGame {
         if (vd.steal.buzzedSeat != null) return fail("Đã có người cướp");
         vd.steal.buzzedSeat = seatId;
         vd.steal.open = false;
-        this.setGraphicsOnAir(false, "auto");
+        // Keep graphics on-air while camera cuts/pans to the buzzing contestant (DisplayScreen hides smoothly after camera cut!)
         pauseTimer(vd.steal.timer, now);
         this.cue("4_VeDich/bell_ring");
         break;

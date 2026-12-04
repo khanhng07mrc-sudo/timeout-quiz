@@ -1844,9 +1844,9 @@ export function ClassicUnifiedLowerThird({
           }}
         />
 
-        {/* ── 3D PRISM FRONT FACE (Z = +12px) ── */}
+        {/* ── 3D PRISM FRONT FACE (Z = +12px) — Fixed Broadcast Height (Never Resizes Between Questions) ── */}
         <div
-          className="relative w-full z-10 rounded-2xl flex flex-col justify-between overflow-hidden shadow-2xl"
+          className="relative w-full h-[215px] sm:h-[245px] min-h-[215px] sm:min-h-[245px] max-h-[245px] z-10 rounded-2xl flex flex-col justify-between overflow-hidden shadow-2xl"
           style={{
             transform: "translateZ(12px)",
             transformStyle: "preserve-3d",
@@ -1869,8 +1869,8 @@ export function ClassicUnifiedLowerThird({
         <div className="absolute bottom-2 left-2 z-30 w-2.5 h-2.5 rounded-full classic-rivet-bronze pointer-events-none" />
         <div className="absolute bottom-2 right-2 z-30 w-2.5 h-2.5 rounded-full classic-rivet-bronze pointer-events-none" />
 
-        {/* ── UPPER SHELF: Candidate Score Bar & Status Badges (Optimized Padding & Cell Area) ── */}
-        <div className="relative z-20 w-full h-[46px] sm:h-[50px] min-h-[46px] sm:min-h-[50px] max-h-[50px] bg-black/60 border-b border-amber-500/35 px-2 sm:px-3 py-1 flex items-center justify-between gap-1 sm:gap-1.5 flex-nowrap">
+        {/* ── UPPER SHELF: Candidate Score Bar & Status Badges (Larger Name/Score Shelf + Olympic Gold Active) ── */}
+        <div className="relative z-20 w-full h-[60px] sm:h-[68px] min-h-[60px] sm:min-h-[68px] max-h-[68px] bg-black/65 border-b border-amber-500/40 px-2.5 sm:px-3.5 py-1 flex items-center justify-between gap-1.5 sm:gap-2 flex-nowrap">
           {/* 1. Left Zone: Round / Question Status Badge (Compact Width) */}
           <div className="w-[100px] sm:w-[115px] shrink-0 flex items-center justify-start gap-1 overflow-hidden">
             <div className="w-3.5 h-3.5 rounded-full classic-rivet-red shrink-0" />
@@ -1883,7 +1883,7 @@ export function ClassicUnifiedLowerThird({
 
           {/* 2. Center Zone: All-Candidate Score Shelf across All Rounds (including Về Đích) */}
           <div
-            className="flex-1 min-w-0 h-full grid gap-1 sm:gap-1.5 px-0.5 items-center"
+            className="flex-1 min-w-0 h-full grid gap-1.5 sm:gap-2 px-0.5 items-center"
             style={{
               gridTemplateColumns: `repeat(${Math.max(1, seatsToDisplay.length)}, minmax(0, 1fr))`,
             }}
@@ -1896,19 +1896,19 @@ export function ClassicUnifiedLowerThird({
               return (
                 <div
                   key={seat.id}
-                  className={`h-[36px] sm:h-[40px] flex items-center justify-between gap-1 px-2 py-0.5 rounded-md transition-colors duration-200 min-w-0 overflow-hidden ${
+                  className={`h-[48px] sm:h-[56px] flex items-center justify-between gap-1.5 px-2.5 sm:px-3.5 py-1 rounded-md transition-colors duration-200 min-w-0 overflow-hidden ${
                     isBuzzed
                       ? "ring-2 ring-red-500 bg-red-950/95 border border-red-500 text-white shadow-[0_0_16px_rgba(239,68,68,0.95)] animate-pulse"
                       : isTurn
                       ? round === "veDich"
-                        ? "ring-2 ring-cyan-300 bg-gradient-to-r from-[#0a2e7a] via-[#1d4ed8] to-[#0ea5e9] border border-cyan-300 text-white shadow-[0_0_14px_rgba(14,165,233,0.75)]"
-                        : "ring-2 ring-amber-400 bg-amber-950/90 text-white shadow-[0_0_10px_rgba(245,158,11,0.6)]"
+                        ? "ring-2 ring-amber-200 bg-gradient-to-r from-[#78350f] via-[#d97706] to-[#fde047] border border-amber-200 text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] shadow-[0_0_16px_rgba(250,204,21,0.85)]"
+                        : "ring-2 ring-amber-300 bg-gradient-to-r from-[#78350f] via-[#b45309] to-[#eab308] border border-amber-300 text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] shadow-[0_0_12px_rgba(245,158,11,0.7)]"
                       : isLocked
                       ? "bg-slate-900/60 border border-slate-700/50 text-slate-500 opacity-60"
                       : "bg-[#181c24]/90 border border-amber-500/40 text-slate-100 shadow-inner"
                   }`}
                 >
-                  <span className={`font-black truncate text-xs sm:text-sm md:text-base tracking-tight ${round === "veDich" && isTurn ? "mx-auto" : ""}`}>
+                  <span className={`font-black truncate text-base sm:text-lg md:text-xl lg:text-2xl tracking-tight ${round === "veDich" && isTurn ? "mx-auto" : ""}`}>
                     {round === "veDich"
                       ? isTurn
                         ? (seat.name || `TS ${seat.id + 1}`)
@@ -1917,11 +1917,11 @@ export function ClassicUnifiedLowerThird({
                   </span>
                   {round !== "veDich" && (
                     <span
-                      className={`font-black shrink-0 text-xs sm:text-sm md:text-base font-mono ${
+                      className={`font-black shrink-0 text-base sm:text-lg md:text-xl font-mono ${
                         isBuzzed
                           ? "text-red-200"
                           : isTurn
-                          ? "text-amber-200"
+                          ? "text-amber-100"
                           : "text-amber-300"
                       }`}
                     >

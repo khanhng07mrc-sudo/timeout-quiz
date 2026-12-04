@@ -738,6 +738,13 @@ export default function DisplayScreen({ code }: { code: string }) {
       // natural 1.04-1.15x rate, Web Speech fallback, and strict `contestant_done` handshake!
       if (isContestant && d.playAudio && d.ttsEnabled) {
         const speechId = typeof d.speechId === "string" ? d.speechId : undefined;
+        if (speechId) {
+          try {
+            ch.postMessage({ kind: "contestant_started", speechId, ts: Date.now() });
+          } catch {
+            // ignore
+          }
+        }
         void (async () => {
           try {
             await playContestantVoiceAsync(d.text.trim(), {

@@ -782,9 +782,96 @@ const MANAGEMENT_VCNV_DISTRACTORS = [
  * Builds an authentic, grounded Vietnamese Olympia contestant explanation for a CNV bell press,
  * quoting the ACTUAL opened horizontal row words and exact letter count — never empty generic filler!
  */
+export interface VcnvRowContextDetail {
+  answer: string;
+  hint?: string;
+  explanation?: string;
+}
+
+function summarizeRowClueConcept(row: VcnvRowContextDetail): string {
+  const ans = String(row.answer || "").trim();
+  const src = String(row.explanation || row.hint || "").trim();
+  if (!src) return ans;
+  let cleaned = src
+    .split(/[.!?]/)[0]
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  // Strip trailing question tails ("... được gọi là gì", "... là gì", "... nào?")
+  cleaned = cleaned
+    .replace(/\s*(?:được gọi là gì|được gọi là từ gì|gọi tắt là gì|gọi là gì|là gì|là từ nào|là ai|ở đâu|khi nào|bao nhiêu)\??$/i, "")
+    .trim();
+  // If explanation starts directly with the answer ("Khảo sát giúp thu thập..."), drop repeated leading answer
+  const escAns = ans.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  if (escAns) {
+    cleaned = cleaned.replace(new RegExp(`^${escAns}\\s*(?:là|giúp|dùng để|biểu thị|thể hiện)?\\s*`, "i"), "").trim();
+  }
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length < 3) return ans;
+  const snippet = words.slice(0, 11).join(" ").replace(/[,:;]+$/, "");
+  return `${ans} (gắn với ${snippet.charAt(0).toLowerCase()}${snippet.slice(1)})`;
+}
+
+function interpretVisualCornerImagery(opts: {
+  keyword: string;
+  contextText: string;
+  visualClues?: string[];
+  cornerLabels?: string[];
+}): string {
+  const ctxNorm = stripAccentsLower(`${opts.keyword} ${opts.contextText}`);
+  const rawClue = opts.visualClues?.[0] || "";
+  const corner = opts.cornerLabels?.[0] || "mảnh ghép vừa mở";
+
+  const hasChartOrGridSignal =
+    /duong net|bieu do|cot|thang dung|vang cam|xanh dam|ky hieu sang|chi tiet/.test(
+      stripAccentsLower(rawClue)
+    );
+
+  if (
+    /\b(thi truong|kinh te|kinh doanh|tai chinh|marketing|khao sat|dinh tinh|dinh luong|khach hang|doanh nghiep|gia ca|cung cau|thuong hieu|ngan hang|chung khoan|tang truong|du lieu)\b/.test(
+      ctxNorm
+    )
+  ) {
+    if (hasChartOrGridSignal) {
+      return `${corner} đang hé lộ đường biểu đồ biến động xu hướng và khung số liệu phân tích kinh doanh`;
+    }
+    return `${corner} cho thấy khung hình minh họa hoạt động trao đổi, giao dịch và phân tích kinh tế`;
+  }
+
+  if (
+    /\b(khoa hoc|vat ly|hoa hoc|sinh hoc|nang luong|nguyen tu|te bao|quang hop|adn|di truyen|vu tru|hanh tinh|dien|tu truong|cong nghe|tri tue nhan tao|ai)\b/.test(
+      ctxNorm
+    )
+  ) {
+    return `${corner} đang lộ ra phần sơ đồ cấu trúc và hình ảnh mô phỏng nguyên lý khoa học đặc trưng`;
+  }
+
+  if (
+    /\b(dia ly|thien nhien|moi truong|khi hau|bien|song|nui|rung|viet nam|ha noi|chau|dat nuoc|ban do|du lich)\b/.test(
+      ctxNorm
+    )
+  ) {
+    return `${corner} mở ra phần đường nét địa hình, không gian cảnh quan và đặc trưng vùng miền gắn với chủ đề`;
+  }
+
+  if (
+    /\b(lich su|cach mang|chien thang|van hoa|di san|kien truc|van hoc|tac pham|tac gia|doc lap|dan toc|le hoi|the thao|olympic)\b/.test(
+      ctxNorm
+    )
+  ) {
+    return `${corner} hé lộ một phần kiến trúc, biểu tượng và khung cảnh tiêu biểu gắn liền với sự kiện`;
+  }
+
+  if (rawClue) {
+    return `${rawClue}, gợi hình ảnh minh họa trực tiếp cho chủ đề`;
+  }
+  return `${corner} vừa lật mở đã gợi lên bối cảnh trực quan khá rõ`;
+}
+
 export function buildRealisticCnvReasoning(opts: {
   spokenKeyword: string;
   openedRowAnswers: string[];
+  openedRowDetails?: VcnvRowContextDetail[];
   keywordLength: number;
   piecesRevealedCount: number;
   willBeCorrect: boolean;
@@ -797,46 +884,54 @@ export function buildRealisticCnvReasoning(opts: {
   const rows = opts.openedRowAnswers
     .map((r) => String(r || "").trim())
     .filter(Boolean);
+  const details: VcnvRowContextDetail[] =
+    opts.openedRowDetails && opts.openedRowDetails.length > 0
+      ? opts.openedRowDetails.filter((d) => String(d.answer || "").trim().length > 0)
+      : rows.map((answer) => ({ answer }));
+  const rowSummaries = details.map(summarizeRowClueConcept);
+  const rowContextText = details
+    .map((d) => `${d.answer} ${d.hint || ""} ${d.explanation || ""}`)
+    .join(" ");
   const lenText = opts.keywordLength > 0 ? `${opts.keywordLength} chữ cái` : "số chữ cái gợi ý";
-  const visualDetail =
-    opts.visualClues && opts.visualClues.length > 0
-      ? opts.visualClues[0]
-      : opts.cornerLabels && opts.cornerLabels.length > 0
-      ? `${opts.cornerLabels[0]} vừa mở hé lộ chi tiết khá đặc trưng`
-      : "mảnh ghép vừa lật";
+  const imagery = interpretVisualCornerImagery({
+    keyword: kw,
+    contextText: rowContextText,
+    visualClues: opts.visualClues,
+    cornerLabels: opts.cornerLabels,
+  });
 
   if (!opts.willBeCorrect) {
-    if (rows.length >= 2) {
-      return `Dạ, từ hai từ ${rows[0]} và ${rows[1]} kết hợp với ${visualDetail}, em liên tưởng sang ${kw} nên xin mạo hiểm bấm chuông ạ!`;
+    if (rowSummaries.length >= 2) {
+      return `Dạ, từ hai dữ kiện ${rowSummaries[0]} và ${rowSummaries[1]} kết hợp với ${imagery}, em thử liên hệ về khái niệm ${kw} dù vẫn còn hơi mạo hiểm ạ!`;
     }
-    if (rows.length === 1) {
-      return `Dạ, từ khóa ${rows[0]} cùng ${visualDetail} làm em nghĩ tới ${kw}, em quyết định đánh liều bấm chuông luôn ạ!`;
+    if (rowSummaries.length === 1) {
+      return `Dạ, từ dữ kiện ${rowSummaries[0]} cùng ${imagery}, em thử đoán hướng trọng tâm sang ${kw} (${lenText}) ạ!`;
     }
-    return `Dạ, quan sát thấy ${visualDetail} và đối chiếu với ${lenText} nên em đoán mạnh dạn là ${kw} ạ!`;
+    return `Dạ, nhìn ${imagery} và đối chiếu ${lenText} nên em thử phán đoán mạnh dạn là ${kw} ạ!`;
   }
 
-  if (rows.length >= 3) {
+  if (rowSummaries.length >= 3) {
     const templates = [
-      `Dạ, ba từ ${rows[0]}, ${rows[1]} và ${rows[2]} cộng thêm ${visualDetail} đều quy về chủ đề chung là ${kw}, khớp đúng ${lenText} ạ!`,
-      `Dạ, cả ${rows[0]}, ${rows[1]}, ${rows[2]} lẫn ${visualDetail} đều hướng thẳng tới khái niệm ${kw} (${lenText}) ạ!`,
+      `Dạ, cả ${rowSummaries[0]}, ${rowSummaries[1]} và ${rowSummaries[2]} đều là những khía cạnh trực tiếp xoay quanh việc nghiên cứu và vận hành ${kw}; cộng thêm ${imagery} càng khẳng định trọng tâm hướng tới chính là ${kw} (${lenText}) ạ!`,
+      `Dạ, khi ghép ba dữ kiện ${rowSummaries[0]}, ${rowSummaries[1]} và ${rowSummaries[2]} với ${imagery}, em thấy tất cả đều liên kết chặt chẽ với đối tượng trung tâm là ${kw}, vừa khớp ${lenText} ạ!`,
     ];
     return templates[Math.floor(rng() * templates.length)];
   }
-  if (rows.length === 2) {
+  if (rowSummaries.length === 2) {
     const templates = [
-      `Dạ, từ ${rows[0]} và ${rows[1]} ghép với ${visualDetail}, em xâu chuỗi ngay ra từ khóa chung là ${kw}, khớp vừa tròn ${lenText} ạ!`,
-      `Dạ, ${rows[0]} và ${rows[1]} là dữ kiện rất rõ của ${kw}, cộng thêm ${visualDetail} nên em tự tin bấm chuông ạ!`,
+      `Dạ, hai hàng ngang ${rowSummaries[0]} và ${rowSummaries[1]} cùng phản ánh các bước cốt lõi để phân tích ${kw}; kết hợp với ${imagery}, em xâu chuỗi hai mảng thông tin này và chốt đáp án trọng tâm là ${kw} (${lenText}) ạ!`,
+      `Dạ, hai dữ kiện ${rowSummaries[0]} cùng ${rowSummaries[1]} đều gắn trực tiếp với hoạt động ${kw}, hơn nữa ${imagery} đã minh họa rất rõ điều đó nên em tự tin bấm chuông trả lời ${kw} ạ!`,
     ];
     return templates[Math.floor(rng() * templates.length)];
   }
-  if (rows.length === 1) {
+  if (rowSummaries.length === 1) {
     const templates = [
-      `Dạ, vừa thấy từ ${rows[0]} hiện lên kết hợp với ${visualDetail}, em liên hệ ngay ra ${kw} và đếm thấy đúng ${lenText} nên bấm chuông sớm luôn ạ!`,
-      `Dạ, tuy mới mở hàng ngang ${rows[0]}, nhưng ${visualDetail} gợi rất sát tới ${kw} và khớp ${lenText} nên em quyết định bấm chuông ạ!`,
+      `Dạ, dữ kiện hàng ngang ${rowSummaries[0]} là hoạt động gắn chặt với việc tìm hiểu ${kw}; cộng với việc ${imagery}, em liên kết ngay hai dữ kiện này lại và xác định từ khóa trọng tâm là ${kw} (${lenText}) ạ!`,
+      `Dạ, tuy mới mở ${rowSummaries[0]}, nhưng từ ý nghĩa hàng ngang này kết hợp cùng ${imagery}, bức tranh toàn cảnh đã hướng thẳng về trọng tâm ${kw} (${lenText}) nên em quyết định bấm chuông sớm ạ!`,
     ];
     return templates[Math.floor(rng() * templates.length)];
   }
-  return `Dạ, em nhận ra ${visualDetail}, khớp với ${lenText} nên em suy luận là ${kw} ạ!`;
+  return `Dạ, quan sát kỹ ${imagery}, em mường tượng ngay ra chủ đề trung tâm là ${kw} và đối chiếu vừa khít ${lenText} nên bấm chuông trả lời luôn ạ!`;
 }
 
 /**

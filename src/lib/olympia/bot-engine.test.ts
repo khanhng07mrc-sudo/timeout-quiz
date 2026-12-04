@@ -737,12 +737,25 @@ test("Safe leader package protection, Top-1/Top-2 selective blocking without no-
   const reasoned = buildRealisticCnvReasoning({
     spokenKeyword: "THỊ TRƯỜNG",
     openedRowAnswers: ["KHẢO SÁT"],
+    openedRowDetails: [
+      {
+        answer: "KHẢO SÁT",
+        hint: "Phương pháp thu thập dữ liệu phổ biến bằng bảng hỏi có cấu trúc gửi tới nhóm đáp viên được gọi là gì?",
+        explanation: "Khảo sát (Survey) giúp thu thập dữ liệu trên diện rộng một cách hệ thống.",
+      },
+    ],
     keywordLength: 9,
     piecesRevealedCount: 1,
     willBeCorrect: true,
+    cornerLabels: ["mảnh ghép số 1 ở góc trên bên trái"],
     visualClues: ["mảnh ghép số 1 ở góc trên bên trái với đường nét sáng màu vàng cam nổi bật trên nền xanh đậm"],
   });
-  assert.ok(reasoned.includes("góc trên bên trái") && reasoned.includes("màu vàng cam"), `Expected concrete visual clue: ${reasoned}`);
+  assert.ok(
+    reasoned.includes("góc trên bên trái") &&
+      (reasoned.includes("biểu đồ") || reasoned.includes("kinh doanh")) &&
+      reasoned.includes("thu thập dữ liệu"),
+    `Expected focused row concept + concrete visual imagery: ${reasoned}`
+  );
 
   const noviceBot = createBotProfile(1, "tap_su", true);
   const noviceMental = evaluateBotMentalState(noviceBot, createInitialMentalState(), {

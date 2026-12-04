@@ -37,7 +37,7 @@ import {
 } from "@/lib/olympia/bot-engine";
 import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
 import { formatFullOlympiaAnswer } from "@/lib/olympia/tts";
-import { planNextAutoHostAction } from "@/lib/olympia/bot-autohost";
+import { estimateReadingMs, planNextAutoHostAction } from "@/lib/olympia/bot-autohost";
 
 const STORAGE_KEY = "quizorra_olympia_sandbox_bots_v2";
 
@@ -184,10 +184,13 @@ export function useOlympiaSandboxBots(opts: {
   profilesRef.current = profiles;
   const liveStateRef = useRef<OlympiaState | null>(olympiaState);
 
-  // Track live MC TTS speaking state + continuous silence timestamp + anti-stall watchdog
+  // Track live MC + Contestant TTS speaking states, pre-flight socket lock & continuous-silence debounce
   const isMcSpeakingRef = useRef<boolean>(false);
   const mcSpeakingSinceRef = useRef<number>(0);
   const mcQuietSinceRef = useRef<number>(Date.now());
+  const pendingMcStartUntilRef = useRef<number>(0);
+  const isContestantSpeakingRef = useRef<boolean>(false);
+  const contestantSpeakingSinceRef = useRef<number>(0);
   useEffect(() => {
     if (typeof window === "undefined") return;
     const applySpeaker = (speaker: unknown) => {
@@ -197,6 +200,7 @@ export function useOlympiaSandboxBots(opts: {
           mcSpeakingSinceRef.current = Date.now();
         }
         isMcSpeakingRef.current = true;
+        pendingMcStartUntilRef.current = 0;
         mcQuietSinceRef.current = 0;
       } else {
         if (isMcSpeakingRef.current || mcQuietSinceRef.current === 0) {
@@ -214,12 +218,21 @@ export function useOlympiaSandboxBots(opts: {
         applySpeaker(e.data.speaker ?? null);
       }
     };
-    // Watchdog: never let isMcSpeakingRef stay wedged forever if an iframe event was dropped
+    // Watchdog: never let speaking flags stay wedged forever if an iframe event was dropped
     const watchdog = setInterval(() => {
-      if (isMcSpeakingRef.current && mcSpeakingSinceRef.current > 0 && Date.now() - mcSpeakingSinceRef.current > 14000) {
+      const now = Date.now();
+      if (isMcSpeakingRef.current && mcSpeakingSinceRef.current > 0 && now - mcSpeakingSinceRef.current > 18000) {
         isMcSpeakingRef.current = false;
         mcSpeakingSinceRef.current = 0;
-        mcQuietSinceRef.current = Date.now();
+        mcQuietSinceRef.current = now;
+      }
+      if (
+        isContestantSpeakingRef.current &&
+        contestantSpeakingSinceRef.current > 0 &&
+        now - contestantSpeakingSinceRef.current > 22000
+      ) {
+        isContestantSpeakingRef.current = false;
+        contestantSpeakingSinceRef.current = 0;
       }
     }, 2000);
     let speakerCh: BroadcastChannel | null = null;
@@ -305,6 +318,10 @@ export function useOlympiaSandboxBots(opts: {
       queueAfterActive = true
     ) => {
       if (!state.ttsSettings?.enabled || !text.trim()) return;
+      // Hold pre-flight lock while socket round-trip + HTTP TTS fetch prepares audio
+      // so scheduleTtsAware cannot race ahead during the 500-1500ms silent fetch window.
+      pendingMcStartUntilRef.current = Date.now() + 2600;
+      mcQuietSinceRef.current = 0;
       sendOlympiaAction("tts:command", {
         action: "custom",
         round,
@@ -323,16 +340,30 @@ export function useOlympiaSandboxBots(opts: {
     const ch = new BroadcastChannel("quizorra_olympia_bot_speech");
     ch.onmessage = (e: MessageEvent) => {
       const d = e.data;
+      if (d?.kind === "contestant_started") {
+        isContestantSpeakingRef.current = true;
+        contestantSpeakingSinceRef.current = Date.now();
+        return;
+      }
       if (d?.kind === "contestant_done" && typeof d.speechId === "string") {
         const cb = pendingSpeechDoneRef.current.get(d.speechId);
         if (cb) {
           pendingSpeechDoneRef.current.delete(d.speechId);
+          if (pendingSpeechDoneRef.current.size === 0) {
+            isContestantSpeakingRef.current = false;
+            contestantSpeakingSinceRef.current = 0;
+          }
           cb();
+        } else if (pendingSpeechDoneRef.current.size === 0) {
+          isContestantSpeakingRef.current = false;
+          contestantSpeakingSinceRef.current = 0;
         }
       }
     };
     return () => {
       pendingSpeechDoneRef.current.clear();
+      isContestantSpeakingRef.current = false;
+      contestantSpeakingSinceRef.current = 0;
       ch.close();
     };
   }, []);
@@ -383,6 +414,10 @@ export function useOlympiaSandboxBots(opts: {
       const isFemale =
         seat?.gender === "female" || (seat?.gender == null && seatId % 2 === 0);
       const speechId = `sp-${seatId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      if (ttsEnabled && Boolean(spokenAnswer.trim())) {
+        isContestantSpeakingRef.current = true;
+        contestantSpeakingSinceRef.current = Date.now();
+      }
       // Play contestant voice on DisplayScreen's shared Web Audio channel (1.85x gain + 30% BGM ducking)
       // and broadcast `contestant_done` when `source.onended` finishes so MC NEVER interrupts!
       broadcastSubtitle({
@@ -492,6 +527,7 @@ export function useOlympiaSandboxBots(opts: {
   const executedKeysRef = useRef<Set<string>>(new Set());
   const completedSummaryRoundsRef = useRef<Set<string>>(new Set());
   const prevSeatScoresRef = useRef<Record<number, number>>({});
+  const ttExpOrderRef = useRef<Map<number, "before" | "after">>(new Map());
 
   const clearScheduledTimers = useCallback(() => {
     for (const t of timersRef.current) clearTimeout(t);
@@ -508,9 +544,8 @@ export function useOlympiaSandboxBots(opts: {
   }, []);
 
   /**
-   * TTS-aware scheduler with continuous-silence debounce:
-   * When MC TTS is enabled, requires MC to remain continuously silent for `minQuietMs`
-   * (preventing premature cutoffs during brief inter-sentence pauses between 2 MCs).
+   * TTS-aware scheduler with pre-flight MC lock, contestant voice lock, and continuous-silence debounce:
+   * Never interrupts an active contestant voice, an active MC voice, or an in-flight MC TTS socket/HTTP fetch.
    */
   const scheduleTtsAware = useCallback(
     (
@@ -530,12 +565,20 @@ export function useOlympiaSandboxBots(opts: {
         if (!activeRef.current || !botsMasterEnabledRef.current) return;
         const now = Date.now();
         const elapsed = now - startEpoch;
+        const mcPending = now < pendingMcStartUntilRef.current;
+        const contestantBusy =
+          isContestantSpeakingRef.current &&
+          contestantSpeakingSinceRef.current > 0 &&
+          now - contestantSpeakingSinceRef.current < 22000;
         const quietDuration =
-          !isMcSpeakingRef.current && mcQuietSinceRef.current > 0
+          !isMcSpeakingRef.current && !mcPending && mcQuietSinceRef.current > 0
             ? now - mcQuietSinceRef.current
             : 0;
-        if ((isMcSpeakingRef.current || quietDuration < minQuietMs) && elapsed < maxWaitMs) {
-          schedule(checkAndRun, 260);
+        if (
+          (isMcSpeakingRef.current || mcPending || contestantBusy || quietDuration < minQuietMs) &&
+          elapsed < maxWaitMs
+        ) {
+          schedule(checkAndRun, 240);
           return;
         }
         fn();
@@ -662,6 +705,69 @@ export function useOlympiaSandboxBots(opts: {
             effectiveDelayMs = ttsEnabled ? Math.max(effectiveDelayMs, 4200) : 2200;
           }
 
+          // Tăng Tốc Q1-Q3 (not Q4!): normally explain answer BEFORE revealing/grading points (~78% prob),
+          // or probabilistically grade first & explain after (~22% prob).
+          let isTtPreGradeExplain = false;
+          let ttPreExplainWaitMs = 0;
+          if (
+            step.actionType === "tt:grade" &&
+            s.tangToc &&
+            s.tangToc.qIdx >= 0 &&
+            s.tangToc.qIdx < s.tangToc.questions.length - 1
+          ) {
+            const curQIdx = s.tangToc.qIdx;
+            const curExpText = s.tangToc.questions[curQIdx]?.explanation?.trim() || "";
+            if (curExpText) {
+              let expOrder = ttExpOrderRef.current.get(curQIdx);
+              if (!expOrder) {
+                expOrder = Math.random() < 0.78 ? "before" : "after";
+                ttExpOrderRef.current.set(curQIdx, expOrder);
+              }
+              const expKey = `tt-exp:${curQIdx}`;
+              if (expOrder === "before" && !executedKeysRef.current.has(expKey)) {
+                executedKeysRef.current.add(expKey);
+                isTtPreGradeExplain = true;
+                const readMs = estimateReadingMs(curExpText, ttsEnabled);
+                ttPreExplainWaitMs = readMs;
+                effectiveDelayMs = Math.max(effectiveDelayMs, readMs + 2400);
+                scheduleTtsAware(
+                  () => {
+                    const stExp = liveStateRef.current;
+                    if (!stExp || stExp.tangToc?.phase !== "ranking" || stExp.tangToc?.qIdx !== curQIdx) {
+                      executedKeysRef.current.delete(expKey);
+                      return;
+                    }
+                    addLog(`💡 Giải thích Tăng Tốc câu ${curQIdx + 1} (trước khi chấm): ${curExpText}`);
+                    broadcastSubtitle({
+                      kind: "explanation",
+                      roundLabel: `Giải thích Tăng Tốc câu ${curQIdx + 1}`,
+                      text: curExpText,
+                      ttsEnabled: Boolean(stExp.ttsSettings?.enabled),
+                    });
+                    emitOptionalMcLine(
+                      stExp,
+                      `Giải thích đáp án: ${curExpText}`,
+                      "tangToc",
+                      "khanh_vy",
+                      true
+                    );
+                  },
+                  1100,
+                  ttsEnabled,
+                  12000,
+                  500
+                );
+              }
+            }
+          } else if (
+            step.actionType === "tt:next" &&
+            s.tangToc?.phase === "graded" &&
+            ttExpOrderRef.current.get(s.tangToc.qIdx) === "before"
+          ) {
+            // Explanation already aired before grading; only wait cleanly for score award callout
+            effectiveDelayMs = Math.min(effectiveDelayMs, ttsEnabled ? 3400 : 1800);
+          }
+
           scheduleTtsAware(
             () => {
               const latest = liveStateRef.current;
@@ -690,6 +796,8 @@ export function useOlympiaSandboxBots(opts: {
             allowKdOverlap ? false : ttsEnabled,
             step.actionType === "vcnv:clearBells"
               ? 4200
+              : isTtPreGradeExplain
+              ? Math.max(20000, ttPreExplainWaitMs + 7500)
               : isMajorTransition
               ? 36000
               : isTangTocFinalLeadIn
@@ -740,13 +848,17 @@ export function useOlympiaSandboxBots(opts: {
         speechId: string,
         onDone: () => void,
         postBeatMs = 220,
-        maxFallbackMs = 5200
+        maxFallbackMs = 12000
       ) => {
         let fired = false;
         const trigger = () => {
           if (fired) return;
           fired = true;
           pendingSpeechDoneRef.current.delete(speechId);
+          if (pendingSpeechDoneRef.current.size === 0) {
+            isContestantSpeakingRef.current = false;
+            contestantSpeakingSinceRef.current = 0;
+          }
           schedule(onDone, postBeatMs);
         };
         pendingSpeechDoneRef.current.set(speechId, trigger);
@@ -1235,7 +1347,7 @@ export function useOlympiaSandboxBots(opts: {
           if (!executedKeysRef.current.has(bellKey)) {
             executedKeysRef.current.add(bellKey);
             const piecesSnapshot = [...v.piecesRevealed];
-            const imgUrl = (v as any).image || (v as any).imageUrl || null;
+            const imgUrl = v.mysteryImage || (v as any).image || (v as any).imageUrl || null;
             void sampleImagePatchDetails(imgUrl, piecesSnapshot).then(({ clarity: patchClarity, cornerLabels, visualClues }) => {
               const stAfterSample = liveStateRef.current;
               const vNow = stAfterSample?.vcnv;
@@ -1292,9 +1404,13 @@ export function useOlympiaSandboxBots(opts: {
                 const matchesProgramKeyword =
                   cleanVcnvWord(bellPlan.spokenKeyword) === cleanVcnvWord(latestV.keyword);
                 const finalWillBeCorrect = matchesProgramKeyword || bellPlan.willBeCorrect;
-                const liveOpenedRowTexts = (latestV.rows || [])
-                  .filter((r) => r.opened)
-                  .map((r) => r.answer || "");
+                const liveOpenedRows = (latestV.rows || []).filter((r) => r.opened);
+                const liveOpenedRowTexts = liveOpenedRows.map((r) => r.answer || "");
+                const liveOpenedRowDetails = liveOpenedRows.map((r) => ({
+                  answer: r.answer || "",
+                  hint: r.hint,
+                  explanation: r.explanation,
+                }));
                 const liveOpenedRowsCount = liveOpenedRowTexts.length;
                 const livePiecesCount = (latestV.piecesRevealed || []).filter(Boolean).length;
                 addLog(
@@ -1303,19 +1419,15 @@ export function useOlympiaSandboxBots(opts: {
                   }`
                 );
                 // 1. MC ONLY asks for the CNV answer first (authentic VTV3 pacing!)
-                emitOptionalMcLine(
-                  latestSt,
-                  `Tín hiệu chuông trả lời Chướng ngại vật từ bạn ${botName}! Câu trả lời của bạn là gì?`,
-                  "vcnv",
-                  "khanh_vy",
-                  false
-                );
+                const mcAskLine = `Tín hiệu chuông trả lời Chướng ngại vật từ bạn ${botName}! Câu trả lời của bạn là gì?`;
+                emitOptionalMcLine(latestSt, mcAskLine, "vcnv", "khanh_vy", false);
 
                 const isEarlyBuzz = liveOpenedRowsCount <= 2;
                 const answerLine = `Dạ, câu trả lời của em là ${bellPlan.spokenKeyword} ạ!`;
                 const reasoningLine = buildRealisticCnvReasoning({
                   spokenKeyword: bellPlan.spokenKeyword,
                   openedRowAnswers: liveOpenedRowTexts.length > 0 ? liveOpenedRowTexts : openedRowTexts,
+                  openedRowDetails: liveOpenedRowDetails,
                   keywordLength: latestV.keywordLength || latestV.keyword.replace(/\s+/g, "").length,
                   piecesRevealedCount: livePiecesCount,
                   willBeCorrect: finalWillBeCorrect,
@@ -1339,11 +1451,13 @@ export function useOlympiaSandboxBots(opts: {
                   timestamp: Date.now(),
                 });
 
-                // 2. Wait for MC -> Contestant states the CNV keyword cleanly
+                const latestTtsOn = Boolean(latestSt.ttsSettings?.enabled);
+                // 2. Strictly wait for MC ask line to finish -> Contestant states the CNV keyword cleanly
                 scheduleTtsAware(
                   () => {
                     const stAns = liveStateRef.current;
                     if (!stAns || !stAns.vcnv || stAns.vcnv.phase === "done" || stAns.vcnv.solvedBy != null) return;
+                    const ansTtsOn = Boolean(stAns.ttsSettings?.enabled);
                     const spAnsId = speakContestantAnswer(
                       stAns,
                       bot.seatId,
@@ -1355,12 +1469,13 @@ export function useOlympiaSandboxBots(opts: {
                       false
                     );
 
-                    // 3. Wait for Contestant -> MC follows up citing exact LIVE count of revealed rows & visual pieces!
+                    // 3. Strictly wait for Contestant voice to finish -> MC follows up citing exact LIVE count!
                     waitForContestantSpeechDone(
                       spAnsId,
                       () => {
                         const stFollow = liveStateRef.current;
                         if (!stFollow || !stFollow.vcnv || stFollow.vcnv.phase === "done" || stFollow.vcnv.solvedBy != null) return;
+                        const followTtsOn = Boolean(stFollow.ttsSettings?.enabled);
                         const actualOpenedRows = (stFollow.vcnv.rows || []).filter((r) => r.opened).length;
                         const actualPiecesCount = (stFollow.vcnv.piecesRevealed || []).filter(Boolean).length;
                         const isActuallyEarly = actualOpenedRows <= 2;
@@ -1375,12 +1490,13 @@ export function useOlympiaSandboxBots(opts: {
                           : `Bạn đã thấy ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh — vì sao bạn lại lựa chọn từ khóa ${bellPlan.spokenKeyword}?`;
                         emitOptionalMcLine(stFollow, followUpQuestion, "vcnv", "ngoc_huy", false);
 
-                        // 4. Wait for MC follow-up -> Contestant explains grounded in ACTUAL opened row words & corner visual detail!
+                        // 4. Strictly wait for MC follow-up to finish -> Contestant explains with concrete visual & row links!
                         scheduleTtsAware(
                           () => {
                             const stReason = liveStateRef.current;
                             if (!stReason || !stReason.vcnv || stReason.vcnv.phase === "done" || stReason.vcnv.solvedBy != null) return;
                             addLog(`💬🤖 ${botName} giải thích CNV: "${reasoningLine}"`);
+                            const reasonTtsOn = Boolean(stReason.ttsSettings?.enabled);
                             const spReasonId = speakContestantAnswer(
                               stReason,
                               bot.seatId,
@@ -1392,13 +1508,14 @@ export function useOlympiaSandboxBots(opts: {
                               false
                             );
 
-                            // 5. Wait for Contestant explanation -> MC builds suspense (longer on early rows!) -> Judge!
+                            // 5. Strictly wait for Contestant explanation to finish -> MC builds suspense -> Judge AFTER MC finishes!
                             if (shouldAutoGradeBell) {
                               waitForContestantSpeechDone(
                                 spReasonId,
                                 () => {
                                   const stSuspense = liveStateRef.current;
                                   if (!stSuspense || !stSuspense.vcnv || stSuspense.vcnv.phase === "done" || stSuspense.vcnv.solvedBy != null) return;
+                                  const suspenseTtsOn = Boolean(stSuspense.ttsSettings?.enabled);
                                   const suspenseLine = isActuallyEarly
                                     ? `Một pha bấm chuông cực kỳ táo bạo ngay từ những dữ kiện đầu tiên! Liệu ${bellPlan.spokenKeyword} có mang về điểm số tối đa cho bạn ${botName} hay không?`
                                     : `Một lập luận rất rõ ràng! Hãy cùng xem ${bellPlan.spokenKeyword} có phải là Chướng ngại vật của chương trình không!`;
@@ -1416,30 +1533,30 @@ export function useOlympiaSandboxBots(opts: {
                                       );
                                     },
                                     isActuallyEarly ? 1450 : 900,
-                                    Boolean(stSuspense.ttsSettings?.enabled),
-                                    6500,
-                                    450
+                                    suspenseTtsOn,
+                                    suspenseTtsOn ? Math.max(16500, suspenseLine.length * 105 + 5500) : 1500,
+                                    650
                                   );
                                 },
                                 350,
-                                7500
+                                reasonTtsOn ? Math.max(15500, reasoningLine.length * 105 + 5500) : 1500
                               );
                             }
                           },
                           350,
-                          Boolean(stFollow.ttsSettings?.enabled),
-                          9000,
-                          450
+                          followTtsOn,
+                          followTtsOn ? Math.max(15000, followUpQuestion.length * 105 + 5000) : 1800,
+                          600
                         );
                       },
                       320,
-                      5500
+                      ansTtsOn ? Math.max(10500, answerLine.length * 105 + 4500) : 1400
                     );
                   },
                   350,
-                  Boolean(latestSt.ttsSettings?.enabled),
-                  8500,
-                  400
+                  latestTtsOn,
+                  latestTtsOn ? Math.max(12000, mcAskLine.length * 105 + 4500) : 1400,
+                  550
                 );
               }, bellPlan.delayMs);
               }
@@ -2048,6 +2165,7 @@ export function useOlympiaSandboxBots(opts: {
                     timestamp: Date.now(),
                   });
                   if (autoJudgeRef.current) {
+                    const stealTtsOn = Boolean(latestState.ttsSettings?.enabled);
                     waitForContestantSpeechDone(
                       spId,
                       () => {
@@ -2056,7 +2174,7 @@ export function useOlympiaSandboxBots(opts: {
                         sendOlympiaAction(isCorrect ? "vd:correctSteal" : "vd:wrongSteal");
                       },
                       350,
-                      4800
+                      stealTtsOn ? Math.max(8500, spoken.length * 95 + 4200) : 1400
                     );
                   }
                 },
@@ -2201,6 +2319,7 @@ export function useOlympiaSandboxBots(opts: {
                     timestamp: Date.now(),
                   });
                   if (autoJudgeRef.current) {
+                    const chpTtsOn = Boolean(liveStateRef.current?.ttsSettings?.enabled);
                     waitForContestantSpeechDone(
                       spId,
                       () => {
@@ -2209,7 +2328,7 @@ export function useOlympiaSandboxBots(opts: {
                         sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
                       },
                       350,
-                      4800
+                      chpTtsOn ? Math.max(8500, spoken.length * 95 + 4200) : 1400
                     );
                   }
                 },
@@ -2237,6 +2356,7 @@ export function useOlympiaSandboxBots(opts: {
   // Reset when room changes or master toggle turns off
   useEffect(() => {
     executedKeysRef.current.clear();
+    ttExpOrderRef.current.clear();
     clearScheduledTimers();
     if (!botsMasterEnabled) {
       setLatestBotSpeech(null);

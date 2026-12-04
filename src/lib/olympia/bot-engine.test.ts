@@ -111,6 +111,52 @@ test("Distractor generator avoids off-topic poets (Tố Hữu) on management que
     });
     assert.ok(!forbidden.has(normalizeAnswer(wrongVcnv)), `Joke distractor in VCNV: ${wrongVcnv}`);
   }
+
+  // Open-ended Ve Dich conceptual Q must NEVER leak unrelated VCNV pool words ('KIỂM SOÁT') or generic geography ('Sông Hồng')
+  const vcnvCrossPool = [
+    { text: "KIỂM SOÁT", domain: "hieu_biet_chung" as const },
+    { text: "BÓNG ĐÁ", domain: "hieu_biet_chung" as const },
+    { text: "Sông Hồng", domain: "sinh_dia" as const },
+  ];
+  for (let i = 0; i < 8; i++) {
+    const vdWrong = generatePlausibleWrongAnswer({
+      correctAnswer: "Kết quả xấu nhất lớn nhất",
+      domain: "hieu_biet_chung",
+      mode: "oral",
+      questionText:
+        "Trong điều kiện bất định, tiêu chuẩn ra quyết định bi quan (Maximin) của Wald yêu cầu nhà quản lý lựa chọn phương án có đặc điểm như thế nào?",
+      pool: vcnvCrossPool,
+      allowSkip: false,
+      rng: () => (i * 0.12) % 0.99,
+    });
+    assert.ok(
+      !/kiểm soát|bóng đá|sông hồng|truyện kiều|tố hữu/i.test(vdWrong),
+      `Unrelated distractor leaked into Ve Dich Q: ${vdWrong}`
+    );
+  }
+
+  // Steal buzz wrong answer receives questionText & matches sub-entity (river Q -> river distractor only)
+  const stealBot = { ...createBotProfile(0, "tuan", true, "toc_do"), knowledge: 40 };
+  const stealMental = evaluateBotMentalState(stealBot, createInitialMentalState(), {
+    round: "veDich",
+    isStealAttempt: true,
+    seatScore: 100,
+    leaderScore: 120,
+  });
+  const riverBuzz = planBotBuzzDecision({
+    profile: stealBot,
+    mentalEval: stealMental,
+    correctAnswer: "Sông Cửu Long",
+    questionText: "Dòng sông nào có tên gọi bắt nguồn từ chín nhánh đổ ra biển ở miền Tây Nam Bộ?",
+    domain: "sinh_dia",
+    maxWindowMs: 4500,
+    isSteal: true,
+    rng: () => 0.99,
+  });
+  assert.ok(
+    /sông|chưa nhớ|quên mất/i.test(riverBuzz.spokenAnswer),
+    `Expected river or graceful uncertainty, got: ${riverBuzz.spokenAnswer}`
+  );
 });
 
 test("Stage psychology: streaks boost hype, NSHV/CHP pressure hurts low-composure more than CKN", () => {

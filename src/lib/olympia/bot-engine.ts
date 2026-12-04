@@ -856,7 +856,7 @@ export function formatNaturalSpokenAnswer(opts: {
 }): string {
   const rng = opts.rng ?? Math.random;
   const clean = String(opts.rawAnswer ?? "").trim();
-  if (/nhường các bạn/i.test(clean)) {
+  if (/nhường các bạn|chưa nhớ|quên mất/i.test(clean)) {
     return clean;
   }
   if (!clean || /^em xin bỏ qua/i.test(clean) || /^bỏ qua/i.test(clean)) {
@@ -925,27 +925,90 @@ const MANAGEMENT_PERSON_DISTRACTORS = [
   "Michael Porter",
   "Elton Mayo",
   "Douglas McGregor",
+  "Frederick Taylor",
+  "Henry Mintzberg",
+];
+
+const LITERATURE_PERSON_DISTRACTORS = [
+  "Nguyễn Du",
+  "Nam Cao",
+  "Xuân Diệu",
+  "Huy Cận",
+  "Ngô Tất Tố",
+  "Vũ Trọng Phụng",
+  "Kim Lân",
+  "Nguyễn Tuân",
+];
+
+const HISTORY_PERSON_DISTRACTORS = [
+  "Trần Hưng Đạo",
+  "Lý Thường Kiệt",
+  "Quang Trung",
+  "Lê Lợi",
+  "Ngô Quyền",
+  "Lý Thái Tổ",
+  "Đinh Bộ Lĩnh",
+  "Nguyễn Trãi",
+];
+
+const MATH_CS_PERSON_DISTRACTORS = [
+  "Pythagore",
+  "Euler",
+  "Gauss",
+  "Euclid",
+  "Descartes",
+  "Alan Turing",
+  "Lê Văn Thiêm",
+];
+
+const PHYSICS_CHEM_PERSON_DISTRACTORS = [
+  "Isaac Newton",
+  "Albert Einstein",
+  "Marie Curie",
+  "Dmitri Mendeleev",
+  "Galileo Galilei",
+  "Michael Faraday",
+  "Blaise Pascal",
+];
+
+const BIO_MED_PERSON_DISTRACTORS = [
+  "Charles Darwin",
+  "Gregor Mendel",
+  "Louis Pasteur",
+  "Alexandre Yersin",
+  "Hippocrates",
+];
+
+const ART_MUSIC_PERSON_DISTRACTORS = [
+  "Wolfgang Mozart",
+  "Ludwig van Beethoven",
+  "Pablo Picasso",
+  "Leonardo da Vinci",
+  "Văn Cao",
+  "Trịnh Công Sơn",
 ];
 
 const GENERAL_PERSON_DISTRACTORS = [
-  "Albert Einstein",
-  "Isaac Newton",
-  "Marie Curie",
-  "Charles Darwin",
-  "Galileo Galilei",
+  ...PHYSICS_CHEM_PERSON_DISTRACTORS.slice(0, 4),
+  ...BIO_MED_PERSON_DISTRACTORS.slice(0, 2),
   "Aristotle",
   "Thomas Edison",
-  "Leonardo da Vinci",
 ];
 
-const PERSON_DISTRACTORS_BY_DOMAIN: Partial<Record<BotSubjectDomain, string[]>> = {
-  toan_tin: ["Pythagore", "Euler", "Gauss", "Descartes", "Alan Turing", "Lê Văn Thiêm"],
-  ly_hoa: ["Isaac Newton", "Albert Einstein", "Marie Curie", "Mendeleev", "Galileo", "Faraday"],
-  sinh_dia: ["Charles Darwin", "Gregor Mendel", "Louis Pasteur", "Hippocrates"],
-  van_su: ["Nguyễn Du", "Trần Hưng Đạo", "Lý Thái Tổ", "Nguyễn Trãi", "Nam Cao", "Xuân Diệu", "Quang Trung", "Lê Lợi"],
-  anh_nghe_thuat: ["Mozart", "Beethoven", "Picasso", "Leonardo da Vinci", "Văn Cao", "Trịnh Công Sơn"],
-  hieu_biet_chung: GENERAL_PERSON_DISTRACTORS,
-};
+const SEMANTIC_OPPOSITE_PAIRS: Array<[string, string]> = [
+  ["có", "Không"],
+  ["đúng", "Sai"],
+  ["tăng", "Giảm"],
+  ["tăng lên", "Giảm đi"],
+  ["lớn hơn", "Nhỏ hơn"],
+  ["cực đại", "Cực tiểu"],
+  ["tối đa", "Tối thiểu"],
+  ["bi quan", "Lạc quan"],
+  ["nội sinh", "Ngoại sinh"],
+  ["chủ quan", "Khách quan"],
+  ["đồng biến", "Nghịch biến"],
+  ["thuận chiều", "Ngược chiều"],
+];
 
 export function generatePlausibleWrongAnswer(opts: {
   correctAnswer: string;
@@ -965,83 +1028,184 @@ export function generatePlausibleWrongAnswer(opts: {
         ? "Thôi câu này em nhường các bạn ạ!"
         : "Câu này em xin nhường các bạn còn lại ạ!"
       : "Em xin bỏ qua câu này ạ!";
+  const hesitantBlankOral = () =>
+    rng() < 0.5
+      ? "Dạ... em chưa nhớ chính xác đáp án câu này ạ!"
+      : "Câu này em quên mất đáp án chính xác rồi ạ!";
+
+  const pickNonMatching = (candidates: string[]): string | null => {
+    const filtered = candidates.filter((c) => normalizeAnswer(c) !== correctNorm);
+    if (filtered.length === 0) return null;
+    if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.06 : 0.25)) {
+      return skipPhrase();
+    }
+    return filtered[Math.floor(rng() * filtered.length)];
+  };
+
   const correct = String(opts.correctAnswer ?? "").trim();
   const correctNorm = normalizeAnswer(correct);
   const qNorm = stripAccentsLower(opts.questionText ?? "");
   const isManagementOrEconQ =
-    /\b(quan ly|quan tri|lanh dao|nha quan tri|nha quan ly|marketing|kinh te|kinh doanh|doanh nghiep|thuyet|thi truong|tai chinh|khach hang|nhan su|ke toan|to chuc|kiem soat|hoach dinh)\b/.test(
+    /\b(quan ly|quan tri|lanh dao|nha quan tri|nha quan ly|marketing|kinh te|kinh doanh|doanh nghiep|thuyet|thi truong|tai chinh|khach hang|nhan su|ke toan|to chuc|kiem soat|hoach dinh|quyet dinh|wald|maximin|maximax)\b/.test(
       qNorm
     );
 
-  // 0b. Semantic Answer-Shape Matching so Bot never gives absurd off-type answers
+  // 0a. Semantic Opposites for binary / directional answers
+  if (opts.mode !== "vcnv") {
+    for (const [a, b] of SEMANTIC_OPPOSITE_PAIRS) {
+      const aNorm = normalizeAnswer(a);
+      const bNorm = normalizeAnswer(b);
+      if (correctNorm === aNorm) return b;
+      if (correctNorm === bNorm) return a.charAt(0).toUpperCase() + a.slice(1);
+    }
+  }
+
+  // 0b. Strict Semantic Entity & Shape Matching so Bot NEVER answers off-topic nouns
   if (opts.mode !== "vcnv" && qNorm) {
     if (/\bphong cach\b/.test(qNorm) && /\b(lanh dao|quan ly|quan tri|nhan vien)\b/.test(qNorm)) {
-      const styleCandidates = LEADERSHIP_STYLE_DISTRACTORS.filter(
-        (s) => normalizeAnswer(s) !== correctNorm
-      );
-      if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.06 : 0.25)) {
-        return skipPhrase();
-      }
-      if (styleCandidates.length > 0) {
-        return styleCandidates[Math.floor(rng() * styleCandidates.length)];
-      }
+      const picked = pickNonMatching(LEADERSHIP_STYLE_DISTRACTORS);
+      if (picked) return picked;
     }
 
-    // Abstract concept / model / principle / method / strategy questions -> avoid random concrete nouns/poems
+    if (isManagementOrEconQ && /\bky nang\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Kỹ năng kỹ thuật", "Kỹ năng nhân sự", "Kỹ năng tư duy"]);
+      if (picked) return picked;
+    }
+
+    if (isManagementOrEconQ && /\bchuc nang\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Hoạch định", "Tổ chức", "Lãnh đạo", "Kiểm soát"]);
+      if (picked) return picked;
+    }
+
+    if (/\btieu chuan ra quyet dinh\b|\bra quyet dinh\b/.test(qNorm) && /\b(wald|laplace|hurwicz|maximin|maximax|minimax)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Maximax", "Maximin", "Minimax", "Hurwicz", "Laplace"]);
+      if (picked) return picked;
+    }
+
+    // Sub-typed Person questions (Literature != History != Management != Physics)
     if (
-      opts.mode === "oral" &&
-      /\b(mo hinh|phuong phap|nguyen tac|chuc nang|chien luoc|hoc thuyet|khai niem|quy trinh|co cau|ky nang|phong cach|yeu to|nhom nhu cau|quan diem)\b/.test(
+      /\b(ai la|la ai|tac gia|nha van|nha tho|nha khoa hoc|nha toan hoc|nha vat ly|nha hoa hoc|nha sinh hoc|nha quan tri|nha quan ly|nha kinh te|nhac si|hoa si|danh tuong|vi vua|nhan vat nao)\b/.test(
         qNorm
       )
     ) {
-      if (allowSkip && (!opts.veDichOwnerMode || rng() < 0.08)) {
-        return skipPhrase();
+      let personList = GENERAL_PERSON_DISTRACTORS;
+      if (isManagementOrEconQ || /\b(nha quan tri|nha quan ly|nha kinh te)\b/.test(qNorm)) {
+        personList = MANAGEMENT_PERSON_DISTRACTORS;
+      } else if (/\b(nha van|nha tho|tac pham|bai tho|truyen ngan|tieu thuyet|van hoc)\b/.test(qNorm)) {
+        personList = LITERATURE_PERSON_DISTRACTORS;
+      } else if (/\b(vi vua|danh tuong|hoang de|trieu dai|khoi nghia|chien thang|lich su)\b/.test(qNorm)) {
+        personList = HISTORY_PERSON_DISTRACTORS;
+      } else if (/\b(nha toan hoc|toan hoc|tin hoc|thuat toan)\b/.test(qNorm) || opts.domain === "toan_tin") {
+        personList = MATH_CS_PERSON_DISTRACTORS;
+      } else if (/\b(nha vat ly|nha hoa hoc|vat ly|hoa hoc|dinh luat)\b/.test(qNorm) || opts.domain === "ly_hoa") {
+        personList = PHYSICS_CHEM_PERSON_DISTRACTORS;
+      } else if (/\b(nha sinh hoc|y hoc|bac hoc|sinh hoc)\b/.test(qNorm) || opts.domain === "sinh_dia") {
+        personList = BIO_MED_PERSON_DISTRACTORS;
+      } else if (/\b(nhac si|hoa si|am nhac|hoi hoa)\b/.test(qNorm) || opts.domain === "anh_nghe_thuat") {
+        personList = ART_MUSIC_PERSON_DISTRACTORS;
+      } else if (opts.domain === "van_su") {
+        personList = HISTORY_PERSON_DISTRACTORS;
+      }
+      const picked = pickNonMatching(personList);
+      if (picked) return picked;
+    }
+
+    // Strictly sub-typed Geography queries
+    if (/\b(dong song|song nao|con song)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Sông Hồng", "Sông Mê Kông", "Sông Đà", "Sông Mã", "Sông Hương", "Sông Nile", "Sông Amazon"]);
+      if (picked) return picked;
+    }
+    if (/\b(bien nao|dai duong nao)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Thái Bình Dương", "Đại Tây Dương", "Ấn Độ Dương", "Biển Đông", "Địa Trung Hải"]);
+      if (picked) return picked;
+    }
+    if (/\b(dinh nui|day nui|ngon nui)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Phan-xi-păng", "Trường Sơn", "Hoàng Liên Sơn", "Everest", "Ba Vì", "Ngọc Linh"]);
+      if (picked) return picked;
+    }
+    if (/\b(thu do nao|thu do cua)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Hà Nội", "Tokyo", "Paris", "London", "Washington D.C.", "Seoul", "Bangkok", "Bắc Kinh"]);
+      if (picked) return picked;
+    }
+    if (/\b(quoc gia nao|nuoc nao|dat nuoc nao)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Việt Nam", "Nhật Bản", "Pháp", "Đức", "Hoa Kỳ", "Trung Quốc", "Hàn Quốc", "Thái Lan", "Ấn Độ"]);
+      if (picked) return picked;
+    }
+    if (/\b(tinh nao|thanh pho nao)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Hà Nội", "Đà Nẵng", "Huế", "Cần Thơ", "Hải Phòng", "Nghệ An", "Quảng Ninh", "Khánh Hòa"]);
+      if (picked) return picked;
+    }
+    if (/\bchau luc nao\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Châu Á", "Châu Âu", "Châu Phi", "Châu Mỹ", "Châu Đại Dương"]);
+      if (picked) return picked;
+    }
+
+    // Strictly sub-typed Science & History entity queries
+    if (/\b(nguyen to nao|nguyen to hoa hoc|chat khi nao|khi nao|kim loai nao)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Oxy", "Hydro", "Nitơ", "Cacbon", "Sắt", "Đồng", "Nhôm", "Natri", "Clo"]);
+      if (picked) return picked;
+    }
+    if (/\b(don vi nao|don vi do)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Newton", "Joule", "Watt", "Volt", "Ampere", "Ohm", "Pascal", "Hertz"]);
+      if (picked) return picked;
+    }
+    if (/\bhanh tinh nao\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Sao Thủy", "Sao Kim", "Trái Đất", "Sao Hỏa", "Sao Mộc", "Sao Thổ"]);
+      if (picked) return picked;
+    }
+    if (/\bbao quan nao\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Ti thể", "Lục lạp", "Ribosome", "Nhân tế bào", "Bộ máy Golgi"]);
+      if (picked) return picked;
+    }
+    if (!isManagementOrEconQ && /\btrieu dai\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Nhà Lý", "Nhà Trần", "Nhà Lê sơ", "Nhà Nguyễn", "Nhà Đinh", "Nhà Tiền Lê"]);
+      if (picked) return picked;
+    }
+  }
+
+  // 1. Fractions, Dates, Centuries, Numeric / Year answers (e.g. "1/2", "19/5", "Thế kỷ 19", "1975", "15%")
+  if (opts.mode !== "vcnv") {
+    const centuryMatch = /^th[ếê]\s*k[ỷỉ]\s*(\d+)$/i.exec(correct);
+    if (centuryMatch) {
+      const c = Number(centuryMatch[1]);
+      if (Number.isFinite(c) && c >= 2 && c <= 25) {
+        const delta = rng() < 0.5 ? -1 : 1;
+        return `Thế kỷ ${Math.max(1, c + delta)}`;
       }
     }
 
-    // Person questions ("ai là...", "tác giả nào...", "nhà quản trị/kinh tế/khoa học nào...") -> context-matched person only!
-    if (
-      /\b(ai la|la ai|tac gia nao|nha van nao|nha tho nao|nha khoa hoc nao|nha toan hoc nao|nha quan tri|nha quan ly|nha kinh te|nhac si nao|hoa si nao|danh tuong nao|vi vua nao|nhan vat nao)\b/.test(
-        qNorm
-      )
-    ) {
-      const personList = isManagementOrEconQ
-        ? MANAGEMENT_PERSON_DISTRACTORS
-        : opts.domain === "van_su"
-        ? PERSON_DISTRACTORS_BY_DOMAIN.van_su ?? GENERAL_PERSON_DISTRACTORS
-        : PERSON_DISTRACTORS_BY_DOMAIN[opts.domain] ?? GENERAL_PERSON_DISTRACTORS;
-      const people = personList.filter((p) => normalizeAnswer(p) !== correctNorm);
-      if (people.length > 0) {
-        if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.05 : 0.2)) {
-          return skipPhrase();
+    const fracMatch = /^(-?\d+)\s*\/\s*(\d+)$/.exec(correct);
+    if (fracMatch) {
+      const n = Number(fracMatch[1]);
+      const d = Number(fracMatch[2]);
+      if (Number.isFinite(n) && Number.isFinite(d) && d > 0) {
+        const cand = rng() < 0.5 ? `${n}/${d + 1}` : `${n + 1}/${d}`;
+        if (normalizeAnswer(cand) !== correctNorm) return cand;
+      }
+    }
+
+    const numMatch = /^(-?\d+(?:[.,]\d+)?)(.*)$/.exec(correct);
+    if (numMatch) {
+      const rawNum = numMatch[1].replace(",", ".");
+      const unit = numMatch[2] || "";
+      const val = Number(rawNum);
+      if (Number.isFinite(val)) {
+        const isYear = Number.isInteger(val) && val >= 1000 && val <= 2100;
+        const deltas = isYear ? [-1, 1, -2, 2, -5, 5, -10] : [-1, 1, -2, 2, -3, 3, 5, -5];
+        const delta = deltas[Math.floor(rng() * deltas.length)];
+        const wrongVal = Number.isInteger(val)
+          ? String(val + delta)
+          : (val + delta * 0.5).toFixed(rawNum.split(".")[1]?.length ?? 1);
+        const candidate = `${wrongVal}${unit}`.trim();
+        if (normalizeAnswer(candidate) !== correctNorm) {
+          return candidate;
         }
-        return people[Math.floor(rng() * people.length)];
       }
     }
   }
 
-  // 1. Numeric / Year answers (e.g. "1975", "42", "3.14", "180 độ")
-  const numMatch = /^(-?\d+(?:[.,]\d+)?)(.*)$/.exec(correct);
-  if (numMatch && opts.mode !== "vcnv") {
-    const rawNum = numMatch[1].replace(",", ".");
-    const unit = numMatch[2] || "";
-    const val = Number(rawNum);
-    if (Number.isFinite(val)) {
-      const isYear = Number.isInteger(val) && val >= 1000 && val <= 2100;
-      const deltas = isYear ? [-1, 1, -2, 2, -5, 5, -10] : [-1, 1, -2, 2, -3, 3, 5, -5];
-      const delta = deltas[Math.floor(rng() * deltas.length)];
-      const wrongVal = Number.isInteger(val)
-        ? String(val + delta)
-        : (val + delta * 0.5).toFixed(rawNum.split(".")[1]?.length ?? 1);
-      const candidate = `${wrongVal}${unit}`.trim();
-      if (normalizeAnswer(candidate) !== correctNorm) {
-        return candidate;
-      }
-    }
-  }
-
-  // 2. Sequence / Ordering answers in Tăng Tốc (e.g. "A-B-C-D", "BDAC", "1-3-2-4")
-  if (opts.mode === "tangToc") {
+  // 2. Sequence / Ordering answers (e.g. "A-B-C-D", "BDAC", "1-3-2-4")
+  if (opts.mode === "tangToc" || opts.mode === "oral") {
     const cleanSeq = correct.replace(/[\s,-]+/g, "").toUpperCase();
     if (/^[A-F1-6]{3,6}$/.test(cleanSeq)) {
       const chars = cleanSeq.split("");
@@ -1055,8 +1219,7 @@ export function generatePlausibleWrongAnswer(opts: {
     }
   }
 
-  // 3. VCNV: ONLY pick contextually relevant words (same-puzzle pool or topic-matched list).
-  // Never dump unrelated generic words like "BÓNG ĐÁ" for a management question — leave blank ("") or rare candid note instead!
+  // 3. VCNV: ONLY pick contextually relevant words from the SAME VCNV puzzle rows or topic-matched list.
   if (opts.mode === "vcnv") {
     const targetLen = cleanVcnvWord(correct).length;
     const isManagementQ = /\b(quan ly|quan tri|lanh dao|doanh nghiep|chuc nang|co cau|bo may|phan cong|phan quyen|nhan su|muc tieu|dong luc|kiem soat|hoach dinh|kinh te|thi truong|khach hang)\b/.test(
@@ -1078,32 +1241,16 @@ export function generatePlausibleWrongAnswer(opts: {
     if (nearLen.length > 0) {
       return nearLen[Math.floor(rng() * nearLen.length)].toUpperCase();
     }
-    // No context-matched distractor exists: leave blank cleanly instead of unfunny filler
     return "";
   }
 
-  // 4. Context-matched distractor: NEVER dump unrelated generic words ("Bóng đá", "Tố Hữu") onto business/specialized Qs!
-  const matchedPool = (opts.pool ?? [])
-    .filter((p) => p.domain === opts.domain && normalizeAnswer(p.text) !== correctNorm)
-    .map((p) => p.text);
-  const fallbackList =
-    isManagementOrEconQ
-      ? MANAGEMENT_VCNV_DISTRACTORS.map((s) => s.charAt(0) + s.slice(1).toLowerCase())
-      : opts.domain !== "hieu_biet_chung"
-      ? FALLBACK_DOMAIN_DISTRACTORS[opts.domain]
-      : [];
-  const domainPool = [...matchedPool, ...fallbackList].filter(
-    (w) => normalizeAnswer(w) !== correctNorm
-  );
-
-  if (domainPool.length > 0) {
-    if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.06 : 0.45)) {
-      return skipPhrase();
-    }
-    return domainPool[Math.floor(rng() * domainPool.length)];
+  // 4. Open-ended / unmatched questions:
+  // NEVER inject random words from other rounds (`opts.pool`) or arbitrary `FALLBACK_DOMAIN_DISTRACTORS`!
+  // For oral questions, either skip cleanly or politely admit forgetting; for Tăng Tốc, submit nothing ("").
+  if (opts.mode === "oral") {
+    return allowSkip ? skipPhrase() : hesitantBlankOral();
   }
-
-  return opts.mode === "oral" ? (allowSkip ? skipPhrase() : "Không nhớ rõ") : "";
+  return "";
 }
 
 export interface TypedAnswerPlan {
@@ -1590,6 +1737,7 @@ export function planBotBuzzDecision(opts: {
         correctAnswer: opts.correctAnswer,
         domain: opts.domain,
         mode: "oral",
+        questionText: opts.questionText,
         pool: opts.pool,
         allowSkip: false,
         rng,
@@ -1794,14 +1942,25 @@ export function planBotCnvBell(opts: {
 
   const willBeCorrect = rng() < clamp(solveProb + 0.14, 0.25, 0.97);
   const delayMs = Math.round(clamp((1800 + rng() * 3200) * opts.mentalEval.delayMultiplier, 1200, 7200));
-  const spokenKeyword = willBeCorrect
-    ? opts.keyword.toUpperCase()
-    : generatePlausibleWrongAnswer({
+  const rowContextText = (opts.openedRowTexts || []).join(" ");
+  const vcnvDomain = classifyQuestionDomain(undefined, rowContextText || opts.keyword);
+  const vcnvPool = (opts.openedRowTexts || [])
+    .filter((w) => w.trim().length >= 2)
+    .map((text) => ({ text, domain: vcnvDomain }));
+  const wrongCnvKeyword = !willBeCorrect
+    ? generatePlausibleWrongAnswer({
         correctAnswer: opts.keyword,
-        domain: "hieu_biet_chung",
+        domain: vcnvDomain,
         mode: "vcnv",
+        questionText: rowContextText,
+        pool: vcnvPool,
         rng,
-      }) || opts.keyword.toUpperCase();
+      })
+    : "";
+  if (!willBeCorrect && !wrongCnvKeyword) {
+    return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
+  }
+  const spokenKeyword = willBeCorrect ? opts.keyword.toUpperCase() : wrongCnvKeyword;
 
   return { shouldRing: true, delayMs, willBeCorrect, spokenKeyword };
 }

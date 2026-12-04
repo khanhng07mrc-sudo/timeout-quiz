@@ -1,6 +1,8 @@
-import type { OlympiaQuestionSet, QA } from "./types";
+﻿import type { OlympiaQuestionSet, QA } from "./types";
 import { autoTagOlympiaSet } from "./ai-classifier";
 import { MRC_EXTRA_KD } from "./preset-extra-questions";
+import { buildTangTocV2Decks } from "./tangtoc-bank-v2";
+const TT_V2_MRC = buildTangTocV2Decks("mrc_ftu");
 
 function withExtraKhoiDong(
   set: OlympiaQuestionSet,
@@ -142,63 +144,7 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
       a: "NHU CẦU"
     }
   },
-  tangToc: [
-    {
-      type: "image",
-      category: "iq",
-      duration: 20,
-      media: "/olympia/presets/mrc_ftu/tt_q1.png",
-      answerImage: "/olympia/presets/mrc_ftu/tt_q1_ans.png",
-      q: "Quan sát bảng số liệu hiệu suất chuyển đổi của bốn khu vực khảo sát và hãy cho biết giá trị còn thiếu ở dấu '?' là bao nhiêu?",
-      answer: "22.5",
-      acceptedAnswers: ["22.5", "22,5"],
-      explanation: "Quy luật: Điểm hiệu suất = (Mua hàng / Tiếp cận) × 50. Với Khu vực D: (180 / 400) × 50 = 22.5."
-    },
-    {
-      type: "image",
-      category: "arrange",
-      duration: 30,
-      media: "/olympia/presets/mrc_ftu/tt_q2.png",
-      answerImage: "/olympia/presets/mrc_ftu/tt_q2_ans.png",
-      q: "Hãy sắp xếp sáu bước của quy trình Nghiên cứu thị trường chuẩn theo đúng thứ tự bằng cách nhập dãy sáu chữ số từ 1 đến 6?",
-      answer: "241653",
-      acceptedAnswers: ["241653", "2-4-1-6-5-3", "2 4 1 6 5 3"],
-      explanation: "Thứ tự đúng: (2) Xác định vấn đề -> (4) Thiết kế bảng hỏi/mẫu -> (1) Thu thập dữ liệu -> (6) Làm sạch & mã hóa -> (5) Phân tích dữ liệu -> (3) Báo cáo & đề xuất."
-    },
-    {
-      type: "image",
-      category: "data",
-      duration: 30,
-      media: "/olympia/presets/mrc_ftu/tt_q3.png",
-      answerImage: "/olympia/presets/mrc_ftu/tt_q3_ans.png",
-      q: "Dựa vào bốn dữ kiện suy luận trên màn hình, hãy cho biết tên của học giả kinh điển ngành Marketing này là ai?",
-      answer: "PHILIP KOTLER",
-      acceptedAnswers: ["PHILIP KOTLER", "KOTLER"],
-      explanation: "Philip Kotler (sinh năm 1931) là tác giả cuốn 'Marketing Management' và được mệnh danh là Cha đẻ của Marketing hiện đại."
-    },
-    {
-      type: "video",
-      category: "data",
-      duration: 40,
-      media: "/olympia/presets/mrc_ftu/tt_q4_40s.mp4",
-      q: "Xem video dữ kiện mở dần trong 40 giây và hãy cho biết đây là phương pháp nghiên cứu thị trường nào?",
-      answer: "FOCUS GROUP",
-      acceptedAnswers: ["FOCUS GROUP", "THAO LUAN NHOM TAP TRUNG", "THAO LUAN NHOM"],
-      explanation: "Focus Group (Thảo luận nhóm tập trung) gồm 6-10 người tham gia dưới sự dẫn dắt của Moderator."
-    }
-  ],
-  tangTocBackup: [
-    {
-      type: "video",
-      category: "data",
-      duration: 30,
-      media: "/olympia/presets/mrc_ftu/tt_q4_30s.mp4",
-      q: "Xem video dữ kiện mở dần (bản 30s) và cho biết đây là phương pháp nghiên cứu thị trường nào?",
-      answer: "FOCUS GROUP",
-      acceptedAnswers: ["FOCUS GROUP", "THAO LUAN NHOM TAP TRUNG", "THAO LUAN NHOM"],
-      explanation: "Bản 30s cho luật O13–O21: Focus Group (Thảo luận nhóm tập trung)."
-    }
-  ],
+  ...TT_V2_MRC,
   veDich: {
     "10": [
       { subject: "Nghiên cứu TT", vdZone: "KHXH", q: "Trong nghiên cứu thị trường, cụm từ tiếng Anh 'Desk Research' dùng để chỉ hoạt động tìm kiếm và tổng hợp dữ liệu theo hình thức nào?", a: "Nghiên cứu tại bàn" },

@@ -1219,6 +1219,7 @@ function QuestionBoxContent({
                   url={q.media}
                   timer={tt.timer}
                   serverNow={serverNow}
+                  clueLimitSec={q.videoClueEndSec ?? Math.round((tt.timer?.totalMs ?? 30000) / 1000)}
                   className={`${isSandbox ? "max-h-16" : "max-h-24 sm:max-h-36"} rounded-xl mx-auto`}
                 />
               ) : (
@@ -1903,11 +1904,13 @@ function SyncedTangTocVideo({
   url,
   timer,
   serverNow,
+  clueLimitSec,
   className = "",
 }: {
   url: string;
   timer?: { startedAt: number | null; remainingMs: number; totalMs: number } | null;
   serverNow: () => number;
+  clueLimitSec?: number;
   className?: string;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -1915,10 +1918,12 @@ function SyncedTangTocVideo({
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
+    const capSec = (sec: number) =>
+      clueLimitSec && clueLimitSec > 0 ? Math.min(sec, Math.max(0, clueLimitSec - 0.08)) : sec;
     if (!timer || timer.startedAt == null) {
       v.pause();
       if (timer && timer.remainingMs < timer.totalMs) {
-        const pausedElapsed = Math.max(0, (timer.totalMs - timer.remainingMs) / 1000);
+        const pausedElapsed = capSec(Math.max(0, (timer.totalMs - timer.remainingMs) / 1000));
         if (Math.abs(v.currentTime - pausedElapsed) > 0.25) {
           v.currentTime = pausedElapsed;
         }
@@ -1929,7 +1934,15 @@ function SyncedTangTocVideo({
     }
 
     const syncPlayback = () => {
-      const elapsedSec = Math.max(0, (timer.totalMs - timer.remainingMs + Math.max(0, serverNow() - timer.startedAt!)) / 1000);
+      const rawElapsed = Math.max(0, (timer.totalMs - timer.remainingMs + Math.max(0, serverNow() - timer.startedAt!)) / 1000);
+      const elapsedSec = capSec(rawElapsed);
+      if (clueLimitSec && clueLimitSec > 0 && rawElapsed >= clueLimitSec - 0.08) {
+        if (Math.abs(v.currentTime - elapsedSec) > 0.2) {
+          try { v.currentTime = elapsedSec; } catch {}
+        }
+        if (!v.paused) v.pause();
+        return;
+      }
       if (Math.abs(v.currentTime - elapsedSec) > 0.35) {
         try {
           v.currentTime = elapsedSec;
@@ -1945,7 +1958,7 @@ function SyncedTangTocVideo({
     syncPlayback();
     const id = setInterval(syncPlayback, 250);
     return () => clearInterval(id);
-  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, serverNow, url]);
+  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, serverNow, url, clueLimitSec]);
 
   return (
     <video

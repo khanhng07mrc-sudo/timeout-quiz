@@ -1908,14 +1908,14 @@ export function ClassicUnifiedLowerThird({
                       : "bg-[#181c24]/90 border border-amber-500/40 text-slate-100 shadow-inner"
                   }`}
                 >
-                  <span className={`font-black truncate text-base sm:text-lg md:text-xl lg:text-2xl tracking-tight ${round === "veDich" && isTurn ? "mx-auto" : ""}`}>
+                  <span className={`font-black truncate text-base sm:text-lg md:text-xl lg:text-2xl tracking-tight ${(round === "veDich" && isTurn) || round === "cauHoiPhu" ? "mx-auto" : ""}`}>
                     {round === "veDich"
                       ? isTurn
                         ? (seat.name || `TS ${seat.id + 1}`)
                         : `${seat.name || `TS ${seat.id + 1}`} (${seat.score})`
                       : (seat.name || `TS ${seat.id + 1}`)}
                   </span>
-                  {round !== "veDich" && (
+                  {round !== "veDich" && round !== "cauHoiPhu" && (
                     <span
                       className={`font-black shrink-0 text-base sm:text-lg md:text-xl font-mono ${
                         isBuzzed
@@ -3216,6 +3216,171 @@ export function VcnvAnswerRevealGraphic({
   );
 }
 
+function TangTocMediaStage({
+  tt,
+  q,
+  isVideo,
+  isTiming,
+  isV3Arrow,
+  serverNow,
+}: {
+  tt: NonNullable<OlympiaState["tangToc"]>;
+  q: NonNullable<OlympiaState["tangToc"]>["questions"][number] | undefined;
+  isVideo: boolean;
+  isTiming: boolean;
+  isV3Arrow: boolean;
+  serverNow: () => number;
+}) {
+  const hasTimedClues = Boolean(
+    q?.clueImages &&
+      q.clueImages.length > 0 &&
+      (q.clueMode === "progressive" ||
+        (q.category === "data" &&
+          q.clueImages.some((c) => typeof c.atSecond === "number" || typeof c.atSec === "number")))
+  );
+
+  const computeElapsedSec = () => {
+    if (tt.phase === "ranking" || tt.phase === "graded") return 999;
+    const t = tt.timer;
+    if (!t) return 0;
+    const baseElapsed = Math.max(0, (t.totalMs - t.remainingMs) / 1000);
+    if (t.startedAt == null) return baseElapsed;
+    return baseElapsed + Math.max(0, (serverNow() - t.startedAt) / 1000);
+  };
+
+  const [elapsedSec, setElapsedSec] = useState<number>(computeElapsedSec);
+  useEffect(() => {
+    setElapsedSec(computeElapsedSec());
+    if (!hasTimedClues || tt.timer?.startedAt == null || tt.phase !== "question") return;
+    const id = setInterval(() => setElapsedSec(computeElapsedSec()), 180);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hasTimedClues, tt.phase, tt.qIdx, tt.timer?.startedAt, tt.timer?.remainingMs, tt.timer?.totalMs]);
+
+  const clueEndSec = q?.videoClueEndSec ?? Math.round((tt.timer?.totalMs ?? 30000) / 1000);
+  const playVideoAnswerTail = Boolean(
+    isVideo && q?.hasVideoAnswerTail && (tt.showAnswerImage || tt.revealedCorrectAnswer)
+  );
+
+  if (tt.showAnswerImage && q?.answerImage && !q?.hasVideoAnswerTail) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={q.answerImage}
+        alt="Đáp án câu hỏi"
+        className={isV3Arrow ? "w-full h-full object-contain" : "max-h-[50vh] w-auto mx-auto rounded-lg shadow-xl object-contain"}
+      />
+    );
+  }
+
+  if (q?.clueImages && q.clueImages.length > 0) {
+    if (hasTimedClues) {
+      const clues = q.clueImages;
+      const unlockedIndices = clues
+        .map((c, i) => ({
+          i,
+          at: typeof c.atSecond === "number" ? c.atSecond : typeof c.atSec === "number" ? c.atSec : i * 7,
+        }))
+        .filter((x) => elapsedSec >= x.at)
+        .map((x) => x.i);
+      const activeIdx = unlockedIndices.length > 0 ? unlockedIndices[unlockedIndices.length - 1] : 0;
+      const activeClue = clues[activeIdx] ?? clues[0];
+
+      return (
+        <div className="w-full h-full flex flex-col justify-between gap-2 p-2.5 sm:p-3">
+          <div className="relative flex-1 min-h-0 w-full rounded-xl overflow-hidden border border-cyan-400/45 bg-slate-950/90 flex items-center justify-center shadow-lg">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              key={activeClue.url}
+              src={activeClue.url}
+              alt={activeClue.label || `Dữ kiện ${activeIdx + 1}`}
+              className="w-full h-full object-contain animate-fade-in"
+            />
+            <div className="absolute top-2 left-2 px-2.5 py-1 rounded-lg bg-cyan-950/90 border border-cyan-400/60 text-cyan-200 font-black text-xs shadow">
+              DỮ KIỆN {activeIdx + 1}/{clues.length}
+            </div>
+            {activeClue.label && (
+              <div className="absolute bottom-2 inset-x-3 px-3 py-1.5 rounded-xl bg-black/80 border border-white/15 text-white font-bold text-xs sm:text-sm text-center backdrop-blur-sm">
+                {activeClue.label}
+              </div>
+            )}
+          </div>
+          <div className={`grid gap-1.5 shrink-0`} style={{ gridTemplateColumns: `repeat(${clues.length}, minmax(0, 1fr))` }}>
+            {clues.map((c, idx) => {
+              const unlockAt = typeof c.atSecond === "number" ? c.atSecond : typeof c.atSec === "number" ? c.atSec : idx * 7;
+              const unlocked = elapsedSec >= unlockAt;
+              const isCurrent = idx === activeIdx;
+              return (
+                <div
+                  key={idx}
+                  className={`px-2 py-1 rounded-lg border text-[10px] sm:text-[11px] font-black text-center truncate transition ${
+                    isCurrent
+                      ? "bg-cyan-500/30 border-cyan-300 text-white shadow-[0_0_12px_rgba(34,211,238,0.45)]"
+                      : unlocked
+                      ? "bg-slate-800/80 border-cyan-500/35 text-cyan-200"
+                      : "bg-slate-950/75 border-white/10 text-slate-500"
+                  }`}
+                >
+                  {unlocked ? `✔ Mốc ${idx + 1}` : `🔒 Mốc ${idx + 1} (${unlockAt}s)`}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className={isV3Arrow ? "grid grid-cols-3 grid-rows-2 gap-2 w-full h-full p-2" : "grid grid-cols-3 grid-rows-2 gap-3 w-full max-w-2xl mx-auto"}>
+        {q.clueImages.map((clue, idx) => {
+          const label = ["A", "B", "C", "D", "E", "F"][idx] || `${idx + 1}`;
+          return (
+            <div
+              key={idx}
+              className="relative w-full h-full rounded-lg overflow-hidden border border-cyan-400/30 bg-slate-950 shadow-md flex items-center justify-center"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={clue.url} alt="" className="w-full h-full object-contain" />
+              <div className="absolute top-1 left-1 px-2 py-0.5 rounded bg-black/85 text-white font-black text-xs">
+                {label}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (isVideo && q?.media) {
+    return (
+      <OlympiaBroadcastVideo
+        src={q.media}
+        isTiming={isTiming}
+        clueLimitSec={clueEndSec}
+        playAnswerTail={playVideoAnswerTail}
+        className={isV3Arrow ? "w-full h-full object-contain" : "max-h-[50vh] w-auto mx-auto rounded-lg shadow-xl object-contain"}
+      />
+    );
+  }
+
+  if (q?.media) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={q.media}
+        alt=""
+        className={isV3Arrow ? "w-full h-full object-contain" : "max-h-[50vh] w-auto mx-auto rounded-lg shadow-xl object-contain"}
+      />
+    );
+  }
+
+  return (
+    <div className="text-xl sm:text-2xl font-black text-white text-center px-8 py-6 max-w-3xl">
+      {q?.q}
+    </div>
+  );
+}
+
 export function TangTocQuestionGraphic({
   state,
   serverNow,
@@ -3295,49 +3460,14 @@ export function TangTocQuestionGraphic({
             >
               {/* Full-height media slot above the 20px flush bottom timer bar */}
               <div className="w-full h-full pb-[20px] flex items-center justify-center overflow-hidden">
-                {tt.showAnswerImage && q?.answerImage ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={q.answerImage}
-                    alt="Đáp án câu hỏi"
-                    className="w-full h-full object-contain"
-                  />
-                ) : q?.clueImages && q.clueImages.length > 0 ? (
-                  <div className="grid grid-cols-3 grid-rows-2 gap-2 w-full h-full p-2">
-                    {q.clueImages.map((clue, idx) => {
-                      const label = ["A", "B", "C", "D", "E", "F"][idx] || `${idx + 1}`;
-                      return (
-                        <div
-                          key={idx}
-                          className="relative w-full h-full rounded-lg overflow-hidden border border-cyan-400/30 bg-slate-950 shadow-md flex items-center justify-center"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={clue.url} alt="" className="w-full h-full object-contain" />
-                          <div className="absolute top-1 left-1 px-2 py-0.5 rounded bg-black/85 text-white font-black text-xs">
-                            {label}
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : isVideo && q?.media ? (
-                  <OlympiaBroadcastVideo
-                    src={q.media}
-                    isTiming={isTiming}
-                    className="w-full h-full object-contain"
-                  />
-                ) : q?.media ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={q.media}
-                    alt=""
-                    className="w-full h-full object-contain"
-                  />
-                ) : (
-                  <div className="text-xl sm:text-2xl font-black text-white text-center px-8 py-6 max-w-3xl">
-                    {q?.q}
-                  </div>
-                )}
+                <TangTocMediaStage
+                  tt={tt}
+                  q={q}
+                  isVideo={isVideo}
+                  isTiming={isTiming}
+                  isV3Arrow={true}
+                  serverNow={serverNow}
+                />
               </div>
 
               {/* Flush bottom Econova silver timer bar clipped seamlessly inside rounded-2xl */}
@@ -3419,50 +3549,14 @@ export function TangTocQuestionGraphic({
           }}
         >
           {/* Inside Picture Frame Content */}
-          {tt.showAnswerImage && q?.answerImage ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={q.answerImage}
-              alt="Đáp án câu hỏi"
-              className="max-h-[50vh] w-auto mx-auto rounded-lg shadow-xl object-contain"
-            />
-          ) : q?.clueImages && q.clueImages.length > 0 ? (
-            <div className="grid grid-cols-3 grid-rows-2 gap-3 w-full max-w-2xl mx-auto">
-              {q.clueImages.map((clue, idx) => {
-                const label = ["A", "B", "C", "D", "E", "F"][idx] || `${idx + 1}`;
-                return (
-                  <div
-                    key={idx}
-                    className="relative rounded-lg overflow-hidden border border-slate-700 bg-white shadow-md aspect-square flex flex-col items-center justify-center"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={clue.url} alt="" className="w-full h-full object-cover" />
-                    {/* Letter badge tab */}
-                    <div className="absolute top-1 left-1 px-2 py-0.5 rounded bg-black/85 text-white font-black text-xs">
-                      {label}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : isVideo && q?.media ? (
-            <OlympiaBroadcastVideo
-              src={q.media}
-              isTiming={isTiming}
-              className="max-h-[50vh] w-auto mx-auto rounded-lg shadow-xl object-contain"
-            />
-          ) : q?.media ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={q.media}
-              alt=""
-              className="max-h-[50vh] w-auto mx-auto rounded-lg shadow-xl object-contain"
-            />
-          ) : (
-            <div className="text-xl sm:text-2xl font-black text-white text-center py-10 max-w-2xl">
-              {q?.q}
-            </div>
-          )}
+          <TangTocMediaStage
+            tt={tt}
+            q={q}
+            isVideo={isVideo}
+            isTiming={isTiming}
+            isV3Arrow={false}
+            serverNow={serverNow}
+          />
         </div>
 
         {/* Bottom Edge Timer Bar (Flush against bottom border, no numeric clock) */}
@@ -5234,6 +5328,7 @@ export function EconovaLowerThirdV3({
   overlayVisible = true,
   arrowFromCenter = false,
   expandFromCenter = false,
+  closing = false,
   children,
 }: {
   state: OlympiaState;
@@ -5259,6 +5354,7 @@ export function EconovaLowerThirdV3({
   overlayVisible?: boolean;
   arrowFromCenter?: boolean;
   expandFromCenter?: boolean;
+  closing?: boolean;
   children?: React.ReactNode;
 }) {
   // Latch initial runAnim state across Q0 -> Q1 transition, and settle permanently once interrupted
@@ -5268,8 +5364,9 @@ export function EconovaLowerThirdV3({
   if (!runAnim || !overlayVisible) {
     animCancelledRef.current = true;
   }
+  const effectiveClosing = Boolean(closing && overlayVisible);
   const effectiveRunAnim = Boolean(
-    latchedRunAnimRef.current && runAnim && overlayVisible && !animCancelledRef.current
+    !effectiveClosing && latchedRunAnimRef.current && runAnim && overlayVisible && !animCancelledRef.current
   );
   const fromCenter = Boolean(arrowFromCenter || expandFromCenter);
   const isFs = overlayMode === "FULLSCREEN";
@@ -5294,7 +5391,12 @@ export function EconovaLowerThirdV3({
   const cThick = Math.round(H * 0.16);
   const pad = Math.round(cThick * 1.5);
   const shell = buildArrowShell({ W, H, slantRatio: 0.3571, cThick, pad });
-  const seats = activeSeats(state);
+  const allActiveSeats = activeSeats(state);
+  const isCauHoiPhu = state.currentRound === "cauHoiPhu";
+  const chpTiedIds = isCauHoiPhu && state.cauHoiPhu?.tied?.length ? state.cauHoiPhu.tied : null;
+  const seats = chpTiedIds
+    ? allActiveSeats.filter((s) => chpTiedIds.includes(s.id))
+    : allActiveSeats;
   const n = seats.length;
   const vd = state.veDich;
   const currentPkg = vd && vd.packages[activeSeatId ?? 0];
@@ -5363,7 +5465,9 @@ export function EconovaLowerThirdV3({
       {extraTopBanner && <div className="mb-2 w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto">{extraTopBanner}</div>}
 
       <div
-        className={`relative w-full flex items-center justify-center select-none ${fromCenter ? "v3-fc" : ""}`}
+        className={`relative w-full flex items-center justify-center select-none ${
+          effectiveClosing ? "v3-closing" : fromCenter ? "v3-fc" : ""
+        }`}
         style={{
           ["--dc" as string]: `${dc}px`,
           ["--v3-travel" as string]: `${travelDist}px`,
@@ -5492,16 +5596,36 @@ export function EconovaLowerThirdV3({
 
           /* Direct Expand from Center (Continuous 1-beat transition from package grid collapse — polygon() synchronized with arrows) */
           @keyframes v3-eco-fc-l {
-            0%   { transform: translateX(var(--dc)) scale(1.02); opacity: 1; }
+            0%   { transform: translateX(var(--dc)) scale(1.0); opacity: 1; }
             100% { transform: translateX(0) scale(1.0); opacity: 1; }
           }
           @keyframes v3-eco-fc-r {
-            0%   { transform: translateX(calc(var(--dc) * -1)) scale(1.02); opacity: 1; }
+            0%   { transform: translateX(calc(var(--dc) * -1)) scale(1.0); opacity: 1; }
             100% { transform: translateX(0) scale(1.0); opacity: 1; }
           }
           @keyframes v3-eco-fc-body {
-            0%   { clip-path: polygon(${closedClip}); opacity: 1; }
-            100% { clip-path: polygon(${openClip}); opacity: 1; }
+            0%   { clip-path: ${closedClip}; opacity: 1; }
+            100% { clip-path: ${openClip}; opacity: 1; }
+          }
+          @keyframes v3-eco-fc-content {
+            0%, 28% { opacity: 0; }
+            100%    { opacity: 1; }
+          }
+          @keyframes v3-eco-close-l {
+            0%   { transform: translateX(0) scale(1.0); opacity: 1; }
+            100% { transform: translateX(var(--dc)) scale(1.0); opacity: 1; }
+          }
+          @keyframes v3-eco-close-r {
+            0%   { transform: translateX(0) scale(1.0); opacity: 1; }
+            100% { transform: translateX(calc(var(--dc) * -1)) scale(1.0); opacity: 1; }
+          }
+          @keyframes v3-eco-close-body {
+            0%   { clip-path: ${openClip}; opacity: 1; }
+            100% { clip-path: ${closedClip}; opacity: 1; }
+          }
+          @keyframes v3-eco-close-content {
+            0%   { opacity: 1; }
+            45%, 100% { opacity: 0; }
           }
 
           .v3-fc .v3-anim-l-g1,
@@ -5520,7 +5644,19 @@ export function EconovaLowerThirdV3({
             animation: v3-eco-fc-body 0.62s both cubic-bezier(0.22, 1, 0.36, 1);
           }
           .v3-fc .v3-anim-content {
-            animation: v3-eco-content-fade 0.62s ease-out both;
+            animation: v3-eco-fc-content 0.62s ease-out both;
+          }
+          .v3-closing .v3-close-l {
+            animation: v3-eco-close-l 0.48s both cubic-bezier(0.4, 0, 0.2, 1);
+          }
+          .v3-closing .v3-close-r {
+            animation: v3-eco-close-r 0.48s both cubic-bezier(0.4, 0, 0.2, 1);
+          }
+          .v3-closing .v3-close-body {
+            animation: v3-eco-close-body 0.48s both cubic-bezier(0.4, 0, 0.2, 1);
+          }
+          .v3-closing .v3-close-content {
+            animation: v3-eco-close-content 0.48s ease-out both;
           }
         `}</style>
         <V3ScaledStage designW={shell.canvasW} designH={H}>
@@ -5540,31 +5676,31 @@ export function EconovaLowerThirdV3({
             </defs>
 
             {/* Left cyan wing trailing glows */}
-            <g className={effectiveRunAnim ? "v3-anim-l-g1" : ""} opacity={effectiveRunAnim ? undefined : 0.35}>
+            <g className={effectiveClosing ? "v3-close-l" : effectiveRunAnim ? "v3-anim-l-g1" : ""} opacity={effectiveClosing || effectiveRunAnim ? undefined : 0.35}>
               <path d={toSvgPath(shell.alcPts)} fill="url(#ltCyanWing)" />
             </g>
-            <g className={effectiveRunAnim ? "v3-anim-l-g2" : ""} opacity={effectiveRunAnim ? undefined : 0.65}>
+            <g className={effectiveClosing ? "v3-close-l" : effectiveRunAnim ? "v3-anim-l-g2" : ""} opacity={effectiveClosing || effectiveRunAnim ? undefined : 0.65}>
               <path d={toSvgPath(shell.alcPts)} fill="url(#ltCyanWing)" />
             </g>
-            <g className={effectiveRunAnim ? "v3-anim-l-l3" : ""}>
+            <g className={effectiveClosing ? "v3-close-l" : effectiveRunAnim ? "v3-anim-l-l3" : ""}>
               <path d={toSvgPath(shell.alcPts)} fill="url(#ltCyanWing)" />
             </g>
 
             {/* Right cyan wing trailing glows */}
-            <g className={effectiveRunAnim ? "v3-anim-r-l3" : ""}>
+            <g className={effectiveClosing ? "v3-close-r" : effectiveRunAnim ? "v3-anim-r-l3" : ""}>
               <path d={toSvgPath(shell.arcPts)} fill="url(#ltCyanWing)" />
             </g>
-            <g className={effectiveRunAnim ? "v3-anim-r-g2" : ""} opacity={effectiveRunAnim ? undefined : 0.65}>
+            <g className={effectiveClosing ? "v3-close-r" : effectiveRunAnim ? "v3-anim-r-g2" : ""} opacity={effectiveClosing || effectiveRunAnim ? undefined : 0.65}>
               <path d={toSvgPath(shell.arcPts)} fill="url(#ltCyanWing)" />
             </g>
-            <g className={effectiveRunAnim ? "v3-anim-r-g1" : ""} opacity={effectiveRunAnim ? undefined : 0.35}>
+            <g className={effectiveClosing ? "v3-close-r" : effectiveRunAnim ? "v3-anim-r-g1" : ""} opacity={effectiveClosing || effectiveRunAnim ? undefined : 0.35}>
               <path d={toSvgPath(shell.arcPts)} fill="url(#ltCyanWing)" />
             </g>
           </svg>
 
           {/* Tier 2 (Middle / z-10): Unified wrapper containing BOTH hexagon SVG body AND HTML question/timer layers, clipped by 6-vertex polygon */}
           <div
-            className={effectiveRunAnim ? "v3-anim-body absolute inset-0" : "absolute inset-0"}
+            className={effectiveClosing ? "v3-close-body absolute inset-0" : effectiveRunAnim ? "v3-anim-body absolute inset-0" : "absolute inset-0"}
             style={{
               zIndex: 10,
               clipPath: `polygon(${toPoly(shell.bgPts)})`,
@@ -5614,7 +5750,7 @@ export function EconovaLowerThirdV3({
                   else if (isLocked) fillUrl = "rgba(0, 0, 0, 0.7)";
 
                   const displayText =
-                    isVeDich && isActive ? seat.name : `${seat.name} (${seat.score})`;
+                    (isVeDich && isActive) || isCauHoiPhu ? seat.name : `${seat.name} (${seat.score})`;
 
                   const tabSafeW = tab.width;
                   const maxLabelW = Math.max(16, tabSafeW - (n <= 4 ? 14 : 10));
@@ -5776,7 +5912,7 @@ export function EconovaLowerThirdV3({
           <div
             data-testid="v3-question-bounding-box"
             className={`absolute flex flex-col justify-start items-start text-left font-v3-avo overflow-y-auto ${
-              effectiveRunAnim ? "v3-anim-content" : ""
+              effectiveClosing ? "v3-close-content" : effectiveRunAnim ? "v3-anim-content" : ""
             }`}
             style={{
               zIndex: 25,
@@ -5819,11 +5955,11 @@ export function EconovaLowerThirdV3({
             className="absolute inset-0 overflow-visible pointer-events-none"
             style={{ zIndex: 30 }}
           >
-            <g className={effectiveRunAnim ? "v3-anim-l-navy" : ""}>
+            <g className={effectiveClosing ? "v3-close-l" : effectiveRunAnim ? "v3-anim-l-navy" : ""}>
               <path d={toSvgPath(shell.alnPts)} fill="#0d2c54" stroke="#d1d5db" strokeWidth={2} />
               <path d={toSvgPath(shell.alnPts)} fill="none" stroke="#ffffff" strokeWidth={1.2} opacity={0.9} />
             </g>
-            <g className={effectiveRunAnim ? "v3-anim-r-navy" : ""}>
+            <g className={effectiveClosing ? "v3-close-r" : effectiveRunAnim ? "v3-anim-r-navy" : ""}>
               <path d={toSvgPath(shell.arnPts)} fill="#0d2c54" stroke="#d1d5db" strokeWidth={2} />
               <path d={toSvgPath(shell.arnPts)} fill="none" stroke="#ffffff" strokeWidth={1.2} opacity={0.9} />
             </g>
@@ -6208,15 +6344,19 @@ export function VeDichSlantedGridGraphic({
           /* Single-beat collapse to center ONLY (holds at center so EconovaLowerThirdV3 immediately expands back out) */
           @keyframes vdg-out-l {
             0%   { transform: translateX(0) scale(1); opacity: 1; }
-            100% { transform: translateX(var(--dc)) scale(1.02); opacity: 1; }
+            100% { transform: translateX(var(--dc)) scale(1); opacity: 1; }
           }
           @keyframes vdg-out-r {
             0%   { transform: translateX(0) scale(1); opacity: 1; }
-            100% { transform: translateX(calc(var(--dc) * -1)) scale(1.02); opacity: 1; }
+            100% { transform: translateX(calc(var(--dc) * -1)) scale(1); opacity: 1; }
           }
           @keyframes v3-vdgrid-hex-close {
-            0%   { clip-path: polygon(${openClip}); opacity: 1; }
-            100% { clip-path: polygon(${closedClip}); opacity: 1; }
+            0%   { clip-path: ${openClip}; opacity: 1; }
+            100% { clip-path: ${closedClip}; opacity: 1; }
+          }
+          @keyframes v3-vdgrid-content-close {
+            0%   { opacity: 1; }
+            45%, 100% { opacity: 0; }
           }
           ${gridHexCss}
           .vdg-anim-l { animation: vdg-in-l 1.65s 0s both cubic-bezier(0.25, 1, 0.5, 1); }
@@ -6225,6 +6365,7 @@ export function VeDichSlantedGridGraphic({
           .vdg-close-l { animation: vdg-out-l 0.52s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
           .vdg-close-r { animation: vdg-out-r 0.52s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
           .vdg-close-body { animation: v3-vdgrid-hex-close 0.52s 0s both cubic-bezier(0.4, 0, 0.2, 1); }
+          .vdg-close-content { animation: v3-vdgrid-content-close 0.52s 0s both ease-out; }
         `}</style>
         <V3ScaledStage designW={shell.canvasW} designH={H}>
           {/* Tier 1: Strictly ONE chevron arrow pair (left alcPts + right arcPts, zero duplicate overlapping arrows) */}
@@ -6275,52 +6416,54 @@ export function VeDichSlantedGridGraphic({
 
               <path d={toSvgPath(shell.bgPts)} fill="#05164d" stroke="#d1d5db" strokeWidth={2.5} />
 
-              {/* Slanted Point Grid Cells */}
-              {lowerCells.map((cell, idx) => (
-                <path
-                  key={`vd-cell-${idx}`}
-                  d={toSvgPath(cell.pts)}
-                  fill={cell.selected ? "url(#vdGridRedCell)" : "url(#vdGridNavyCell)"}
-                />
-              ))}
+              <g className={effectiveClosing ? "vdg-close-content" : ""}>
+                {/* Slanted Point Grid Cells */}
+                {lowerCells.map((cell, idx) => (
+                  <path
+                    key={`vd-cell-${idx}`}
+                    d={toSvgPath(cell.pts)}
+                    fill={cell.selected ? "url(#vdGridRedCell)" : "url(#vdGridNavyCell)"}
+                  />
+                ))}
 
-              {/* Internal Horizontal & Slanted Column Dividers */}
-              {Array.from({ length: spec.rows - 1 }).map((_, rIdx) => {
-                const y = gridTop + (rIdx + 1) * rowH;
-                return (
-                  <line key={`vd-h-${rIdx}`} x1={shell.edgeL(y)} y1={y} x2={shell.edgeR(y)} y2={y} stroke="#c5d0db" strokeWidth="3" />
-                );
-              })}
-              {Array.from({ length: spec.cols - 1 }).map((_, cIdx) => {
-                const col = cIdx + 1;
-                return (
-                  <line key={`vd-v-${cIdx}`} x1={xDiv(col, gridTop)} y1={gridTop} x2={xDiv(col, H)} y2={H} stroke="#c5d0db" strokeWidth="3" />
-                );
-              })}
+                {/* Internal Horizontal & Slanted Column Dividers */}
+                {Array.from({ length: spec.rows - 1 }).map((_, rIdx) => {
+                  const y = gridTop + (rIdx + 1) * rowH;
+                  return (
+                    <line key={`vd-h-${rIdx}`} x1={shell.edgeL(y)} y1={y} x2={shell.edgeR(y)} y2={y} stroke="#c5d0db" strokeWidth="3" />
+                  );
+                })}
+                {Array.from({ length: spec.cols - 1 }).map((_, cIdx) => {
+                  const col = cIdx + 1;
+                  return (
+                    <line key={`vd-v-${cIdx}`} x1={xDiv(col, gridTop)} y1={gridTop} x2={xDiv(col, H)} y2={H} stroke="#c5d0db" strokeWidth="3" />
+                  );
+                })}
+
+                {/* Bold White Point Labels */}
+                {lowerCells.map((cell, idx) => {
+                  const fontSize = spec.rows === 1 ? 52 : 44;
+                  return (
+                    <text
+                      key={`vd-txt-${idx}`}
+                      x={cell.cx}
+                      y={cell.cy}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fill="#ffffff"
+                      fontWeight="900"
+                      fontSize={fontSize}
+                      fontFamily="'UTM Avo', 'Montserrat', sans-serif"
+                      style={{ filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.85))" }}
+                    >
+                      {cell.ptsValue}
+                    </text>
+                  );
+                })}
+              </g>
 
               {/* Crisp Outer Hexagon Outline */}
               <path d={toSvgPath(shell.bgPts)} fill="none" stroke="#d1d5db" strokeWidth="2.5" />
-
-              {/* Bold White Point Labels */}
-              {lowerCells.map((cell, idx) => {
-                const fontSize = spec.rows === 1 ? 52 : 44;
-                return (
-                  <text
-                    key={`vd-txt-${idx}`}
-                    x={cell.cx}
-                    y={cell.cy}
-                    textAnchor="middle"
-                    dominantBaseline="central"
-                    fill="#ffffff"
-                    fontWeight="900"
-                    fontSize={fontSize}
-                    fontFamily="'UTM Avo', 'Montserrat', sans-serif"
-                    style={{ filter: "drop-shadow(0 2px 8px rgba(0,0,0,0.85))" }}
-                  >
-                    {cell.ptsValue}
-                  </text>
-                );
-              })}
             </svg>
           </div>
 
@@ -6332,11 +6475,11 @@ export function VeDichSlantedGridGraphic({
             className="absolute inset-0 overflow-visible pointer-events-none"
             style={{ zIndex: 30 }}
           >
-            <g className={runEnt ? "vdg-l vdg-anim-l" : ""}>
+            <g className={effectiveClosing ? "vdg-l vdg-close-l" : runEnt ? "vdg-l vdg-anim-l" : "vdg-l"}>
               <path d={toSvgPath(shell.alnPts)} fill="#0d2c54" stroke="#d1d5db" strokeWidth={2} />
               <path d={toSvgPath(shell.alnPts)} fill="none" stroke="#ffffff" strokeWidth={1.2} opacity={0.9} />
             </g>
-            <g className={runEnt ? "vdg-r vdg-anim-r" : ""}>
+            <g className={effectiveClosing ? "vdg-r vdg-close-r" : runEnt ? "vdg-r vdg-anim-r" : "vdg-r"}>
               <path d={toSvgPath(shell.arnPts)} fill="#0d2c54" stroke="#d1d5db" strokeWidth={2} />
               <path d={toSvgPath(shell.arnPts)} fill="none" stroke="#ffffff" strokeWidth={1.2} opacity={0.9} />
             </g>

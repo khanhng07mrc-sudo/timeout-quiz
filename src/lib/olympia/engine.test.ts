@@ -5096,3 +5096,83 @@ test("Khởi Động O22 keeps graphics ON after ~0.5s buzz hold & VCNV pauses r
 
 
 
+
+test("Tăng Tốc redesign: era decks (O13 vs O22 vs O26), 30s/40s Q4 video, zero duplicate Q/A across v2 bank", () => {
+  const { resolveTangTocDeckForRuleset, TANG_TOC_VIDEO_POOL, uses40sTangTocQ4 } = require("./tangtoc-video-pool");
+  const { TANG_TOC_V2_SPECS, buildTangTocV2Decks } = require("./tangtoc-bank-v2");
+  for (const set of [SAMPLE_QUESTION_SET, BAC_AI_QUESTION_SET]) {
+    assert.ok(set.tangTocO13 && set.tangTocO13.length === 4, "O13 deck must have 4 questions");
+    assert.ok(set.tangTocBackup && set.tangTocBackup.length === 4, "backup deck must have 4 questions");
+    const o13 = resolveTangTocDeckForRuleset(set, "O13");
+    const o22 = resolveTangTocDeckForRuleset(set, "O22");
+    const o26 = resolveTangTocDeckForRuleset(set, "O26");
+    assert.equal(o13[1].clueMode, "progressive");
+    assert.equal(o13[1].clueImages!.length, 4);
+    assert.ok(o13[3].media!.endsWith("_30s.mp4"), "O13 Q4 uses 30s video");
+    assert.ok(o22[3].media!.endsWith("_40s.mp4"), "O22 Q4 uses 40s video");
+    assert.ok(o26[3].media!.endsWith("_30s.mp4"), "O26 Q4 uses 30s video");
+    assert.equal(o22[3].duration, 40);
+    assert.equal(o26[3].duration, 30);
+  }
+  assert.equal(uses40sTangTocQ4("O22"), true);
+  assert.equal(uses40sTangTocQ4("O26"), false);
+  assert.equal(TANG_TOC_VIDEO_POOL.length, 10);
+  const qs = new Set<string>();
+  const as = new Set<string>();
+  for (const s of TANG_TOC_V2_SPECS as Array<{ owner: string; q: string; answer: string; deck: string; id: string }>) {
+    const kq = `${s.owner}|${s.q}|${s.id}`;
+    assert.ok(!qs.has(kq), `duplicate spec ${s.id}`);
+    qs.add(kq);
+    const ka = `${s.owner}|${s.answer.toLowerCase()}`;
+    assert.ok(!as.has(ka), `duplicate answer within preset: ${s.owner} ${s.answer}`);
+    as.add(ka);
+  }
+  for (const owner of ["standard", "bac_ai", "mrc_ftu", "qlh"]) {
+    const d = buildTangTocV2Decks(owner);
+    assert.equal(d.tangToc.length, 4);
+    assert.equal(d.tangTocO13.length, 4);
+    assert.equal(d.tangTocBackup.length, 4);
+  }
+});
+
+test("Track A & B: tt:pickVideoPool, CHP selectSeats/openNext/redactState, and studio:camera:sceneSync", () => {
+  const g = game("O22", ["khoiDong", "vcnv", "tangToc", "veDich", "cauHoiPhu"], 4);
+  act(g, "game:start", {}, 50);
+
+  // 1. Studio camera sceneSync toggles cleanly & auto-hides graphics on scenic cams
+  act(g, "studio:camera:sceneSync", { enabled: true }, 100);
+  assert.equal(g.state.studioCameraSceneSync, true);
+  act(g, "studio:camera", { cam: 18 }, 120);
+  assert.equal(g.state.graphicsOnAir, false, "Scenic cam 18 hides graphicsOnAir when sceneSync is enabled");
+  act(g, "studio:camera", { cam: 5 }, 140);
+  assert.equal(g.state.graphicsOnAir, true, "Contestant cam 5 restores graphicsOnAir");
+
+  // 2. Tăng Tốc tt:pickVideoPool switches Q4 and resolves 40s for O22
+  act(g, "round:force", { round: "tangToc" }, 200);
+  act(g, "banner:skip", {}, 210);
+  act(g, "tt:pickVideoPool", { videoPoolId: "ttv_extra_crispr_cas9" }, 220);
+  assert.equal(g.state.tangToc!.questions[3].videoPoolId, "ttv_extra_crispr_cas9");
+  assert.ok(g.state.tangToc!.questions[3].media!.endsWith("_40s.mp4"), "O22 resolves 40s video pool asset");
+
+  // 3. Câu Hỏi Phụ: selectSeats confirms tied seats, redactState hides question in idle, openNext reveals + starts 15s timer
+  act(g, "score:set", { seat: 0, score: 200 }, 300);
+  act(g, "score:set", { seat: 1, score: 200 }, 310);
+  act(g, "score:set", { seat: 2, score: 150 }, 320);
+  act(g, "round:force", { round: "cauHoiPhu" }, 350);
+  act(g, "banner:skip", {}, 360);
+  act(g, "chp:selectSeats", { seats: [0, 1] }, 380);
+  assert.deepEqual(g.state.cauHoiPhu!.tied, [0, 1]);
+  assert.equal(g.state.cauHoiPhu!.seatsConfirmed, true);
+
+  const redactedIdle = g.view("display");
+  assert.equal(redactedIdle.cauHoiPhu!.questions[0]?.q, "", "CHP question must NOT leak to display while idle");
+
+  act(g, "chp:openNext", {}, 420);
+  assert.equal(g.state.cauHoiPhu!.phase, "question");
+  assert.equal(g.state.cauHoiPhu!.qIdx, 0);
+  act(g, "chp:timer", {}, 450);
+  assert.ok(g.state.cauHoiPhu!.timer.startedAt !== null, "chp:timer starts 15s countdown");
+  const redactedActive = g.view("player", 0);
+  assert.ok(redactedActive.cauHoiPhu!.questions[0]?.q, "Player sees question text once openNext is triggered");
+  assert.equal(redactedActive.cauHoiPhu!.questions[0]?.a, "", "Player never sees CHP answer");
+});

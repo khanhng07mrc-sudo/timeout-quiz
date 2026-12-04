@@ -1,6 +1,11 @@
 // Olympia game engine — pure state machine (no sockets, no I/O). Fully unit-testable.
 import { SAMPLE_QUESTION_SET } from "./sample-questions";
 import { RULESETS, cnvPointsFor, defaultChpQuestionLimitForRuleset, tangTocTierPoints, turnsO22 } from "./rulesets";
+import {
+  getVideoPoolEntryById,
+  resolveTangTocDeckForRuleset,
+  videoPoolEntryToTangTocQuestion,
+} from "./tangtoc-video-pool";
 import { buildBalancedKhoiDongQueues, pickBalancedVeDichPackage, tagQAWithAI, normKey } from "./ai-classifier";
 import { getEntranceStepThresholdMs } from "./entrance-geometry";
 import {
@@ -1153,10 +1158,10 @@ export class OlympiaGame {
           timer: mkTimer(this.ruleset.tangToc.timers[0]),
           submissions: {},
           ranking: [],
-          questions: qs.tangToc.slice(0, 4),
+          questions: resolveTangTocDeckForRuleset(qs, st.rulesetId),
           backupQuestions:
             qs.tangTocBackup && qs.tangTocBackup.length > 0
-              ? qs.tangTocBackup
+              ? qs.tangTocBackup.map((q, i) => ({ ...q, duration: Math.round((this.ruleset.tangToc.timers[i] ?? 30000) / 1000) }))
               : qs.tangToc.slice(4, 8),
         };
         break;
@@ -1217,6 +1222,8 @@ export class OlympiaGame {
           .map((q) => tagQAWithAI(q, false));
         st.cauHoiPhu = {
           tied,
+          seatsConfirmed: !isStandalone && !forced && tie.length >= 2,
+          seatsConfirmedAt: !isStandalone && !forced && tie.length >= 2 ? now : undefined,
           qIdx: -1,
           phase: "idle",
           timer: mkTimer(this.ruleset.cauHoiPhu.timerMs),
@@ -1599,15 +1606,34 @@ export class OlympiaGame {
         return OK;
       }
       case "studio:camera": {
-        // Host chọn góc camera thủ công
-        st.studioCamera = a.cam as number;
+        // Host chọn góc camera thủ công trên bàn trộn (tự gắn DSK theo cảnh nếu bật sceneSync)
+        const cam = a.cam as number;
+        st.studioCamera = cam;
         st.studioCameraManual = true;
+        if (st.studioCameraSceneSync !== false) {
+          const scenicNoDsk = [1, 2, 4, 9, 11, 12, 13, 14, 18, 19].includes(cam);
+          this.setGraphicsOnAir(!scenicNoDsk, "auto");
+        }
         return OK;
       }
       case "studio:camera:auto": {
         // Reset về auto-camera
         st.studioCameraManual = false;
         st.studioCamera = undefined;
+        if (st.studioCameraSceneSync !== false) {
+          this.setGraphicsOnAir(true, "auto");
+        }
+        return OK;
+      }
+      case "studio:camera:sceneSync": {
+        st.studioCameraSceneSync =
+          a.enabled !== undefined ? Boolean(a.enabled) : st.studioCameraSceneSync === false;
+        if (st.studioCameraSceneSync && st.studioCameraManual && st.studioCamera != null) {
+          const scenicNoDsk = [1, 2, 4, 9, 11, 12, 13, 14, 18, 19].includes(st.studioCamera);
+          this.setGraphicsOnAir(!scenicNoDsk, "auto");
+        } else if (!st.studioCameraSceneSync) {
+          this.setGraphicsOnAir(true, "auto");
+        }
         return OK;
       }
       case "studio:camera:ptz": {
@@ -1899,6 +1925,7 @@ export class OlympiaGame {
         }
         if (st.tangToc && st.tangToc.phase === "idle") {
           st.tangToc.timer = mkTimer(nextRs.tangToc.timers[0]);
+          st.tangToc.questions = resolveTangTocDeckForRuleset(this.config.questionSet, st.rulesetId);
         }
         if (st.veDich && st.veDich.phase === "idle") {
           const active = this.activeSeatIds;
@@ -4093,6 +4120,27 @@ export class OlympiaGame {
         this.logMsg(`Host đã tráo câu hỏi dự phòng thay thế cho câu Tăng tốc ${tt.qIdx + 1}`);
         return OK;
       }
+      case "tt:pickVideoPool": {
+        const entry = getVideoPoolEntryById(a.videoPoolId as string | undefined);
+        if (!entry) return fail("Không tìm thấy video trong Kho Video Tăng Tốc");
+        const targetIdx = tt.questions.length > 0 ? Math.min(3, tt.questions.length - 1) : 3;
+        const pickedQ = videoPoolEntryToTangTocQuestion(entry, st.rulesetId, targetIdx);
+        tt.questions[targetIdx] = { ...pickedQ };
+        if (tt.qIdx === targetIdx) {
+          tt.submissions = {};
+          tt.ranking = [];
+          tt.correctAnswer = undefined;
+          tt.revealedCorrectAnswer = false;
+          tt.showAnswerImage = false;
+          tt.timer = mkTimer(rs.timers[Math.min(targetIdx, rs.timers.length - 1)]);
+          if (tt.phase !== "idle") {
+            tt.phase = "question";
+            this.cue("3_TangToc/show_question");
+          }
+        }
+        this.logMsg(`🎬 Đã chọn video "${entry.title}" từ Kho Video cho Câu ${targetIdx + 1} (${pickedQ.duration}s)`);
+        return OK;
+      }
       case "tt:timer": {
         if (tt.phase !== "question") return fail("Hãy hiện câu hỏi trước");
         if (st.showStageGraphics) st.showStageGraphics = false;
@@ -4913,7 +4961,28 @@ export class OlympiaGame {
     switch (type) {
       case "chp:selectSeats": {
         if (Array.isArray(a.seats)) {
-          cp.tied = (a.seats as number[]).map(Number);
+          const validSeats = Array.from(new Set((a.seats as number[]).map(Number))).filter((id) =>
+            Boolean(this.seat(id)?.name)
+          );
+          cp.tied = validSeats;
+          cp.seatsConfirmed = validSeats.length >= 1;
+          cp.seatsConfirmedAt = now;
+          this.setGraphicsOnAir(true, "auto");
+          if (validSeats.length > 0) {
+            const names = validSeats.map((id) => this.seatName(id)).join(", ");
+            this.logMsg(`✅ Chọn thí sinh Câu hỏi phụ thành công (${validSeats.length}): ${names}`);
+          }
+        }
+        return OK;
+      }
+      case "chp:openNext": {
+        if (cp.phase === "idle" && cp.qIdx >= 0 && cp.qIdx < cp.questions.length) {
+          return this.chpAction("chp:show", a, now);
+        }
+        const nextRes = this.chpAction("chp:next", a, now);
+        if (!nextRes.ok) return nextRes;
+        if (cp.phase === "idle" && cp.qIdx >= 0 && cp.qIdx < cp.questions.length) {
+          return this.chpAction("chp:show", a, now);
         }
         return OK;
       }
@@ -5282,7 +5351,7 @@ export class OlympiaGame {
     }
     // Update Tang Toc questions if round exists
     if (st.tangToc) {
-      st.tangToc.questions = qs.tangToc.slice(0, 4);
+      st.tangToc.questions = resolveTangTocDeckForRuleset(qs, st.rulesetId);
       st.tangToc.backupQuestions =
         qs.tangTocBackup && qs.tangTocBackup.length > 0
           ? qs.tangTocBackup
@@ -5420,13 +5489,17 @@ export class OlympiaGame {
     if (s.tangToc) {
       s.tangToc.questions = s.tangToc.questions.map((q, i) => {
         const revealed = i === s.tangToc!.qIdx && s.tangToc!.phase !== "idle" && s.tangToc!.phase !== "question";
+        const shown = i === s.tangToc!.qIdx && s.tangToc!.phase !== "idle";
         const mapped = {
           ...q,
           answer: revealed ? q.answer : "",
+          answerImage: revealed ? q.answerImage : undefined,
           // media only for the current question once it is shown
-          media: i === s.tangToc!.qIdx && s.tangToc!.phase !== "idle" ? q.media : undefined,
-          clueImages: i === s.tangToc!.qIdx && s.tangToc!.phase !== "idle" ? q.clueImages : undefined,
-          q: i === s.tangToc!.qIdx && s.tangToc!.phase !== "idle" ? q.q : undefined,
+          media: shown ? q.media : undefined,
+          media30s: shown ? q.media30s : undefined,
+          media40s: shown ? q.media40s : undefined,
+          clueImages: shown ? q.clueImages : undefined,
+          q: shown ? q.q : undefined,
         };
         if (role === "player" && !revealed) {
           delete (mapped as { explanation?: string }).explanation;
@@ -5487,8 +5560,12 @@ export class OlympiaGame {
       const cp = s.cauHoiPhu;
       cp.questions = cp.questions.map((q, i) => {
         if (i === cp.qIdx && cp.phase !== "idle") {
-          const mapped = { ...q, a: "" };
-          if (role === "player" && cp.phase !== "result") {
+          const revealed = cp.phase === "result";
+          const mapped: QA = {
+            ...q,
+            a: role === "player" && revealed ? q.a : "",
+          };
+          if (role === "display" || (role === "player" && !revealed)) {
             delete (mapped as { explanation?: string }).explanation;
             delete (mapped as { hint?: string }).hint;
           }

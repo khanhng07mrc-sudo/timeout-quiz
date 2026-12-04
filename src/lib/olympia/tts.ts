@@ -1909,6 +1909,14 @@ function getOrCreateAudioContext(): AudioContext | null {
   }
 }
 
+export function getSharedOlympiaAudioContext(): AudioContext | null {
+  return getOrCreateAudioContext();
+}
+
+export function getSharedOlympiaAudioDestination(ctx: AudioContext): AudioNode {
+  return getTtsOutputDestination(ctx);
+}
+
 export function unlockOlympiaTTS(): void {
   if (typeof window === "undefined") return;
   if (
@@ -4889,16 +4897,25 @@ export function buildVeDichBridgeSegment(options: {
   turnIdx: number;
   totalTurns: number;
   packagePoints?: number[];
+  rulesetId?: string;
+  o22Quarter?: number;
 }): DualMcScriptSegment {
   const role: DualMcRole = options.turnIdx % 2 === 0 ? "ngoc_huy" : "khanh_vy";
   const labelName = getContestantSpokenName(options.name || "") || `Thí sinh ${options.seatId + 1}`;
+  const isO22Q1 = options.rulesetId === "O22" && (!options.o22Quarter || options.o22Quarter === 1);
+  const isO13To21 = Boolean(options.rulesetId && /^O(1[3-9]|2[01])$/.test(options.rulesetId));
   if (options.kind === "pre_stage") {
     const scoreClause =
-      options.score === 0 ? "hiện chưa có điểm" : `đang có ${options.score} điểm`;
+      options.score === 0 ? "hiện chưa có điểm" : `đang sở hữu ${options.score} điểm`;
+    const formatNote = isO22Q1
+      ? " Với thể thức 2 câu hỏi mức 20 và 40 điểm, đây sẽ là cơ hội bứt tốc rất đáng chờ đợi."
+      : isO13To21
+      ? " Thí sinh sẽ lựa chọn gói câu hỏi 40, 60 hoặc 80 điểm mang tính quyết định."
+      : " Mỗi câu hỏi 20 hoặc 30 điểm đều có thể xoay chuyển cục diện trận đấu.";
     const text =
       options.turnIdx === 0
-        ? `Xin mời thí sinh đầu tiên bước lên Về Đích: bạn ${labelName}, ${scoreClause}.`
-        : `Xin mời thí sinh tiếp theo bước lên Về Đích: bạn ${labelName}, ${scoreClause}.`;
+        ? `Xin mời thí sinh đầu tiên bước lên vị trí Về Đích: bạn ${labelName}, ${scoreClause}.${formatNote}`
+        : `Xin mời thí sinh tiếp theo bước lên bục Về Đích: bạn ${labelName}, ${scoreClause}.${formatNote}`;
     return {
       role,
       kind: "round_transition",
@@ -4911,10 +4928,10 @@ export function buildVeDichBridgeSegment(options: {
     const scoreClause = options.score === 0 ? "chưa có điểm" : `${options.score} điểm`;
     const text =
       options.turnIdx === 0
-        ? `Mời bạn ${labelName} (${scoreClause}) bước vào lượt thi Về Đích đầu tiên.`
+        ? `Mời bạn ${labelName} (${scoreClause}) hít một hơi thật sâu để bước vào lượt thi Về Đích đầu tiên.`
         : options.totalTurns > 1 && options.turnIdx >= options.totalTurns - 1
-          ? `Lượt thi cuối cùng: bạn ${labelName} (${scoreClause}).`
-          : `Tiếp theo là bạn ${labelName} (${scoreClause}).`;
+          ? `Lượt thi Về Đích cuối cùng hôm nay: bạn ${labelName} (${scoreClause}), tất cả đang hướng về bạn.`
+          : `Tiếp theo là lượt thi của bạn ${labelName} (${scoreClause}). Chúc bạn thật bình tĩnh và tự tin!`;
     return {
       role,
       kind: "round_transition",
@@ -4924,24 +4941,37 @@ export function buildVeDichBridgeSegment(options: {
     };
   }
   if (options.kind === "choosing") {
+    const promptByFormat = isO22Q1
+      ? `Mời bạn ${labelName} cân nhắc lựa chọn mức điểm cho 2 câu hỏi Về Đích (20 hoặc 40 điểm).`
+      : isO13To21
+      ? `Xin mời bạn ${labelName} lựa chọn gói câu hỏi Về Đích: 40, 60 hay 80 điểm?`
+      : `Mời bạn ${labelName} lựa chọn mức điểm phù hợp cho 3 câu hỏi ở lượt Về Đích của mình.`;
     return {
       role: role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy",
       kind: "breather",
       seatId: options.seatId,
       pauseAfterMs: 0,
-      text: `Mời bạn ${labelName} chọn gói câu hỏi Về Đích.`,
+      text: promptByFormat,
     };
   }
   if (options.kind === "package_ready") {
-    const pkgText = (options.packagePoints || []).join(" - ");
+    const pts = options.packagePoints || [];
+    const total = pts.reduce((a, b) => a + b, 0);
+    const pkgText = pts.join(" - ");
+    const tacticNote =
+      total >= 80
+        ? "Một lựa chọn rất bản lĩnh và đầy quyết tâm bứt phá!"
+        : total <= 60 && pts.length >= 3
+        ? "Một chiến thuật chắc chắn để bảo toàn điểm số."
+        : "Sự kết hợp rất cân bằng giữa an toàn và cơ hội tăng tốc.";
     return {
       role,
       kind: "round_transition",
       seatId: options.seatId,
       pauseAfterMs: 0,
       text: pkgText
-        ? `Bạn ${labelName} chọn gói ${pkgText} điểm.`
-        : `Gói câu hỏi của bạn ${labelName} đã sẵn sàng.`,
+        ? `Bạn ${labelName} đã chốt gói ${pkgText} điểm. ${tacticNote} Chúng ta hãy đến với câu hỏi đầu tiên!`
+        : `Gói câu hỏi của bạn ${labelName} đã sẵn sàng. Hãy thật tập trung nhé!`,
     };
   }
   return {
@@ -4951,9 +4981,38 @@ export function buildVeDichBridgeSegment(options: {
     pauseAfterMs: 0,
     text:
       options.score === 0
-        ? `Bạn ${labelName} hoàn thành Về Đích, hãy tiếp tục cố gắng nhé. Mời bạn về vị trí.`
-        : `Bạn ${labelName} hoàn thành Về Đích với ${options.score} điểm. Mời bạn về vị trí.`,
+        ? `Bạn ${labelName} đã nỗ lực hoàn thành lượt Về Đích. Xin cảm ơn bạn, mời bạn trở về vị trí.`
+        : `Bạn ${labelName} khép lại phần thi Về Đích với ${options.score} điểm. Xin mời bạn trở về vị trí với thật nhiều tràng pháo tay!`,
   };
+}
+
+export function buildVeDichFormatFiller(options: {
+  name?: string;
+  points: number;
+  qIdx: number;
+  questionType?: "theory" | "practice";
+  hopeStarActive?: boolean;
+}): string {
+  const cleanName = getContestantSpokenName(options.name || "") || "bạn";
+  const pts = Math.max(10, Math.round(options.points || 20));
+  if (options.questionType === "practice") {
+    return `Câu hỏi thực hành trị giá ${pts} điểm đang chờ bạn ${cleanName}${
+      options.hopeStarActive ? " cùng Ngôi sao hy vọng nhân đôi điểm số" : ""
+    }. Hãy quan sát thật kỹ nhé!`;
+  }
+  if (pts >= 30) {
+    return `Câu hỏi giá trị cao ${pts} điểm ở vị trí số ${options.qIdx + 1}${
+      options.hopeStarActive ? " kèm Ngôi sao hy vọng" : ""
+    } — một cơ hội tạo bước ngoặt lớn cho bạn ${cleanName}.`;
+  }
+  return `Chúng ta cùng đến với câu hỏi ${pts} điểm tiếp theo dành cho bạn ${cleanName}.`;
+}
+
+export function buildVeDichUrgencyCountdown(name?: string): string {
+  const cleanName = getContestantSpokenName(name || "");
+  return cleanName
+    ? `Bạn ${cleanName}, thời gian không còn nhiều: 3... 2... 1!`
+    : `Hết giờ đến nơi rồi: 3... 2... 1!`;
 }
 
 export function buildRoundCompleteBridgeSegment(round: string): DualMcScriptSegment {

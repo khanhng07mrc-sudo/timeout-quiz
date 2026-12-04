@@ -1447,56 +1447,74 @@ const SculptedHand = VietnameseHand;
  * - Tilted slightly back (12 degrees, ~ -0.22 rad) atop the hair.
  */
 export function ContestantHeadLaurelWreath({
-  position = [0, 1.66, 0.005],
-  rotation = [-0.22, 0, 0],
+  position = [0, 1.648, 0.008],
+  rotation = [-0.18, 0, 0],
   scale = 1.0,
 }: {
   position?: [number, number, number];
   rotation?: [number, number, number];
   scale?: number;
 }) {
-  const leafPairs = useMemo(() => {
+  // Exact shared parametric oval around the head in XZ plane:
+  // theta = 0 is Front Forehead (+Z), theta = PI/2 is Left/Right Temple (±X), theta = PI is Back (-Z).
+  // Radius X=0.134m, Z=0.140m clears all hair domes (0.124m) with ZERO mid-head clipping.
+  const radiusX = 0.134;
+  const radiusZ = 0.140;
+
+  const { leftStemGeo, rightStemGeo, leafPairs } = useMemo(() => {
+    const pointAt = (side: number, theta: number) =>
+      new THREE.Vector3(
+        side * Math.sin(theta) * radiusX,
+        Math.sin(theta * 0.5) * 0.018 - (theta / Math.PI) * 0.012,
+        Math.cos(theta) * radiusZ
+      );
+
+    const buildStemPts = (side: number) => {
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= 18; i++) {
+        const theta = (0.12 + (i / 18) * 0.84) * Math.PI; // Front brow gap (0.12π) -> Back knot (0.96π)
+        pts.push(pointAt(side, theta));
+      }
+      return new THREE.CatmullRomCurve3(pts);
+    };
+
+    const leftGeo = new THREE.TubeGeometry(buildStemPts(-1), 24, 0.0042, 8, false);
+    const rightGeo = new THREE.TubeGeometry(buildStemPts(1), 24, 0.0042, 8, false);
+
     const pairs: Array<{
       side: number;
       pos: [number, number, number];
       rot: [number, number, number];
       scale: number;
     }> = [];
-    const numLeaves = 7; // 7 per side = 14 paired laurel leaves
-    const radiusX = 0.112;
-    const radiusY = 0.116;
+    const numLeaves = 8; // 8 pairs per side = 16 layered golden laurel leaves
 
     for (const side of [-1, 1]) {
       for (let i = 0; i < numLeaves; i++) {
-        const t = (i + 1) / (numLeaves + 1);
-        const theta = (t * 0.82 + 0.09) * Math.PI;
-
-        const x = side * Math.sin(theta) * radiusX;
-        const y = -Math.cos(theta) * radiusY * 0.34 + 0.052;
-        const z = Math.cos(theta) * radiusY * 0.90;
-
-        const leafRotZ = side === 1 ? -theta * 0.6 + 0.2 : theta * 0.6 - 0.2;
-        const leafRotY = side * 0.3;
-
+        const t = i / (numLeaves - 1);
+        const theta = (0.13 + t * 0.80) * Math.PI;
+        const p = pointAt(side, theta);
+        // Aim leaf cluster forward along branch tangent and outward from skull
+        const yaw = side * (theta - Math.PI * 0.5) * 0.72;
         pairs.push({
           side,
-          pos: [x, y, z],
-          rot: [0.12, leafRotY, leafRotZ],
-          scale: 0.70 + Math.sin(t * Math.PI) * 0.25,
+          pos: [p.x, p.y, p.z],
+          rot: [0.35, yaw, -side * 0.28],
+          scale: 0.74 + Math.sin((0.15 + t * 0.7) * Math.PI) * 0.28,
         });
       }
     }
-    return pairs;
+    return { leftStemGeo: leftGeo, rightStemGeo: rightGeo, leafPairs: pairs };
   }, []);
 
   const goldMaterial = useMemo(
     () =>
       new THREE.MeshStandardMaterial({
         color: "#ffd700",
-        metalness: 0.95,
+        metalness: 0.94,
         roughness: 0.14,
         emissive: new THREE.Color("#f59e0b"),
-        emissiveIntensity: 0.25,
+        emissiveIntensity: 0.30,
       }),
     []
   );
@@ -1508,55 +1526,53 @@ export function ContestantHeadLaurelWreath({
         metalness: 0.96,
         roughness: 0.10,
         emissive: new THREE.Color("#ffd700"),
-        emissiveIntensity: 0.40,
+        emissiveIntensity: 0.42,
       }),
     []
   );
 
   return (
     <group position={position} rotation={rotation} scale={scale}>
-      {/* Twin Arch Golden Branches (widened & lifted cleanly outside hair silhouette) */}
-      <mesh position={[-0.005, 0.032, 0]} rotation={[0, 0, 0.15]}>
-        <torusGeometry args={[0.114, 0.0038, 10, 36, Math.PI * 0.92]} />
+      {/* Twin Horizontal Curved Stems wrapping cleanly around hair crown */}
+      <mesh geometry={leftStemGeo}>
         <primitive object={goldMaterial} attach="material" />
       </mesh>
-      <mesh position={[0.005, 0.032, 0]} rotation={[0, Math.PI, -0.15]}>
-        <torusGeometry args={[0.114, 0.0038, 10, 36, Math.PI * 0.92]} />
+      <mesh geometry={rightStemGeo}>
         <primitive object={goldMaterial} attach="material" />
       </mesh>
 
-      {/* 14 Paired Golden Laurel Leaves & Berries */}
+      {/* 16 Paired Golden Laurel Leaves & Berries seated along stems */}
       {leafPairs.map((p, idx) => (
         <group key={idx} position={p.pos} rotation={p.rot} scale={p.scale}>
-          <mesh position={[0.012 * p.side, 0.010, 0]} rotation={[0, 0, p.side * 0.45]}>
-            <coneGeometry args={[0.009, 0.030, 5]} />
+          <mesh position={[0.011 * p.side, 0.011, 0.004]} rotation={[0.35, 0, -p.side * 0.42]}>
+            <coneGeometry args={[0.0095, 0.032, 6]} />
             <primitive object={goldMaterial} attach="material" />
           </mesh>
-          <mesh position={[-0.008 * p.side, 0.008, -0.006]} rotation={[0.15, 0, -p.side * 0.35]}>
-            <coneGeometry args={[0.0075, 0.024, 5]} />
+          <mesh position={[-0.004 * p.side, 0.008, -0.006]} rotation={[-0.25, 0, p.side * 0.32]}>
+            <coneGeometry args={[0.008, 0.025, 6]} />
             <primitive object={goldMaterial} attach="material" />
           </mesh>
           {idx % 2 === 0 && (
-            <mesh position={[0, 0, 0.008]}>
-              <sphereGeometry args={[0.0035, 8, 8]} />
+            <mesh position={[0, 0.005, 0.007]}>
+              <sphereGeometry args={[0.0038, 8, 8]} />
               <primitive object={berryMaterial} attach="material" />
             </mesh>
           )}
         </group>
       ))}
 
-      {/* Rear Ribbon Bow Accent */}
-      <group position={[0, -0.075, -0.045]}>
+      {/* Rear Ribbon Bow Accent at -Z (back of head, clear of neck/ponytail) */}
+      <group position={[0, -0.004, -radiusZ + 0.005]}>
         <mesh>
           <sphereGeometry args={[0.009, 12, 12]} />
           <primitive object={goldMaterial} attach="material" />
         </mesh>
-        <mesh position={[-0.015, -0.015, 0]} rotation={[0, 0, 0.3]}>
-          <cylinderGeometry args={[0.003, 0.004, 0.03, 6]} />
+        <mesh position={[-0.014, -0.015, -0.002]} rotation={[0.1, 0, 0.32]}>
+          <cylinderGeometry args={[0.003, 0.004, 0.032, 6]} />
           <primitive object={goldMaterial} attach="material" />
         </mesh>
-        <mesh position={[0.015, -0.015, 0]} rotation={[0, 0, -0.3]}>
-          <cylinderGeometry args={[0.003, 0.004, 0.03, 6]} />
+        <mesh position={[0.014, -0.015, -0.002]} rotation={[0.1, 0, -0.32]}>
+          <cylinderGeometry args={[0.003, 0.004, 0.032, 6]} />
           <primitive object={goldMaterial} attach="material" />
         </mesh>
       </group>
@@ -7152,7 +7168,7 @@ function ChampionCrowningLaurel({ active }: { active: boolean }) {
     progressRef.current = Math.min(1, progressRef.current + safeDelta / 1.25);
     const p = progressRef.current;
     const eased = 1 - Math.pow(1 - p, 3);
-    crownRef.current.position.set(0, THREE.MathUtils.lerp(2.08, 1.635, eased), 0.015);
+    crownRef.current.position.set(0, THREE.MathUtils.lerp(2.08, 1.648, eased), 0.006);
     const sc = THREE.MathUtils.lerp(0.68, 1.0, eased);
     crownRef.current.scale.setScalar(sc);
   });

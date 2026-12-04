@@ -107,6 +107,8 @@ export function getOlympiaBanks(): OlympiaBankItem[] {
           set: {
             ...item.set,
             tangToc: JSON.parse(JSON.stringify(bacAiPreset.set.tangToc)),
+            ...(bacAiPreset.set.tangTocO13 ? { tangTocO13: JSON.parse(JSON.stringify(bacAiPreset.set.tangTocO13)) } : {}),
+            ...(bacAiPreset.set.tangTocBackup ? { tangTocBackup: JSON.parse(JSON.stringify(bacAiPreset.set.tangTocBackup)) } : {}),
             vcnv: {
               ...item.set.vcnv,
               answer: bacAiPreset.set.vcnv.answer,

@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useEffect, useState, useRef, useMemo, useLayoutEffect, useCallback } from "react";
+import TangTocVideoPoolModal from "./TangTocVideoPoolModal";
+import { TANG_TOC_VIDEO_POOL, uses40sTangTocQ4 } from "@/lib/olympia/tangtoc-video-pool";
 import { RULESETS, RULESET_YEAR_BUTTONS, cnvPointsFor, resolveEffectiveVeDichRules } from "@/lib/olympia/rulesets";
 import { ROUND_LABELS, ROUND_ORDER, canStartScoreSummary, seatToStudioCamera, type OlympiaState, type RoundId, type Seat, type O22Quarter, type TimerState } from "@/lib/olympia/types";
 import { normalizeAnswer, cleanVcnvWord, getVcnvUnit, parseVcnvAnswer, isPostMatchSummaryContext } from "@/lib/olympia/engine";
@@ -434,7 +436,7 @@ export const HostConsole = React.memo(function HostConsole({
           if (vd?.phase === "seatDone") call("vd:nextSeat");
           else if (vd?.phase === "packageReady" || vd?.phase === "result") call("vd:startQuestion");
         }
-        else if (state?.currentRound === "cauHoiPhu") call("chp:next");
+        else if (state?.currentRound === "cauHoiPhu") call("chp:openNext");
       } else if (e.key === "f" || e.key === "F") {
         e.preventDefault();
         if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
@@ -2020,6 +2022,18 @@ export const HostConsole = React.memo(function HostConsole({
                       title="Bật/tắt hàng góc quay phụ kỹ thuật"
                     >
                       {showAuxCams ? "Góc phụ ▲" : "Góc phụ ▼"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => call("studio:camera:sceneSync")}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold border transition cursor-pointer ${
+                        state.studioCameraSceneSync !== false
+                          ? "bg-emerald-500/20 text-emerald-200 border-emerald-400"
+                          : "bg-white/5 text-slate-400 border-white/10 hover:text-slate-200"
+                      }`}
+                      title="Gắn cứng bật/tắt đồ hoạ bàn trộn (0ms) theo từng góc cảnh quay (C1/C2/C4/C9 tự ẩn ĐH, C3/C5-8/C10/C15-17 tự hiện)"
+                    >
+                      {state.studioCameraSceneSync !== false ? "🔗 ĐH gắn cảnh" : "ĐH độc lập"}
                     </button>
                     <button
                       type="button"
@@ -4340,6 +4354,7 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
   const seats = activeSeats(state);
   const [extraCorrectSeats, setExtraCorrectSeats] = useState<Record<number, boolean>>({});
   const [videoStatus, setVideoStatus] = useState<{ ready: boolean; progress: number; playing?: boolean } | null>(null);
+  const [showVideoPoolModal, setShowVideoPoolModal] = useState(false);
 
   useEffect(() => {
     setExtraCorrectSeats({});
@@ -4592,6 +4607,40 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
             <span>🔄</span>
             <span>Đổi câu dự phòng (Khẩn cấp)</span>
           </button>
+
+          <div className="w-full grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setShowVideoPoolModal(true)}
+              className="py-1.5 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-200 text-[11px] font-black border border-cyan-400/40 shadow flex items-center justify-center gap-1 cursor-pointer"
+              title="Mở Kho Câu Hỏi Video Tăng Tốc (10 chủ đề × bản 30s & 40s)"
+            >
+              <span>🎬</span>
+              <span>Kho Video Q4 ({uses40sTangTocQ4(state.rulesetId) ? "40s" : "30s"})</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const curPoolId = tt.questions[3]?.videoPoolId;
+                const candidates = TANG_TOC_VIDEO_POOL.filter((e) => e.id !== curPoolId);
+                const pick = candidates[Math.floor(Math.random() * candidates.length)] || TANG_TOC_VIDEO_POOL[0];
+                if (pick) call("tt:pickVideoPool", { videoPoolId: pick.id });
+              }}
+              className="py-1.5 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 text-[11px] font-black border border-indigo-400/40 shadow flex items-center justify-center gap-1 cursor-pointer"
+              title="Đổi ngẫu nhiên một video mới từ Kho Video cho Câu 4"
+            >
+              <span>🎲</span>
+              <span>Random Video Q4</span>
+            </button>
+          </div>
+
+          <TangTocVideoPoolModal
+            open={showVideoPoolModal}
+            onClose={() => setShowVideoPoolModal(false)}
+            rulesetId={state.rulesetId}
+            activeVideoPoolId={tt.questions[3]?.videoPoolId}
+            onSelectEntry={(entry) => call("tt:pickVideoPool", { videoPoolId: entry.id })}
+          />
 
           <button
             type="button"
@@ -5369,210 +5418,322 @@ function VeDichDeck({
 function CauHoiPhuDeck({ state, call, seats }: { state: OlympiaState; call: Call; seats: Seat[] }) {
   const cp = state.cauHoiPhu!;
   const effectiveShowSubject = Boolean(state?.showSubject ?? state?.khoiDong?.showSubject);
-  const [selectedSeats, setSelectedSeats] = useState<number[]>(cp.tied ?? [0, 1]);
+  const [selectedSeats, setSelectedSeats] = useState<number[]>(cp.tied ?? []);
+  const [confirmedToast, setConfirmedToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (Array.isArray(cp.tied)) {
+      setSelectedSeats(cp.tied);
+    }
+  }, [cp.tied]);
+
+  const maxTopScore = seats.length > 0 ? Math.max(...seats.map((s) => s.score)) : 0;
+  const autoTiedSeats = seats.filter((s) => s.score === maxTopScore).map((s) => s.id);
+  const nextQNum = cp.qIdx + 2;
+  const chpLimitLabel = state.chpQuestionLimit === "unlimited" ? "∞" : "3";
+  const timerRunningNow = Boolean(cp.timer?.startedAt != null);
+  const isWaitingConfirm = !cp.seatsConfirmed && cp.qIdx < 0;
+
+  const toggleSeatAndSync = (seatId: number) => {
+    const next = selectedSeats.includes(seatId)
+      ? selectedSeats.filter((x) => x !== seatId)
+      : [...selectedSeats, seatId].sort((a, b) => a - b);
+    setSelectedSeats(next);
+  };
+
+  const confirmSeats = (targetSeats: number[] = selectedSeats) => {
+    if (targetSeats.length === 0) return;
+    call("chp:selectSeats", { seats: targetSeats });
+    const names = targetSeats
+      .map((id) => seats.find((s) => s.id === id)?.name || `TS${id + 1}`)
+      .join(", ");
+    setConfirmedToast(`Chọn thí sinh dự thi thành công: ${names}`);
+    setTimeout(() => setConfirmedToast(null), 4500);
+  };
 
   return (
-    <div className="space-y-2">
-      {cp.winner != null && (
-        <div className="rounded-xl border border-emerald-400/60 bg-emerald-500/15 px-3 py-2 text-xs font-black text-emerald-200 flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span>🏆 Vô địch: {seats.find((s) => s.id === cp.winner)?.name || `Thí sinh ${cp.winner + 1}`}</span>
-          <span className="text-emerald-300/90">✔ Đáp án: {cp.questions[cp.qIdx]?.a ?? "—"}</span>
-          <span className="text-slate-400 font-medium">(chỉ hiển thị ở Host/Thí sinh, không lên màn hình)</span>
+    <div className="space-y-2.5">
+      {confirmedToast && (
+        <div className="rounded-xl border border-emerald-400/70 bg-emerald-500/20 px-3 py-2 text-xs font-black text-emerald-100 flex items-center justify-between shadow-lg animate-fade-in">
+          <span>✅ {confirmedToast}</span>
+          <span className="text-[11px] font-bold text-emerald-300">Chỉ còn {selectedSeats.length} thí sinh trên đồ hoạ</span>
         </div>
       )}
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-center">
-      {/* Left: CHỌN THÍ SINH DỰ THI */}
-      <div className="space-y-1.5">
-        <div className="flex items-center justify-between">
-          <div className="text-xs font-black text-slate-300 uppercase tracking-wider">CHỌN THÍ SINH DỰ THI</div>
+
+      {!confirmedToast && cp.seatsConfirmed && cp.tied.length > 0 && cp.winner == null && (
+        <div className="rounded-xl border border-cyan-400/40 bg-cyan-950/35 px-3 py-1.5 text-[11px] font-bold text-cyan-200 flex flex-wrap items-center justify-between gap-2">
+          <span>
+            ✅ Đã chốt thí sinh Câu hỏi phụ ({cp.tied.length}):{" "}
+            <b className="text-white">
+              {cp.tied.map((id) => seats.find((s) => s.id === id)?.name || `TS${id + 1}`).join(" · ")}
+            </b>
+          </span>
+          <span className="text-[10px] text-cyan-300/80">Thanh tên chỉ hiện tên thí sinh dự thi (không hiện điểm)</span>
+        </div>
+      )}
+
+      {cp.winner != null && (
+        <div className="rounded-xl border border-emerald-400/60 bg-emerald-500/15 px-3 py-2 text-xs font-black text-emerald-200 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span>🏆 Vô địch: {seats.find((s) => s.id === cp.winner)?.name || `Thí sinh ${cp.winner + 1}`}</span>
+            {cp.phase === "result" && (
+              <span className="text-emerald-300/90">✔ Đáp án: {cp.questions[cp.qIdx]?.a ?? "—"}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => call("chp:finish")}
+            className="px-2.5 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-[11px] font-black cursor-pointer"
+          >
+            🏁 Hoàn tất Câu hỏi phụ
+          </button>
+        </div>
+      )}
+
+      {cp.buzzedSeat != null && cp.phase === "question" && (
+        <div className="rounded-xl border-2 border-amber-400 bg-amber-500/20 px-3 py-2 flex items-center justify-between gap-2 animate-pulse">
+          <span className="text-xs font-black text-amber-200">
+            🔔 {seats.find((s) => s.id === cp.buzzedSeat)?.name || `TS ${cp.buzzedSeat + 1}`} ĐÃ BẤM CHUÔNG GIÀNH QUYỀN TRẢ LỜI!
+          </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setSelectedSeats(seats.map((s) => s.id))}
-              className="text-[10px] text-cyan-400 hover:underline cursor-pointer"
+              onClick={() => call("chp:correct")}
+              className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer"
             >
-              Tất cả
+              ✔ ĐÚNG (Enter)
             </button>
-            <span className="text-slate-600">|</span>
             <button
               type="button"
-              onClick={() => setSelectedSeats([])}
-              className="text-[10px] text-slate-400 hover:underline cursor-pointer"
+              onClick={() => call("chp:wrong")}
+              className="px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-black cursor-pointer"
             >
-              Bỏ chọn
+              ✘ SAI (Bksp)
             </button>
           </div>
         </div>
-        <div className="max-h-40 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
-          {seats.map((s) => {
-            const checked = selectedSeats.includes(s.id);
-            const contestantName = s.name || `Thí sinh ${s.id + 1}`;
-            return (
-              <label
-                key={s.id}
-                className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition select-none ${
-                  checked ? "bg-sky-500/20 border-sky-400 text-sky-200 shadow-sm" : "bg-white/5 border-white/10 text-slate-400 hover:bg-white/10"
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-start">
+        {/* Left: CHỌN THÍ SINH DỰ THI */}
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-1">
+            <div className="text-xs font-black text-slate-300 uppercase tracking-wider">1. THÍ SINH DỰ THI</div>
+            <div className="flex items-center gap-1.5">
+              {autoTiedSeats.length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSeats(autoTiedSeats);
+                    confirmSeats(autoTiedSeats);
+                  }}
+                  className="text-[10px] font-black text-amber-300 hover:underline cursor-pointer"
+                >
+                  Đồng hạng ({autoTiedSeats.length})
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setSelectedSeats(seats.map((s) => s.id))}
+                className="text-[10px] text-cyan-400 hover:underline cursor-pointer"
+              >
+                Tất cả
+              </button>
+              <span className="text-slate-600">|</span>
+              <button
+                type="button"
+                onClick={() => setSelectedSeats([])}
+                className="text-[10px] text-slate-400 hover:underline cursor-pointer"
+              >
+                Bỏ chọn
+              </button>
+            </div>
+          </div>
+          <div className="max-h-40 overflow-y-auto space-y-1 pr-1 custom-scrollbar">
+            {seats.map((s) => {
+              const checked = selectedSeats.includes(s.id);
+              const isElim = cp.buzzedThisQuestion?.includes(s.id) && cp.buzzedSeat !== s.id;
+              const contestantName = s.name || `Thí sinh ${s.id + 1}`;
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => toggleSeatAndSync(s.id)}
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition select-none text-left ${
+                    cp.buzzedSeat === s.id
+                      ? "bg-red-500/25 border-red-400 text-white"
+                      : checked
+                      ? "bg-sky-500/20 border-sky-400 text-sky-100 shadow-sm"
+                      : "bg-white/5 border-white/10 text-slate-400 hover:bg-white/10"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-xs">{checked ? "☑" : "☐"}</span>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-white/10 text-slate-300 shrink-0">
+                      TS{s.id + 1}
+                    </span>
+                    <span className="text-white font-medium truncate">{contestantName}</span>
+                    {isElim && <span className="text-[10px] text-rose-300">(Đã bấm)</span>}
+                  </div>
+                  <span className="text-amber-300 font-mono text-[11px] shrink-0 font-bold">
+                    {s.score}đ
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            disabled={selectedSeats.length === 0}
+            onClick={() => confirmSeats(selectedSeats)}
+            className={`w-full py-1.5 rounded-lg text-white text-xs font-black shadow transition cursor-pointer disabled:opacity-40 ${
+              isWaitingConfirm
+                ? "bg-emerald-600 hover:bg-emerald-500 ring-2 ring-emerald-300 animate-pulse"
+                : "bg-teal-600 hover:bg-teal-500"
+            }`}
+          >
+            ✔ Chọn thí sinh dự thi ({selectedSeats.length})
+          </button>
+        </div>
+
+        {/* Center: Luồng bấm 1-chạm (Mở câu -> Chạy giờ & Chuông -> Chấm) */}
+        <div className="space-y-2 flex flex-col items-center">
+          <button
+            type="button"
+            onClick={() => {
+              if (!cp.seatsConfirmed && selectedSeats.length > 0 && cp.qIdx < 0) {
+                confirmSeats(selectedSeats);
+              }
+              call("chp:openNext");
+            }}
+            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 text-white text-xs font-black shadow-lg uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+          >
+            <span>▶</span>
+            <span>
+              {cp.phase === "idle" && cp.qIdx >= 0
+                ? `Hiện Câu ${cp.qIdx + 1}/${chpLimitLabel}`
+                : cp.qIdx < 0
+                ? `Mở Câu 1/${chpLimitLabel} (N)`
+                : `Mở Câu ${nextQNum}/${chpLimitLabel} (N)`}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            disabled={cp.phase !== "question"}
+            onClick={() => call("chp:timer")}
+            className={`w-full py-2.5 rounded-xl text-white text-sm font-black shadow uppercase tracking-wider cursor-pointer disabled:opacity-40 ${
+              timerRunningNow
+                ? "bg-amber-600 hover:bg-amber-500"
+                : "bg-purple-700 hover:bg-purple-600"
+            }`}
+          >
+            {timerRunningNow ? "⏸ Tạm dừng đồng hồ (T)" : "⏱ Chạy 15s & Mở Chuông (T)"}
+          </button>
+
+          <div className="w-full grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              disabled={cp.buzzedSeat == null}
+              onClick={() => call("chp:correct")}
+              className="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-white text-xs font-black shadow cursor-pointer"
+            >
+              ✔ ĐÚNG (Enter)
+            </button>
+            <button
+              type="button"
+              disabled={cp.buzzedSeat == null}
+              onClick={() => call("chp:wrong")}
+              className="py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 disabled:opacity-40 text-white text-xs font-black shadow cursor-pointer"
+            >
+              ✘ SAI (Bksp)
+            </button>
+            <button
+              type="button"
+              onClick={() => call("chp:blank")}
+              className="py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-bold shadow cursor-pointer"
+            >
+              ■ Ô TRỐNG
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => call("system:toggleSubject")}
+            title="Bật/tắt hiển thị lĩnh vực câu hỏi trên màn hình đồ hoạ phát sóng"
+            className={`w-full py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
+              effectiveShowSubject
+                ? "bg-amber-400 text-slate-950 border-amber-300 shadow-md font-black"
+                : "bg-white/5 border-white/10 text-slate-400 hover:text-slate-200 hover:bg-white/10"
+            }`}
+          >
+            <span>📚 Lĩnh vực trên đồ hoạ:</span>
+            <span>{effectiveShowSubject ? "HIỆN" : "ẨN"}</span>
+          </button>
+        </div>
+
+        {/* Right: Giới hạn Câu hỏi phụ, Mở chuông thủ công & Dừng nhạc */}
+        <div className="space-y-2">
+          <div className="rounded-xl border border-amber-400/30 bg-amber-950/30 p-2 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-bold text-amber-300">Giới hạn Câu hỏi phụ</span>
+              <span className="font-black text-white">
+                {state.chpQuestionLimit === "unlimited" ? "♾️ Không giới hạn" : "🔒 Tối đa 3 câu"}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              <button
+                type="button"
+                onClick={() => call("system:setChpLimit", { limit: 3 })}
+                className={`py-1 px-2 rounded-lg text-[11px] font-black border cursor-pointer transition ${
+                  state.chpQuestionLimit !== "unlimited"
+                    ? "bg-amber-400 text-slate-950 border-amber-300 shadow"
+                    : "bg-white/5 text-slate-300 border-white/10 hover:bg-white/10"
                 }`}
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={(e) => {
-                      const next = e.target.checked
-                        ? [...selectedSeats, s.id]
-                        : selectedSeats.filter((x) => x !== s.id);
-                      setSelectedSeats(next);
-                    }}
-                    className="rounded text-sky-500 focus:ring-sky-400 cursor-pointer"
-                  />
-                  <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-white/10 text-slate-300 shrink-0">
-                    TS{s.id + 1}
-                  </span>
-                  <span className="text-white font-medium">
-                    {contestantName}
-                  </span>
-                </div>
-                <span className="text-amber-300 font-mono text-[11px] shrink-0 font-bold">
-                  {s.score}đ
-                </span>
-              </label>
-            );
-          })}
-        </div>
-        <button
-          type="button"
-          onClick={() => call("chp:selectSeats", { seats: selectedSeats })}
-          className="w-full py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-bold shadow transition cursor-pointer"
-        >
-          ✔ Xác nhận Thí sinh dự thi ({selectedSeats.length})
-        </button>
-      </div>
-
-      {/* Center: Hiện Câu Hỏi, Tính Giờ, Đúng/Sai, Câu tiếp */}
-      <div className="space-y-2 flex flex-col items-center">
-        <button
-          type="button"
-          onClick={() => call("chp:show")}
-          className="w-full py-2 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-black shadow uppercase tracking-wider"
-        >
-          ▶ Hiện Câu Hỏi
-        </button>
-
-        <button
-          type="button"
-          onClick={() => call("chp:timer")}
-          className="w-full py-2.5 rounded-xl bg-purple-700 hover:bg-purple-600 text-white text-sm font-black shadow uppercase tracking-wider"
-        >
-          Tính Giờ (T)
-        </button>
-
-        <div className="w-full grid grid-cols-3 gap-1.5">
-          <button
-            type="button"
-            onClick={() => call("chp:correct")}
-            className="py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow"
-          >
-            ✔ ĐÚNG (Enter)
-          </button>
-          <button
-            type="button"
-            onClick={() => call("chp:wrong")}
-            className="py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-xs font-black shadow"
-          >
-            ✘ SAI (Bksp)
-          </button>
-          <button
-            type="button"
-            onClick={() => call("chp:blank")}
-            className="py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-bold shadow"
-          >
-            ■ Ô TRỐNG
-          </button>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => call("chp:next")}
-          className="w-full py-2 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 text-white text-xs font-black shadow uppercase tracking-wider"
-        >
-          <span>Câu tiếp (N)</span>
-          <span>⏭</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => call("system:toggleSubject")}
-          title="Bật/tắt hiển thị lĩnh vực câu hỏi trên màn hình đồ hoạ phát sóng"
-          className={`w-full py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer flex items-center justify-center gap-1.5 ${
-            effectiveShowSubject
-              ? "bg-amber-400 text-slate-950 border-amber-300 shadow-md font-black"
-              : "bg-white/5 border-white/10 text-slate-400 hover:text-slate-200 hover:bg-white/10"
-          }`}
-        >
-          <span>📚 Lĩnh vực trên đồ hoạ:</span>
-          <span>{effectiveShowSubject ? "HIỆN" : "ẨN"}</span>
-        </button>
-      </div>
-
-      {/* Right: Giới hạn Câu hỏi phụ, Mở chuông thủ công & Dừng nhạc */}
-      <div className="space-y-2">
-        <div className="rounded-xl border border-amber-400/30 bg-amber-950/30 p-2 space-y-1.5">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="font-bold text-amber-300">Giới hạn Câu hỏi phụ</span>
-            <span className="font-black text-white">
-              {state.chpQuestionLimit === "unlimited" ? "♾️ Không giới hạn" : "🔒 Tối đa 3 câu"}
-            </span>
-          </div>
-          <div className="grid grid-cols-2 gap-1">
-            <button
-              type="button"
-              onClick={() => call("system:setChpLimit", { limit: 3 })}
-              className={`py-1 px-2 rounded-lg text-[11px] font-black border cursor-pointer transition ${
-                state.chpQuestionLimit !== "unlimited"
-                  ? "bg-amber-400 text-slate-950 border-amber-300 shadow"
-                  : "bg-white/5 text-slate-300 border-white/10 hover:bg-white/10"
-              }`}
-            >
-              3 câu
-            </button>
-            <button
-              type="button"
-              onClick={() => call("system:setChpLimit", { limit: "unlimited" })}
-              className={`py-1 px-2 rounded-lg text-[11px] font-black border cursor-pointer transition ${
-                state.chpQuestionLimit === "unlimited"
-                  ? "bg-cyan-400 text-slate-950 border-cyan-300 shadow"
-                  : "bg-white/5 text-slate-300 border-white/10 hover:bg-white/10"
-              }`}
-            >
-              ∞ Không giới hạn
-            </button>
-          </div>
-          {cp.phase === "done" && cp.winner == null && (
-            <div className="text-[11px] text-amber-200 bg-black/30 rounded-lg px-2 py-1 border border-amber-400/20">
-              {state.chpQuestionLimit !== "unlimited"
-                ? "Đã hết 3 câu hỏi phụ mà chưa phân định thắng thua (có thể bốc thăm hoặc bật Không giới hạn để hỏi tiếp)."
-                : "Đã kết thúc vòng Câu hỏi phụ."}
+                3 câu
+              </button>
+              <button
+                type="button"
+                onClick={() => call("system:setChpLimit", { limit: "unlimited" })}
+                className={`py-1 px-2 rounded-lg text-[11px] font-black border cursor-pointer transition ${
+                  state.chpQuestionLimit === "unlimited"
+                    ? "bg-cyan-400 text-slate-950 border-cyan-300 shadow"
+                    : "bg-white/5 text-slate-300 border-white/10 hover:bg-white/10"
+                }`}
+              >
+                ∞ Không giới hạn
+              </button>
             </div>
-          )}
+            {cp.phase === "done" && cp.winner == null && (
+              <div className="text-[11px] text-amber-200 bg-black/30 rounded-lg px-2 py-1 border border-amber-400/20">
+                {state.chpQuestionLimit !== "unlimited"
+                  ? "Đã hết 3 câu hỏi phụ mà chưa phân định thắng thua (có thể bốc thăm hoặc bật Không giới hạn để hỏi tiếp)."
+                  : "Đã kết thúc vòng Câu hỏi phụ."}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => call("chp:buzzer")}
+            className={`w-full py-2 rounded-xl text-xs font-black shadow flex items-center justify-center gap-1.5 cursor-pointer uppercase ${
+              cp.buzzOpen
+                ? "bg-emerald-500 hover:bg-emerald-400 text-slate-950"
+                : "bg-amber-500 hover:bg-amber-400 text-black"
+            }`}
+          >
+            <span>🔔</span>
+            <span>{cp.buzzOpen ? "Chuông: ĐANG MỞ (C)" : "Mở Chuông Thủ Công (C)"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => call("audio:stop_bgm")}
+            className="w-full py-2 rounded-xl bg-rose-600/30 hover:bg-rose-600/40 text-rose-200 text-xs font-bold border border-rose-500/30 cursor-pointer"
+          >
+            Dừng Nhạc Khẩn Cấp
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() => call("chp:buzzer")}
-          className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-black shadow flex items-center justify-center gap-1.5 cursor-pointer uppercase"
-        >
-          <span>🔔</span>
-          <span>Mở Chuông Thủ Công</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => call("audio:stop_bgm")}
-          className="w-full py-2 rounded-xl bg-rose-600/30 hover:bg-rose-600/40 text-rose-200 text-xs font-bold border border-rose-500/30 cursor-pointer"
-        >
-          Dừng Nhạc Khẩn Cấp
-        </button>
       </div>
-    </div>
     </div>
   );
 }
@@ -5642,7 +5803,7 @@ function isQuestionRevealedToHost(st: OlympiaState): boolean {
     return Boolean(st.veDich?.current);
   }
   if (st.currentRound === "cauHoiPhu") {
-    return Boolean(st.cauHoiPhu && st.cauHoiPhu.qIdx >= 0);
+    return Boolean(st.cauHoiPhu && st.cauHoiPhu.qIdx >= 0 && st.cauHoiPhu.phase !== "idle");
   }
   return false;
 }

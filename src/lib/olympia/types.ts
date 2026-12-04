@@ -146,6 +146,16 @@ export interface TangTocClueImage {
 
 export interface TangTocQuestion {
   media?: string;
+  /** Optional 30s animated video asset (O13-O21 and O26+) */
+  media30s?: string;
+  /** Optional 40s animated video asset (O22-O25) */
+  media40s?: string;
+  /** True when the video ends with a ~4.5s answer-reveal segment after clueEndSec */
+  hasVideoAnswerTail?: boolean;
+  /** Clue duration limit in seconds before the answer tail begins (e.g. 30 or 40) */
+  videoClueEndSec?: number;
+  /** Optional ID linking into the built-in Tang Toc Video Pool */
+  videoPoolId?: string;
   type?: "image" | "video" | "audio";
   /** optional text prompt shown with the media */
   q?: string;
@@ -154,9 +164,11 @@ export interface TangTocQuestion {
   /** optional explanation for answer */
   explanation?: string;
   duration?: number;
-  /** question category (O13+: iq = Câu 1 IQ, data = Câu 2 & 4 Dữ kiện, arrange = Câu 3 Sắp xếp 6 mảnh 1..6) */
+  /** question category (O13+: iq = Câu 1 IQ, data = Câu 2 & 4 Dữ kiện, arrange = Câu 3 Sắp xếp/lọc ảnh) */
   category?: "iq" | "data" | "arrange";
-  /** optional timed sequence of clue images for "data" (Dữ kiện mở dần) questions */
+  /** progressive (reveals 1 clue step at a time by atSecond) vs grid (all A-F tiles shown simultaneously) */
+  clueMode?: "progressive" | "grid";
+  /** optional timed sequence of clue images for "data" (Dữ kiện mở dần) or "arrange" questions */
   clueImages?: TangTocClueImage[];
   /** optional answer/solution image replacing the question image */
   answerImage?: string;
@@ -203,6 +215,8 @@ export interface OlympiaQuestionSet {
     centerQuestion?: QA;
   };
   tangToc: TangTocQuestion[];
+  /** Optional era-specific Tăng Tốc pack adhering to O13-O21 rules (Q1 IQ · Q2 Dữ kiện mở dần · Q3 Ảnh A-F · Q4 Video 30s) */
+  tangTocO13?: TangTocQuestion[];
   tangTocBackup?: TangTocQuestion[];
   veDich: Record<string, VeDichQuestion[]>; // "10" | "20" | "30" | "40"
   cauHoiPhu: QA[];
@@ -551,6 +565,8 @@ export interface VeDichState {
 
 export interface CauHoiPhuState {
   tied: number[];
+  seatsConfirmed?: boolean;
+  seatsConfirmedAt?: number;
   qIdx: number; // -1 none
   phase: "idle" | "question" | "result" | "done";
   timer: TimerState;
@@ -713,6 +729,8 @@ export interface OlympiaState {
   studioCamera?: number;
   /** Manual camera override — when true, auto-camera is suppressed until host manually changes again */
   studioCameraManual?: boolean;
+  /** When true (default), Mixer camera cuts to scenic overview angles (C1/C2/C4/C9/C14) also toggle DSK off at 0ms */
+  studioCameraSceneSync?: boolean;
   /** Per-camera interactive PTZ adjustments (yaw, pitch, zoom, panX, panY) */
   studioCameraPtz?: Record<number, StudioCameraPTZ>;
   /** Display overlay mode: "LOWER_THIRD" (1/3 bottom question overlay) or "FULLSCREEN" (centered 2D modal overlay) */

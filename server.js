@@ -1738,11 +1738,11 @@ var require_cell = __commonJS({
         return p;
       }, []),
       create(type, cell, value) {
-        const T = this.types[type];
-        if (!T) {
+        const T2 = this.types[type];
+        if (!T2) {
           throw new Error(`Could not create Value of type ${type}`);
         }
-        return new T(cell, value);
+        return new T2(cell, value);
       }
     };
     module2.exports = Cell;
@@ -49751,12 +49751,12 @@ var require_crc323 = __commonJS({
         return typeof Int32Array !== "undefined" ? new Int32Array(table) : table;
       }
       var T0 = signed_crc_table();
-      function slice_by_16_tables(T) {
+      function slice_by_16_tables(T10) {
         var c = 0, v = 0, n = 0, table = typeof Int32Array !== "undefined" ? new Int32Array(4096) : new Array(4096);
-        for (n = 0; n != 256; ++n) table[n] = T[n];
+        for (n = 0; n != 256; ++n) table[n] = T10[n];
         for (n = 0; n != 256; ++n) {
-          v = T[n];
-          for (c = 256 + n; c < 4096; c += 256) v = table[c] = v >>> 8 ^ T[v & 255];
+          v = T10[n];
+          for (c = 256 + n; c < 4096; c += 256) v = table[c] = v >>> 8 ^ T10[v & 255];
         }
         var out = [];
         for (n = 1; n != 16; ++n) out[n - 1] = typeof Int32Array !== "undefined" ? table.subarray(n * 256, n * 256 + 256) : table.slice(n * 256, n * 256 + 256);
@@ -66280,10 +66280,10 @@ var require_traverse = __commonJS({
             dst = {};
           } else {
             var proto = src.constructor && src.constructor.prototype || src.__proto__ || {};
-            var T = function T2() {
+            var T2 = function T3() {
             };
-            T.prototype = proto;
-            dst = new T();
+            T2.prototype = proto;
+            dst = new T2();
           }
         }
         if (isError2(src)) {
@@ -67438,7 +67438,7 @@ var require_util4 = __commonJS({
     }
     var inherits = function(Child, Parent) {
       var hasProp = {}.hasOwnProperty;
-      function T() {
+      function T2() {
         this.constructor = Child;
         this.constructor$ = Parent;
         for (var propertyName in Parent.prototype) {
@@ -67447,8 +67447,8 @@ var require_util4 = __commonJS({
           }
         }
       }
-      T.prototype = Parent.prototype;
-      Child.prototype = new T();
+      T2.prototype = Parent.prototype;
+      Child.prototype = new T2();
       return Child.prototype;
     };
     function isPrimitive(val) {
@@ -99125,27 +99125,27 @@ function registerSocketHandlers(io2) {
           return;
         }
         const newTeamsData = Array.isArray(payload?.teams) ? payload.teams : [];
-        const T = newTeamsData.length;
-        if (T < 1) {
+        const T2 = newTeamsData.length;
+        if (T2 < 1) {
           callback?.({ success: false, error: "S\u1ED1 \u0111\u1ED9i t\u1ED1i thi\u1EC3u l\xE0 1" });
           return;
         }
-        if ((room.mode === "OLYMPIA" || room.mode === "MAGIC_WHEEL") && (T < 2 || T > 8)) {
+        if ((room.mode === "OLYMPIA" || room.mode === "MAGIC_WHEEL") && (T2 < 2 || T2 > 8)) {
           callback?.({ success: false, error: `Ch\u1EBF \u0111\u1ED9 ${room.mode === "OLYMPIA" ? "Olympia" : "V\xF2ng quay tr\xED tu\u1EC7"} ch\u1EC9 cho ph\xE9p t\u1EEB 2 \u0111\u1EBFn 8 \u0111\u1ED9i/th\xED sinh!` });
           return;
         }
         const questions = await getRoomQuestions(room.id);
         const bankTotal = questions.filter((q) => !q.isTieBreaker).length || questions.length || 1;
         const isTurnBased = ["MYSTERY_QUEST", "WAGER", "BOUNCEBACK", "DICE_RACE", "GRID_CARO"].includes(room.mode);
-        if (isTurnBased && T > bankTotal) {
-          callback?.({ success: false, error: `S\u1ED1 \u0111\u1ED9i (${T}) kh\xF4ng \u0111\u01B0\u1EE3c v\u01B0\u1EE3t qu\xE1 t\u1ED5ng s\u1ED1 c\xE2u h\u1ECFi trong b\u1ED9 \u0111\u1EC1 (${bankTotal} c\xE2u)!` });
+        if (isTurnBased && T2 > bankTotal) {
+          callback?.({ success: false, error: `S\u1ED1 \u0111\u1ED9i (${T2}) kh\xF4ng \u0111\u01B0\u1EE3c v\u01B0\u1EE3t qu\xE1 t\u1ED5ng s\u1ED1 c\xE2u h\u1ECFi trong b\u1ED9 \u0111\u1EC1 (${bankTotal} c\xE2u)!` });
           return;
         }
         let Q = Number(payload?.matchMaxQuestions) || bankTotal;
         if (isTurnBased) {
-          const maxQ = Math.max(T, Math.floor(bankTotal / T) * T);
-          const turns = Math.max(1, Math.round(Q / T));
-          Q = Math.min(maxQ, turns * T);
+          const maxQ = Math.max(T2, Math.floor(bankTotal / T2) * T2);
+          const turns = Math.max(1, Math.round(Q / T2));
+          Q = Math.min(maxQ, turns * T2);
         } else {
           Q = Math.max(1, Math.min(bankTotal, Q));
         }
@@ -99154,8 +99154,8 @@ function registerSocketHandlers(io2) {
           include: { players: true },
           orderBy: { createdAt: "asc" }
         });
-        if (T < existingTeams.length) {
-          const removedTeams = existingTeams.slice(T);
+        if (T2 < existingTeams.length) {
+          const removedTeams = existingTeams.slice(T2);
           const removedIds = removedTeams.map((t) => t.id);
           await prisma.player.updateMany({
             where: { teamId: { in: removedIds } },
@@ -99165,7 +99165,7 @@ function registerSocketHandlers(io2) {
             where: { id: { in: removedIds } }
           });
         }
-        for (let i = 0; i < Math.min(T, existingTeams.length); i++) {
+        for (let i = 0; i < Math.min(T2, existingTeams.length); i++) {
           const tInfo = newTeamsData[i];
           const nameToUse = sanitizePlayerName(tInfo?.name || `\u0110\u1ED9i ${i + 1}`);
           const colorToUse = tInfo?.color || existingTeams[i].color || "#38bdf8";
@@ -99174,9 +99174,9 @@ function registerSocketHandlers(io2) {
             data: { name: nameToUse, color: colorToUse }
           });
         }
-        if (T > existingTeams.length) {
+        if (T2 > existingTeams.length) {
           const initialScore = room.mode === "DICE_RACE" ? 1 : Math.max(0, Number(room.config?.initialTeamScore) || 0);
-          for (let i = existingTeams.length; i < T; i++) {
+          for (let i = existingTeams.length; i < T2; i++) {
             const tInfo = newTeamsData[i];
             const nameToUse = sanitizePlayerName(tInfo?.name || `\u0110\u1ED9i ${i + 1}`);
             const colorToUse = tInfo?.color || "#38bdf8";
@@ -99198,7 +99198,7 @@ function registerSocketHandlers(io2) {
         if (payload?.customDifficultyDistribution) {
           config.customDifficultyDistribution = payload.customDifficultyDistribution;
         }
-        const derived = calculateModeDerivedConfig(room.mode, Q, T);
+        const derived = calculateModeDerivedConfig(room.mode, Q, T2);
         Object.assign(config, derived);
         await prisma.room.update({
           where: { id: room.id },
@@ -103270,7 +103270,1095 @@ var QLH_EXTRA_KD = {
   ]
 };
 
+// src/lib/olympia/rulesets.ts
+var solo60s12q = (seatCount) => Array.from({ length: seatCount }, (_2, i) => ({
+  kind: "solo",
+  label: `Th\xED sinh ${i + 1} \u2014 Kh\u1EDFi \u0111\u1ED9ng 60s (t\u1ED1i \u0111a 12 c\xE2u)`,
+  seat: i,
+  questions: 12,
+  perQuestionMs: 6e4,
+  globalMs: 6e4
+}));
+var solo60sUnlimited = (seatCount) => Array.from({ length: seatCount }, (_2, i) => ({
+  kind: "solo",
+  label: `Th\xED sinh ${i + 1} \u2014 Kh\u1EDFi \u0111\u1ED9ng 60s (kh\xF4ng gi\u1EDBi h\u1EA1n c\xE2u)`,
+  seat: i,
+  questions: 999,
+  perQuestionMs: 6e4,
+  globalMs: 6e4
+}));
+var soloSegments = (seatCount) => Array.from({ length: seatCount }, (_2, i) => ({
+  kind: "solo",
+  label: `Th\xED sinh ${i + 1} \u2014 Kh\u1EDFi \u0111\u1ED9ng ri\xEAng`,
+  seat: i,
+  questions: 6,
+  perQuestionMs: 5e3
+}));
+var sharedSegment = (seatCount) => ({
+  kind: "shared",
+  label: "Kh\u1EDFi \u0111\u1ED9ng chung",
+  // O24+: X * 3 questions for X contestants
+  questions: seatCount * 3,
+  perQuestionMs: 3e3
+});
+var turnsO23 = (seatCount) => [2, 3, 4].map((m) => seatCount * m).map((n, i) => ({
+  kind: "turn",
+  label: `L\u01B0\u1EE3t chung ${i + 1} (${n} c\xE2u)`,
+  questions: n,
+  perQuestionMs: 3e3
+}));
+var turnsO22 = (quarter = 1) => (quarter === 1 ? [30, 60, 90] : [60, 60, 90]).map((s, i) => ({
+  kind: "turn",
+  label: `L\u01B0\u1EE3t chung ${i + 1} (${s} gi\xE2y)`,
+  questions: 99,
+  perQuestionMs: 3e3,
+  globalMs: s * 1e3
+}));
+var THINK_CLASSIC = { "10": 1e4, "20": 15e3, "30": 2e4, "40": 3e4 };
+var THINK_MODERN = { "10": 15e3, "20": 15e3, "30": 2e4, "40": 3e4 };
+var PRESET_PACKAGES_O13_O14 = {
+  "40": [10, 10, 10, 10],
+  "60": [10, 10, 20, 20],
+  "80": [10, 20, 20, 30]
+};
+var PRESET_PACKAGES_O15_O19 = {
+  "40": [10, 10, 20],
+  "60": [10, 20, 30],
+  "80": [20, 30, 30]
+};
+var CNV_O13 = [80, 80, 80, 40, 40, 20];
+var CNV_O14_O22 = [80, 80, 60, 40, 20, 10];
+var CNV_O23 = [50, 50, 40, 30, 20, 10];
+var CNV_MODERN = [60, 60, 50, 40, 30, 20];
+function make(partial) {
+  return {
+    note: void 0,
+    khoiDong: {
+      correctPoints: 10,
+      wrongPenalty: 5,
+      lockoutOnWrong: false,
+      segments: (n) => [...soloSegments(n), sharedSegment(n)]
+    },
+    vcnv: { rowPoints: 10, cnvPoints: CNV_MODERN, rowTimerMs: 15e3 },
+    tangToc: { timers: [2e4, 2e4, 3e4, 3e4] },
+    veDich: {
+      questionsPerSeat: 3,
+      selectionMode: "customPoints",
+      pointOptions: [20, 30],
+      thinkMs: THINK_MODERN,
+      stealMs: 5e3,
+      stealPenaltyDivisor: 2,
+      turnOrderMode: "highest_unplayed"
+    },
+    cauHoiPhu: { timerMs: 15e3 },
+    ...partial
+  };
+}
+function makeO15ToO19(id, label, audioSeason = "O13-21") {
+  return make({
+    id,
+    label,
+    audioSeason,
+    note: `Kh\u1EDFi \u0111\u1ED9ng 60s (t\u1ED1i \u0111a 12 c\xE2u). VCNV 80\u201360\u201340\u201320\u201310\u0111. T\u0103ng t\u1ED1c 30s\xD74 c\xE2u. V\u1EC1 \u0111\xEDch 3 c\xE2u theo g\xF3i c\u1ED1 \u0111\u1ECBnh 40 (10\u201310\u201320), 60 (10\u201320\u201330), 80 (20\u201330\u201330).`,
+    khoiDong: {
+      correctPoints: 10,
+      wrongPenalty: 0,
+      lockoutOnWrong: false,
+      segments: (n) => solo60s12q(n)
+    },
+    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
+    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
+    veDich: {
+      questionsPerSeat: 3,
+      selectionMode: "presetPackages",
+      presetPackages: PRESET_PACKAGES_O15_O19,
+      pointOptions: [10, 20, 30],
+      thinkMs: THINK_CLASSIC,
+      stealMs: 5e3,
+      stealPenaltyDivisor: 2,
+      turnOrderMode: "seat_order"
+    }
+  });
+}
+var RULESETS = {
+  O13: make({
+    id: "O13",
+    label: "Olympia 13",
+    audioSeason: "O13-21",
+    note: "Kh\u1EDFi \u0111\u1ED9ng 60s (t\u1ED1i \u0111a 12 c\xE2u). VCNV: 2 h\xE0ng \u0111\u1EA7u 80\u0111, 2 h\xE0ng sau 40\u0111, sau c\xE2u th\u1EE9 5 (\xF4 trung t\xE2m) 20\u0111. T\u0103ng t\u1ED1c 30s\xD74. V\u1EC1 \u0111\xEDch g\xF3i 4 c\xE2u: 40 (10\xD74), 60 (10\xD72, 20\xD72), 80 (10, 20\xD72, 30).",
+    khoiDong: {
+      correctPoints: 10,
+      wrongPenalty: 0,
+      lockoutOnWrong: false,
+      segments: (n) => solo60s12q(n)
+    },
+    vcnv: { rowPoints: 10, cnvPoints: CNV_O13, rowTimerMs: 15e3 },
+    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
+    veDich: {
+      questionsPerSeat: 4,
+      selectionMode: "presetPackages",
+      presetPackages: PRESET_PACKAGES_O13_O14,
+      pointOptions: [10, 20, 30],
+      thinkMs: THINK_CLASSIC,
+      stealMs: 5e3,
+      stealPenaltyDivisor: 2,
+      turnOrderMode: "seat_order"
+    }
+  }),
+  O14: make({
+    id: "O14",
+    label: "Olympia 14",
+    audioSeason: "O13-21",
+    note: "T\u01B0\u01A1ng t\u1EF1 O13, thay \u0111\u1ED5i \u0111i\u1EC3m VCNV: h\xE0ng 1: 80\u0111, h\xE0ng 2: 60\u0111, h\xE0ng 3: 40\u0111, h\xE0ng 4: 20\u0111, sau c\xE2u th\u1EE9 5 (\xF4 trung t\xE2m): 10\u0111. V\u1EC1 \u0111\xEDch g\xF3i 4 c\xE2u (40/60/80\u0111).",
+    khoiDong: {
+      correctPoints: 10,
+      wrongPenalty: 0,
+      lockoutOnWrong: false,
+      segments: (n) => solo60s12q(n)
+    },
+    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
+    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
+    veDich: {
+      questionsPerSeat: 4,
+      selectionMode: "presetPackages",
+      presetPackages: PRESET_PACKAGES_O13_O14,
+      pointOptions: [10, 20, 30],
+      thinkMs: THINK_CLASSIC,
+      stealMs: 5e3,
+      stealPenaltyDivisor: 2,
+      turnOrderMode: "seat_order"
+    }
+  }),
+  O15: makeO15ToO19("O15", "Olympia 15 \u2013 19", "O13-21"),
+  O16: makeO15ToO19("O16", "Olympia 15 \u2013 19", "O13-21"),
+  O17: makeO15ToO19("O17", "Olympia 15 \u2013 19", "O13-21"),
+  O18: makeO15ToO19("O18", "Olympia 15 \u2013 19", "O13-21"),
+  O19: makeO15ToO19("O19", "Olympia 15 \u2013 19", "O13-21"),
+  O20: make({
+    id: "O20",
+    label: "Olympia 20",
+    audioSeason: "O13-21",
+    note: "Kh\u1EDFi \u0111\u1ED9ng 60s kh\xF4ng gi\u1EDBi h\u1EA1n s\u1ED1 c\xE2u h\u1ECFi. VCNV 80-60-40-20-10\u0111. T\u0103ng t\u1ED1c 30s\xD74. V\u1EC1 \u0111\xEDch t\u1EF1 ch\u1ECDn 3 c\xE2u \u1EDF 3 m\u1EE9c \u0111i\u1EC3m b\u1EA5t k\u1EF3 (10, 20, 30) theo th\u1EE9 t\u1EF1 v\u1ECB tr\xED 1\u2192X.",
+    khoiDong: {
+      correctPoints: 10,
+      wrongPenalty: 0,
+      lockoutOnWrong: false,
+      segments: (n) => solo60sUnlimited(n)
+    },
+    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
+    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
+    veDich: {
+      questionsPerSeat: 3,
+      selectionMode: "customPoints",
+      pointOptions: [10, 20, 30],
+      thinkMs: THINK_CLASSIC,
+      stealMs: 5e3,
+      stealPenaltyDivisor: 2,
+      turnOrderMode: "seat_order"
+    }
+  }),
+  O21: make({
+    id: "O21",
+    label: "Olympia 21",
+    audioSeason: "O13-21",
+    note: "T\u01B0\u01A1ng t\u1EF1 O20 (Kh\u1EDFi \u0111\u1ED9ng 60s kh\xF4ng gi\u1EDBi h\u1EA1n c\xE2u, V\u1EC1 \u0111\xEDch ch\u1ECDn 3 c\xE2u 10/20/30\u0111); ri\xEAng V\u1EC1 \u0111\xEDch th\xED sinh c\xF3 \u0111i\u1EC3m cao nh\u1EA5t qua m\u1ED7i l\u01B0\u1EE3t m\xE0 ch\u01B0a thi s\u1EBD l\xEAn thi \u1EDF l\u01B0\u1EE3t \u0111\xF3.",
+    khoiDong: {
+      correctPoints: 10,
+      wrongPenalty: 0,
+      lockoutOnWrong: false,
+      segments: (n) => solo60sUnlimited(n)
+    },
+    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
+    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
+    veDich: {
+      questionsPerSeat: 3,
+      selectionMode: "customPoints",
+      pointOptions: [10, 20, 30],
+      thinkMs: THINK_CLASSIC,
+      stealMs: 5e3,
+      stealPenaltyDivisor: 2,
+      turnOrderMode: "highest_unplayed"
+    }
+  }),
+  O22: make({
+    id: "O22",
+    label: "Olympia 22",
+    audioSeason: "O22",
+    note: "Kh\u1EDFi \u0111\u1ED9ng: 3 l\u01B0\u1EE3t chung (Q1: 30/60/90s; Q2/3: 60/60/90s); Q1-2 sai kh\xF3a c\xE2u sau, Q3 tr\u1EEB 5\u0111. V\u1EC1 \u0111\xEDch: Q1 2 c\xE2u (20/40\u0111), Q2-3 3 c\xE2u (20/30\u0111).",
+    khoiDong: {
+      correctPoints: 10,
+      wrongPenalty: 0,
+      lockoutOnWrong: true,
+      segments: (_n) => turnsO22(1)
+    },
+    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
+    tangToc: { timers: [1e4, 2e4, 3e4, 4e4] },
+    veDich: {
+      questionsPerSeat: 2,
+      selectionMode: "customPoints",
+      pointOptions: [20, 40],
+      thinkMs: THINK_MODERN,
+      stealMs: 5e3,
+      stealPenaltyDivisor: 2,
+      turnOrderMode: "highest_unplayed"
+    }
+  }),
+  O23: make({
+    id: "O23",
+    label: "Olympia 23",
+    audioSeason: "O23",
+    note: "Kh\u1EDFi \u0111\u1ED9ng: 3 l\u01B0\u1EE3t chung X\xD72 / X\xD73 / X\xD74 c\xE2u (X = s\u1ED1 th\xED sinh), sai tr\u1EEB 5 \u0111i\u1EC3m. CNV 50-40-30-20-10.",
+    khoiDong: {
+      correctPoints: 10,
+      wrongPenalty: 5,
+      lockoutOnWrong: false,
+      segments: (n) => [...soloSegments(n), ...turnsO23(n)]
+    },
+    vcnv: { rowPoints: 10, cnvPoints: CNV_O23, rowTimerMs: 15e3 },
+    tangToc: { timers: [1e4, 2e4, 3e4, 4e4] },
+    veDich: {
+      questionsPerSeat: 3,
+      selectionMode: "customPoints",
+      pointOptions: [20, 30],
+      thinkMs: THINK_MODERN,
+      stealMs: 5e3,
+      stealPenaltyDivisor: 2,
+      turnOrderMode: "highest_unplayed"
+    }
+  }),
+  O24: make({
+    id: "O24",
+    label: "Olympia 24 \u2013 25",
+    audioSeason: "O24-25",
+    note: "Kh\u1EDFi \u0111\u1ED9ng ri\xEAng 6 c\xE2u + kh\u1EDFi \u0111\u1ED9ng chung X\xD73 c\xE2u. T\u0103ng T\u1ED1c 10/20/30/40s. CNV 60\u201350\u201340\u201330\u201320. V\u1EC1 \u0111\xEDch ch\u1ECDn 3 c\xE2u 20/30\u0111.",
+    tangToc: { timers: [1e4, 2e4, 3e4, 4e4] }
+  }),
+  O25: make({
+    id: "O25",
+    label: "Olympia 24 \u2013 25",
+    audioSeason: "O24-25",
+    note: "Kh\u1EDFi \u0111\u1ED9ng ri\xEAng 6 c\xE2u + kh\u1EDFi \u0111\u1ED9ng chung X\xD73 c\xE2u. T\u0103ng T\u1ED1c 10/20/30/40s. CNV 60\u201350\u201340\u201330\u201320. V\u1EC1 \u0111\xEDch ch\u1ECDn 3 c\xE2u 20/30\u0111.",
+    tangToc: { timers: [1e4, 2e4, 3e4, 4e4] }
+  }),
+  O26: make({
+    id: "O26",
+    label: "Olympia 26 \u2013 27",
+    audioSeason: "O26",
+    note: "T\u0103ng T\u1ED1c 20/20/30/30s, CNV 60\u201350\u201340\u201330\u201320, V\u1EC1 \u0110\xEDch g\xF3i 20/30 \u0111i\u1EC3m (\xC1p d\u1EE5ng chung cho Olympia 26 & 27)."
+  }),
+  O27: make({
+    id: "O27",
+    label: "Olympia 26 \u2013 27",
+    audioSeason: "O26",
+    note: "T\u0103ng T\u1ED1c 20/20/30/30s, CNV 60\u201350\u201340\u201330\u201320, V\u1EC1 \u0110\xEDch g\xF3i 20/30 \u0111i\u1EC3m (\xC1p d\u1EE5ng chung cho Olympia 26 & 27)."
+  })
+};
+var RULESET_LIST = [
+  RULESETS.O13,
+  RULESETS.O14,
+  RULESETS.O15,
+  RULESETS.O20,
+  RULESETS.O21,
+  RULESETS.O22,
+  RULESETS.O23,
+  RULESETS.O24,
+  RULESETS.O26
+];
+function cnvPointsFor(rs, openedRows, centerOpened = false) {
+  const n = Math.max(0, Math.floor(openedRows));
+  const arr = rs.vcnv.cnvPoints;
+  if (arr.length >= 6) {
+    if (centerOpened || n >= 5) return arr[5];
+    return arr[Math.min(4, n)];
+  }
+  if (centerOpened || n >= 5) return arr[arr.length - 1];
+  const idx = Math.min(n <= 1 ? 0 : n - 1, arr.length - 1);
+  return arr[idx];
+}
+var TANG_TOC_TABLE = {
+  1: [40],
+  2: [20, 10],
+  3: [30, 20, 10],
+  4: [40, 30, 20, 10],
+  5: [40, 30, 20, 15, 10],
+  6: [40, 30, 25, 20, 15, 10],
+  7: [40, 35, 30, 25, 20, 15, 10],
+  8: [40, 35, 30, 25, 20, 15, 10, 5]
+};
+function defaultChpQuestionLimitForRuleset(rulesetId) {
+  return rulesetId === "O27" ? "unlimited" : 3;
+}
+function tangTocTierPoints(contestants) {
+  const n = Math.min(8, Math.max(1, Math.floor(contestants) || 1));
+  return TANG_TOC_TABLE[n];
+}
+
+// src/lib/olympia/tangtoc-video-pool.ts
+var TANG_TOC_VIDEO_POOL = [
+  {
+    id: "ttv_sample_alan_turing",
+    title: "Cha \u0111\u1EBB Khoa h\u1ECDc M\xE1y t\xEDnh & Gi\u1EA3i m\xE3 Enigma",
+    topicTag: "To\xE1n \u2013 Tin h\u1ECDc & AI",
+    domain: "toan_tin",
+    presetOwner: "standard",
+    q: "\u0110\xE2y l\xE0 ai? Quan s\xE1t chu\u1ED7i h\xE0nh tr\xECnh d\u1EEF ki\u1EC7n trong video \u0111\u1EC3 x\xE1c \u0111\u1ECBnh nh\xE0 khoa h\u1ECDc \u0111\u1EB7t n\u1EC1n m\xF3ng cho khoa h\u1ECDc m\xE1y t\xEDnh hi\u1EC7n \u0111\u1EA1i.",
+    answer: "Alan Turing",
+    acceptedAnswers: ["Alan Mathison Turing", "Turing"],
+    explanation: "Alan Turing (1912\u20131954) c\xF4ng b\u1ED1 m\xF4 h\xECnh M\xE1y Turing n\u0103m 1936, \u0111\xF3ng vai tr\xF2 then ch\u1ED1t t\u1EA1i Bletchley Park gi\u1EA3i m\xE3 m\xE1y Enigma gi\xFAp r\xFAt ng\u1EAFn Th\u1EBF chi\u1EBFn II, v\xE0 \u0111\u1EC1 xu\u1EA5t Ph\xE9p th\u1EED Turing n\u0103m 1950 \u0111\u1EB7t n\u1EC1n m\xF3ng cho Tr\xED tu\u1EC7 nh\xE2n t\u1EA1o.",
+    media30s: "/olympia/video_pool/ttv_sample_alan_turing_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_sample_alan_turing_40s.mp4",
+    accentColor: "#22d3ee",
+    clues: [
+      { step: 1, label: "B\xE0i b\xE1o 1936", detail: "\u0110\u1EC1 xu\u1EA5t c\u1ED7 m\xE1y l\xFD thuy\u1EBFt \u0111\u1ECDc\u2013ghi tr\xEAn b\u0103ng v\xF4 h\u1EA1n (Entscheidungsproblem)" },
+      { step: 2, label: "Bletchley Park", detail: "Thi\u1EBFt k\u1EBF c\u1ED7 m\xE1y Bombe ph\xE1 v\u1EE1 m\u1EADt m\xE3 xoay 3\u20134 r\xF4-to c\u1EE7a \u0110\u1EE9c Qu\u1ED1c x\xE3" },
+      { step: 3, label: "Ph\xE9p th\u1EED 1950", detail: "\u0110\u1EB7t c\xE2u h\u1ECFi kinh \u0111i\u1EC3n: 'M\xE1y m\xF3c c\xF3 th\u1EC3 t\u01B0 duy kh\xF4ng?' b\u1EB1ng tr\xF2 ch\u01A1i b\u1EAFt ch\u01B0\u1EDBc" },
+      { step: 4, label: "Gi\u1EA3i th\u01B0\u1EDFng danh gi\xE1", detail: "T\xEAn \xF4ng \u0111\u01B0\u1EE3c \u0111\u1EB7t cho gi\u1EA3i th\u01B0\u1EDFng \u0111\u01B0\u1EE3c v\xED nh\u01B0 'Nobel c\u1EE7a ng\xE0nh Tin h\u1ECDc'" }
+    ]
+  },
+  {
+    id: "ttv_mrc_brand_positioning",
+    title: "Chi\u1EBFn l\u01B0\u1EE3c \u0110\u1ECBnh v\u1ECB Th\u01B0\u01A1ng hi\u1EC7u (Brand Positioning)",
+    topicTag: "Nghi\xEAn c\u1EE9u Th\u1ECB tr\u01B0\u1EDDng",
+    domain: "hieu_biet_chung",
+    presetOwner: "mrc_ftu",
+    q: "\u0110\xE2y l\xE0 kh\xE1i ni\u1EC7m chi\u1EBFn l\u01B0\u1EE3c marketing n\xE0o? Theo d\xF5i chu\u1ED7i d\u1EEF ki\u1EC7n v\xE0 m\xF4 h\xECnh minh h\u1ECDa \u0111\u1EC3 \u0111\u01B0a ra t\xEAn g\u1ECDi ch\xEDnh x\xE1c.",
+    answer: "\u0110\u1ECBnh v\u1ECB th\u01B0\u01A1ng hi\u1EC7u",
+    acceptedAnswers: ["Brand Positioning", "\u0110\u1ECBnh v\u1ECB", "Positioning"],
+    explanation: "\u0110\u1ECBnh v\u1ECB th\u01B0\u01A1ng hi\u1EC7u (Brand Positioning) do Al Ries v\xE0 Jack Trout h\u1EC7 th\u1ED1ng h\xF3a n\u0103m 1969/1981, l\xE0 ngh\u1EC7 thu\u1EADt kh\u1EAFc h\u1ECDa h\xECnh \u1EA3nh v\xE0 gi\xE1 tr\u1ECB kh\xE1c bi\u1EC7t c\u1EE7a s\u1EA3n ph\u1EA9m chi\u1EBFm gi\u1EEF m\u1ED9t v\u1ECB tr\xED ri\xEAng bi\u1EC7t trong t\xE2m tr\xED kh\xE1ch h\xE0ng m\u1EE5c ti\xEAu.",
+    media30s: "/olympia/video_pool/ttv_mrc_brand_positioning_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_brand_positioning_40s.mp4",
+    accentColor: "#38bdf8",
+    clues: [
+      { step: 1, label: "Chi\u1EBFn tr\u01B0\u1EDDng nh\u1EADn th\u1EE9c", detail: "Cu\u1ED9c c\u1EA1nh tranh kh\xF4ng di\u1EC5n ra tr\xEAn k\u1EC7 h\xE0ng m\xE0 n\u1EB1m trong t\xE2m tr\xED kh\xE1ch h\xE0ng" },
+      { step: 2, label: "B\u1EA3n \u0111\u1ED3 2 tr\u1EE5c", detail: "D\xF9ng Perceptual Map t\xECm kho\u1EA3ng tr\u1ED1ng gi\u1EEFa Gi\xE1 tr\u1ECB c\u1EA3m nh\u1EADn v\xE0 \u0110i\u1EC3m kh\xE1c bi\u1EC7t" },
+      { step: 3, label: "Ch\u1EEF P th\u1EE9 ba trong STP", detail: "N\u1ED1i ti\u1EBFp Ph\xE2n kh\xFAc (Segmentation) v\xE0 Nh\u1EAFm m\u1EE5c ti\xEAu (Targeting)" },
+      { step: 4, label: "Al Ries & Jack Trout", detail: "Kh\xE1i ni\u1EC7m g\u1EAFn li\u1EC1n v\u1EDBi tuy\xEAn ng\xF4n 'Chi\u1EBFm gi\u1EEF m\u1ED9t v\u1ECB tr\xED \u0111\u1ED9c t\xF4n trong t\xE2m tr\xED'" }
+    ]
+  },
+  {
+    id: "ttv_qlh_kaizen",
+    title: "Tri\u1EBFt l\xFD C\u1EA3i ti\u1EBFn Li\xEAn t\u1EE5c Kaizen",
+    topicTag: "Qu\u1EA3n l\xFD h\u1ECDc",
+    domain: "hieu_biet_chung",
+    presetOwner: "qlh",
+    q: "\u0110\xE2y l\xE0 tri\u1EBFt l\xFD qu\u1EA3n tr\u1ECB n\xE0o? Quan s\xE1t chu\u1ED7i quy tr\xECnh c\u1EA3i ti\u1EBFn trong video \u0111\u1EC3 g\u1ECDi t\xEAn ch\xEDnh x\xE1c.",
+    answer: "Kaizen",
+    acceptedAnswers: ["C\u1EA3i ti\u1EBFn li\xEAn t\u1EE5c", "Tri\u1EBFt l\xFD Kaizen"],
+    explanation: "Kaizen (ti\u1EBFng Nh\u1EADt: 'C\u1EA3i' + 'Thi\u1EC7n' = \u0111\u1ED5i m\u1EDBi theo h\u01B0\u1EDBng t\u1ED1t h\u01A1n) l\xE0 tri\u1EBFt l\xFD qu\u1EA3n tr\u1ECB t\u1EADp trung v\xE0o c\xE1c c\u1EA3i ti\u1EBFn nh\u1ECF nh\u01B0ng li\xEAn t\u1EE5c m\u1ED7i ng\xE0y t\u1EEB hi\u1EC7n tr\u01B0\u1EDDng Gemba, k\u1EBFt h\u1EE3p chu tr\xECnh PDCA v\xE0 lo\u1EA1i b\u1ECF l\xE3ng ph\xED Muda do Masaaki Imai ph\u1ED5 bi\u1EBFn to\xE0n c\u1EA7u.",
+    media30s: "/olympia/video_pool/ttv_qlh_kaizen_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_qlh_kaizen_40s.mp4",
+    accentColor: "#f59e0b",
+    clues: [
+      { step: 1, label: "T\xEDch ti\u1EC3u th\xE0nh \u0111\u1EA1i", detail: "\u01AFu ti\xEAn h\xE0ng ngh\xECn c\u1EA3i ti\u1EBFn 1% m\u1ED7i ng\xE0y thay v\xEC ch\u1EDD \u0111\u1ED9t ph\xE1 \u0111\u01A1n l\u1EBB" },
+      { step: 2, label: "Hi\u1EC7n tr\u01B0\u1EDDng Gemba", detail: "Xu\u1EA5t ph\xE1t t\u1EEB ch\xEDnh ng\u01B0\u1EDDi lao \u0111\u1ED9ng tr\u1EF1c ti\u1EBFp quan s\xE1t v\xE0 tri\u1EC7t ti\xEAu 3M (Muda, Mura, Muri)" },
+      { step: 3, label: "V\xF2ng quay PDCA", detail: "Chu\u1EA9n h\xF3a xong l\u1EA1i ti\u1EBFp t\u1EE5c Plan \u2013 Do \u2013 Check \u2013 Act kh\xF4ng c\xF3 \u0111i\u1EC3m d\u1EEBng" },
+      { step: 4, label: "Hai H\xE1n t\u1EF1 Nh\u1EADt B\u1EA3n", detail: "K\u1EBFt h\u1EE3p 'Kai' (Thay \u0111\u1ED5i) v\xE0 'Zen' (T\u1ED1t \u0111\u1EB9p h\u01A1n), g\u1EAFn v\u1EDBi H\u1EC7 th\u1ED1ng S\u1EA3n xu\u1EA5t Toyota" }
+    ]
+  },
+  {
+    id: "ttv_bacai_pumped_storage",
+    title: "Nh\xE0 m\xE1y Th\u1EE7y \u0111i\u1EC7n T\xEDch n\u0103ng (Pumped-Storage)",
+    topicTag: "N\u0103ng l\u01B0\u1EE3ng & D\u1EF1 \xE1n B\xE1c \xC1i",
+    domain: "ly_hoa",
+    presetOwner: "bac_ai",
+    q: "\u0110\xE2y l\xE0 lo\u1EA1i h\xECnh c\xF4ng tr\xECnh k\u1EF9 thu\u1EADt n\xE0o? Quan s\xE1t nguy\xEAn l\xFD v\u1EADn h\xE0nh hai h\u1ED3 ch\u1EE9a v\xE0 tuabin thu\u1EADn ngh\u1ECBch trong video.",
+    answer: "Th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng",
+    acceptedAnswers: ["Nh\xE0 m\xE1y th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng", "Pumped storage hydropower", "Th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng B\xE1c \xC1i"],
+    explanation: "Th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng ho\u1EA1t \u0111\u1ED9ng nh\u01B0 m\u1ED9t 'si\xEAu \u1EAFc quy n\u01B0\u1EDBc' c\xE2n b\u1EB1ng l\u01B0\u1EDBi \u0111i\u1EC7n: gi\u1EDD th\u1EA5p \u0111i\u1EC3m d\xF9ng \u0111i\u1EC7n d\u01B0 b\u01A1m n\u01B0\u1EDBc t\u1EEB h\u1ED3 d\u01B0\u1EDBi l\xEAn h\u1ED3 tr\xEAn t\xEDch tr\u1EEF th\u1EBF n\u0103ng; gi\u1EDD cao \u0111i\u1EC3m x\u1EA3 n\u01B0\u1EDBc qua tuabin thu\u1EADn ngh\u1ECBch \u0111\u1EC3 ph\xE1t \u0111i\u1EC7n.",
+    media30s: "/olympia/video_pool/ttv_bacai_pumped_storage_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_bacai_pumped_storage_40s.mp4",
+    accentColor: "#34d399",
+    clues: [
+      { step: 1, label: "B\xE0i to\xE1n l\u1EC7ch ph\u1EE5 t\u1EA3i", detail: "\u0110i\u1EC7n m\u1EB7t tr\u1EDDi & gi\xF3 d\u01B0 th\u1EEBa ban tr\u01B0a nh\u01B0ng thi\u1EBFu h\u1EE5t \u0111\u1EC9nh \u0111i\u1EC3m bu\u1ED5i t\u1ED1i" },
+      { step: 2, label: "Hai h\u1ED3 ch\xEAnh cao \u0111\u1ED9", detail: "C\u1EA7n m\u1ED9t h\u1ED3 ch\u1EE9a tr\xEAn n\xFAi cao v\xE0 m\u1ED9t h\u1ED3 \u0111i\u1EC1u ti\u1EBFt \u1EDF thung l\u0169ng ph\xEDa d\u01B0\u1EDBi" },
+      { step: 3, label: "Tuabin thu\u1EADn ngh\u1ECBch", detail: "\u0110\u1EA3o chi\u1EC1u quay: ban ng\xE0y l\xE0m m\xE1y b\u01A1m n\u01B0\u1EDBc l\xEAn n\xFAi, cao \u0111i\u1EC3m h\xF3a m\xE1y ph\xE1t \u0111i\u1EC7n" },
+      { step: 4, label: "Si\xEAu \u1EAFc quy kh\u1ED5ng l\u1ED3", detail: "C\xF4ng tr\xECnh tr\u1ECDng \u0111i\u1EC3m 1.200 MW t\u1EA1i B\xE1c \xC1i (Kh\xE1nh H\xF2a/Ninh Thu\u1EADn c\u0169) ti\xEAn phong \u1EDF Vi\u1EC7t Nam" }
+    ]
+  },
+  {
+    id: "ttv_extra_james_webb",
+    title: "K\xEDnh thi\xEAn v\u0103n Kh\xF4ng gian James Webb (JWST)",
+    topicTag: "V\u1EADt l\xFD Thi\xEAn v\u0103n",
+    domain: "ly_hoa",
+    presetOwner: "pool",
+    q: "\u0110\xE2y l\xE0 thi\u1EBFt b\u1ECB khoa h\u1ECDc v\u0169 tr\u1EE5 n\xE0o? Theo d\xF5i qu\u1EF9 \u0111\u1EA1o v\xE0 c\u1EA5u tr\xFAc ph\u1EA3n x\u1EA1 \u0111\u1EB7c bi\u1EC7t trong video \u0111\u1EC3 tr\u1EA3 l\u1EDDi.",
+    answer: "K\xEDnh thi\xEAn v\u0103n James Webb",
+    acceptedAnswers: ["James Webb", "JWST", "K\xEDnh thi\xEAn v\u0103n kh\xF4ng gian James Webb"],
+    explanation: "K\xEDnh thi\xEAn v\u0103n kh\xF4ng gian James Webb (ph\xF3ng ng\xE0y 25/12/2021) quay quanh \u0111i\u1EC3m Lagrange L2 c\xE1ch Tr\xE1i \u0110\u1EA5t 1,5 tri\u1EC7u km, s\u1EED d\u1EE5ng g\u01B0\u01A1ng ch\xEDnh g\u1ED3m 18 m\u1EA3nh l\u1EE5c gi\xE1c Beryllium m\u1EA1 v\xE0ng \u0111\u01B0\u1EDDng k\xEDnh 6,5m v\xE0 t\u1EA5m ch\u1EAFn n\u1EAFng 5 l\u1EDBp \u0111\u1EC3 quan s\xE1t ph\u1ED5 h\u1ED3ng ngo\u1EA1i s\xE2u c\u1EE7a v\u0169 tr\u1EE5 s\u01A1 khai.",
+    media30s: "/olympia/video_pool/ttv_extra_james_webb_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_extra_james_webb_40s.mp4",
+    accentColor: "#eab308",
+    clues: [
+      { step: 1, label: "\u0110i\u1EC3m Lagrange L2", detail: "Ho\u1EA1t \u0111\u1ED9ng c\xE1ch Tr\xE1i \u0110\u1EA5t 1,5 tri\u1EC7u km \u1EDF ph\xEDa t\u1ED1i so v\u1EDBi M\u1EB7t Tr\u1EDDi \u0111\u1EC3 tr\xE1nh nhi\u1EC5u nhi\u1EC7t" },
+      { step: 2, label: "T\u1EA5m ch\u1EAFn nhi\u1EC7t 5 l\u1EDBp", detail: "C\u0103ng l\u1EDBp m\xE0ng Kapton gi\u1EEF ph\xEDa c\u1EA3m bi\u1EBFn l\u1EA1nh d\u01B0\u1EDBi -220\xB0C trong khi ph\xEDa \u0111\xF3n n\u1EAFng >100\xB0C" },
+      { step: 3, label: "18 g\u01B0\u01A1ng l\u1EE5c gi\xE1c v\xE0ng", detail: "C\u1EA5u tr\xFAc t\u1ED5 ong \u0111\u01B0\u1EDDng k\xEDnh 6,5m t\u1EEB Beryllium ph\u1EE7 l\u1EDBp v\xE0ng si\xEAu m\u1ECFng ph\u1EA3n x\u1EA1 h\u1ED3ng ngo\u1EA1i" },
+      { step: 4, label: "Ng\u01B0\u1EDDi k\u1EBF nhi\u1EC7m Hubble", detail: "Ph\xF3ng cu\u1ED1i n\u0103m 2021, mang t\xEAn v\u1ECB c\u1EF1u Gi\xE1m \u0111\u1ED1c NASA th\u1EDDi k\u1EF3 ch\u01B0\u01A1ng tr\xECnh Apollo" }
+    ]
+  },
+  {
+    id: "ttv_extra_suez_canal",
+    title: "K\xEAnh \u0111\xE0o Suez \u2014 Y\u1EBFt h\u1EA7u H\xE0ng h\u1EA3i \xC1\u2013\xC2u",
+    topicTag: "\u0110\u1ECBa l\xFD & L\u1ECBch s\u1EED Kinh t\u1EBF",
+    domain: "sinh_dia",
+    presetOwner: "pool",
+    q: "\u0110\xE2y l\xE0 c\xF4ng tr\xECnh h\xE0ng h\u1EA3i n\xE0o tr\xEAn th\u1EBF gi\u1EDBi? Theo d\xF5i d\u1EEF ki\u1EC7n \u0111\u1ECBa l\xFD v\xE0 l\u1ECBch s\u1EED trong video \u0111\u1EC3 x\xE1c \u0111\u1ECBnh.",
+    answer: "K\xEAnh \u0111\xE0o Suez",
+    acceptedAnswers: ["Suez", "Suez Canal"],
+    explanation: "K\xEAnh \u0111\xE0o Suez d\xE0i kho\u1EA3ng 193 km c\u1EAFt qua eo \u0111\u1EA5t Suez (Ai C\u1EADp), kh\xE1nh th\xE0nh n\u0103m 1869 d\u01B0\u1EDBi s\u1EF1 ch\u1EC9 \u0111\u1EA1o k\u1EF9 thu\u1EADt c\u1EE7a Ferdinand de Lesseps, n\u1ED1i \u0110\u1ECBa Trung H\u1EA3i v\u1EDBi Bi\u1EC3n \u0110\u1ECF kh\xF4ng c\u1EA7n h\u1EC7 th\u1ED1ng \xE2u t\xE0u, r\xFAt ng\u1EAFn h\xE0nh tr\xECnh bi\u1EC3n \xC2u\u2013\xC1 kho\u1EA3ng 7.000 km.",
+    media30s: "/olympia/video_pool/ttv_extra_suez_canal_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_extra_suez_canal_40s.mp4",
+    accentColor: "#06b6d4",
+    clues: [
+      { step: 1, label: "R\xFAt ng\u1EAFn 7.000 km", detail: "Gi\xFAp t\xE0u bu\xF4n tr\xE1nh ph\u1EA3i v\xF2ng qua M\u0169i H\u1EA3o V\u1ECDng kh\u1EAFc nghi\u1EC7t \u1EDF c\u1EF1c Nam ch\xE2u Phi" },
+      { step: 2, label: "Kh\xF4ng c\xF3 \xE2u t\xE0u", detail: "Hai \u0111\u1EA7u th\xF4ng tr\u1EF1c ti\u1EBFp c\xF9ng m\u1EF1c n\u01B0\u1EDBc bi\u1EC3n, \u0111\xE0o xuy\xEAn sa m\u1EA1c qua c\xE1c h\u1ED3 \u0110\u1EAFng" },
+      { step: 3, label: "Ferdinand de Lesseps 1869", detail: "C\xF4ng tr\xECnh ho\xE0n th\xE0nh sau 10 n\u0103m \u0111\xE0o \u0111\u1EAFp n\u1ED1i li\u1EC1n \u0110\u1ECBa Trung H\u1EA3i v\xE0 Bi\u1EC3n \u0110\u1ECF" },
+      { step: 4, label: "Tuy\u1EBFn 12% th\u01B0\u01A1ng m\u1EA1i c\u1EA7u", detail: "\u0110i qua eo \u0111\u1EA5t Ai C\u1EADp ng\u0103n c\xE1ch hai l\u1EE5c \u0111\u1ECBa \xC1 \u2013 Phi, t\u1EEBng t\u1EAFc ngh\u1EBDn ch\u1EA5n \u0111\u1ED9ng n\u0103m 2021" }
+    ]
+  },
+  {
+    id: "ttv_extra_crispr_cas9",
+    title: "C\xF4ng ngh\u1EC7 Ch\u1EC9nh s\u1EEDa Gen CRISPR-Cas9",
+    topicTag: "Sinh h\u1ECDc Ph\xE2n t\u1EED",
+    domain: "sinh_dia",
+    presetOwner: "pool",
+    q: "\u0110\xE2y l\xE0 c\xF4ng ngh\u1EC7 sinh h\u1ECDc \u0111\u1ED9t ph\xE1 n\xE0o? Quan s\xE1t c\u01A1 ch\u1EBF ph\xE2n t\u1EED trong video \u0111\u1EC3 g\u1ECDi t\xEAn ch\xEDnh x\xE1c.",
+    answer: "CRISPR-Cas9",
+    acceptedAnswers: ["CRISPR", "CRISPR Cas9", "C\xF4ng ngh\u1EC7 CRISPR-Cas9"],
+    explanation: "CRISPR-Cas9 b\u1EAFt ngu\u1ED3n t\u1EEB h\u1EC7 mi\u1EC5n d\u1ECBch th\xEDch nghi ch\u1ED1ng virus c\u1EE7a vi khu\u1EA9n, s\u1EED d\u1EE5ng RNA d\u1EABn \u0111\u01B0\u1EDDng (sgRNA) \u0111\u01B0a enzyme Cas9 c\u1EAFt ch\xEDnh x\xE1c chu\u1ED7i DNA t\u1EA1i v\u1ECB tr\xED mong mu\u1ED1n. Emmanuelle Charpentier v\xE0 Jennifer Doudna nh\u1EADn gi\u1EA3i Nobel H\xF3a h\u1ECDc 2020 nh\u1EDD ph\xE1t minh n\xE0y.",
+    media30s: "/olympia/video_pool/ttv_extra_crispr_cas9_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_extra_crispr_cas9_40s.mp4",
+    accentColor: "#a855f7",
+    clues: [
+      { step: 1, label: "K\xFD \u1EE9c mi\u1EC5n d\u1ECBch vi khu\u1EA9n", detail: "Vi khu\u1EA9n l\u01B0u gi\u1EEF \u0111o\u1EA1n m\xE3 virus c\u0169 th\xE0nh c\xE1c c\u1EE5m tr\xECnh t\u1EF1 l\u1EB7p ng\u1EAFn \u0111\u1EC3 t\u1EF1 v\u1EC7" },
+      { step: 2, label: "RNA d\u1EABn \u0111\u01B0\u1EDDng (sgRNA)", detail: "Chu\u1ED7i \u0111\u01A1n 20 nucleotit \u0111\xF3ng vai tr\xF2 'GPS ph\xE2n t\u1EED' d\xF2 t\xECm \u0111\xFAng \u0111\u1ECBa ch\u1EC9 DNA m\u1EE5c ti\xEAu" },
+      { step: 3, label: "K\xE9o c\u1EAFt ph\xE2n t\u1EED Cas9", detail: "C\u1EAFt \u0111\u1EE9t m\u1EA1ch k\xE9p DNA ngay c\u1EA1nh tr\xECnh t\u1EF1 PAM \u0111\u1EC3 x\xF3a, s\u1EEDa ho\u1EB7c ch\xE8n \u0111o\u1EA1n gen m\u1EDBi" },
+      { step: 4, label: "Nobel H\xF3a h\u1ECDc 2020", detail: "Th\xE0nh t\u1EF1u c\u1EE7a hai n\u1EEF khoa h\u1ECDc gia Emmanuelle Charpentier v\xE0 Jennifer Doudna" }
+    ]
+  },
+  {
+    id: "ttv_extra_silk_road",
+    title: "Con \u0111\u01B0\u1EDDng T\u01A1 l\u1EE5a (Silk Road)",
+    topicTag: "L\u1ECBch s\u1EED V\u0103n minh Th\u1EBF gi\u1EDBi",
+    domain: "van_su",
+    presetOwner: "pool",
+    q: "\u0110\xE2y l\xE0 tuy\u1EBFn giao th\u01B0\u01A1ng l\u1ECBch s\u1EED n\xE0o? Quan s\xE1t h\xE0nh tr\xECnh qua c\xE1c \u1ED1c \u0111\u1EA3o v\xE0 d\xF2ng trao \u0111\u1ED5i v\u0103n h\xF3a trong video.",
+    answer: "Con \u0111\u01B0\u1EDDng T\u01A1 l\u1EE5a",
+    acceptedAnswers: ["Silk Road", "\u0110\u01B0\u1EDDng T\u01A1 l\u1EE5a"],
+    explanation: "Con \u0111\u01B0\u1EDDng T\u01A1 l\u1EE5a h\xECnh th\xE0nh t\u1EEB th\u1EDDi nh\xE0 H\xE1n (nh\u1EDD chuy\u1EBFn \u0111i s\u1EE9 c\u1EE7a Tr\u01B0\u01A1ng Khi\xEAn th\u1EBF k\u1EF7 II TCN), n\u1ED1i Tr\u01B0\u1EDDng An qua sa m\u1EA1c Taklamakan, Samarkand, Ba T\u01B0 t\u1EDBi \u0110\u1ECBa Trung H\u1EA3i; t\xEAn g\u1ECDi 'Seidenstra\xDFe' do nh\xE0 \u0111\u1ECBa l\xFD \u0110\u1EE9c Ferdinand von Richthofen \u0111\u1EB7t n\u0103m 1877.",
+    media30s: "/olympia/video_pool/ttv_extra_silk_road_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_extra_silk_road_40s.mp4",
+    accentColor: "#f97316",
+    clues: [
+      { step: 1, label: "Chu\u1ED7i \u1ED1c \u0111\u1EA3o Trung \xC1", detail: "Nh\u1EEFng \u0111o\xE0n l\u1EA1c \u0111\xE0 hai b\u01B0\u1EDBu men theo r\xECa sa m\u1EA1c Taklamakan t\u1EDBi Samarkand v\xE0 Bukhara" },
+      { step: 2, label: "Giao thoa v\u0103n minh", detail: "Kh\xF4ng ch\u1EC9 trao \u0111\u1ED5i h\xE0ng h\xF3a xa x\u1EC9 m\xE0 c\xF2n truy\u1EC1n b\xE1 gi\u1EA5y, thu\u1ED1c s\xFAng, la b\xE0n v\xE0 t\xF4n gi\xE1o" },
+      { step: 3, label: "Tr\u01B0\u1EDDng An \u2192 \u0110\u1ECBa Trung H\u1EA3i", detail: "M\u1EA1ng l\u01B0\u1EDBi b\u1ED9 l\u1ED9 n\u1ED1i kinh \u0111\xF4 ph\u01B0\u01A1ng \u0110\xF4ng th\u1EDDi H\xE1n\u2013\u0110\u01B0\u1EDDng v\u1EDBi \u0111\u1EBF ch\u1EBF La M\xE3 & Ba T\u01B0" },
+      { step: 4, label: "Thu\u1EADt ng\u1EEF n\u0103m 1877", detail: "Nh\xE0 \u0111\u1ECBa l\xFD \u0110\u1EE9c Richthofen \u0111\u1EB7t t\xEAn theo lo\u1EA1i v\u1EA3i d\u1EC7t qu\xFD gi\xE1 nh\u1EA5t t\u1EEBng \u0111i qua tuy\u1EBFn \u0111\u01B0\u1EDDng n\xE0y" }
+    ]
+  },
+  {
+    id: "ttv_extra_fourier_transform",
+    title: "Bi\u1EBFn \u0111\u1ED5i Fourier (Fourier Transform)",
+    topicTag: "To\xE1n h\u1ECDc & T\xEDn hi\u1EC7u s\u1ED1",
+    domain: "toan_tin",
+    presetOwner: "pool",
+    q: "\u0110\xE2y l\xE0 ph\xE9p to\xE1n / c\xF4ng c\u1EE5 to\xE1n h\u1ECDc n\xE0o? Theo d\xF5i qu\xE1 tr\xECnh ph\xE2n t\xE1ch s\xF3ng trong video \u0111\u1EC3 \u0111\u01B0a ra \u0111\xE1p \xE1n.",
+    answer: "Bi\u1EBFn \u0111\u1ED5i Fourier",
+    acceptedAnswers: ["Fourier Transform", "Ph\xE9p bi\u1EBFn \u0111\u1ED5i Fourier", "Chu\u1ED7i Fourier"],
+    explanation: "Bi\u1EBFn \u0111\u1ED5i Fourier ph\xE2n r\xE3 m\u1ED9t t\xEDn hi\u1EC7u ph\u1EE9c h\u1EE3p ph\u1EE5 thu\u1ED9c th\u1EDDi gian th\xE0nh t\u1ED5 h\u1EE3p c\xE1c s\xF3ng sin v\xE0 cosin \u1EDF c\xE1c t\u1EA7n s\u1ED1 th\xE0nh ph\u1EA7n (mi\u1EC1n t\u1EA7n s\u1ED1). Kh\u1EDFi ngu\u1ED3n t\u1EEB nghi\xEAn c\u1EE9u truy\u1EC1n nhi\u1EC7t n\u0103m 1822 c\u1EE7a nh\xE0 to\xE1n h\u1ECDc Ph\xE1p Joseph Fourier, phi\xEAn b\u1EA3n nhanh FFT l\xE0 tr\xE1i tim c\u1EE7a MP3, JPEG, MRI v\xE0 5G.",
+    media30s: "/olympia/video_pool/ttv_extra_fourier_transform_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_extra_fourier_transform_40s.mp4",
+    accentColor: "#818cf8",
+    clues: [
+      { step: 1, label: "T\xE1ch h\u1EE3p \xE2m th\xE0nh n\u1ED1t \u0111\u01A1n", detail: "Gi\u1ED1ng nh\u01B0 l\u0103ng k\xEDnh t\xE1ch \xE1nh s\xE1ng tr\u1EAFng, ph\xE9p to\xE1n t\xE1ch t\xEDn hi\u1EC7u h\u1ED7n h\u1EE3p th\xE0nh c\xE1c ph\u1ED5 t\u1EA7n s\u1ED1" },
+      { step: 2, label: "Mi\u1EC1n th\u1EDDi gian \u2192 T\u1EA7n s\u1ED1", detail: "Chuy\u1EC3n h\xE0m f(t) th\xE0nh t\u1ED5ng t\xEDch ph\xE2n c\u1EE7a c\xE1c h\xE0m \u0111i\u1EC1u h\xF2a e^{-i\u03C9t}" },
+      { step: 3, label: "Ph\u01B0\u01A1ng tr\xECnh truy\u1EC1n nhi\u1EC7t 1822", detail: "\u0110\u01B0\u1EE3c \u0111\u1EC1 xu\u1EA5t b\u1EDFi m\u1ED9t nh\xE0 to\xE1n h\u1ECDc\u2013v\u1EADt l\xFD ng\u01B0\u1EDDi Ph\xE1p t\u1EEBng theo Napol\xE9on sang Ai C\u1EADp" },
+      { step: 4, label: "N\u1EC1n t\u1EA3ng n\xE9n FFT hi\u1EC7n \u0111\u1EA1i", detail: "Thu\u1EADt to\xE1n Cooley\u2013Tukey (FFT) v\u1EADn h\xE0nh m\u1ECDi \u0111\u1ECBnh d\u1EA1ng JPEG, MP3, m\xE1y ch\u1EE5p MRI v\xE0 m\u1EA1ng Wi-Fi" }
+    ]
+  },
+  {
+    id: "ttv_extra_circular_economy",
+    title: "Kinh t\u1EBF Tu\u1EA7n ho\xE0n (Circular Economy)",
+    topicTag: "Kinh t\u1EBF & Ph\xE1t tri\u1EC3n B\u1EC1n v\u1EEFng",
+    domain: "hieu_biet_chung",
+    presetOwner: "pool",
+    q: "\u0110\xE2y l\xE0 m\xF4 h\xECnh kinh t\u1EBF n\xE0o? Quan s\xE1t s\u1EF1 chuy\u1EC3n d\u1ECBch chu tr\xECnh v\u1EADt li\u1EC7u t\u1EEB \u0111\u01B0\u1EDDng th\u1EB3ng sang v\xF2ng kh\xE9p k\xEDn trong video.",
+    answer: "Kinh t\u1EBF tu\u1EA7n ho\xE0n",
+    acceptedAnswers: ["Circular Economy", "M\xF4 h\xECnh kinh t\u1EBF tu\u1EA7n ho\xE0n"],
+    explanation: "Kinh t\u1EBF tu\u1EA7n ho\xE0n thay th\u1EBF m\xF4 h\xECnh tuy\u1EBFn t\xEDnh 'Khai th\xE1c \u2013 S\u1EA3n xu\u1EA5t \u2013 Th\u1EA3i b\u1ECF' b\u1EB1ng h\u1EC7 th\u1ED1ng kh\xE9p k\xEDn: thi\u1EBFt k\u1EBF ngay t\u1EEB \u0111\u1EA7u \u0111\u1EC3 s\u1EEDa ch\u1EEFa, t\xE1i s\u1EED d\u1EE5ng, t\xE1i s\u1EA3n xu\u1EA5t v\xE0 t\xE1i ch\u1EBF (S\u01A1 \u0111\u1ED3 C\xE1nh b\u01B0\u1EDBm c\u1EE7a Ellen MacArthur Foundation), gi\u1EEF v\u1EADt li\u1EC7u l\u01B0u th\xF4ng t\u1ED1i \u0111a.",
+    media30s: "/olympia/video_pool/ttv_extra_circular_economy_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_extra_circular_economy_40s.mp4",
+    accentColor: "#10b981",
+    clues: [
+      { step: 1, label: "Ph\xE1 v\u1EE1 \u0111\u01B0\u1EDDng th\u1EB3ng", detail: "Ch\u1ED1ng l\u1EA1i chu tr\xECnh tuy\u1EBFn t\xEDnh 'Take \u2013 Make \u2013 Dispose' g\xE2y c\u1EA1n ki\u1EC7t t\xE0i nguy\xEAn" },
+      { step: 2, label: "R\xE1c th\u1EA3i l\xE0 t\xE0i nguy\xEAn", detail: "Ph\u1EE5 ph\u1EA9m c\u1EE7a ng\xE0nh c\xF4ng nghi\u1EC7p n\xE0y tr\u1EDF th\xE0nh \u0111\u1EA7u v\xE0o nguy\xEAn li\u1EC7u c\u1EE7a chu tr\xECnh kh\xE1c" },
+      { step: 3, label: "Hai chu tr\xECnh Sinh\u2013K\u1EF9 thu\u1EADt", detail: "Minh h\u1ECDa n\u1ED5i ti\u1EBFng qua 'S\u01A1 \u0111\u1ED3 C\xE1nh b\u01B0\u1EDBm' c\u1EE7a Qu\u1EF9 Ellen MacArthur" },
+      { step: 4, label: "Thi\u1EBFt k\u1EBF l\u1EA1i \u2013 T\xE1i s\u1EED d\u1EE5ng", detail: "M\u1EDF r\u1ED9ng 3R truy\u1EC1n th\u1ED1ng th\xE0nh m\xF4 h\xECnh t\u0103ng tr\u01B0\u1EDFng kh\xE9p k\xEDn v\xF2ng \u0111\u1EDDi s\u1EA3n ph\u1EA9m" }
+    ]
+  }
+];
+function isO13To21Ruleset(rulesetId) {
+  return Boolean(rulesetId && /^O(1[3-9]|2[01])$/.test(rulesetId));
+}
+function uses40sTangTocQ4(rulesetId) {
+  return Boolean(rulesetId && /^O2[2-5]$/.test(rulesetId));
+}
+function getVideoPoolEntryById(id) {
+  if (!id) return void 0;
+  return TANG_TOC_VIDEO_POOL.find((e) => e.id === id);
+}
+function resolveTangTocQuestionForRuleset(q, qIdx, rulesetId) {
+  const rsTimers = RULESETS[rulesetId]?.tangToc?.timers ?? [2e4, 2e4, 3e4, 3e4];
+  const timerMs = rsTimers[Math.min(Math.max(0, qIdx), rsTimers.length - 1)] ?? 3e4;
+  const durationSec = Math.round(timerMs / 1e3);
+  const poolEntry = getVideoPoolEntryById(q.videoPoolId);
+  const media30 = q.media30s ?? poolEntry?.media30s;
+  const media40 = q.media40s ?? poolEntry?.media40s;
+  const isVideoQ = q.type === "video" || Boolean(media30 || media40) || Boolean(q.media && /\.(mp4|webm|mov|m4v|ogv|mpeg)(\?|$)/i.test(q.media));
+  let resolvedMedia = q.media;
+  let clueEndSec = q.videoClueEndSec;
+  if (isVideoQ && (media30 || media40)) {
+    const prefer40 = durationSec >= 35 || uses40sTangTocQ4(rulesetId);
+    resolvedMedia = prefer40 ? media40 || media30 || q.media : media30 || media40 || q.media;
+    if (clueEndSec == null && q.hasVideoAnswerTail !== false) {
+      clueEndSec = prefer40 ? 40 : 30;
+    }
+  }
+  return {
+    ...q,
+    ...media30 ? { media30s: media30 } : {},
+    ...media40 ? { media40s: media40 } : {},
+    media: resolvedMedia,
+    duration: durationSec,
+    ...isVideoQ && (media30 || media40 || q.hasVideoAnswerTail) ? {
+      hasVideoAnswerTail: q.hasVideoAnswerTail ?? true,
+      videoClueEndSec: clueEndSec ?? durationSec
+    } : {}
+  };
+}
+function resolveTangTocDeckForRuleset(qs, rulesetId) {
+  const source = isO13To21Ruleset(rulesetId) && qs.tangTocO13 && qs.tangTocO13.length > 0 ? qs.tangTocO13 : qs.tangToc ?? [];
+  return source.slice(0, 4).map((q, idx) => resolveTangTocQuestionForRuleset(q, idx, rulesetId));
+}
+function videoPoolEntryToTangTocQuestion(entry, rulesetId = "O26", qIdx = 3) {
+  return resolveTangTocQuestionForRuleset(
+    {
+      category: "data",
+      type: "video",
+      q: entry.q,
+      answer: entry.answer,
+      acceptedAnswers: [...entry.acceptedAnswers],
+      explanation: entry.explanation,
+      media: uses40sTangTocQ4(rulesetId) ? entry.media40s : entry.media30s,
+      media30s: entry.media30s,
+      media40s: entry.media40s,
+      hasVideoAnswerTail: true,
+      videoPoolId: entry.id
+    },
+    qIdx,
+    rulesetId
+  );
+}
+
+// src/lib/olympia/tangtoc-bank-v2.ts
+var T = (k, t) => ({ k, t });
+var TANG_TOC_V2_SPECS = [
+  // ───────────── STANDARD ─────────────
+  {
+    id: "std_m1",
+    owner: "standard",
+    deck: "main",
+    slot: 0,
+    category: "iq",
+    q: "T\xECm s\u1ED1 c\xF2n thi\u1EBFu \u1EDF d\u1EA5u '?' trong d\xE3y s\u1ED1 sau.",
+    answer: "48",
+    accepted: ["48"],
+    explanation: "M\u1ED7i s\u1ED1 b\u1EB1ng b\xECnh ph\u01B0\u01A1ng th\u1EE9 t\u1EF1 tr\u1EEB 1: 2\xB2\u22121=3, 3\xB2\u22121=8, 4\xB2\u22121=15, 5\xB2\u22121=24, 6\xB2\u22121=35, n\xEAn s\u1ED1 ti\u1EBFp theo l\xE0 7\xB2\u22121=48.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ", head: "T\xECm s\u1ED1 c\xF2n thi\u1EBFu", tokens: ["3", "8", "15", "24", "35", "?"] }
+  },
+  {
+    id: "std_m2",
+    owner: "standard",
+    deck: "main",
+    slot: 1,
+    category: "arrange",
+    q: "S\u1EAFp x\u1EBFp n\u0103m c\u1ED9t m\u1ED1c chinh ph\u1EE5c kh\xF4ng gian theo th\u1EE9 t\u1EF1 th\u1EDDi gian t\u1EEB s\u1EDBm \u0111\u1EBFn mu\u1ED9n b\u1EB1ng c\xE1ch nh\u1EADp chu\u1ED7i 5 ch\u1EEF c\xE1i.",
+    answer: "BDAEC",
+    accepted: ["BDAEC", "B D A E C", "B-D-A-E-C"],
+    explanation: "B Sputnik 1 (1957) \u2192 D Gagarin bay v\xE0o v\u0169 tr\u1EE5 (1961) \u2192 A Apollo 11 \u0111\xE1p xu\u1ED1ng M\u1EB7t Tr\u0103ng (1969) \u2192 E K\xEDnh Hubble ph\xF3ng l\xEAn qu\u1EF9 \u0111\u1EA1o (1990) \u2192 C ISS c\xF3 ng\u01B0\u1EDDi \u1EDF th\u01B0\u1EDDng tr\u1EF1c (2000).",
+    visual: { tag: "C\xC2U 2 \u2022 C\u1ED8T M\u1ED0C", head: "S\u1EAFp x\u1EBFp theo th\u1EDDi gian", tiles: [T("A", "Apollo 11 \u0111\u1EB7t ch\xE2n l\xEAn M\u1EB7t Tr\u0103ng"), T("B", "V\u1EC7 tinh Sputnik 1 \u0111\u01B0\u1EE3c ph\xF3ng"), T("C", "Tr\u1EA1m ISS c\xF3 ng\u01B0\u1EDDi \u1EDF th\u01B0\u1EDDng tr\u1EF1c"), T("D", "Yuri Gagarin bay v\xE0o v\u0169 tr\u1EE5"), T("E", "K\xEDnh vi\u1EC5n v\u1ECDng Hubble l\xEAn qu\u1EF9 \u0111\u1EA1o")] }
+  },
+  {
+    id: "std_m3",
+    owner: "standard",
+    deck: "main",
+    slot: 2,
+    category: "iq",
+    q: "Quan s\xE1t ma tr\u1EADn 3\xD73, t\xECm quy lu\u1EADt theo t\u1EEBng h\xE0ng v\xE0 \u0111i\u1EC1n s\u1ED1 v\xE0o d\u1EA5u '?'.",
+    answer: "42",
+    accepted: ["42"],
+    explanation: "\u1EDE m\u1ED7i h\xE0ng, s\u1ED1 th\u1EE9 ba b\u1EB1ng t\xEDch hai s\u1ED1 \u0111\u1EA7u: 2\xD73=6, 4\xD75=20, n\xEAn 6\xD77=42.",
+    visual: { tag: "C\xC2U 3 \u2022 LOGIC", head: "Ma tr\u1EADn s\u1ED1", matrix: [["2", "3", "6"], ["4", "5", "20"], ["6", "7", "?"]] }
+  },
+  {
+    id: "std_o1",
+    owner: "standard",
+    deck: "o13",
+    slot: 0,
+    category: "iq",
+    q: "Gi\u1EA3i m\u1EADt m\xE3: m\u1ED7i ch\u1EEF c\xE1i \u0111\xE3 b\u1ECB d\u1ECBch chuy\u1EC3n trong b\u1EA3ng ch\u1EEF c\xE1i. H\xE3y gi\u1EA3i m\xE3 t\u1EEB sau.",
+    answer: "COMPUTER",
+    accepted: ["COMPUTER", "MAY TINH"],
+    explanation: "\u0110\xE2y l\xE0 m\u1EADt m\xE3 Caesar d\u1ECBch +3. L\xF9i m\u1ED7i ch\u1EEF 3 v\u1ECB tr\xED: F\u2192C, R\u2192O, P\u2192M, S\u2192P, X\u2192U, W\u2192T, H\u2192E, U\u2192R, \u0111\u01B0\u1EE3c COMPUTER.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ", head: "Gi\u1EA3i m\u1EADt m\xE3 Caesar (d\u1ECBch +3)", tokens: ["F", "R", "P", "S", "X", "W", "H", "U"], foot: "M\u1ED7i ch\u1EEF \u0111\xE3 \u0111\u01B0\u1EE3c d\u1ECBch ti\u1EBFn 3 v\u1ECB tr\xED trong b\u1EA3ng ch\u1EEF c\xE1i" }
+  },
+  {
+    id: "std_o2",
+    owner: "standard",
+    deck: "o13",
+    slot: 1,
+    category: "data",
+    q: "\u0110\xE2y l\xE0 \u0111\u1ECBa danh n\xE0o?",
+    answer: "Angkor Wat",
+    accepted: ["Angkor Wat", "Angkor", "\u0102ng-co V\xE1t"],
+    explanation: "Angkor Wat \u1EDF Siem Reap, Campuchia, x\xE2y \u0111\u1EA7u th\u1EBF k\u1EF7 12 d\u01B0\u1EDBi th\u1EDDi vua Suryavarman II, l\xE0 qu\u1EA7n th\u1EC3 \u0111\u1EC1n th\u1EDD t\xF4n gi\xE1o l\u1EDBn nh\u1EA5t th\u1EBF gi\u1EDBi v\xE0 c\xF3 h\xECnh \u1EA3nh n\u0103m th\xE1p sen tr\xEAn qu\u1ED1c k\u1EF3 Campuchia.",
+    clues: [{ label: "D\u1EEF ki\u1EC7n 1", text: "Qu\u1EA7n th\u1EC3 \u0111\u1EC1n th\u1EDD t\xF4n gi\xE1o c\xF3 di\u1EC7n t\xEDch l\u1EDBn nh\u1EA5t th\u1EBF gi\u1EDBi" }, { label: "D\u1EEF ki\u1EC7n 2", text: "X\xE2y d\u1EF1ng \u0111\u1EA7u th\u1EBF k\u1EF7 12 d\u01B0\u1EDBi th\u1EDDi vua Suryavarman II" }, { label: "D\u1EEF ki\u1EC7n 3", text: "H\xECnh \u1EA3nh n\u0103m t\xF2a th\xE1p h\xECnh b\xFAp sen xu\u1EA5t hi\u1EC7n tr\xEAn qu\u1ED1c k\u1EF3" }, { label: "D\u1EEF ki\u1EC7n 4", text: "N\u1EB1m g\u1EA7n th\xE0nh ph\u1ED1 Siem Reap, Campuchia" }]
+  },
+  {
+    id: "std_o3",
+    owner: "standard",
+    deck: "o13",
+    slot: 2,
+    category: "arrange",
+    q: "Ch\u1ECDn t\u1EA5t c\u1EA3 c\xE1c nguy\xEAn t\u1ED1 thu\u1ED9c nh\xF3m kim lo\u1EA1i ki\u1EC1m. Nh\u1EADp c\xE1c ch\u1EEF c\xE1i theo th\u1EE9 t\u1EF1 b\u1EA3ng ch\u1EEF c\xE1i.",
+    answer: "ACE",
+    accepted: ["ACE", "A C E", "A-C-E"],
+    explanation: "Kim lo\u1EA1i ki\u1EC1m g\u1ED3m Liti, Natri, Kali, Rubidi, Xesi, Franxi. Trong s\xE1u th\u1EBB, A Natri, C Kali, E Liti l\xE0 kim lo\u1EA1i ki\u1EC1m; Clo, Neon, Oxy kh\xF4ng ph\u1EA3i.",
+    visual: { tag: "C\xC2U 3 \u2022 L\u1ECCC TH\u1EBA", head: "Ch\u1ECDn c\xE1c kim lo\u1EA1i ki\u1EC1m", tiles: [T("A", "Natri (Na)"), T("B", "Clo (Cl)"), T("C", "Kali (K)"), T("D", "Neon (Ne)"), T("E", "Liti (Li)"), T("F", "Oxy (O)")] }
+  },
+  {
+    id: "std_b1",
+    owner: "standard",
+    deck: "bak",
+    slot: 0,
+    category: "iq",
+    q: "T\xECm s\u1ED1 kh\xE1c bi\u1EC7t nh\u1EA5t so v\u1EDBi c\xE1c s\u1ED1 c\xF2n l\u1EA1i.",
+    answer: "32",
+    accepted: ["32"],
+    explanation: "9, 16, 25, 36, 49 \u0111\u1EC1u l\xE0 s\u1ED1 ch\xEDnh ph\u01B0\u01A1ng; 32 kh\xF4ng ph\u1EA3i s\u1ED1 ch\xEDnh ph\u01B0\u01A1ng.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ (D\u1EF0 PH\xD2NG)", head: "T\xECm s\u1ED1 kh\xE1c bi\u1EC7t", tokens: ["9", "16", "25", "32", "36", "49"] }
+  },
+  {
+    id: "std_b2",
+    owner: "standard",
+    deck: "bak",
+    slot: 1,
+    category: "arrange",
+    q: "S\u1EAFp x\u1EBFp n\u0103m c\u1ED9t m\u1ED1c c\xF4ng ngh\u1EC7 th\xF4ng tin theo th\u1EE9 t\u1EF1 th\u1EDDi gian b\u1EB1ng chu\u1ED7i 5 ch\u1EEF c\xE1i.",
+    answer: "BEACD",
+    accepted: ["BEACD", "B E A C D", "B-E-A-C-D"],
+    explanation: "B ENIAC (1946) \u2192 E ARPANET (1969) \u2192 A World Wide Web (1989) \u2192 C iPhone \u0111\u1EA7u ti\xEAn (2007) \u2192 D ChatGPT ra m\u1EAFt (2022).",
+    visual: { tag: "C\xC2U 2 \u2022 C\u1ED8T M\u1ED0C (D\u1EF0 PH\xD2NG)", head: "S\u1EAFp x\u1EBFp theo th\u1EDDi gian", tiles: [T("A", "World Wide Web ra \u0111\u1EDDi"), T("B", "M\xE1y t\xEDnh ENIAC ho\xE0n th\xE0nh"), T("C", "iPhone \u0111\u1EA7u ti\xEAn ra m\u1EAFt"), T("D", "ChatGPT ra m\u1EAFt c\xF4ng ch\xFAng"), T("E", "ARPANET k\u1EBFt n\u1ED1i \u0111\u1EA7u ti\xEAn")] }
+  },
+  {
+    id: "std_b3",
+    owner: "standard",
+    deck: "bak",
+    slot: 2,
+    category: "iq",
+    q: "T\xECm quy lu\u1EADt c\u1EE7a ma tr\u1EADn v\xE0 \u0111i\u1EC1n s\u1ED1 v\xE0o d\u1EA5u '?'.",
+    answer: "34",
+    accepted: ["34"],
+    explanation: "C\xE1c s\u1ED1 t\u1EA1o th\xE0nh d\xE3y Fibonacci \u0111\u1ECDc t\u1EEBng h\xE0ng: 1,1,2 \xB7 3,5,8 \xB7 13,21,34.",
+    visual: { tag: "C\xC2U 3 \u2022 LOGIC (D\u1EF0 PH\xD2NG)", head: "Ma tr\u1EADn s\u1ED1", matrix: [["1", "1", "2"], ["3", "5", "8"], ["13", "21", "?"]] }
+  },
+  // ───────────── BÁC ÁI ─────────────
+  {
+    id: "bai_m1",
+    owner: "bac_ai",
+    deck: "main",
+    slot: 0,
+    category: "iq",
+    q: "T\xECm s\u1ED1 c\xF2n thi\u1EBFu \u1EDF d\u1EA5u '?' trong d\xE3y s\u1ED1 sau.",
+    answer: "37",
+    accepted: ["37"],
+    explanation: "M\u1ED7i s\u1ED1 b\u1EB1ng b\xECnh ph\u01B0\u01A1ng th\u1EE9 t\u1EF1 c\u1ED9ng 1: 1\xB2+1=2, 2\xB2+1=5, 3\xB2+1=10, 4\xB2+1=17, 5\xB2+1=26, n\xEAn s\u1ED1 ti\u1EBFp theo l\xE0 6\xB2+1=37.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ", head: "T\xECm s\u1ED1 c\xF2n thi\u1EBFu", tokens: ["2", "5", "10", "17", "26", "?"] }
+  },
+  {
+    id: "bai_m2",
+    owner: "bac_ai",
+    deck: "main",
+    slot: 1,
+    category: "arrange",
+    q: "S\u1EAFp x\u1EBFp n\u0103m c\u1ED9t m\u1ED1c ng\xE0nh \u0111i\u1EC7n theo th\u1EE9 t\u1EF1 th\u1EDDi gian t\u1EEB s\u1EDBm \u0111\u1EBFn mu\u1ED9n b\u1EB1ng chu\u1ED7i 5 ch\u1EEF c\xE1i.",
+    answer: "BDECA",
+    accepted: ["BDECA", "B D E C A", "B-D-E-C-A"],
+    explanation: "B Pearl Street (1882) \u2192 D Obninsk, nh\xE0 m\xE1y \u0111i\u1EC7n h\u1EA1t nh\xE2n \u0111\u1EA7u ti\xEAn (1954) \u2192 E th\u1EE7y \u0111i\u1EC7n H\xF2a B\xECnh (1988) \u2192 C \u0111\u01B0\u1EDDng d\xE2y 500kV B\u1EAFc\u2013Nam m\u1EA1ch 1 (1994) \u2192 A th\u1EE7y \u0111i\u1EC7n S\u01A1n La (2012).",
+    visual: { tag: "C\xC2U 2 \u2022 C\u1ED8T M\u1ED0C", head: "S\u1EAFp x\u1EBFp theo th\u1EDDi gian", tiles: [T("A", "T\u1ED5 m\xE1y 1 th\u1EE7y \u0111i\u1EC7n S\u01A1n La ph\xE1t \u0111i\u1EC7n"), T("B", "Nh\xE0 m\xE1y \u0111i\u1EC7n Pearl Street (Edison)"), T("C", "\u0110\u01B0\u1EDDng d\xE2y 500kV B\u1EAFc\u2013Nam m\u1EA1ch 1"), T("D", "Nh\xE0 m\xE1y \u0111i\u1EC7n h\u1EA1t nh\xE2n Obninsk"), T("E", "T\u1ED5 m\xE1y 1 th\u1EE7y \u0111i\u1EC7n H\xF2a B\xECnh")] }
+  },
+  {
+    id: "bai_m3",
+    owner: "bac_ai",
+    deck: "main",
+    slot: 2,
+    category: "iq",
+    q: "\u1EDE m\u1ED7i h\xE0ng, c\xE1c s\u1ED1 l\xE0 hi\u1EC7u \u0111i\u1EC7n th\u1EBF U (V), c\u01B0\u1EDDng \u0111\u1ED9 I (A) v\xE0 \u0111i\u1EC7n tr\u1EDF R (\u03A9). T\xECm gi\xE1 tr\u1ECB \u1EDF d\u1EA5u '?'.",
+    answer: "7",
+    accepted: ["7"],
+    explanation: "Theo \u0111\u1ECBnh lu\u1EADt \xD4m U = I \xD7 R: 12=3\xD74, 20=4\xD75, n\xEAn 42=6\xD7R suy ra R=7.",
+    visual: { tag: "C\xC2U 3 \u2022 LOGIC V\u1EACT L\xDD", head: "Ma tr\u1EADn U \u2013 I \u2013 R", matrix: [["12", "3", "4"], ["20", "4", "5"], ["42", "6", "?"]], foot: "C\u1ED9t 1: U (V) \xB7 C\u1ED9t 2: I (A) \xB7 C\u1ED9t 3: R (\u03A9)" }
+  },
+  {
+    id: "bai_o1",
+    owner: "bac_ai",
+    deck: "o13",
+    slot: 0,
+    category: "iq",
+    q: "T\xECm ngu\u1ED3n n\u0103ng l\u01B0\u1EE3ng kh\xE1c bi\u1EC7t nh\u1EA5t so v\u1EDBi c\xE1c ngu\u1ED3n c\xF2n l\u1EA1i.",
+    answer: "Gi\xF3",
+    accepted: ["Gi\xF3", "N\u0103ng l\u01B0\u1EE3ng gi\xF3", "\u0110i\u1EC7n gi\xF3"],
+    explanation: "Than \u0111\xE1, d\u1EA7u m\u1ECF, kh\xED t\u1EF1 nhi\xEAn v\xE0 than b\xF9n l\xE0 nhi\xEAn li\u1EC7u h\xF3a th\u1EA1ch; gi\xF3 l\xE0 ngu\u1ED3n n\u0103ng l\u01B0\u1EE3ng t\xE1i t\u1EA1o.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ", head: "T\xECm ngu\u1ED3n n\u0103ng l\u01B0\u1EE3ng kh\xE1c bi\u1EC7t", tokens: ["Than \u0111\xE1", "D\u1EA7u m\u1ECF", "Kh\xED t\u1EF1 nhi\xEAn", "Gi\xF3", "Than b\xF9n"] }
+  },
+  {
+    id: "bai_o2",
+    owner: "bac_ai",
+    deck: "o13",
+    slot: 1,
+    category: "data",
+    q: "\u0110\xE2y l\xE0 c\xF4ng tr\xECnh n\xE0o?",
+    answer: "\u0110\u1EADp Tam Hi\u1EC7p",
+    accepted: ["\u0110\u1EADp Tam Hi\u1EC7p", "Tam Hi\u1EC7p", "Th\u1EE7y \u0111i\u1EC7n Tam Hi\u1EC7p", "Three Gorges Dam"],
+    explanation: "\u0110\u1EADp Tam Hi\u1EC7p tr\xEAn s\xF4ng D\u01B0\u01A1ng T\u1EED (H\u1ED3 B\u1EAFc, Trung Qu\u1ED1c) c\xF3 c\xF4ng su\u1EA5t l\u1EAFp \u0111\u1EB7t kho\u1EA3ng 22.500 MW, l\xE0 nh\xE0 m\xE1y th\u1EE7y \u0111i\u1EC7n l\u1EDBn nh\u1EA5t th\u1EBF gi\u1EDBi.",
+    clues: [{ label: "D\u1EEF ki\u1EC7n 1", text: "C\xF4ng tr\xECnh th\u1EE7y \u0111i\u1EC7n c\xF3 c\xF4ng su\u1EA5t l\u1EAFp \u0111\u1EB7t l\u1EDBn nh\u1EA5t th\u1EBF gi\u1EDBi" }, { label: "D\u1EEF ki\u1EC7n 2", text: "X\xE2y d\u1EF1ng ch\u1EAFn ngang d\xF2ng s\xF4ng d\xE0i nh\u1EA5t ch\xE2u \xC1" }, { label: "D\u1EEF ki\u1EC7n 3", text: "T\u1ED5ng c\xF4ng su\u1EA5t kho\u1EA3ng 22.500 MW" }, { label: "D\u1EEF ki\u1EC7n 4", text: "Thu\u1ED9c t\u1EC9nh H\u1ED3 B\u1EAFc, Trung Qu\u1ED1c" }]
+  },
+  {
+    id: "bai_o3",
+    owner: "bac_ai",
+    deck: "o13",
+    slot: 2,
+    category: "arrange",
+    q: "Ch\u1ECDn t\u1EA5t c\u1EA3 c\xE1c ngu\u1ED3n n\u0103ng l\u01B0\u1EE3ng t\xE1i t\u1EA1o. Nh\u1EADp c\xE1c ch\u1EEF c\xE1i theo th\u1EE9 t\u1EF1 b\u1EA3ng ch\u1EEF c\xE1i.",
+    answer: "BDF",
+    accepted: ["BDF", "B D F", "B-D-F"],
+    explanation: "M\u1EB7t tr\u1EDDi, gi\xF3 v\xE0 sinh kh\u1ED1i l\xE0 ngu\u1ED3n t\xE1i t\u1EA1o; than \u0111\xE1, d\u1EA7u diesel v\xE0 uranium l\xE0 nhi\xEAn li\u1EC7u h\u1EEFu h\u1EA1n.",
+    visual: { tag: "C\xC2U 3 \u2022 L\u1ECCC TH\u1EBA", head: "Ch\u1ECDn ngu\u1ED3n n\u0103ng l\u01B0\u1EE3ng t\xE1i t\u1EA1o", tiles: [T("A", "Than \u0111\xE1"), T("B", "N\u0103ng l\u01B0\u1EE3ng M\u1EB7t tr\u1EDDi"), T("C", "D\u1EA7u diesel"), T("D", "N\u0103ng l\u01B0\u1EE3ng gi\xF3"), T("E", "Uranium"), T("F", "Sinh kh\u1ED1i")] }
+  },
+  {
+    id: "bai_b1",
+    owner: "bac_ai",
+    deck: "bak",
+    slot: 0,
+    category: "iq",
+    q: "Gi\u1EA3i m\u1EADt m\xE3: m\u1ED7i s\u1ED1 l\xE0 th\u1EE9 t\u1EF1 m\u1ED9t ch\u1EEF c\xE1i trong b\u1EA3ng ch\u1EEF c\xE1i ti\u1EBFng Anh (A=1, B=2\u2026).",
+    answer: "ENERGY",
+    accepted: ["ENERGY", "NANG LUONG"],
+    explanation: "5=E, 14=N, 5=E, 18=R, 7=G, 25=Y n\xEAn t\u1EEB c\u1EA7n t\xECm l\xE0 ENERGY (n\u0103ng l\u01B0\u1EE3ng).",
+    visual: { tag: "C\xC2U 1 \u2022 IQ (D\u1EF0 PH\xD2NG)", head: "Gi\u1EA3i m\u1EADt m\xE3 A1Z26", tokens: ["5", "14", "5", "18", "7", "25"], foot: "A=1 \xB7 B=2 \xB7 C=3 \u2026 Z=26" }
+  },
+  {
+    id: "bai_b2",
+    owner: "bac_ai",
+    deck: "bak",
+    slot: 1,
+    category: "arrange",
+    q: "S\u1EAFp x\u1EBFp n\u0103m ph\xE1t minh v\u1EC1 \u0111i\u1EC7n \u2013 t\u1EEB theo th\u1EE9 t\u1EF1 th\u1EDDi gian b\u1EB1ng chu\u1ED7i 5 ch\u1EEF c\xE1i.",
+    answer: "BDACE",
+    accepted: ["BDACE", "B D A C E", "B-D-A-C-E"],
+    explanation: "B Volta ch\u1EBF t\u1EA1o pin (1800) \u2192 D Faraday ph\xE1t hi\u1EC7n c\u1EA3m \u1EE9ng \u0111i\u1EC7n t\u1EEB (1831) \u2192 A Maxwell c\xF4ng b\u1ED1 ph\u01B0\u01A1ng tr\xECnh \u0111i\u1EC7n t\u1EEB (1865) \u2192 C Hertz ph\xE1t hi\u1EC7n s\xF3ng \u0111i\u1EC7n t\u1EEB (1887) \u2192 E Einstein gi\u1EA3i th\xEDch hi\u1EC7u \u1EE9ng quang \u0111i\u1EC7n (1905).",
+    visual: { tag: "C\xC2U 2 \u2022 C\u1ED8T M\u1ED0C (D\u1EF0 PH\xD2NG)", head: "S\u1EAFp x\u1EBFp theo th\u1EDDi gian", tiles: [T("A", "Maxwell c\xF4ng b\u1ED1 ph\u01B0\u01A1ng tr\xECnh \u0111i\u1EC7n t\u1EEB"), T("B", "Volta ch\u1EBF t\u1EA1o pin \u0111i\u1EC7n \u0111\u1EA7u ti\xEAn"), T("C", "Hertz ph\xE1t hi\u1EC7n s\xF3ng \u0111i\u1EC7n t\u1EEB"), T("D", "Faraday ph\xE1t hi\u1EC7n c\u1EA3m \u1EE9ng \u0111i\u1EC7n t\u1EEB"), T("E", "Einstein gi\u1EA3i th\xEDch hi\u1EC7u \u1EE9ng quang \u0111i\u1EC7n")] }
+  },
+  {
+    id: "bai_b3",
+    owner: "bac_ai",
+    deck: "bak",
+    slot: 2,
+    category: "iq",
+    q: "T\xECm quy lu\u1EADt theo t\u1EEBng h\xE0ng v\xE0 \u0111i\u1EC1n s\u1ED1 v\xE0o d\u1EA5u '?'.",
+    answer: "125",
+    accepted: ["125"],
+    explanation: "M\u1ED7i h\xE0ng g\u1ED3m x, x\xB2, x\xB3: 3,9,27 \xB7 2,4,8 \xB7 5,25,125.",
+    visual: { tag: "C\xC2U 3 \u2022 LOGIC (D\u1EF0 PH\xD2NG)", head: "Ma tr\u1EADn l\u0169y th\u1EEBa", matrix: [["3", "9", "27"], ["2", "4", "8"], ["5", "25", "?"]] }
+  },
+  // ───────────── MRC FTU ─────────────
+  {
+    id: "mrc_m1",
+    owner: "mrc_ftu",
+    deck: "main",
+    slot: 0,
+    category: "iq",
+    q: "T\xECm s\u1ED1 c\xF2n thi\u1EBFu \u1EDF d\u1EA5u '?' trong d\xE3y s\u1ED1 sau.",
+    answer: "191",
+    accepted: ["191"],
+    explanation: "M\u1ED7i s\u1ED1 b\u1EB1ng s\u1ED1 li\u1EC1n tr\u01B0\u1EDBc nh\xE2n 2 r\u1ED3i c\u1ED9ng 1: 5\u219211\u219223\u219247\u219295\u2192191.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ", head: "T\xECm s\u1ED1 c\xF2n thi\u1EBFu", tokens: ["5", "11", "23", "47", "95", "?"] }
+  },
+  {
+    id: "mrc_m2",
+    owner: "mrc_ftu",
+    deck: "main",
+    slot: 1,
+    category: "arrange",
+    q: "S\u1EAFp x\u1EBFp n\u0103m c\u1ED9t m\u1ED1c c\u1EE7a ng\xE0nh Marketing theo th\u1EE9 t\u1EF1 th\u1EDDi gian t\u1EEB s\u1EDBm \u0111\u1EBFn mu\u1ED9n b\u1EB1ng chu\u1ED7i 5 ch\u1EEF c\xE1i.",
+    answer: "CEBAD",
+    accepted: ["CEBAD", "C E B A D", "C-E-B-A-D"],
+    explanation: "C McCarthy \u0111\u1EC1 xu\u1EA5t 4P (1960) \u2192 E Kotler xu\u1EA5t b\u1EA3n Marketing Management (1967) \u2192 B Ries & Trout v\u1EC1 Positioning (1969) \u2192 A Facebook ra m\u1EAFt (2004) \u2192 D Google Analytics (2005).",
+    visual: { tag: "C\xC2U 2 \u2022 C\u1ED8T M\u1ED0C", head: "S\u1EAFp x\u1EBFp theo th\u1EDDi gian", tiles: [T("A", "Facebook ra m\u1EAFt t\u1EA1i Harvard"), T("B", "Ries & Trout gi\u1EDBi thi\u1EC7u Positioning"), T("C", "McCarthy \u0111\u1EC1 xu\u1EA5t m\xF4 h\xECnh 4P"), T("D", "Google Analytics ra m\u1EAFt"), T("E", "Kotler xu\u1EA5t b\u1EA3n Marketing Management")] }
+  },
+  {
+    id: "mrc_m3",
+    owner: "mrc_ftu",
+    deck: "main",
+    slot: 2,
+    category: "iq",
+    q: "\u1EDE m\u1ED7i h\xE0ng, s\u1ED1 th\u1EE9 nh\u1EA5t chia s\u1ED1 th\u1EE9 hai b\u1EB1ng s\u1ED1 th\u1EE9 ba. T\xECm gi\xE1 tr\u1ECB \u1EDF d\u1EA5u '?'.",
+    answer: "7",
+    accepted: ["7"],
+    explanation: "45\xF79=5, 56\xF77=8, n\xEAn 63\xF79=7.",
+    visual: { tag: "C\xC2U 3 \u2022 LOGIC", head: "Ma tr\u1EADn ph\xE9p chia", matrix: [["45", "9", "5"], ["56", "7", "8"], ["63", "9", "?"]] }
+  },
+  {
+    id: "mrc_o1",
+    owner: "mrc_ftu",
+    deck: "o13",
+    slot: 0,
+    category: "iq",
+    q: "Gi\u1EA3i m\u1EADt m\xE3: m\u1ED7i ch\u1EEF c\xE1i \u0111\xE3 b\u1ECB d\u1ECBch chuy\u1EC3n trong b\u1EA3ng ch\u1EEF c\xE1i. H\xE3y gi\u1EA3i m\xE3 t\u1EEB sau.",
+    answer: "MARKETING",
+    accepted: ["MARKETING"],
+    explanation: "M\u1EADt m\xE3 Caesar d\u1ECBch +1: l\xF9i m\u1ED7i ch\u1EEF m\u1ED9t v\u1ECB tr\xED, N\u2192M, B\u2192A, S\u2192R, L\u2192K, F\u2192E, U\u2192T, J\u2192I, O\u2192N, H\u2192G, \u0111\u01B0\u1EE3c MARKETING.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ", head: "Gi\u1EA3i m\u1EADt m\xE3 Caesar (d\u1ECBch +1)", tokens: ["N", "B", "S", "L", "F", "U", "J", "O", "H"], foot: "M\u1ED7i ch\u1EEF \u0111\xE3 \u0111\u01B0\u1EE3c d\u1ECBch ti\u1EBFn 1 v\u1ECB tr\xED trong b\u1EA3ng ch\u1EEF c\xE1i" }
+  },
+  {
+    id: "mrc_o2",
+    owner: "mrc_ftu",
+    deck: "o13",
+    slot: 1,
+    category: "data",
+    q: "\u0110\xE2y l\xE0 th\u01B0\u01A1ng hi\u1EC7u n\xE0o?",
+    answer: "Spotify",
+    accepted: ["Spotify"],
+    explanation: "Spotify th\xE0nh l\u1EADp n\u0103m 2006 t\u1EA1i Th\u1EE5y \u0110i\u1EC3n, n\u1ED5i ti\u1EBFng v\u1EDBi m\xF4 h\xECnh freemium, playlist Discover Weekly v\xE0 logo ba v\u1EA1ch s\xF3ng tr\xEAn n\u1EC1n xanh l\xE1.",
+    clues: [{ label: "D\u1EEF ki\u1EC7n 1", text: "N\u1EC1n t\u1EA3ng c\xF3 tr\u1EE5 s\u1EDF t\u1EA1i Stockholm, Th\u1EE5y \u0110i\u1EC3n, th\xE0nh l\u1EADp n\u0103m 2006" }, { label: "D\u1EEF ki\u1EC7n 2", text: "\xC1p d\u1EE5ng m\xF4 h\xECnh freemium: mi\u1EC5n ph\xED c\xF3 qu\u1EA3ng c\xE1o, tr\u1EA3 ph\xED kh\xF4ng qu\u1EA3ng c\xE1o" }, { label: "D\u1EEF ki\u1EC7n 3", text: "N\u1ED5i ti\u1EBFng v\u1EDBi danh s\xE1ch ph\xE1t c\xE1 nh\xE2n h\xF3a Discover Weekly" }, { label: "D\u1EEF ki\u1EC7n 4", text: "Bi\u1EC3u t\u01B0\u1EE3ng ba v\u1EA1ch s\xF3ng cong tr\xEAn n\u1EC1n xanh l\xE1" }]
+  },
+  {
+    id: "mrc_o3",
+    owner: "mrc_ftu",
+    deck: "o13",
+    slot: 2,
+    category: "arrange",
+    q: "Ch\u1ECDn t\u1EA5t c\u1EA3 c\xE1c ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u \u0111\u1ECBnh t\xEDnh. Nh\u1EADp c\xE1c ch\u1EEF c\xE1i theo th\u1EE9 t\u1EF1 b\u1EA3ng ch\u1EEF c\xE1i.",
+    answer: "BCE",
+    accepted: ["BCE", "B C E", "B-C-E"],
+    explanation: "Ph\u1ECFng v\u1EA5n s\xE2u, th\u1EA3o lu\u1EADn nh\xF3m t\u1EADp trung v\xE0 quan s\xE1t d\xE2n t\u1ED9c h\u1ECDc l\xE0 \u0111\u1ECBnh t\xEDnh; kh\u1EA3o s\xE1t 1.000 ng\u01B0\u1EDDi, A/B testing v\xE0 h\u1ED3i quy l\xE0 \u0111\u1ECBnh l\u01B0\u1EE3ng.",
+    visual: { tag: "C\xC2U 3 \u2022 L\u1ECCC TH\u1EBA", head: "Ch\u1ECDn ph\u01B0\u01A1ng ph\xE1p \u0111\u1ECBnh t\xEDnh", tiles: [T("A", "Kh\u1EA3o s\xE1t b\u1EA3ng h\u1ECFi 1.000 ng\u01B0\u1EDDi"), T("B", "Ph\u1ECFng v\u1EA5n s\xE2u"), T("C", "Th\u1EA3o lu\u1EADn nh\xF3m t\u1EADp trung"), T("D", "Th\xED nghi\u1EC7m A/B testing"), T("E", "Quan s\xE1t d\xE2n t\u1ED9c h\u1ECDc"), T("F", "Ph\xE2n t\xEDch h\u1ED3i quy")] }
+  },
+  {
+    id: "mrc_b1",
+    owner: "mrc_ftu",
+    deck: "bak",
+    slot: 0,
+    category: "iq",
+    q: "Ba trong b\u1ED1n thu\u1EADt ng\u1EEF thu\u1ED9c m\xF4 h\xECnh STP. T\xECm thu\u1EADt ng\u1EEF kh\xE1c bi\u1EC7t.",
+    answer: "Promotion",
+    accepted: ["Promotion", "X\xFAc ti\u1EBFn"],
+    explanation: "STP g\u1ED3m Segmentation, Targeting, Positioning. Promotion thu\u1ED9c 4P.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ (D\u1EF0 PH\xD2NG)", head: "T\xECm thu\u1EADt ng\u1EEF kh\xE1c bi\u1EC7t", tokens: ["Segmentation", "Targeting", "Promotion", "Positioning"] }
+  },
+  {
+    id: "mrc_b2",
+    owner: "mrc_ftu",
+    deck: "bak",
+    slot: 1,
+    category: "arrange",
+    q: "S\u1EAFp x\u1EBFp n\u0103m giai \u0111o\u1EA1n h\xE0nh tr\xECnh kh\xE1ch h\xE0ng theo \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EB1ng chu\u1ED7i 5 ch\u1EEF c\xE1i.",
+    answer: "BECAD",
+    accepted: ["BECAD", "B E C A D", "B-E-C-A-D"],
+    explanation: "B Nh\u1EADn bi\u1EBFt \u2192 E Quan t\xE2m \u2192 C C\xE2n nh\u1EAFc \u2192 A Mua h\xE0ng \u2192 D Gi\u1EDBi thi\u1EC7u b\u1EA1n b\xE8.",
+    visual: { tag: "C\xC2U 2 \u2022 C\u1ED8T M\u1ED0C (D\u1EF0 PH\xD2NG)", head: "S\u1EAFp x\u1EBFp theo h\xE0nh tr\xECnh", tiles: [T("A", "Mua h\xE0ng"), T("B", "Nh\u1EADn bi\u1EBFt th\u01B0\u01A1ng hi\u1EC7u"), T("C", "C\xE2n nh\u1EAFc, so s\xE1nh"), T("D", "Gi\u1EDBi thi\u1EC7u cho b\u1EA1n b\xE8"), T("E", "Quan t\xE2m t\xECm hi\u1EC3u")] }
+  },
+  {
+    id: "mrc_b3",
+    owner: "mrc_ftu",
+    deck: "bak",
+    slot: 2,
+    category: "iq",
+    q: "T\xECm quy lu\u1EADt theo t\u1EEBng h\xE0ng v\xE0 \u0111i\u1EC1n s\u1ED1 v\xE0o d\u1EA5u '?'.",
+    answer: "36",
+    accepted: ["36"],
+    explanation: "M\u1ED7i h\xE0ng l\xE0 c\u1EA5p s\u1ED1 nh\xE2n c\xF4ng b\u1ED9i 3: 2,6,18 \xB7 3,9,27 \xB7 4,12,36.",
+    visual: { tag: "C\xC2U 3 \u2022 LOGIC (D\u1EF0 PH\xD2NG)", head: "Ma tr\u1EADn c\u1EA5p s\u1ED1 nh\xE2n", matrix: [["2", "6", "18"], ["3", "9", "27"], ["4", "12", "?"]] }
+  },
+  // ───────────── QLH ─────────────
+  {
+    id: "qlh_m1",
+    owner: "qlh",
+    deck: "main",
+    slot: 0,
+    category: "iq",
+    q: "T\xECm s\u1ED1 c\xF2n thi\u1EBFu \u1EDF d\u1EA5u '?' trong d\xE3y s\u1ED1 sau.",
+    answer: "720",
+    accepted: ["720"],
+    explanation: "C\xE1c s\u1ED1 l\xE0 giai th\u1EEBa: 1!, 2!, 3!, 4!, 5! n\xEAn s\u1ED1 ti\u1EBFp theo l\xE0 6! = 720.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ", head: "T\xECm s\u1ED1 c\xF2n thi\u1EBFu", tokens: ["1", "2", "6", "24", "120", "?"] }
+  },
+  {
+    id: "qlh_m2",
+    owner: "qlh",
+    deck: "main",
+    slot: 1,
+    category: "arrange",
+    q: "S\u1EAFp x\u1EBFp n\u0103m c\u1ED9t m\u1ED1c c\u1EE7a khoa h\u1ECDc qu\u1EA3n l\xFD theo th\u1EE9 t\u1EF1 th\u1EDDi gian b\u1EB1ng chu\u1ED7i 5 ch\u1EEF c\xE1i.",
+    answer: "CEDAB",
+    accepted: ["CEDAB", "C E D A B", "C-E-D-A-B"],
+    explanation: "C Taylor v\u1EC1 qu\u1EA3n tr\u1ECB khoa h\u1ECDc (1911) \u2192 E Fayol 14 nguy\xEAn t\u1EAFc (1916) \u2192 D Deming gi\u1EDBi thi\u1EC7u PDCA t\u1EA1i Nh\u1EADt (1950) \u2192 A Drucker v\u1EC1 MBO (1954) \u2192 B Kaplan & Norton Balanced Scorecard (1992).",
+    visual: { tag: "C\xC2U 2 \u2022 C\u1ED8T M\u1ED0C", head: "S\u1EAFp x\u1EBFp theo th\u1EDDi gian", tiles: [T("A", "Drucker \u0111\u1EC1 xu\u1EA5t qu\u1EA3n tr\u1ECB theo m\u1EE5c ti\xEAu"), T("B", "Kaplan & Norton: Balanced Scorecard"), T("C", "Taylor: Qu\u1EA3n tr\u1ECB khoa h\u1ECDc"), T("D", "Deming gi\u1EDBi thi\u1EC7u PDCA t\u1EA1i Nh\u1EADt"), T("E", "Fayol: 14 nguy\xEAn t\u1EAFc qu\u1EA3n tr\u1ECB")] }
+  },
+  {
+    id: "qlh_m3",
+    owner: "qlh",
+    deck: "main",
+    slot: 2,
+    category: "iq",
+    q: "T\xECm quy lu\u1EADt theo t\u1EEBng h\xE0ng v\xE0 \u0111i\u1EC1n s\u1ED1 v\xE0o d\u1EA5u '?'.",
+    answer: "41",
+    accepted: ["41"],
+    explanation: "S\u1ED1 th\u1EE9 ba b\u1EB1ng t\u1ED5ng b\xECnh ph\u01B0\u01A1ng hai s\u1ED1 \u0111\u1EA7u: 2\xB2+3\xB2=13, 3\xB2+4\xB2=25, n\xEAn 4\xB2+5\xB2=41.",
+    visual: { tag: "C\xC2U 3 \u2022 LOGIC", head: "Ma tr\u1EADn b\xECnh ph\u01B0\u01A1ng", matrix: [["2", "3", "13"], ["3", "4", "25"], ["4", "5", "?"]] }
+  },
+  {
+    id: "qlh_o1",
+    owner: "qlh",
+    deck: "o13",
+    slot: 0,
+    category: "iq",
+    q: "B\u1ED1n trong n\u0103m kh\xE1i ni\u1EC7m l\xE0 ch\u1EE9c n\u0103ng c\u01A1 b\u1EA3n c\u1EE7a qu\u1EA3n tr\u1ECB. T\xECm kh\xE1i ni\u1EC7m kh\xE1c bi\u1EC7t.",
+    answer: "Qu\u1EA3ng c\xE1o",
+    accepted: ["Qu\u1EA3ng c\xE1o", "Quang cao"],
+    explanation: "Ho\u1EA1ch \u0111\u1ECBnh, t\u1ED5 ch\u1EE9c, l\xE3nh \u0111\u1EA1o, ki\u1EC3m so\xE1t l\xE0 b\u1ED1n ch\u1EE9c n\u0103ng c\u01A1 b\u1EA3n; qu\u1EA3ng c\xE1o l\xE0 ho\u1EA1t \u0111\u1ED9ng marketing.",
+    visual: { tag: "C\xC2U 1 \u2022 IQ", head: "T\xECm kh\xE1i ni\u1EC7m kh\xE1c bi\u1EC7t", tokens: ["Ho\u1EA1ch \u0111\u1ECBnh", "T\u1ED5 ch\u1EE9c", "L\xE3nh \u0111\u1EA1o", "Qu\u1EA3ng c\xE1o", "Ki\u1EC3m so\xE1t"] }
+  },
+  {
+    id: "qlh_o2",
+    owner: "qlh",
+    deck: "o13",
+    slot: 1,
+    category: "data",
+    q: "\u0110\xE2y l\xE0 doanh nghi\u1EC7p n\xE0o?",
+    answer: "Toyota",
+    accepted: ["Toyota", "Toyota Motor"],
+    explanation: "Toyota th\xE0nh l\u1EADp n\u0103m 1937 t\u1EA1i Nh\u1EADt B\u1EA3n, n\u1ED5i ti\u1EBFng v\u1EDBi H\u1EC7 th\u1ED1ng S\u1EA3n xu\u1EA5t Toyota (TPS) g\u1ED3m Just-in-Time, Kanban v\xE0 Lean, d\xF2ng xe Corolla b\xE1n ch\u1EA1y nh\u1EA5t l\u1ECBch s\u1EED.",
+    clues: [{ label: "D\u1EEF ki\u1EC7n 1", text: "T\u1EADp \u0111o\xE0n th\xE0nh l\u1EADp n\u0103m 1937 t\u1EA1i Nh\u1EADt B\u1EA3n" }, { label: "D\u1EEF ki\u1EC7n 2", text: "Ti\xEAn phong h\u1EC7 th\u1ED1ng Just-in-Time v\xE0 th\u1EBB Kanban" }, { label: "D\u1EEF ki\u1EC7n 3", text: "C\xE1i n\xF4i c\u1EE7a m\xF4 h\xECnh s\u1EA3n xu\u1EA5t tinh g\u1ECDn Lean" }, { label: "D\u1EEF ki\u1EC7n 4", text: "S\u1EDF h\u1EEFu d\xF2ng xe Corolla b\xE1n ch\u1EA1y nh\u1EA5t l\u1ECBch s\u1EED" }]
+  },
+  {
+    id: "qlh_o3",
+    owner: "qlh",
+    deck: "o13",
+    slot: 2,
+    category: "arrange",
+    q: "Ch\u1ECDn t\u1EA5t c\u1EA3 c\xE1c ch\u1EE9c n\u0103ng thu\u1ED9c b\u1ED1n ch\u1EE9c n\u0103ng c\u01A1 b\u1EA3n c\u1EE7a qu\u1EA3n tr\u1ECB. Nh\u1EADp c\xE1c ch\u1EEF c\xE1i theo th\u1EE9 t\u1EF1 b\u1EA3ng ch\u1EEF c\xE1i.",
+    answer: "BCF",
+    accepted: ["BCF", "B C F", "B-C-F"],
+    explanation: "Ho\u1EA1ch \u0111\u1ECBnh, L\xE3nh \u0111\u1EA1o, Ki\u1EC3m so\xE1t n\u1EB1m trong b\u1ED1n ch\u1EE9c n\u0103ng c\u01A1 b\u1EA3n; B\xE1n h\xE0ng, K\u1EBF to\xE1n, Pha ch\u1EBF th\xEC kh\xF4ng.",
+    visual: { tag: "C\xC2U 3 \u2022 L\u1ECCC TH\u1EBA", head: "Ch\u1ECDn ch\u1EE9c n\u0103ng qu\u1EA3n tr\u1ECB", tiles: [T("A", "B\xE1n h\xE0ng"), T("B", "Ho\u1EA1ch \u0111\u1ECBnh"), T("C", "L\xE3nh \u0111\u1EA1o"), T("D", "K\u1EBF to\xE1n"), T("E", "Pha ch\u1EBF"), T("F", "Ki\u1EC3m so\xE1t")] }
+  },
+  {
+    id: "qlh_b1",
+    owner: "qlh",
+    deck: "bak",
+    slot: 0,
+    category: "iq",
+    q: "Gi\u1EA3i m\u1EADt m\xE3: t\u1EEB sau \u0111\u01B0\u1EE3c vi\u1EBFt ng\u01B0\u1EE3c t\u1EEB ph\u1EA3i sang tr\xE1i. H\xE3y \u0111\u1ECDc l\u1EA1i t\u1EEB g\u1ED1c.",
+    answer: "MANAGEMENT",
+    accepted: ["MANAGEMENT", "QUAN LY"],
+    explanation: "\u0110\u1ECDc ng\u01B0\u1EE3c TNEMEGANAM ta \u0111\u01B0\u1EE3c MANAGEMENT (qu\u1EA3n l\xFD).",
+    visual: { tag: "C\xC2U 1 \u2022 IQ (D\u1EF0 PH\xD2NG)", head: "Gi\u1EA3i m\u1EADt m\xE3 \u0111\u1EA3o ng\u01B0\u1EE3c", tokens: ["T", "N", "E", "M", "E", "G", "A", "N", "A", "M"], foot: "\u0110\u1ECDc t\u1EEB ph\u1EA3i sang tr\xE1i" }
+  },
+  {
+    id: "qlh_b2",
+    owner: "qlh",
+    deck: "bak",
+    slot: 1,
+    category: "arrange",
+    q: "S\u1EAFp x\u1EBFp n\u0103m giai \u0111o\u1EA1n v\xF2ng \u0111\u1EDDi d\u1EF1 \xE1n theo \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EB1ng chu\u1ED7i 5 ch\u1EEF c\xE1i.",
+    answer: "CEBDA",
+    accepted: ["CEBDA", "C E B D A", "C-E-B-D-A"],
+    explanation: "C Kh\u1EDFi \u0111\u1ED9ng \u2192 E L\u1EADp k\u1EBF ho\u1EA1ch \u2192 B Th\u1EF1c hi\u1EC7n \u2192 D Gi\xE1m s\xE1t & ki\u1EC3m so\xE1t \u2192 A \u0110\xF3ng d\u1EF1 \xE1n.",
+    visual: { tag: "C\xC2U 2 \u2022 C\u1ED8T M\u1ED0C (D\u1EF0 PH\xD2NG)", head: "S\u1EAFp x\u1EBFp v\xF2ng \u0111\u1EDDi d\u1EF1 \xE1n", tiles: [T("A", "\u0110\xF3ng d\u1EF1 \xE1n"), T("B", "Th\u1EF1c hi\u1EC7n"), T("C", "Kh\u1EDFi \u0111\u1ED9ng"), T("D", "Gi\xE1m s\xE1t & ki\u1EC3m so\xE1t"), T("E", "L\u1EADp k\u1EBF ho\u1EA1ch")] }
+  },
+  {
+    id: "qlh_b3",
+    owner: "qlh",
+    deck: "bak",
+    slot: 2,
+    category: "iq",
+    q: "T\xECm quy lu\u1EADt theo t\u1EEBng h\xE0ng v\xE0 \u0111i\u1EC1n s\u1ED1 v\xE0o d\u1EA5u '?'.",
+    answer: "15",
+    accepted: ["15"],
+    explanation: "S\u1ED1 th\u1EE9 ba b\u1EB1ng hai l\u1EA7n s\u1ED1 th\u1EE9 hai c\u1ED9ng 1: 2\xD73+1=7, 2\xD75+1=11, n\xEAn 2\xD77+1=15.",
+    visual: { tag: "C\xC2U 3 \u2022 LOGIC (D\u1EF0 PH\xD2NG)", head: "Ma tr\u1EADn quy lu\u1EADt", matrix: [["1", "3", "7"], ["2", "5", "11"], ["3", "7", "?"]] }
+  }
+];
+var IMG_BASE = "/olympia/tangtoc_v2";
+var TANG_TOC_V2_VIDEO_IDS = {
+  standard: { main: "ttv_extra_james_webb", o13: "ttv_extra_james_webb", bak: "ttv_extra_suez_canal" },
+  bac_ai: { main: "ttv_bacai_pumped_storage", o13: "ttv_bacai_pumped_storage", bak: "ttv_extra_crispr_cas9" },
+  mrc_ftu: { main: "ttv_mrc_brand_positioning", o13: "ttv_mrc_brand_positioning", bak: "ttv_extra_circular_economy" },
+  qlh: { main: "ttv_qlh_kaizen", o13: "ttv_qlh_kaizen", bak: "ttv_extra_fourier_transform" }
+};
+var MAIN_DURATIONS = [20, 20, 30, 30];
+var O13_DURATIONS = [30, 30, 30, 30];
+function specToQuestion(s, duration) {
+  const base = {
+    type: "image",
+    category: s.category,
+    duration,
+    q: s.q,
+    answer: s.answer,
+    acceptedAnswers: s.accepted,
+    explanation: s.explanation,
+    media: `${IMG_BASE}/${s.id}.png`,
+    answerImage: `${IMG_BASE}/${s.id}_ans.png`
+  };
+  if (s.clues) {
+    base.clueMode = "progressive";
+    base.media = `${IMG_BASE}/${s.id}_c1.png`;
+    base.clueImages = s.clues.map((c, i) => ({
+      url: `${IMG_BASE}/${s.id}_c${i + 1}.png`,
+      atSecond: i * 7,
+      label: c.label
+    }));
+  } else if (s.category === "arrange" && s.visual?.tiles && s.deck === "o13") {
+    base.clueMode = "grid";
+  }
+  return base;
+}
+function videoQuestion(videoId, rulesetId, idx) {
+  const entry = TANG_TOC_VIDEO_POOL.find((e) => e.id === videoId) ?? TANG_TOC_VIDEO_POOL[0];
+  return videoPoolEntryToTangTocQuestion(entry, rulesetId, idx);
+}
+function buildTangTocV2Decks(owner) {
+  const pick = (deck, slot) => TANG_TOC_V2_SPECS.find((s) => s.owner === owner && s.deck === deck && s.slot === slot);
+  const vids = TANG_TOC_V2_VIDEO_IDS[owner];
+  return {
+    tangToc: [
+      ...[0, 1, 2].map((i) => specToQuestion(pick("main", i), MAIN_DURATIONS[i])),
+      videoQuestion(vids.main, "O22", 3)
+    ],
+    tangTocO13: [
+      ...[0, 1, 2].map((i) => specToQuestion(pick("o13", i), O13_DURATIONS[i])),
+      videoQuestion(vids.o13, "O13", 3)
+    ],
+    tangTocBackup: [
+      ...[0, 1, 2].map((i) => specToQuestion(pick("bak", i), MAIN_DURATIONS[i])),
+      videoQuestion(vids.bak, "O26", 3)
+    ]
+  };
+}
+
 // src/lib/olympia/sample-questions.ts
+var TT_V2_STANDARD = buildTangTocV2Decks("standard");
+var TT_V2_BAC_AI = buildTangTocV2Decks("bac_ai");
 function withExtraVeDich(set, extra) {
   return {
     ...set,
@@ -104156,70 +105244,7 @@ var RAW_SAMPLE_QUESTION_SET = {
       "explanation": "Theo Ti\xEAu l\u1EC7nh ch\u1EEFa ch\xE1y 4 b\u01B0\u1EDBc: b\u01B0\u1EDBc 1 l\xE0 b\xE1o \u0111\u1ED9ng g\u1EA5p khi c\xF3 ch\xE1y, ti\u1EBFp theo l\xE0 ng\u1EAFt \u0111i\u1EC7n, d\xF9ng ph\u01B0\u01A1ng ti\u1EC7n ch\u1EEFa ch\xE1y t\u1EA1i ch\u1ED7 v\xE0 g\u1ECDi 114."
     }
   },
-  "tangToc": [
-    {
-      "category": "iq",
-      "q": "[C\xE2u 1 \u2014 T\u01B0 duy IQ] T\xECm s\u1ED1 th\xEDch h\u1EE3p \u0111i\u1EC1n v\xE0o d\u1EA5u ch\u1EA5m h\u1ECFi trong quy lu\u1EADt d\xE3y s\u1ED1: 2, 3, 5, 8, 13, 21, ?",
-      "type": "image",
-      "media": "/olympia/media/tangtoc_cau1_iq.png",
-      "answer": "34",
-      "explanation": "\u0110\xE2y l\xE0 d\xE3y s\u1ED1 theo quy lu\u1EADt Fibonacci: m\u1ED7i s\u1ED1 sau b\u1EB1ng t\u1ED5ng hai s\u1ED1 \u0111\u1EE9ng li\u1EC1n tr\u01B0\u1EDBc n\xF3, n\xEAn s\u1ED1 c\u1EA7n t\xECm l\xE0 13 + 21 = 34.",
-      "answerImage": "/olympia/media/tangtoc_cau1_answer.png",
-      "duration": 20
-    },
-    {
-      "category": "data",
-      "q": "[C\xE2u 2 \u2014 D\u1EEF ki\u1EC7n m\u1EDF d\u1EA7n] \u0110\xE2y l\xE0 \u0111\u1ECBa danh n\xE0o c\u1EE7a Vi\u1EC7t Nam? Quan s\xE1t c\xE1c g\u1EE3i \xFD xu\u1EA5t hi\u1EC7n theo th\u1EDDi gian \u0111\u1EC3 \u0111\u01B0a ra c\xE2u tr\u1EA3 l\u1EDDi ch\xEDnh x\xE1c.",
-      "type": "image",
-      "media": "/olympia/media/tangtoc_cau2_clue1.png",
-      "answer": "V\u1ECBnh H\u1EA1 Long",
-      "explanation": "V\u1ECBnh H\u1EA1 Long thu\u1ED9c t\u1EC9nh Qu\u1EA3ng Ninh, \u0111\u01B0\u1EE3c UNESCO hai l\u1EA7n c\xF4ng nh\u1EADn l\xE0 Di s\u1EA3n thi\xEAn nhi\xEAn th\u1EBF gi\u1EDBi v\xE0o c\xE1c n\u0103m 1994 v\xE0 2000.",
-      "answerImage": "/olympia/media/tangtoc_cau2_answer.png",
-      "duration": 20,
-      "clueImages": [
-        {
-          "atSecond": 0,
-          "label": "D\u1EEF ki\u1EC7n 1 (0s): V\u1ECBnh bi\u1EC3n \u0110\xF4ng B\u1EAFc di\u1EC7n t\xEDch h\u01A1n 1.500 km\xB2 v\u1EDBi b\u1EDD bi\u1EC3n d\xE0i 120 km",
-          "url": "/olympia/media/tangtoc_cau2_clue1.png"
-        },
-        {
-          "atSecond": 5,
-          "label": "D\u1EEF ki\u1EC7n 2 (5s): S\u1EDF h\u1EEFu g\u1EA7n 2.000 h\xF2n \u0111\u1EA3o \u0111\xE1 v\xF4i k\u1EF3 v\u0129 nh\u01B0 H\xF2n Tr\u1ED1ng M\xE1i, \u0110\u1EA3o Ti T\u1ED1p",
-          "url": "/olympia/media/tangtoc_cau2_clue2.png"
-        },
-        {
-          "atSecond": 10,
-          "label": "D\u1EEF ki\u1EC7n 3 (10s): Qu\u1EA7n th\u1EC3 hang \u0111\u1ED9ng th\u1EA1ch nh\u0169 tr\xE1ng l\u1EC7: Hang S\u1EEDng S\u1ED1t, \u0110\u1ED9ng Thi\xEAn Cung",
-          "url": "/olympia/media/tangtoc_cau2_clue3.png"
-        },
-        {
-          "atSecond": 15,
-          "label": "D\u1EEF ki\u1EC7n 4 (15s): \u0110\u01B0\u1EE3c UNESCO c\xF4ng nh\u1EADn l\xE0 Di s\u1EA3n thi\xEAn nhi\xEAn th\u1EBF gi\u1EDBi v\xE0o c\xE1c n\u0103m 1994 v\xE0 2000",
-          "url": "/olympia/media/tangtoc_cau2_clue4.png"
-        }
-      ]
-    },
-    {
-      "category": "arrange",
-      "q": "[C\xE2u 3 \u2014 S\u1EAFp x\u1EBFp 6 m\u1EA3nh] S\u1EAFp x\u1EBFp 6 thi\xEAn th\u1EC3 sau theo th\u1EE9 t\u1EF1 kho\u1EA3ng c\xE1ch t\u1EEB g\u1EA7n M\u1EB7t Tr\u1EDDi nh\u1EA5t \u0111\u1EBFn xa M\u1EB7t Tr\u1EDDi nh\u1EA5t: (1) Sao H\u1ECFa, (2) Sao Th\u1EE7y, (3) Sao M\u1ED9c, (4) Sao Kim, (5) Sao Th\u1ED5, (6) Tr\xE1i \u0110\u1EA5t.",
-      "type": "image",
-      "media": "/olympia/media/tangtoc_cau3_arrange.png",
-      "answer": "246135",
-      "explanation": "Th\u1EE9 t\u1EF1 t\u1EEB g\u1EA7n M\u1EB7t Tr\u1EDDi nh\u1EA5t ra xa d\u1EA7n l\xE0: Sao Th\u1EE7y (2) \u2013 Sao Kim (4) \u2013 Tr\xE1i \u0110\u1EA5t (6) \u2013 Sao H\u1ECFa (1) \u2013 Sao M\u1ED9c (3) \u2013 Sao Th\u1ED5 (5).",
-      "answerImage": "/olympia/media/tangtoc_cau3_answer.png",
-      "duration": 30
-    },
-    {
-      "category": "data",
-      "q": "[C\xE2u 4 \u2014 D\u1EEF ki\u1EC7n t\u1ED5ng h\u1EE3p / Video] \u0110\xE2y l\xE0 ai? Nh\xE0 v\u1EADt l\xFD, to\xE1n h\u1ECDc v\u0129 \u0111\u1EA1i ng\u01B0\u1EDDi Anh (1643\u20131727), t\xE1c gi\u1EA3 b\u1ED9 s\xE1ch 'Principia', ng\u01B0\u1EDDi ph\xE1t bi\u1EC3u 3 \u0111\u1ECBnh lu\u1EADt chuy\u1EC3n \u0111\u1ED9ng v\xE0 \u0111\u1ECBnh lu\u1EADt v\u1EA1n v\u1EADt h\u1EA5p d\u1EABn.",
-      "type": "video",
-      "media": "/olympia/media/tangtoc_cau4_video.webm",
-      "answer": "Isaac Newton",
-      "explanation": "Isaac Newton c\xF4ng b\u1ED1 ki\u1EC7t t\xE1c 'Principia' n\u0103m 1687, \u0111\u1EB7t n\u1EC1n m\xF3ng cho c\u01A1 h\u1ECDc c\u1ED5 \u0111i\u1EC3n v\xE0 thi\xEAn v\u0103n h\u1ECDc hi\u1EC7n \u0111\u1EA1i.",
-      "answerImage": "/olympia/media/tangtoc_cau4_isaac_newton.png",
-      "duration": 30
-    }
-  ],
+  ...TT_V2_STANDARD,
   "veDich": {
     "10": [
       {
@@ -105333,70 +106358,7 @@ var RAW_BAC_AI_QUESTION_SET = {
       "a": "V\xD2NG \u0110\u1EDCI"
     }
   },
-  "tangToc": [
-    {
-      "q": "\u0110\xE2y l\xE0 h\xECnh th\u1EE9c l\u1EF1a ch\u1ECDn nh\xE0 th\u1EA7u n\xE0o?",
-      "answer": "\u0110\u1EA4U TH\u1EA6U QU\u1ED0C T\u1EBE (DAU THAU QUOC TE)",
-      "type": "image",
-      "media": "/olympia/media/bac_ai_tt_cau1.png",
-      "category": "iq",
-      "duration": 10
-    },
-    {
-      "q": "H\xE3y s\u1EAFp x\u1EBFp c\xE1c s\u1EF1 ki\u1EC7n sau v\u1EDBi m\u1ED1c th\u1EDDi gian t\u01B0\u01A1ng \u1EE9ng.",
-      "answer": "BADC (B-A-D-C / B A D C)",
-      "type": "image",
-      "media": "/olympia/media/bac_ai_tt_cau2.png",
-      "category": "arrange",
-      "duration": 20
-    },
-    {
-      "q": "D\u1EF1a v\xE0o h\xECnh v\u1EBD, h\xE3y t\xECm m\u1ED9t m\u1EADt m\xE3 g\u1ED3m 12 k\xFD t\u1EF1.",
-      "answer": "TH\u1EE6Y \u0110I\u1EC6N (THU\u1EF6 \u0110I\u1EC6N)",
-      "type": "image",
-      "media": "/olympia/media/bac_ai_tt_cau3.png",
-      "category": "iq",
-      "duration": 30
-    },
-    {
-      "q": "\u0110\xE2y l\xE0 thi\u1EBFt b\u1ECB g\xEC?",
-      "answer": "M\xC1Y PH\xC1T \u0110I\u1EC6N (MAY PHAT DIEN)",
-      "type": "video",
-      "media": "/olympia/media/CAU4.mp4",
-      "category": "data",
-      "duration": 40
-    }
-  ],
-  "tangTocBackup": [
-    {
-      "q": "Theo Lu\u1EADt \u0110\u1EA5u th\u1EA7u s\u1ED1 90/2025/QH15, quy tr\xECnh t\u1ED5 ch\u1EE9c th\u1EF1c hi\u1EC7n \u0111\u1EA5u th\u1EA7u chu\u1EA9n h\xF3a g\u1ED3m bao nhi\xEAu b\u01B0\u1EDBc li\xEAn t\u1EE5c?",
-      "answer": "7 B\u01AF\u1EDAC (7)",
-      "type": "image",
-      "media": "/olympia/media/bac_ai_tt_dp_cau1.png",
-      "category": "iq"
-    },
-    {
-      "q": "\u0110\xE2y l\xE0 c\xF4ng tr\xECnh n\xE0o? D\u1EEF ki\u1EC7n 1: \u0110\u1EB7t t\u1EA1i t\u1EC9nh Kh\xE1nh H\xF2a. D\u1EEF ki\u1EC7n 2: T\u1ED5ng m\u1EE9c \u0111\u1EA7u t\u01B0 h\u01A1n 21.100 t\u1EF7 \u0111\u1ED3ng. D\u1EEF ki\u1EC7n 3: T\u1ED5ng c\xF4ng su\u1EA5t 1.200 MW. D\u1EEF ki\u1EC7n 4: Nh\xE0 m\xE1y th\u1EE7y \u0111i\u1EC7n t\xEDch n\u0103ng \u0111\u1EA7u ti\xEAn c\u1EE7a Vi\u1EC7t Nam.",
-      "answer": "TH\u1EE6Y \u0110I\u1EC6N T\xCDCH N\u0102NG B\xC1C \xC1I (B\xC1C \xC1I)",
-      "type": "image",
-      "media": "/olympia/media/bac_ai_tt_dp_cau2.png",
-      "category": "data"
-    },
-    {
-      "q": "H\xE3y s\u1EAFp x\u1EBFp c\xE1c b\u01B0\u1EDBc trong ph\u01B0\u01A1ng th\u1EE9c \u0111\u1EA5u th\u1EA7u M\u1ED9t giai \u0111o\u1EA1n hai t\xFAi h\u1ED3 s\u01A1 theo th\u1EE9 t\u1EF1 quy \u0111\u1ECBnh: (1) M\u1EDF t\xFAi \u0111\u1EC1 xu\u1EA5t t\xE0i ch\xEDnh, (2) \u0110\xE1nh gi\xE1 h\u1ED3 s\u01A1 \u0111\u1EC1 xu\u1EA5t k\u1EF9 thu\u1EADt, (3) M\u1EDF t\xFAi \u0111\u1EC1 xu\u1EA5t k\u1EF9 thu\u1EADt, (4) Ph\xEA duy\u1EC7t k\u1EBFt qu\u1EA3 tr\xFAng th\u1EA7u.",
-      "answer": "3-2-1-4",
-      "type": "image",
-      "media": "/olympia/media/bac_ai_tt_dp_cau3.png",
-      "category": "arrange"
-    },
-    {
-      "q": "G\xF3i th\u1EA7u 01TB-BA c\xF3 d\u1EF1 to\xE1n 4.548,081 t\u1EF7 \u0111\u1ED3ng v\xE0 ti\u1EBFt ki\u1EC7m \u0111\u01B0\u1EE3c 85,478 t\u1EF7 \u0111\u1ED3ng. H\xE3y t\xEDnh t\u1EF7 l\u1EC7 ph\u1EA7n tr\u0103m ti\u1EBFt ki\u1EC7m so v\u1EDBi gi\xE1 d\u1EF1 to\xE1n (l\xE0m tr\xF2n 2 ch\u1EEF s\u1ED1 th\u1EADp ph\xE2n)?",
-      "answer": "1,88% (1.88)",
-      "type": "image",
-      "media": "/olympia/media/bac_ai_tt_dp_cau4.png",
-      "category": "data"
-    }
-  ],
+  ...TT_V2_BAC_AI,
   "veDich": {
     "10": [
       {
@@ -105752,6 +106714,7 @@ var BAC_AI_QUESTION_SET = autoTagOlympiaSet(
 );
 
 // src/lib/olympia/preset-mrc-ftu.ts
+var TT_V2_MRC = buildTangTocV2Decks("mrc_ftu");
 function withExtraKhoiDong(set, extra) {
   const solo = {};
   for (const key of Object.keys(set.khoiDong.solo)) {
@@ -105887,63 +106850,7 @@ var RAW_MRC_FTU_SET = {
       a: "NHU C\u1EA6U"
     }
   },
-  tangToc: [
-    {
-      type: "image",
-      category: "iq",
-      duration: 20,
-      media: "/olympia/presets/mrc_ftu/tt_q1.png",
-      answerImage: "/olympia/presets/mrc_ftu/tt_q1_ans.png",
-      q: "Quan s\xE1t b\u1EA3ng s\u1ED1 li\u1EC7u hi\u1EC7u su\u1EA5t chuy\u1EC3n \u0111\u1ED5i c\u1EE7a b\u1ED1n khu v\u1EF1c kh\u1EA3o s\xE1t v\xE0 h\xE3y cho bi\u1EBFt gi\xE1 tr\u1ECB c\xF2n thi\u1EBFu \u1EDF d\u1EA5u '?' l\xE0 bao nhi\xEAu?",
-      answer: "22.5",
-      acceptedAnswers: ["22.5", "22,5"],
-      explanation: "Quy lu\u1EADt: \u0110i\u1EC3m hi\u1EC7u su\u1EA5t = (Mua h\xE0ng / Ti\u1EBFp c\u1EADn) \xD7 50. V\u1EDBi Khu v\u1EF1c D: (180 / 400) \xD7 50 = 22.5."
-    },
-    {
-      type: "image",
-      category: "arrange",
-      duration: 30,
-      media: "/olympia/presets/mrc_ftu/tt_q2.png",
-      answerImage: "/olympia/presets/mrc_ftu/tt_q2_ans.png",
-      q: "H\xE3y s\u1EAFp x\u1EBFp s\xE1u b\u01B0\u1EDBc c\u1EE7a quy tr\xECnh Nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng chu\u1EA9n theo \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EB1ng c\xE1ch nh\u1EADp d\xE3y s\xE1u ch\u1EEF s\u1ED1 t\u1EEB 1 \u0111\u1EBFn 6?",
-      answer: "241653",
-      acceptedAnswers: ["241653", "2-4-1-6-5-3", "2 4 1 6 5 3"],
-      explanation: "Th\u1EE9 t\u1EF1 \u0111\xFAng: (2) X\xE1c \u0111\u1ECBnh v\u1EA5n \u0111\u1EC1 -> (4) Thi\u1EBFt k\u1EBF b\u1EA3ng h\u1ECFi/m\u1EABu -> (1) Thu th\u1EADp d\u1EEF li\u1EC7u -> (6) L\xE0m s\u1EA1ch & m\xE3 h\xF3a -> (5) Ph\xE2n t\xEDch d\u1EEF li\u1EC7u -> (3) B\xE1o c\xE1o & \u0111\u1EC1 xu\u1EA5t."
-    },
-    {
-      type: "image",
-      category: "data",
-      duration: 30,
-      media: "/olympia/presets/mrc_ftu/tt_q3.png",
-      answerImage: "/olympia/presets/mrc_ftu/tt_q3_ans.png",
-      q: "D\u1EF1a v\xE0o b\u1ED1n d\u1EEF ki\u1EC7n suy lu\u1EADn tr\xEAn m\xE0n h\xECnh, h\xE3y cho bi\u1EBFt t\xEAn c\u1EE7a h\u1ECDc gi\u1EA3 kinh \u0111i\u1EC3n ng\xE0nh Marketing n\xE0y l\xE0 ai?",
-      answer: "PHILIP KOTLER",
-      acceptedAnswers: ["PHILIP KOTLER", "KOTLER"],
-      explanation: "Philip Kotler (sinh n\u0103m 1931) l\xE0 t\xE1c gi\u1EA3 cu\u1ED1n 'Marketing Management' v\xE0 \u0111\u01B0\u1EE3c m\u1EC7nh danh l\xE0 Cha \u0111\u1EBB c\u1EE7a Marketing hi\u1EC7n \u0111\u1EA1i."
-    },
-    {
-      type: "video",
-      category: "data",
-      duration: 40,
-      media: "/olympia/presets/mrc_ftu/tt_q4_40s.mp4",
-      q: "Xem video d\u1EEF ki\u1EC7n m\u1EDF d\u1EA7n trong 40 gi\xE2y v\xE0 h\xE3y cho bi\u1EBFt \u0111\xE2y l\xE0 ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng n\xE0o?",
-      answer: "FOCUS GROUP",
-      acceptedAnswers: ["FOCUS GROUP", "THAO LUAN NHOM TAP TRUNG", "THAO LUAN NHOM"],
-      explanation: "Focus Group (Th\u1EA3o lu\u1EADn nh\xF3m t\u1EADp trung) g\u1ED3m 6-10 ng\u01B0\u1EDDi tham gia d\u01B0\u1EDBi s\u1EF1 d\u1EABn d\u1EAFt c\u1EE7a Moderator."
-    }
-  ],
-  tangTocBackup: [
-    {
-      type: "video",
-      category: "data",
-      duration: 30,
-      media: "/olympia/presets/mrc_ftu/tt_q4_30s.mp4",
-      q: "Xem video d\u1EEF ki\u1EC7n m\u1EDF d\u1EA7n (b\u1EA3n 30s) v\xE0 cho bi\u1EBFt \u0111\xE2y l\xE0 ph\u01B0\u01A1ng ph\xE1p nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng n\xE0o?",
-      answer: "FOCUS GROUP",
-      acceptedAnswers: ["FOCUS GROUP", "THAO LUAN NHOM TAP TRUNG", "THAO LUAN NHOM"],
-      explanation: "B\u1EA3n 30s cho lu\u1EADt O13\u2013O21: Focus Group (Th\u1EA3o lu\u1EADn nh\xF3m t\u1EADp trung)."
-    }
-  ],
+  ...TT_V2_MRC,
   veDich: {
     "10": [
       { subject: "Nghi\xEAn c\u1EE9u TT", vdZone: "KHXH", q: "Trong nghi\xEAn c\u1EE9u th\u1ECB tr\u01B0\u1EDDng, c\u1EE5m t\u1EEB ti\u1EBFng Anh 'Desk Research' d\xF9ng \u0111\u1EC3 ch\u1EC9 ho\u1EA1t \u0111\u1ED9ng t\xECm ki\u1EBFm v\xE0 t\u1ED5ng h\u1EE3p d\u1EEF li\u1EC7u theo h\xECnh th\u1EE9c n\xE0o?", a: "Nghi\xEAn c\u1EE9u t\u1EA1i b\xE0n" },
@@ -106065,6 +106972,7 @@ var MRC_FTU_QUESTION_SET = autoTagOlympiaSet(
 );
 
 // src/lib/olympia/preset-qlh.ts
+var TT_V2_QLH = buildTangTocV2Decks("qlh");
 function withExtraKhoiDong2(set, extra) {
   const solo = {};
   for (const key of Object.keys(set.khoiDong.solo)) {
@@ -106198,63 +107106,7 @@ var RAW_QLH_SET = {
       a: "M\u1EE4C TI\xCAU"
     }
   },
-  tangToc: [
-    {
-      type: "image",
-      category: "iq",
-      duration: 20,
-      media: "/olympia/presets/quan_ly_hoc/tt_q1.png",
-      answerImage: "/olympia/presets/quan_ly_hoc/tt_q1_ans.png",
-      q: "Quan s\xE1t ma tr\u1EADn t\u1EF7 tr\u1ECDng ba nh\xF3m k\u1EF9 n\u0103ng qu\u1EA3n tr\u1ECB theo Robert Katz v\xE0 h\xE3y cho bi\u1EBFt gi\xE1 tr\u1ECB c\xF2n thi\u1EBFu \u1EDF d\u1EA5u '?' l\xE0 bao nhi\xEAu?",
-      answer: "15%",
-      acceptedAnswers: ["15%", "15"],
-      explanation: "T\u1ED5ng t\u1EF7 tr\u1ECDng 3 nh\xF3m k\u1EF9 n\u0103ng \u1EDF m\u1ED7i c\u1EA5p b\u1EB1ng 100%: 100% - 50% - 35% = 15%."
-    },
-    {
-      type: "image",
-      category: "arrange",
-      duration: 30,
-      media: "/olympia/presets/quan_ly_hoc/tt_q2.png",
-      answerImage: "/olympia/presets/quan_ly_hoc/tt_q2_ans.png",
-      q: "H\xE3y s\u1EAFp x\u1EBFp s\xE1u b\u01B0\u1EDBc c\u1EE7a quy tr\xECnh Ra quy\u1EBFt \u0111\u1ECBnh qu\u1EA3n l\xFD (Ch\u01B0\u01A1ng 4 Qu\u1EA3n l\xFD h\u1ECDc) theo \u0111\xFAng th\u1EE9 t\u1EF1 b\u1EB1ng c\xE1ch nh\u1EADp d\xE3y s\xE1u ch\u1EEF s\u1ED1 t\u1EEB 1 \u0111\u1EBFn 6?",
-      answer: "241653",
-      acceptedAnswers: ["241653", "2-4-1-6-5-3", "2 4 1 6 5 3"],
-      explanation: "Th\u1EE9 t\u1EF1 \u0111\xFAng: (2) X\xE1c \u0111\u1ECBnh v\u1EA5n \u0111\u1EC1 -> (4) Ti\xEAu chu\u1EA9n \u0111\xE1nh gi\xE1 -> (1) X\xE2y d\u1EF1ng ph\u01B0\u01A1ng \xE1n -> (6) \u0110\xE1nh gi\xE1 ph\u01B0\u01A1ng \xE1n -> (5) L\u1EF1a ch\u1ECDn ph\u01B0\u01A1ng \xE1n -> (3) Th\u1EF1c hi\u1EC7n & ki\u1EC3m tra."
-    },
-    {
-      type: "image",
-      category: "data",
-      duration: 30,
-      media: "/olympia/presets/quan_ly_hoc/tt_q3.png",
-      answerImage: "/olympia/presets/quan_ly_hoc/tt_q3_ans.png",
-      q: "D\u1EF1a v\xE0o b\u1ED1n d\u1EEF ki\u1EC7n suy lu\u1EADn l\u1ECBch s\u1EED qu\u1EA3n tr\u1ECB tr\xEAn m\xE0n h\xECnh, h\xE3y cho bi\u1EBFt t\xEAn nh\xE0 qu\u1EA3n tr\u1ECB kinh \u0111i\u1EC3n n\xE0y l\xE0 ai?",
-      answer: "FREDERICK TAYLOR",
-      acceptedAnswers: ["TAYLOR", "FREDERICK TAYLOR", "F. TAYLOR", "FREDERICK WINSLOW TAYLOR"],
-      explanation: "Frederick Winslow Taylor (1856\u20131915) l\xE0 cha \u0111\u1EBB c\u1EE7a tr\u01B0\u1EDDng ph\xE1i Qu\u1EA3n tr\u1ECB khoa h\u1ECDc."
-    },
-    {
-      type: "video",
-      category: "data",
-      duration: 40,
-      media: "/olympia/presets/quan_ly_hoc/tt_q4_40s.mp4",
-      q: "Xem video d\u1EEF ki\u1EC7n m\u1EDF d\u1EA7n trong 40 gi\xE2y v\xE0 h\xE3y cho bi\u1EBFt \u0111\xE2y l\xE0 c\xF4ng c\u1EE5 ph\xE2n t\xEDch chi\u1EBFn l\u01B0\u1EE3c n\xE0o?",
-      answer: "SWOT",
-      acceptedAnswers: ["SWOT", "MA TRAN SWOT"],
-      explanation: "Ma tr\u1EADn SWOT (Strengths - Weaknesses - Opportunities - Threats) d\xF9ng trong ch\u1EE9c n\u0103ng Ho\u1EA1ch \u0111\u1ECBnh."
-    }
-  ],
-  tangTocBackup: [
-    {
-      type: "video",
-      category: "data",
-      duration: 30,
-      media: "/olympia/presets/quan_ly_hoc/tt_q4_30s.mp4",
-      q: "Xem video d\u1EEF ki\u1EC7n m\u1EDF d\u1EA7n (b\u1EA3n 30s) v\xE0 cho bi\u1EBFt \u0111\xE2y l\xE0 c\xF4ng c\u1EE5 ph\xE2n t\xEDch chi\u1EBFn l\u01B0\u1EE3c n\xE0o?",
-      answer: "SWOT",
-      acceptedAnswers: ["SWOT", "MA TRAN SWOT"],
-      explanation: "B\u1EA3n 30s cho lu\u1EADt O13\u2013O21: Ma tr\u1EADn SWOT."
-    }
-  ],
+  ...TT_V2_QLH,
   veDich: {
     "10": [
       { subject: "Ch\u01B0\u01A1ng 1", vdZone: "KHXH", q: "Trong 3 y\u1EBFu t\u1ED1 c\u1EA5u th\xE0nh t\u1ED5 ch\u1EE9c (M\u1EE5c ti\xEAu chung, T\u1EADp h\u1EE3p nhi\u1EC1u ng\u01B0\u1EDDi v\xE0 y\u1EBFu t\u1ED1 th\u1EE9 ba), y\u1EBFu t\u1ED1 th\u1EE9 ba l\xE0 g\xEC?", a: "C\u01A1 c\u1EA5u t\u1ED5 ch\u1EE9c" },
@@ -106451,329 +107303,6 @@ function resolvePresetOlympiaBank(bankId, bankTitle) {
     return presets.find((p) => p.id === "olympia_preset_o25_o26_full") ?? null;
   }
   return null;
-}
-
-// src/lib/olympia/rulesets.ts
-var solo60s12q = (seatCount) => Array.from({ length: seatCount }, (_2, i) => ({
-  kind: "solo",
-  label: `Th\xED sinh ${i + 1} \u2014 Kh\u1EDFi \u0111\u1ED9ng 60s (t\u1ED1i \u0111a 12 c\xE2u)`,
-  seat: i,
-  questions: 12,
-  perQuestionMs: 6e4,
-  globalMs: 6e4
-}));
-var solo60sUnlimited = (seatCount) => Array.from({ length: seatCount }, (_2, i) => ({
-  kind: "solo",
-  label: `Th\xED sinh ${i + 1} \u2014 Kh\u1EDFi \u0111\u1ED9ng 60s (kh\xF4ng gi\u1EDBi h\u1EA1n c\xE2u)`,
-  seat: i,
-  questions: 999,
-  perQuestionMs: 6e4,
-  globalMs: 6e4
-}));
-var soloSegments = (seatCount) => Array.from({ length: seatCount }, (_2, i) => ({
-  kind: "solo",
-  label: `Th\xED sinh ${i + 1} \u2014 Kh\u1EDFi \u0111\u1ED9ng ri\xEAng`,
-  seat: i,
-  questions: 6,
-  perQuestionMs: 5e3
-}));
-var sharedSegment = (seatCount) => ({
-  kind: "shared",
-  label: "Kh\u1EDFi \u0111\u1ED9ng chung",
-  // O24+: X * 3 questions for X contestants
-  questions: seatCount * 3,
-  perQuestionMs: 3e3
-});
-var turnsO23 = (seatCount) => [2, 3, 4].map((m) => seatCount * m).map((n, i) => ({
-  kind: "turn",
-  label: `L\u01B0\u1EE3t chung ${i + 1} (${n} c\xE2u)`,
-  questions: n,
-  perQuestionMs: 3e3
-}));
-var turnsO22 = (quarter = 1) => (quarter === 1 ? [30, 60, 90] : [60, 60, 90]).map((s, i) => ({
-  kind: "turn",
-  label: `L\u01B0\u1EE3t chung ${i + 1} (${s} gi\xE2y)`,
-  questions: 99,
-  perQuestionMs: 3e3,
-  globalMs: s * 1e3
-}));
-var THINK_CLASSIC = { "10": 1e4, "20": 15e3, "30": 2e4, "40": 3e4 };
-var THINK_MODERN = { "10": 15e3, "20": 15e3, "30": 2e4, "40": 3e4 };
-var PRESET_PACKAGES_O13_O14 = {
-  "40": [10, 10, 10, 10],
-  "60": [10, 10, 20, 20],
-  "80": [10, 20, 20, 30]
-};
-var PRESET_PACKAGES_O15_O19 = {
-  "40": [10, 10, 20],
-  "60": [10, 20, 30],
-  "80": [20, 30, 30]
-};
-var CNV_O13 = [80, 80, 80, 40, 40, 20];
-var CNV_O14_O22 = [80, 80, 60, 40, 20, 10];
-var CNV_O23 = [50, 50, 40, 30, 20, 10];
-var CNV_MODERN = [60, 60, 50, 40, 30, 20];
-function make(partial) {
-  return {
-    note: void 0,
-    khoiDong: {
-      correctPoints: 10,
-      wrongPenalty: 5,
-      lockoutOnWrong: false,
-      segments: (n) => [...soloSegments(n), sharedSegment(n)]
-    },
-    vcnv: { rowPoints: 10, cnvPoints: CNV_MODERN, rowTimerMs: 15e3 },
-    tangToc: { timers: [2e4, 2e4, 3e4, 3e4] },
-    veDich: {
-      questionsPerSeat: 3,
-      selectionMode: "customPoints",
-      pointOptions: [20, 30],
-      thinkMs: THINK_MODERN,
-      stealMs: 5e3,
-      stealPenaltyDivisor: 2,
-      turnOrderMode: "highest_unplayed"
-    },
-    cauHoiPhu: { timerMs: 15e3 },
-    ...partial
-  };
-}
-function makeO15ToO19(id, label, audioSeason = "O13-21") {
-  return make({
-    id,
-    label,
-    audioSeason,
-    note: `Kh\u1EDFi \u0111\u1ED9ng 60s (t\u1ED1i \u0111a 12 c\xE2u). VCNV 80\u201360\u201340\u201320\u201310\u0111. T\u0103ng t\u1ED1c 30s\xD74 c\xE2u. V\u1EC1 \u0111\xEDch 3 c\xE2u theo g\xF3i c\u1ED1 \u0111\u1ECBnh 40 (10\u201310\u201320), 60 (10\u201320\u201330), 80 (20\u201330\u201330).`,
-    khoiDong: {
-      correctPoints: 10,
-      wrongPenalty: 0,
-      lockoutOnWrong: false,
-      segments: (n) => solo60s12q(n)
-    },
-    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
-    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
-    veDich: {
-      questionsPerSeat: 3,
-      selectionMode: "presetPackages",
-      presetPackages: PRESET_PACKAGES_O15_O19,
-      pointOptions: [10, 20, 30],
-      thinkMs: THINK_CLASSIC,
-      stealMs: 5e3,
-      stealPenaltyDivisor: 2,
-      turnOrderMode: "seat_order"
-    }
-  });
-}
-var RULESETS = {
-  O13: make({
-    id: "O13",
-    label: "Olympia 13",
-    audioSeason: "O13-21",
-    note: "Kh\u1EDFi \u0111\u1ED9ng 60s (t\u1ED1i \u0111a 12 c\xE2u). VCNV: 2 h\xE0ng \u0111\u1EA7u 80\u0111, 2 h\xE0ng sau 40\u0111, sau c\xE2u th\u1EE9 5 (\xF4 trung t\xE2m) 20\u0111. T\u0103ng t\u1ED1c 30s\xD74. V\u1EC1 \u0111\xEDch g\xF3i 4 c\xE2u: 40 (10\xD74), 60 (10\xD72, 20\xD72), 80 (10, 20\xD72, 30).",
-    khoiDong: {
-      correctPoints: 10,
-      wrongPenalty: 0,
-      lockoutOnWrong: false,
-      segments: (n) => solo60s12q(n)
-    },
-    vcnv: { rowPoints: 10, cnvPoints: CNV_O13, rowTimerMs: 15e3 },
-    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
-    veDich: {
-      questionsPerSeat: 4,
-      selectionMode: "presetPackages",
-      presetPackages: PRESET_PACKAGES_O13_O14,
-      pointOptions: [10, 20, 30],
-      thinkMs: THINK_CLASSIC,
-      stealMs: 5e3,
-      stealPenaltyDivisor: 2,
-      turnOrderMode: "seat_order"
-    }
-  }),
-  O14: make({
-    id: "O14",
-    label: "Olympia 14",
-    audioSeason: "O13-21",
-    note: "T\u01B0\u01A1ng t\u1EF1 O13, thay \u0111\u1ED5i \u0111i\u1EC3m VCNV: h\xE0ng 1: 80\u0111, h\xE0ng 2: 60\u0111, h\xE0ng 3: 40\u0111, h\xE0ng 4: 20\u0111, sau c\xE2u th\u1EE9 5 (\xF4 trung t\xE2m): 10\u0111. V\u1EC1 \u0111\xEDch g\xF3i 4 c\xE2u (40/60/80\u0111).",
-    khoiDong: {
-      correctPoints: 10,
-      wrongPenalty: 0,
-      lockoutOnWrong: false,
-      segments: (n) => solo60s12q(n)
-    },
-    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
-    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
-    veDich: {
-      questionsPerSeat: 4,
-      selectionMode: "presetPackages",
-      presetPackages: PRESET_PACKAGES_O13_O14,
-      pointOptions: [10, 20, 30],
-      thinkMs: THINK_CLASSIC,
-      stealMs: 5e3,
-      stealPenaltyDivisor: 2,
-      turnOrderMode: "seat_order"
-    }
-  }),
-  O15: makeO15ToO19("O15", "Olympia 15 \u2013 19", "O13-21"),
-  O16: makeO15ToO19("O16", "Olympia 15 \u2013 19", "O13-21"),
-  O17: makeO15ToO19("O17", "Olympia 15 \u2013 19", "O13-21"),
-  O18: makeO15ToO19("O18", "Olympia 15 \u2013 19", "O13-21"),
-  O19: makeO15ToO19("O19", "Olympia 15 \u2013 19", "O13-21"),
-  O20: make({
-    id: "O20",
-    label: "Olympia 20",
-    audioSeason: "O13-21",
-    note: "Kh\u1EDFi \u0111\u1ED9ng 60s kh\xF4ng gi\u1EDBi h\u1EA1n s\u1ED1 c\xE2u h\u1ECFi. VCNV 80-60-40-20-10\u0111. T\u0103ng t\u1ED1c 30s\xD74. V\u1EC1 \u0111\xEDch t\u1EF1 ch\u1ECDn 3 c\xE2u \u1EDF 3 m\u1EE9c \u0111i\u1EC3m b\u1EA5t k\u1EF3 (10, 20, 30) theo th\u1EE9 t\u1EF1 v\u1ECB tr\xED 1\u2192X.",
-    khoiDong: {
-      correctPoints: 10,
-      wrongPenalty: 0,
-      lockoutOnWrong: false,
-      segments: (n) => solo60sUnlimited(n)
-    },
-    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
-    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
-    veDich: {
-      questionsPerSeat: 3,
-      selectionMode: "customPoints",
-      pointOptions: [10, 20, 30],
-      thinkMs: THINK_CLASSIC,
-      stealMs: 5e3,
-      stealPenaltyDivisor: 2,
-      turnOrderMode: "seat_order"
-    }
-  }),
-  O21: make({
-    id: "O21",
-    label: "Olympia 21",
-    audioSeason: "O13-21",
-    note: "T\u01B0\u01A1ng t\u1EF1 O20 (Kh\u1EDFi \u0111\u1ED9ng 60s kh\xF4ng gi\u1EDBi h\u1EA1n c\xE2u, V\u1EC1 \u0111\xEDch ch\u1ECDn 3 c\xE2u 10/20/30\u0111); ri\xEAng V\u1EC1 \u0111\xEDch th\xED sinh c\xF3 \u0111i\u1EC3m cao nh\u1EA5t qua m\u1ED7i l\u01B0\u1EE3t m\xE0 ch\u01B0a thi s\u1EBD l\xEAn thi \u1EDF l\u01B0\u1EE3t \u0111\xF3.",
-    khoiDong: {
-      correctPoints: 10,
-      wrongPenalty: 0,
-      lockoutOnWrong: false,
-      segments: (n) => solo60sUnlimited(n)
-    },
-    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
-    tangToc: { timers: [3e4, 3e4, 3e4, 3e4] },
-    veDich: {
-      questionsPerSeat: 3,
-      selectionMode: "customPoints",
-      pointOptions: [10, 20, 30],
-      thinkMs: THINK_CLASSIC,
-      stealMs: 5e3,
-      stealPenaltyDivisor: 2,
-      turnOrderMode: "highest_unplayed"
-    }
-  }),
-  O22: make({
-    id: "O22",
-    label: "Olympia 22",
-    audioSeason: "O22",
-    note: "Kh\u1EDFi \u0111\u1ED9ng: 3 l\u01B0\u1EE3t chung (Q1: 30/60/90s; Q2/3: 60/60/90s); Q1-2 sai kh\xF3a c\xE2u sau, Q3 tr\u1EEB 5\u0111. V\u1EC1 \u0111\xEDch: Q1 2 c\xE2u (20/40\u0111), Q2-3 3 c\xE2u (20/30\u0111).",
-    khoiDong: {
-      correctPoints: 10,
-      wrongPenalty: 0,
-      lockoutOnWrong: true,
-      segments: (_n) => turnsO22(1)
-    },
-    vcnv: { rowPoints: 10, cnvPoints: CNV_O14_O22, rowTimerMs: 15e3 },
-    tangToc: { timers: [1e4, 2e4, 3e4, 4e4] },
-    veDich: {
-      questionsPerSeat: 2,
-      selectionMode: "customPoints",
-      pointOptions: [20, 40],
-      thinkMs: THINK_MODERN,
-      stealMs: 5e3,
-      stealPenaltyDivisor: 2,
-      turnOrderMode: "highest_unplayed"
-    }
-  }),
-  O23: make({
-    id: "O23",
-    label: "Olympia 23",
-    audioSeason: "O23",
-    note: "Kh\u1EDFi \u0111\u1ED9ng: 3 l\u01B0\u1EE3t chung X\xD72 / X\xD73 / X\xD74 c\xE2u (X = s\u1ED1 th\xED sinh), sai tr\u1EEB 5 \u0111i\u1EC3m. CNV 50-40-30-20-10.",
-    khoiDong: {
-      correctPoints: 10,
-      wrongPenalty: 5,
-      lockoutOnWrong: false,
-      segments: (n) => [...soloSegments(n), ...turnsO23(n)]
-    },
-    vcnv: { rowPoints: 10, cnvPoints: CNV_O23, rowTimerMs: 15e3 },
-    tangToc: { timers: [1e4, 2e4, 3e4, 4e4] },
-    veDich: {
-      questionsPerSeat: 3,
-      selectionMode: "customPoints",
-      pointOptions: [20, 30],
-      thinkMs: THINK_MODERN,
-      stealMs: 5e3,
-      stealPenaltyDivisor: 2,
-      turnOrderMode: "highest_unplayed"
-    }
-  }),
-  O24: make({
-    id: "O24",
-    label: "Olympia 24 \u2013 25",
-    audioSeason: "O24-25",
-    note: "Kh\u1EDFi \u0111\u1ED9ng ri\xEAng 6 c\xE2u + kh\u1EDFi \u0111\u1ED9ng chung X\xD73 c\xE2u. T\u0103ng T\u1ED1c 10/20/30/40s. CNV 60\u201350\u201340\u201330\u201320. V\u1EC1 \u0111\xEDch ch\u1ECDn 3 c\xE2u 20/30\u0111.",
-    tangToc: { timers: [1e4, 2e4, 3e4, 4e4] }
-  }),
-  O25: make({
-    id: "O25",
-    label: "Olympia 24 \u2013 25",
-    audioSeason: "O24-25",
-    note: "Kh\u1EDFi \u0111\u1ED9ng ri\xEAng 6 c\xE2u + kh\u1EDFi \u0111\u1ED9ng chung X\xD73 c\xE2u. T\u0103ng T\u1ED1c 10/20/30/40s. CNV 60\u201350\u201340\u201330\u201320. V\u1EC1 \u0111\xEDch ch\u1ECDn 3 c\xE2u 20/30\u0111.",
-    tangToc: { timers: [1e4, 2e4, 3e4, 4e4] }
-  }),
-  O26: make({
-    id: "O26",
-    label: "Olympia 26 \u2013 27",
-    audioSeason: "O26",
-    note: "T\u0103ng T\u1ED1c 20/20/30/30s, CNV 60\u201350\u201340\u201330\u201320, V\u1EC1 \u0110\xEDch g\xF3i 20/30 \u0111i\u1EC3m (\xC1p d\u1EE5ng chung cho Olympia 26 & 27)."
-  }),
-  O27: make({
-    id: "O27",
-    label: "Olympia 26 \u2013 27",
-    audioSeason: "O26",
-    note: "T\u0103ng T\u1ED1c 20/20/30/30s, CNV 60\u201350\u201340\u201330\u201320, V\u1EC1 \u0110\xEDch g\xF3i 20/30 \u0111i\u1EC3m (\xC1p d\u1EE5ng chung cho Olympia 26 & 27)."
-  })
-};
-var RULESET_LIST = [
-  RULESETS.O13,
-  RULESETS.O14,
-  RULESETS.O15,
-  RULESETS.O20,
-  RULESETS.O21,
-  RULESETS.O22,
-  RULESETS.O23,
-  RULESETS.O24,
-  RULESETS.O26
-];
-function cnvPointsFor(rs, openedRows, centerOpened = false) {
-  const n = Math.max(0, Math.floor(openedRows));
-  const arr = rs.vcnv.cnvPoints;
-  if (arr.length >= 6) {
-    if (centerOpened || n >= 5) return arr[5];
-    return arr[Math.min(4, n)];
-  }
-  if (centerOpened || n >= 5) return arr[arr.length - 1];
-  const idx = Math.min(n <= 1 ? 0 : n - 1, arr.length - 1);
-  return arr[idx];
-}
-var TANG_TOC_TABLE = {
-  1: [40],
-  2: [20, 10],
-  3: [30, 20, 10],
-  4: [40, 30, 20, 10],
-  5: [40, 30, 20, 15, 10],
-  6: [40, 30, 25, 20, 15, 10],
-  7: [40, 35, 30, 25, 20, 15, 10],
-  8: [40, 35, 30, 25, 20, 15, 10, 5]
-};
-function defaultChpQuestionLimitForRuleset(rulesetId) {
-  return rulesetId === "O27" ? "unlimited" : 3;
-}
-function tangTocTierPoints(contestants) {
-  const n = Math.min(8, Math.max(1, Math.floor(contestants) || 1));
-  return TANG_TOC_TABLE[n];
 }
 
 // src/lib/olympia/entrance-geometry.ts
@@ -107789,8 +108318,8 @@ var OlympiaGame = class _OlympiaGame {
           timer: mkTimer(this.ruleset.tangToc.timers[0]),
           submissions: {},
           ranking: [],
-          questions: qs.tangToc.slice(0, 4),
-          backupQuestions: qs.tangTocBackup && qs.tangTocBackup.length > 0 ? qs.tangTocBackup : qs.tangToc.slice(4, 8)
+          questions: resolveTangTocDeckForRuleset(qs, st.rulesetId),
+          backupQuestions: qs.tangTocBackup && qs.tangTocBackup.length > 0 ? qs.tangTocBackup.map((q, i) => ({ ...q, duration: Math.round((this.ruleset.tangToc.timers[i] ?? 3e4) / 1e3) })) : qs.tangToc.slice(4, 8)
         };
         break;
       }
@@ -107846,6 +108375,8 @@ var OlympiaGame = class _OlympiaGame {
         const chpQuestions = [...chpAll].sort((x, y) => tierOf(x) - tierOf(y) || Number(Boolean(x.used)) - Number(Boolean(y.used))).map((q) => tagQAWithAI(q, false));
         st.cauHoiPhu = {
           tied,
+          seatsConfirmed: !isStandalone && !forced && tie.length >= 2,
+          seatsConfirmedAt: !isStandalone && !forced && tie.length >= 2 ? now : void 0,
           qIdx: -1,
           phase: "idle",
           timer: mkTimer(this.ruleset.cauHoiPhu.timerMs),
@@ -108188,13 +108719,31 @@ var OlympiaGame = class _OlympiaGame {
         return OK;
       }
       case "studio:camera": {
-        st.studioCamera = a.cam;
+        const cam = a.cam;
+        st.studioCamera = cam;
         st.studioCameraManual = true;
+        if (st.studioCameraSceneSync !== false) {
+          const scenicNoDsk = [1, 2, 4, 9, 11, 12, 13, 14, 18, 19].includes(cam);
+          this.setGraphicsOnAir(!scenicNoDsk, "auto");
+        }
         return OK;
       }
       case "studio:camera:auto": {
         st.studioCameraManual = false;
         st.studioCamera = void 0;
+        if (st.studioCameraSceneSync !== false) {
+          this.setGraphicsOnAir(true, "auto");
+        }
+        return OK;
+      }
+      case "studio:camera:sceneSync": {
+        st.studioCameraSceneSync = a.enabled !== void 0 ? Boolean(a.enabled) : st.studioCameraSceneSync === false;
+        if (st.studioCameraSceneSync && st.studioCameraManual && st.studioCamera != null) {
+          const scenicNoDsk = [1, 2, 4, 9, 11, 12, 13, 14, 18, 19].includes(st.studioCamera);
+          this.setGraphicsOnAir(!scenicNoDsk, "auto");
+        } else if (!st.studioCameraSceneSync) {
+          this.setGraphicsOnAir(true, "auto");
+        }
         return OK;
       }
       case "studio:camera:ptz": {
@@ -108469,6 +109018,7 @@ var OlympiaGame = class _OlympiaGame {
         }
         if (st.tangToc && st.tangToc.phase === "idle") {
           st.tangToc.timer = mkTimer(nextRs.tangToc.timers[0]);
+          st.tangToc.questions = resolveTangTocDeckForRuleset(this.config.questionSet, st.rulesetId);
         }
         if (st.veDich && st.veDich.phase === "idle") {
           const active = this.activeSeatIds;
@@ -110527,6 +111077,27 @@ var OlympiaGame = class _OlympiaGame {
         this.logMsg(`Host \u0111\xE3 tr\xE1o c\xE2u h\u1ECFi d\u1EF1 ph\xF2ng thay th\u1EBF cho c\xE2u T\u0103ng t\u1ED1c ${tt.qIdx + 1}`);
         return OK;
       }
+      case "tt:pickVideoPool": {
+        const entry = getVideoPoolEntryById(a.videoPoolId);
+        if (!entry) return fail("Kh\xF4ng t\xECm th\u1EA5y video trong Kho Video T\u0103ng T\u1ED1c");
+        const targetIdx = tt.questions.length > 0 ? Math.min(3, tt.questions.length - 1) : 3;
+        const pickedQ = videoPoolEntryToTangTocQuestion(entry, st.rulesetId, targetIdx);
+        tt.questions[targetIdx] = { ...pickedQ };
+        if (tt.qIdx === targetIdx) {
+          tt.submissions = {};
+          tt.ranking = [];
+          tt.correctAnswer = void 0;
+          tt.revealedCorrectAnswer = false;
+          tt.showAnswerImage = false;
+          tt.timer = mkTimer(rs.timers[Math.min(targetIdx, rs.timers.length - 1)]);
+          if (tt.phase !== "idle") {
+            tt.phase = "question";
+            this.cue("3_TangToc/show_question");
+          }
+        }
+        this.logMsg(`\u{1F3AC} \u0110\xE3 ch\u1ECDn video "${entry.title}" t\u1EEB Kho Video cho C\xE2u ${targetIdx + 1} (${pickedQ.duration}s)`);
+        return OK;
+      }
       case "tt:timer": {
         if (tt.phase !== "question") return fail("H\xE3y hi\u1EC7n c\xE2u h\u1ECFi tr\u01B0\u1EDBc");
         if (st.showStageGraphics) st.showStageGraphics = false;
@@ -111318,7 +111889,28 @@ var OlympiaGame = class _OlympiaGame {
     switch (type) {
       case "chp:selectSeats": {
         if (Array.isArray(a.seats)) {
-          cp.tied = a.seats.map(Number);
+          const validSeats = Array.from(new Set(a.seats.map(Number))).filter(
+            (id) => Boolean(this.seat(id)?.name)
+          );
+          cp.tied = validSeats;
+          cp.seatsConfirmed = validSeats.length >= 1;
+          cp.seatsConfirmedAt = now;
+          this.setGraphicsOnAir(true, "auto");
+          if (validSeats.length > 0) {
+            const names = validSeats.map((id) => this.seatName(id)).join(", ");
+            this.logMsg(`\u2705 Ch\u1ECDn th\xED sinh C\xE2u h\u1ECFi ph\u1EE5 th\xE0nh c\xF4ng (${validSeats.length}): ${names}`);
+          }
+        }
+        return OK;
+      }
+      case "chp:openNext": {
+        if (cp.phase === "idle" && cp.qIdx >= 0 && cp.qIdx < cp.questions.length) {
+          return this.chpAction("chp:show", a, now);
+        }
+        const nextRes = this.chpAction("chp:next", a, now);
+        if (!nextRes.ok) return nextRes;
+        if (cp.phase === "idle" && cp.qIdx >= 0 && cp.qIdx < cp.questions.length) {
+          return this.chpAction("chp:show", a, now);
         }
         return OK;
       }
@@ -111667,7 +112259,7 @@ var OlympiaGame = class _OlympiaGame {
       });
     }
     if (st.tangToc) {
-      st.tangToc.questions = qs.tangToc.slice(0, 4);
+      st.tangToc.questions = resolveTangTocDeckForRuleset(qs, st.rulesetId);
       st.tangToc.backupQuestions = qs.tangTocBackup && qs.tangTocBackup.length > 0 ? qs.tangTocBackup : qs.tangToc.slice(4, 8);
     }
     this.touch(Date.now());
@@ -111779,13 +112371,17 @@ var OlympiaGame = class _OlympiaGame {
     if (s.tangToc) {
       s.tangToc.questions = s.tangToc.questions.map((q, i) => {
         const revealed = i === s.tangToc.qIdx && s.tangToc.phase !== "idle" && s.tangToc.phase !== "question";
+        const shown = i === s.tangToc.qIdx && s.tangToc.phase !== "idle";
         const mapped = {
           ...q,
           answer: revealed ? q.answer : "",
+          answerImage: revealed ? q.answerImage : void 0,
           // media only for the current question once it is shown
-          media: i === s.tangToc.qIdx && s.tangToc.phase !== "idle" ? q.media : void 0,
-          clueImages: i === s.tangToc.qIdx && s.tangToc.phase !== "idle" ? q.clueImages : void 0,
-          q: i === s.tangToc.qIdx && s.tangToc.phase !== "idle" ? q.q : void 0
+          media: shown ? q.media : void 0,
+          media30s: shown ? q.media30s : void 0,
+          media40s: shown ? q.media40s : void 0,
+          clueImages: shown ? q.clueImages : void 0,
+          q: shown ? q.q : void 0
         };
         if (role === "player" && !revealed) {
           delete mapped.explanation;
@@ -111845,8 +112441,12 @@ var OlympiaGame = class _OlympiaGame {
       const cp = s.cauHoiPhu;
       cp.questions = cp.questions.map((q, i) => {
         if (i === cp.qIdx && cp.phase !== "idle") {
-          const mapped = { ...q, a: "" };
-          if (role === "player" && cp.phase !== "result") {
+          const revealed = cp.phase === "result";
+          const mapped = {
+            ...q,
+            a: role === "player" && revealed ? q.a : ""
+          };
+          if (role === "display" || role === "player" && !revealed) {
             delete mapped.explanation;
             delete mapped.hint;
           }

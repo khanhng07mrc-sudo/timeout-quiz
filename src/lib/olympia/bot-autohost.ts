@@ -930,10 +930,10 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:onStage:${vd.turnIdx}:${ownerSeat}`,
             actionType: "vd:onStage",
-            delayMs: ttsEnabled ? 1800 : 1200,
+            delayMs: ttsEnabled ? 3000 : 1800,
             statusText: `Mời ${seatName(ownerSeat)} lên sân khấu`,
           },
-          statusLabel: `MC mời ${seatName(ownerSeat)} lên bục Về Đích...`,
+          statusLabel: `MC dẫn mời ${seatName(ownerSeat)} bước lên bục Về Đích...`,
           waitingForHuman: false,
         };
       }
@@ -941,10 +941,10 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:vd:showPkg:${vd.turnIdx}:${ownerSeat}`,
           actionType: "vd:showPackageGraphic",
-          delayMs: ttsEnabled ? 2000 : 1300,
+          delayMs: ttsEnabled ? 2900 : 1700,
           statusText: "Mở bảng chọn gói câu hỏi",
         },
-        statusLabel: "Mở bảng chọn gói câu hỏi...",
+        statusLabel: "MC giới thiệu thể thức & mở bảng chọn gói câu hỏi...",
         waitingForHuman: false,
       };
     }
@@ -969,10 +969,10 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:vd:startQ0:${vd.turnIdx}:${ownerSeat}`,
           actionType: "vd:startQuestion",
-          delayMs: ttsEnabled ? 2200 : 1400,
+          delayMs: ttsEnabled ? 4600 : 3400,
           statusText: "Mở câu hỏi Về Đích đầu tiên",
         },
-        statusLabel: "MC dẫn mở câu Về Đích 1...",
+        statusLabel: "Bảng gói đóng lục giác & MC dẫn mở câu Về Đích 1...",
         waitingForHuman: false,
       };
     }
@@ -983,10 +983,10 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:timer:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:timer",
-            delayMs: estimateReadingMs(vd.current?.q?.q, ttsEnabled) + (ownerIsBot ? 500 : 0),
+            delayMs: estimateReadingMs(vd.current?.q?.q, ttsEnabled) + (ownerIsBot ? 1100 : 600),
             statusText: "Bắt đầu tính giờ Về Đích",
           },
-          statusLabel: "Đợi MC đọc câu hỏi rồi chạy giờ Về Đích...",
+          statusLabel: "Đợi MC đọc câu hỏi & phần đệm rồi chạy giờ Về Đích...",
           waitingForHuman: false,
         };
       }
@@ -1024,7 +1024,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:closeSteal:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:closeSteal",
-            delayMs: 900,
+            delayMs: 1200,
             statusText: "Hết 5s cướp điểm — Đóng cướp",
           },
           statusLabel: "Đóng quyền cướp điểm...",
@@ -1044,7 +1044,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:openSteal:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:openSteal",
-            delayMs: ttsEnabled ? 1500 : 1000,
+            delayMs: ttsEnabled ? 2200 : 1300,
             statusText: "Mở 5 giây cướp điểm",
           },
           statusLabel: "MC mời các thí sinh còn lại cướp điểm (5s)...",
@@ -1053,7 +1053,7 @@ export function planNextAutoHostAction(
       }
       const totalQs = vd.packages?.[ownerSeat]?.length ?? 3;
       const expText = vd.current?.q?.explanation?.trim();
-      const expDelay = expText ? estimateReadingMs(expText, ttsEnabled) + 1200 : 2100;
+      const expDelay = (expText ? estimateReadingMs(expText, ttsEnabled) + 1400 : 2400) + 900;
       if (vd.qIdx + 1 < totalQs) {
         return {
           step: {
@@ -1063,8 +1063,8 @@ export function planNextAutoHostAction(
             statusText: `Mở câu Về Đích ${vd.qIdx + 2}/${totalQs}`,
           },
           statusLabel: expText
-            ? "MC giải thích đáp án trước khi sang câu tiếp..."
-            : `Chuyển câu Về Đích ${vd.qIdx + 2}...`,
+            ? "MC giải thích & đệm linh hoạt trước khi sang câu tiếp..."
+            : `Chuẩn bị chuyển câu Về Đích ${vd.qIdx + 2}...`,
           waitingForHuman: false,
         };
       }
@@ -1086,10 +1086,10 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:nextSeat:${vd.turnIdx}`,
             actionType: "vd:nextSeat",
-            delayMs: ttsEnabled ? 2800 : 1800,
+            delayMs: ttsEnabled ? 3600 : 2200,
             statusText: "Chuyển thí sinh Về Đích tiếp theo",
           },
-          statusLabel: "Chuyển thí sinh kế tiếp...",
+          statusLabel: "MC tổng kết lượt vừa qua & chuẩn bị thí sinh kế tiếp...",
           waitingForHuman: false,
         };
       }
@@ -1103,21 +1103,105 @@ export function planNextAutoHostAction(
     if (chp.phase === "done") {
       return planEndOfRoundTransition("Câu Hỏi Phụ");
     }
-    if (chp.phase === "idle" || chp.phase === "result") {
-      if (chp.qIdx + 1 < chp.questions.length) {
+
+    if (!chp.seatsConfirmed && chp.qIdx < 0 && chp.tied && chp.tied.length >= 1) {
+      return {
+        step: {
+          key: `ah:chp:selectSeats:${chp.tied.join(",")}`,
+          actionType: "chp:selectSeats",
+          payload: { seats: chp.tied },
+          delayMs: ttsEnabled ? 2000 : 1200,
+          statusText: `Chốt danh sách ${chp.tied.length} thí sinh dự Câu hỏi phụ`,
+        },
+        statusLabel: "Xác nhận danh sách thí sinh dự Câu hỏi phụ...",
+        waitingForHuman: false,
+      };
+    }
+
+    if (chp.winner != null) {
+      const chpExp = chp.questions[chp.qIdx]?.explanation?.trim();
+      const winDelay = chpExp ? estimateReadingMs(chpExp, ttsEnabled) + 1400 : ttsEnabled ? 3000 : 1800;
+      return {
+        step: {
+          key: `ah:chp:finish:win:${chp.winner}`,
+          actionType: "chp:finish",
+          delayMs: winDelay,
+          statusText: `Hoàn tất Câu hỏi phụ — ${seatName(chp.winner)} chiến thắng`,
+        },
+        statusLabel: `${seatName(chp.winner)} giành chiến thắng Câu hỏi phụ...`,
+        waitingForHuman: false,
+      };
+    }
+
+    const chpLimit = state.chpQuestionLimit === "unlimited" ? Infinity : 3;
+    const hasNextChpQ =
+      chp.qIdx + 1 < chpLimit &&
+      (state.chpQuestionLimit === "unlimited" || chp.qIdx + 1 < chp.questions.length);
+
+    if (chp.phase === "idle") {
+      if (chp.qIdx >= 0 && chp.qIdx < chp.questions.length) {
         return {
           step: {
-            key: `ah:chp:next:${chp.qIdx + 1}`,
-            actionType: "chp:next",
-            delayMs: 1800,
-            statusText: `Mở Câu hỏi phụ ${chp.qIdx + 2}`,
+            key: `ah:chp:show:${chp.qIdx}`,
+            actionType: "chp:show",
+            delayMs: ttsEnabled ? 1600 : 900,
+            statusText: `Hiện Câu hỏi phụ ${chp.qIdx + 1}`,
           },
-          statusLabel: "Mở Câu hỏi phụ...",
+          statusLabel: `Hiện Câu hỏi phụ ${chp.qIdx + 1}...`,
           waitingForHuman: false,
         };
       }
-      return planEndOfRoundTransition("Câu Hỏi Phụ");
+      if (hasNextChpQ) {
+        return {
+          step: {
+            key: `ah:chp:openNext:${chp.qIdx + 1}`,
+            actionType: "chp:openNext",
+            delayMs: ttsEnabled ? 2600 : 1500,
+            statusText: `Mở Câu hỏi phụ ${chp.qIdx + 2}`,
+          },
+          statusLabel: `Mở Câu hỏi phụ ${chp.qIdx + 2}...`,
+          waitingForHuman: false,
+        };
+      }
+      return {
+        step: {
+          key: `ah:chp:finish:idle:${chp.qIdx}`,
+          actionType: "chp:finish",
+          delayMs: 1800,
+          statusText: "Kết thúc Câu hỏi phụ",
+        },
+        statusLabel: "Hoàn tất phần thi Câu hỏi phụ...",
+        waitingForHuman: false,
+      };
     }
+
+    if (chp.phase === "result") {
+      const chpExp = chp.questions[chp.qIdx]?.explanation?.trim();
+      const resDelay = chpExp ? estimateReadingMs(chpExp, ttsEnabled) + 1200 : ttsEnabled ? 2400 : 1500;
+      if (hasNextChpQ) {
+        return {
+          step: {
+            key: `ah:chp:openNext:${chp.qIdx + 1}`,
+            actionType: "chp:openNext",
+            delayMs: resDelay,
+            statusText: `Mở Câu hỏi phụ ${chp.qIdx + 2}`,
+          },
+          statusLabel: `Chuẩn bị Câu hỏi phụ ${chp.qIdx + 2}...`,
+          waitingForHuman: false,
+        };
+      }
+      return {
+        step: {
+          key: `ah:chp:finish:res:${chp.qIdx}`,
+          actionType: "chp:finish",
+          delayMs: resDelay,
+          statusText: "Kết thúc Câu hỏi phụ",
+        },
+        statusLabel: "Đã hết lượt Câu hỏi phụ — Tổng kết kết quả...",
+        waitingForHuman: false,
+      };
+    }
+
     if (chp.phase === "question") {
       if (chp.buzzedSeat != null) {
         if (!botSeatIds.has(chp.buzzedSeat)) {
@@ -1140,9 +1224,33 @@ export function planNextAutoHostAction(
             key: `ah:chp:timer:${chp.qIdx}`,
             actionType: "chp:timer",
             delayMs: estimateReadingMs(chpQText, ttsEnabled),
-            statusText: "Bắt đầu đồng hồ 15s CHP",
+            statusText: "Bắt đầu đồng hồ 15s & mở chuông CHP",
           },
-          statusLabel: "Đợi MC đọc xong rồi chạy giờ CHP...",
+          statusLabel: "Đợi MC đọc xong rồi chạy 15s & mở chuông CHP...",
+          waitingForHuman: false,
+        };
+      }
+      if (isTimerExpired(chp.timer, now)) {
+        if (hasNextChpQ) {
+          return {
+            step: {
+              key: `ah:chp:timeoutNext:${chp.qIdx + 1}`,
+              actionType: "chp:openNext",
+              delayMs: ttsEnabled ? 2200 : 1400,
+              statusText: `Hết 15s — Mở Câu hỏi phụ ${chp.qIdx + 2}`,
+            },
+            statusLabel: "Hết 15s không có chuông — Chuyển câu tiếp...",
+            waitingForHuman: false,
+          };
+        }
+        return {
+          step: {
+            key: `ah:chp:finish:timeout:${chp.qIdx}`,
+            actionType: "chp:finish",
+            delayMs: 1800,
+            statusText: "Hết giờ Câu hỏi phụ — Kết thúc",
+          },
+          statusLabel: "Hết giờ Câu hỏi phụ — Tổng kết kết quả...",
           waitingForHuman: false,
         };
       }

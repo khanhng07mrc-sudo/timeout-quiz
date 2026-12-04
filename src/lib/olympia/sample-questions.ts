@@ -1,6 +1,9 @@
-import type { OlympiaQuestionSet, VeDichQuestion } from "./types";
+﻿import type { OlympiaQuestionSet, VeDichQuestion } from "./types";
 import { autoTagOlympiaSet } from "./ai-classifier";
 import { SAMPLE_EXTRA_VEDICH, BAC_AI_EXTRA_VEDICH } from "./preset-extra-questions";
+import { buildTangTocV2Decks } from "./tangtoc-bank-v2";
+const TT_V2_STANDARD = buildTangTocV2Decks("standard");
+const TT_V2_BAC_AI = buildTangTocV2Decks("bac_ai");
 
 function withExtraVeDich(
   set: OlympiaQuestionSet,
@@ -897,70 +900,7 @@ const RAW_SAMPLE_QUESTION_SET: OlympiaQuestionSet = {
       "explanation": "Theo Tiêu lệnh chữa cháy 4 bước: bước 1 là báo động gấp khi có cháy, tiếp theo là ngắt điện, dùng phương tiện chữa cháy tại chỗ và gọi 114."
     }
   },
-  "tangToc": [
-    {
-      "category": "iq",
-      "q": "[Câu 1 — Tư duy IQ] Tìm số thích hợp điền vào dấu chấm hỏi trong quy luật dãy số: 2, 3, 5, 8, 13, 21, ?",
-      "type": "image",
-      "media": "/olympia/media/tangtoc_cau1_iq.png",
-      "answer": "34",
-      "explanation": "Đây là dãy số theo quy luật Fibonacci: mỗi số sau bằng tổng hai số đứng liền trước nó, nên số cần tìm là 13 + 21 = 34.",
-      "answerImage": "/olympia/media/tangtoc_cau1_answer.png",
-      "duration": 20
-    },
-    {
-      "category": "data",
-      "q": "[Câu 2 — Dữ kiện mở dần] Đây là địa danh nào của Việt Nam? Quan sát các gợi ý xuất hiện theo thời gian để đưa ra câu trả lời chính xác.",
-      "type": "image",
-      "media": "/olympia/media/tangtoc_cau2_clue1.png",
-      "answer": "Vịnh Hạ Long",
-      "explanation": "Vịnh Hạ Long thuộc tỉnh Quảng Ninh, được UNESCO hai lần công nhận là Di sản thiên nhiên thế giới vào các năm 1994 và 2000.",
-      "answerImage": "/olympia/media/tangtoc_cau2_answer.png",
-      "duration": 20,
-      "clueImages": [
-        {
-          "atSecond": 0,
-          "label": "Dữ kiện 1 (0s): Vịnh biển Đông Bắc diện tích hơn 1.500 km² với bờ biển dài 120 km",
-          "url": "/olympia/media/tangtoc_cau2_clue1.png"
-        },
-        {
-          "atSecond": 5,
-          "label": "Dữ kiện 2 (5s): Sở hữu gần 2.000 hòn đảo đá vôi kỳ vĩ như Hòn Trống Mái, Đảo Ti Tốp",
-          "url": "/olympia/media/tangtoc_cau2_clue2.png"
-        },
-        {
-          "atSecond": 10,
-          "label": "Dữ kiện 3 (10s): Quần thể hang động thạch nhũ tráng lệ: Hang Sửng Sốt, Động Thiên Cung",
-          "url": "/olympia/media/tangtoc_cau2_clue3.png"
-        },
-        {
-          "atSecond": 15,
-          "label": "Dữ kiện 4 (15s): Được UNESCO công nhận là Di sản thiên nhiên thế giới vào các năm 1994 và 2000",
-          "url": "/olympia/media/tangtoc_cau2_clue4.png"
-        }
-      ]
-    },
-    {
-      "category": "arrange",
-      "q": "[Câu 3 — Sắp xếp 6 mảnh] Sắp xếp 6 thiên thể sau theo thứ tự khoảng cách từ gần Mặt Trời nhất đến xa Mặt Trời nhất: (1) Sao Hỏa, (2) Sao Thủy, (3) Sao Mộc, (4) Sao Kim, (5) Sao Thổ, (6) Trái Đất.",
-      "type": "image",
-      "media": "/olympia/media/tangtoc_cau3_arrange.png",
-      "answer": "246135",
-      "explanation": "Thứ tự từ gần Mặt Trời nhất ra xa dần là: Sao Thủy (2) – Sao Kim (4) – Trái Đất (6) – Sao Hỏa (1) – Sao Mộc (3) – Sao Thổ (5).",
-      "answerImage": "/olympia/media/tangtoc_cau3_answer.png",
-      "duration": 30
-    },
-    {
-      "category": "data",
-      "q": "[Câu 4 — Dữ kiện tổng hợp / Video] Đây là ai? Nhà vật lý, toán học vĩ đại người Anh (1643–1727), tác giả bộ sách 'Principia', người phát biểu 3 định luật chuyển động và định luật vạn vật hấp dẫn.",
-      "type": "video",
-      "media": "/olympia/media/tangtoc_cau4_video.webm",
-      "answer": "Isaac Newton",
-      "explanation": "Isaac Newton công bố kiệt tác 'Principia' năm 1687, đặt nền móng cho cơ học cổ điển và thiên văn học hiện đại.",
-      "answerImage": "/olympia/media/tangtoc_cau4_isaac_newton.png",
-      "duration": 30
-    }
-  ],
+  ...TT_V2_STANDARD,
   "veDich": {
     "10": [
       {
@@ -2084,70 +2024,7 @@ const RAW_BAC_AI_QUESTION_SET: OlympiaQuestionSet = {
       "a": "VÒNG ĐỜI"
     }
   },
-  "tangToc": [
-      {
-          "q": "Đây là hình thức lựa chọn nhà thầu nào?",
-          "answer": "ĐẤU THẦU QUỐC TẾ (DAU THAU QUOC TE)",
-          "type": "image",
-          "media": "/olympia/media/bac_ai_tt_cau1.png",
-          "category": "iq",
-          "duration": 10
-      },
-      {
-          "q": "Hãy sắp xếp các sự kiện sau với mốc thời gian tương ứng.",
-          "answer": "BADC (B-A-D-C / B A D C)",
-          "type": "image",
-          "media": "/olympia/media/bac_ai_tt_cau2.png",
-          "category": "arrange",
-          "duration": 20
-      },
-      {
-          "q": "Dựa vào hình vẽ, hãy tìm một mật mã gồm 12 ký tự.",
-          "answer": "THỦY ĐIỆN (THUỶ ĐIỆN)",
-          "type": "image",
-          "media": "/olympia/media/bac_ai_tt_cau3.png",
-          "category": "iq",
-          "duration": 30
-      },
-      {
-          "q": "Đây là thiết bị gì?",
-          "answer": "MÁY PHÁT ĐIỆN (MAY PHAT DIEN)",
-          "type": "video",
-          "media": "/olympia/media/CAU4.mp4",
-          "category": "data",
-          "duration": 40
-      }
-  ],
-  "tangTocBackup": [
-      {
-          "q": "Theo Luật Đấu thầu số 90/2025/QH15, quy trình tổ chức thực hiện đấu thầu chuẩn hóa gồm bao nhiêu bước liên tục?",
-          "answer": "7 BƯỚC (7)",
-          "type": "image",
-          "media": "/olympia/media/bac_ai_tt_dp_cau1.png",
-          "category": "iq"
-      },
-      {
-          "q": "Đây là công trình nào? Dữ kiện 1: Đặt tại tỉnh Khánh Hòa. Dữ kiện 2: Tổng mức đầu tư hơn 21.100 tỷ đồng. Dữ kiện 3: Tổng công suất 1.200 MW. Dữ kiện 4: Nhà máy thủy điện tích năng đầu tiên của Việt Nam.",
-          "answer": "THỦY ĐIỆN TÍCH NĂNG BÁC ÁI (BÁC ÁI)",
-          "type": "image",
-          "media": "/olympia/media/bac_ai_tt_dp_cau2.png",
-          "category": "data"
-      },
-      {
-          "q": "Hãy sắp xếp các bước trong phương thức đấu thầu Một giai đoạn hai túi hồ sơ theo thứ tự quy định: (1) Mở túi đề xuất tài chính, (2) Đánh giá hồ sơ đề xuất kỹ thuật, (3) Mở túi đề xuất kỹ thuật, (4) Phê duyệt kết quả trúng thầu.",
-          "answer": "3-2-1-4",
-          "type": "image",
-          "media": "/olympia/media/bac_ai_tt_dp_cau3.png",
-          "category": "arrange"
-      },
-      {
-          "q": "Gói thầu 01TB-BA có dự toán 4.548,081 tỷ đồng và tiết kiệm được 85,478 tỷ đồng. Hãy tính tỷ lệ phần trăm tiết kiệm so với giá dự toán (làm tròn 2 chữ số thập phân)?",
-          "answer": "1,88% (1.88)",
-          "type": "image",
-          "media": "/olympia/media/bac_ai_tt_dp_cau4.png",
-          "category": "data"
-      }
-  ],
+  ...TT_V2_BAC_AI,
   "veDich": {
     "10": [
       {

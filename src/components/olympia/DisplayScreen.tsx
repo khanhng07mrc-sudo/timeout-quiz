@@ -163,7 +163,7 @@ function hasActiveRoundContent(state: OlympiaState): boolean {
     case "cauHoiPhu": {
       const chp = state.cauHoiPhu;
       if (!chp) return false;
-      return chp.phase === "question" || chp.phase === "result";
+      return chp.phase === "question" || chp.phase === "result" || Boolean(chp.seatsConfirmed);
     }
     default:
       return false;
@@ -1766,6 +1766,8 @@ export default function DisplayScreen({ code }: { code: string }) {
             score,
             turnIdx: vd.turnIdx,
             totalTurns,
+            rulesetId: state.rulesetId,
+            o22Quarter: state.o22Quarter,
           })
         );
       } else if (vd.phase === "packageReady" && vd.qIdx < 0) {
@@ -1783,6 +1785,8 @@ export default function DisplayScreen({ code }: { code: string }) {
             turnIdx: vd.turnIdx,
             totalTurns,
             packagePoints: pkgPoints,
+            rulesetId: state.rulesetId,
+            o22Quarter: state.o22Quarter,
           });
           const segs: Parameters<typeof speakDualMcScriptAsync>[0] = [
             { ...pkgSeg, pauseAfterMs: 300 },
@@ -1816,6 +1820,8 @@ export default function DisplayScreen({ code }: { code: string }) {
           score,
           turnIdx: vd.turnIdx,
           totalTurns,
+          rulesetId: state.rulesetId,
+          o22Quarter: state.o22Quarter,
         });
         const key = `vd-choose-${vd.turnIdx}-${ownerSeat}`;
         if (!spokenBridgeKeysRef.current.has(key)) {
@@ -1836,6 +1842,8 @@ export default function DisplayScreen({ code }: { code: string }) {
             score,
             turnIdx: vd.turnIdx,
             totalTurns,
+            rulesetId: state.rulesetId,
+            o22Quarter: state.o22Quarter,
           });
           void speakDualMcScriptAsync([seg], { season: effectiveAudioSeason, preferServer: true, queueAfterActive: false });
         }
@@ -1849,6 +1857,8 @@ export default function DisplayScreen({ code }: { code: string }) {
             score,
             turnIdx: vd.turnIdx,
             totalTurns,
+            rulesetId: state.rulesetId,
+            o22Quarter: state.o22Quarter,
           })
         );
       }
@@ -3289,11 +3299,14 @@ export default function DisplayScreen({ code }: { code: string }) {
         <div
           data-testid="broadcast-graphics-master-bus"
           aria-hidden={isOverlayHidden}
-          className={`flex-1 min-h-0 flex flex-col justify-end ${
-            isManualGraphicsOverride ? "transition-opacity duration-150" : "transition-none"
-          } ${
+          className={`flex-1 min-h-0 flex flex-col justify-end transition-none ${
             isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible"
           }`}
+          style={{
+            visibility: isOverlayHidden ? "hidden" : "visible",
+            opacity: isOverlayHidden ? 0 : 1,
+            transition: "none",
+          }}
         >
         {/* In-Game Round Overlays */}
         {state.stage === "playing" && !state.banner && !state.summaryState?.active && !state.awardsState?.active && activeRoundContent && !(state.currentRound === "vcnv" && isVcnvPureStudio) && (
@@ -3700,8 +3713,6 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
   const owner = vd.order[vd.turnIdx];
   const cur = vd.current;
 
-  if (vd.phase === "seatDone" || vd.phase === "idle") return null;
-
   const isChoosing = vd.phase === "choosing";
   const isPackageReady = vd.phase === "packageReady";
 
@@ -3724,6 +3735,31 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
   if (vd.phase === "stealing" || vd.phase === "result") {
     arrowSettledTurnRef.current = true;
   }
+
+  // Track last active question & turn finish hexagonal collapse so V3 question frame folds smoothly into center hexagon on seatDone
+  const lastActiveCurRef = useRef(cur);
+  if (cur) lastActiveCurRef.current = cur;
+  const [exitCollapsing, setExitCollapsing] = useState(false);
+  const [exitDone, setExitDone] = useState(false);
+  useEffect(() => {
+    if (vd.phase === "seatDone") {
+      if (state.themeMode !== "o26_classic" && overlayVisible && lastActiveCurRef.current) {
+        setExitCollapsing(true);
+        setExitDone(false);
+        const t = setTimeout(() => {
+          setExitCollapsing(false);
+          setExitDone(true);
+        }, 480);
+        return () => clearTimeout(t);
+      }
+      setExitCollapsing(false);
+      setExitDone(true);
+    } else {
+      setExitCollapsing(false);
+      setExitDone(false);
+      if (!cur) lastActiveCurRef.current = null;
+    }
+  }, [vd.phase, vd.turnIdx, state.themeMode, overlayVisible, cur]);
 
   // Hiển thị gói điểm đã chọn trong 3 giây sau khi chốt, sau đó chuyển mượt trong cùng cặp mũi tên V3 sang khung sẵn sàng Câu 1
   const [closing, setClosing] = useState(false);
@@ -3759,6 +3795,9 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
     }
   }, [isChoosing, isPackageReady, vd.packageReadyAt, serverNow]);
 
+  if (vd.phase === "idle" || (vd.phase === "seatDone" && (exitDone || !exitCollapsing))) return null;
+  const renderCur = cur || (exitCollapsing ? lastActiveCurRef.current : null);
+
   const showPackageGrid = (isChoosing || (isPackageReady && !closed)) && vd.phase !== "thinking" && vd.phase !== "stealing" && vd.phase !== "result";
 
   const isEarlyLowerThird = isPackageReady && closed;
@@ -3790,7 +3829,8 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
 
   const showQuestionFrame =
     isEarlyLowerThird ||
-    Boolean(cur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result"));
+    exitCollapsing ||
+    Boolean(renderCur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result"));
   const vdPkgTotal =
     (vd.packages?.[owner]?.length && vd.packages[owner].length > 0
       ? vd.packages[owner].length
@@ -3834,9 +3874,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
               ) : null
             }
             timer={
-              vd.phase === "stealing"
-                ? (vd.steal?.timer ?? null)
-                : cur && vd.phase === "thinking"
+              cur && (vd.phase === "thinking" || vd.phase === "stealing")
                 ? vd.timer
                 : null
             }
@@ -3853,20 +3891,18 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             buzzedSeatId={vd.steal?.buzzedSeat ?? null}
             questionNumberBadge={null}
             headerBadge={null}
-            questionText={cur?.q?.q || ""}
+            questionText={renderCur?.q?.q || ""}
             mediaElement={
-              cur?.q?.media ? (
+              renderCur?.q?.media ? (
                 <MediaView
-                  url={cur.q.media}
-                  type={cur.q.mediaType}
+                  url={renderCur.q.media}
+                  type={renderCur.q.mediaType}
                   className="max-h-20 sm:max-h-24 rounded-xl mx-auto border border-violet-500/20 mt-1"
                 />
               ) : null
             }
             timer={
-              vd.phase === "stealing"
-                ? (vd.steal?.timer ?? null)
-                : cur && vd.phase === "thinking"
+              renderCur && (vd.phase === "thinking" || vd.phase === "stealing")
                 ? vd.timer
                 : null
             }
@@ -3876,6 +3912,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             overlayVisible={overlayVisible}
             arrowFromCenter={hadPackageGridThisTurnRef.current}
             expandFromCenter={hadPackageGridThisTurnRef.current}
+            closing={exitCollapsing}
           />
         ) : null}
     </div>
@@ -3884,7 +3921,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
 
 function Chp({ state, serverNow, isFullscreen }: P) {
   const cp = state.cauHoiPhu!;
-  const q = cp.questions[cp.qIdx];
+  const q = cp.phase !== "idle" && cp.qIdx >= 0 ? cp.questions[cp.qIdx] : undefined;
   const isChpResult = cp.phase === "result";
   const lastChpEntry = isChpResult
     ? (state.transcript || [])
@@ -3892,39 +3929,49 @@ function Chp({ state, serverNow, isFullscreen }: P) {
         .reverse()
         .find((e) => e.round === "cauHoiPhu" && e.entryKind === "question")
     : null;
-  const chpAnswer = q?.a || lastChpEntry?.correctAnswer || "";
   const chpWinner = cp.winner != null ? state.seats[cp.winner]?.name : undefined;
   const chpLimitLabel = state.chpQuestionLimit === "unlimited" ? "∞" : "3";
   const chpBadgeLabel =
     cp.qIdx >= 0 ? `CÂU HỎI PHỤ ${cp.qIdx + 1}/${chpLimitLabel}` : "CÂU HỎI PHỤ";
+  const readyPrompt =
+    !q && cp.seatsConfirmed
+      ? `Phần thi Câu hỏi phụ sẵn sàng (${cp.tied.length} thí sinh tranh tài)`
+      : "";
+  const activeSeatHighlight = cp.buzzedSeat ?? cp.winner ?? null;
 
   return (
     <div className={isFullscreen ? "w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto text-center space-y-2 my-auto flex flex-col justify-center items-center" : "w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto text-center space-y-2"}>
       {state.themeMode === "o26_classic" ? (
-        (q || isChpResult) ? (
+        (q || isChpResult || cp.seatsConfirmed) ? (
           <ClassicUnifiedLowerThird
             state={state}
             round="cauHoiPhu"
             isFullscreen={isFullscreen}
             tiedSeats={cp.tied}
-            buzzedSeatId={cp.buzzedSeat || cp.winner}
-            badgeLabel={chpBadgeLabel}
+            buzzedSeatId={activeSeatHighlight}
+            badgeLabel={chpWinner ? `🏆 ${chpWinner}` : chpBadgeLabel}
             subjectBadge={q?.subject && Boolean(state.showSubject ?? state.khoiDong?.showSubject) ? q.subject.toUpperCase() : null}
-            questionText={q?.q || ""}
-            timer={cp.timer}
+            questionText={q?.q || readyPrompt}
+            timer={q ? cp.timer : null}
             serverNow={serverNow}
             answerReveal={null}
           />
         ) : null
-      ) : q ? (
+      ) : (q || cp.seatsConfirmed) ? (
         <EconovaLowerThirdV3
           key="chp-lower-third"
           state={state}
           serverNow={serverNow}
-          buzzedSeatId={cp.buzzedSeat || cp.winner}
-          headerBadge={q?.subject && Boolean(state.showSubject ?? state.khoiDong?.showSubject) ? `${chpBadgeLabel} • ${q.subject.toUpperCase()}` : chpBadgeLabel}
-          questionText={q.q}
-          timer={cp.timer}
+          buzzedSeatId={activeSeatHighlight}
+          headerBadge={
+            chpWinner
+              ? `🏆 CHIẾN THẮNG: ${chpWinner}`
+              : q?.subject && Boolean(state.showSubject ?? state.khoiDong?.showSubject)
+              ? `${chpBadgeLabel} • ${q.subject.toUpperCase()}`
+              : chpBadgeLabel
+          }
+          questionText={q?.q || readyPrompt}
+          timer={q ? cp.timer : null}
           showScoreTab={true}
         />
       ) : null}

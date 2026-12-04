@@ -36,7 +36,16 @@ import {
   type OlympiaBotProfile,
 } from "@/lib/olympia/bot-engine";
 import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
-import { formatFullOlympiaAnswer } from "@/lib/olympia/tts";
+import {
+  buildVeDichFormatFiller,
+  buildVeDichUrgencyCountdown,
+  formatFullOlympiaAnswer,
+} from "@/lib/olympia/tts";
+import {
+  isCrowdAudioEnabled,
+  playCrowdReaction,
+  setCrowdAudioEnabled,
+} from "@/lib/olympia/crowd-audio";
 import { estimateReadingMs, planNextAutoHostAction } from "@/lib/olympia/bot-autohost";
 
 const STORAGE_KEY = "quizorra_olympia_sandbox_bots_v2";
@@ -152,6 +161,25 @@ export function useOlympiaSandboxBots(opts: {
   const [botsMasterEnabled, setBotsMasterEnabled] = useState<boolean>(false);
   const [autoJudgeAndStrategy, setAutoJudgeAndStrategy] = useState<boolean>(true);
   const [autoHostEnabled, setAutoHostEnabled] = useState<boolean>(true);
+  const [crowdAudioEnabled, setCrowdAudioEnabledState] = useState<boolean>(() =>
+    isCrowdAudioEnabled()
+  );
+  const setCrowdAudioEnabledPref = useCallback((next: boolean) => {
+    setCrowdAudioEnabledState(next);
+    setCrowdAudioEnabled(next);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("olympia:crowd-audio-pref", { detail: { enabled: next } }));
+    }
+  }, []);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onPref = (e: Event) => {
+      const en = (e as CustomEvent<{ enabled?: boolean }>).detail?.enabled;
+      if (typeof en === "boolean") setCrowdAudioEnabledState(en);
+    };
+    window.addEventListener("olympia:crowd-audio-pref", onPref);
+    return () => window.removeEventListener("olympia:crowd-audio-pref", onPref);
+  }, []);
   const [autoHostStatus, setAutoHostStatus] = useState<string>("");
   const [waitingForHuman, setWaitingForHuman] = useState<boolean>(false);
   const [profiles, setProfiles] = useState<OlympiaBotProfile[]>(() =>
@@ -1664,11 +1692,134 @@ export function useOlympiaSandboxBots(opts: {
         }
       }
 
+      // Crowd reaction triggers for Auto-Host atmosphere (hô vang / vỗ tay / im lặng hồi hộp / ồ cười)
+      if (crowdAudioEnabled) {
+        if (round === "veDich" && s.veDich) {
+          const vd = s.veDich;
+          if (vd.phase === "result") {
+            const cKey = `crowd-vd-res:${vd.turnIdx}:${vd.qIdx}:${vd.lastVerdict}`;
+            if (!executedKeysRef.current.has(cKey)) {
+              executedKeysRef.current.add(cKey);
+              if (vd.lastVerdict === "stealCorrect" || (vd.hopeStarActive && vd.lastVerdict === "correct")) {
+                playCrowdReaction("cheer");
+              } else if (vd.lastVerdict === "correct") {
+                playCrowdReaction("applause");
+              } else if (vd.lastVerdict === "stealWrong" || (vd.lastVerdict === "wrong" && Math.random() < 0.45)) {
+                playCrowdReaction("humorous_gasp");
+              }
+            }
+          } else if (vd.phase === "stealing" && vd.steal?.open) {
+            const sKey = `crowd-vd-steal:${vd.turnIdx}:${vd.qIdx}`;
+            if (!executedKeysRef.current.has(sKey)) {
+              executedKeysRef.current.add(sKey);
+              playCrowdReaction("suspense_silence");
+            }
+          } else if (vd.phase === "seatDone") {
+            const dKey = `crowd-vd-done:${vd.turnIdx}`;
+            if (!executedKeysRef.current.has(dKey)) {
+              executedKeysRef.current.add(dKey);
+              playCrowdReaction("applause");
+            }
+          }
+        } else if (round === "cauHoiPhu" && s.cauHoiPhu) {
+          const cp = s.cauHoiPhu;
+          if (cp.winner != null) {
+            const wKey = `crowd-chp-win:${cp.winner}`;
+            if (!executedKeysRef.current.has(wKey)) {
+              executedKeysRef.current.add(wKey);
+              playCrowdReaction("cheer");
+            }
+          } else if (cp.phase === "question" && cp.buzzOpen) {
+            const spKey = `crowd-chp-susp:${cp.qIdx}:${(cp.buzzedThisQuestion || []).length}`;
+            if (!executedKeysRef.current.has(spKey)) {
+              executedKeysRef.current.add(spKey);
+              playCrowdReaction("suspense_silence");
+            }
+          }
+        } else if (round === "vcnv" && s.vcnv?.solvedBy != null) {
+          const vKey = `crowd-vcnv-win:${s.vcnv.solvedBy}`;
+          if (!executedKeysRef.current.has(vKey)) {
+            executedKeysRef.current.add(vKey);
+            playCrowdReaction("cheer");
+          }
+        }
+      }
+
       // ── 3D. VỀ ĐÍCH ───────────────────────────────────────────────────────
       if (round === "veDich" && s.veDich) {
         const vd = s.veDich;
         const ownerSeat = vd.order[vd.turnIdx];
         const ownerBot = bySeat.get(ownerSeat);
+
+        // Format-specific MC filler on high-stakes / practice questions before clock starts
+        if (autoHost && vd.phase === "thinking" && vd.current && !vd.timer?.startedAt && vd.qIdx > 0) {
+          const fillerKey = `vd-filler:${vd.turnIdx}:${vd.qIdx}`;
+          if (!executedKeysRef.current.has(fillerKey)) {
+            executedKeysRef.current.add(fillerKey);
+            if (vd.current.q.type === "practice" || vd.current.points >= 30 || vd.hopeStarActive) {
+              const fText = buildVeDichFormatFiller({
+                name: getSeatName(ownerSeat),
+                points: vd.current.points,
+                qIdx: vd.qIdx,
+                questionType: vd.current.q.type,
+                hopeStarActive: vd.hopeStarActive,
+              });
+              emitOptionalMcLine(s, fText, "veDich", "ngoc_huy", false);
+            }
+          }
+        }
+
+        // Urgency "3... 2... 1..." countdown when contestant/stealer stalls near end of Về Đích thinking/stealing
+        if (autoHost && vd.phase === "thinking" && vd.timer?.startedAt != null && vd.current) {
+          const remMs = Math.max(0, vd.timer.remainingMs - (Date.now() - vd.timer.startedAt));
+          const spokenOwnerKey = `vd-spoke:${vd.turnIdx}:${vd.qIdx}`;
+          if (remMs <= 3400 && remMs >= 1100 && !executedKeysRef.current.has(spokenOwnerKey)) {
+            const cdKey = `vd-321:${vd.turnIdx}:${vd.qIdx}`;
+            if (!executedKeysRef.current.has(cdKey)) {
+              executedKeysRef.current.add(cdKey);
+              const cdText = buildVeDichUrgencyCountdown(getSeatName(ownerSeat));
+              addLog(`⏳ MC: "${cdText}"`);
+              emitOptionalMcLine(s, cdText, "veDich", "ngoc_huy", true);
+              if (ownerBot && (autoJudge || autoHost)) {
+                executedKeysRef.current.add(spokenOwnerKey);
+                const domain = classifyQuestionDomain(vd.current.q.subject, vd.current.q.q);
+                const rushAns = generatePlausibleWrongAnswer({
+                  correctAnswer: vd.current.q.a,
+                  domain,
+                  mode: "oral",
+                  questionText: vd.current.q.q,
+                  pool,
+                  allowSkip: false,
+                  forceConcreteGuess: true,
+                });
+                const rushSpoken = formatNaturalSpokenAnswer({
+                  rawAnswer: rushAns,
+                  isCorrect: false,
+                  mood: "nervous",
+                });
+                const spIdRush = speakContestantAnswer(
+                  s,
+                  ownerSeat,
+                  "veDich",
+                  `Về Đích ${vd.current.points}đ`,
+                  rushSpoken,
+                  false,
+                  "nervous"
+                );
+                waitForContestantSpeechDone(
+                  spIdRush,
+                  () => {
+                    const fVd = liveStateRef.current?.veDich;
+                    if (!fVd || fVd.phase !== "thinking" || fVd.qIdx !== vd.qIdx) return;
+                    if (autoJudgeRef.current) sendOlympiaAction("vd:wrong");
+                  },
+                  220,
+                  2600
+                );
+              }
+            }
+          }
+        }
 
         // Bot picks Về Đích package
         if (vd.phase === "choosing" && ownerBot && (autoJudge || autoHost)) {
@@ -1919,6 +2070,7 @@ export function useOlympiaSandboxBots(opts: {
                   const st1 = liveStateRef.current;
                   const vd1 = st1?.veDich;
                   if (!st1 || !vd1 || vd1.phase !== "thinking" || vd1.qIdx !== vd.qIdx) return;
+                  executedKeysRef.current.add(`vd-spoke:${vd.turnIdx}:${vd.qIdx}`);
                   const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                   addLog(
                     `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] nêu đáp án lần 1: "${firstSpoken}"`
@@ -2010,6 +2162,7 @@ export function useOlympiaSandboxBots(opts: {
                   const latestState = liveStateRef.current;
                   const latestVd = latestState?.veDich;
                   if (!latestState || !latestVd || latestVd.phase !== "thinking" || latestVd.qIdx !== vd.qIdx) return;
+                  executedKeysRef.current.add(`vd-spoke:${vd.turnIdx}:${vd.qIdx}`);
                   const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                   addLog(
                     `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] trả lời câu ${pts}đ${
@@ -2126,6 +2279,7 @@ export function useOlympiaSandboxBots(opts: {
                     questionText: vd.current.q.q,
                     pool,
                     allowSkip: false,
+                    forceConcreteGuess: true,
                   });
               const holdRemMs = vd.steal.buzzHoldUntil
                 ? Math.max(0, vd.steal.buzzHoldUntil - Date.now())
@@ -2226,8 +2380,8 @@ export function useOlympiaSandboxBots(opts: {
         const chpCur = chp.qIdx >= 0 ? chp.questions?.[chp.qIdx] : undefined;
         if (chp.phase === "question" && chpCur) {
           const domain = classifyQuestionDomain(chpCur.subject, chpCur.q);
-          if (chp.buzzedSeat == null) {
-            const key = `chp-buzz:${chp.qIdx}`;
+          if (chp.buzzedSeat == null && chp.buzzOpen) {
+            const key = `chp-buzz:${chp.qIdx}:${(chp.buzzedThisQuestion || []).length}`;
             if (!executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
               for (const bot of activeProfiles) {
@@ -2259,12 +2413,12 @@ export function useOlympiaSandboxBots(opts: {
                 if (!decision.shouldBuzz) continue;
                 schedule(() => {
                   const latestChp = liveStateRef.current?.cauHoiPhu;
-                  if (!latestChp || latestChp.buzzedSeat != null || latestChp.qIdx !== chp.qIdx) return;
+                  if (!latestChp || !latestChp.buzzOpen || latestChp.buzzedSeat != null || latestChp.qIdx !== chp.qIdx) return;
                   emitBot({ kind: "buzz", seatId: bot.seatId });
                 }, decision.delayMs);
               }
             }
-          } else {
+          } else if (chp.buzzedSeat != null) {
             const chpBot = bySeat.get(chp.buzzedSeat);
             const key = `chp-ans:${chp.qIdx}:${chp.buzzedSeat}`;
             if (chpBot && !executedKeysRef.current.has(key)) {
@@ -2281,6 +2435,7 @@ export function useOlympiaSandboxBots(opts: {
                     questionText: chpCur.q,
                     pool,
                     allowSkip: false,
+                    forceConcreteGuess: true,
                   });
               const chpHoldRemMs = chp.buzzHoldUntil
                 ? Math.max(0, chp.buzzHoldUntil - Date.now())
@@ -2340,10 +2495,43 @@ export function useOlympiaSandboxBots(opts: {
           }
         }
       }
+      // Câu Hỏi Phụ explanation narration on result
+      if (
+        round === "cauHoiPhu" &&
+        s.cauHoiPhu?.phase === "result" &&
+        s.cauHoiPhu.qIdx >= 0 &&
+        s.cauHoiPhu.questions?.[s.cauHoiPhu.qIdx]?.explanation?.trim() &&
+        autoHost
+      ) {
+        const chp = s.cauHoiPhu;
+        const expText = chp.questions[chp.qIdx].explanation!.trim();
+        const chpExpKey = `chp-exp:${chp.qIdx}`;
+        if (!executedKeysRef.current.has(chpExpKey)) {
+          executedKeysRef.current.add(chpExpKey);
+          scheduleTtsAware(
+            () => {
+              const latestState = liveStateRef.current;
+              if (!latestState || latestState.cauHoiPhu?.phase !== "result") return;
+              addLog(`💡 Giải thích Câu hỏi phụ ${chp.qIdx + 1}: ${expText}`);
+              broadcastSubtitle({
+                kind: "explanation",
+                roundLabel: "Giải thích Câu hỏi phụ",
+                text: expText,
+                ttsEnabled: Boolean(latestState.ttsSettings?.enabled),
+              });
+              emitOptionalMcLine(latestState, `Giải thích đáp án: ${expText}`, "cauHoiPhu", "ngoc_huy", true);
+            },
+            700,
+            ttsEnabled,
+            5500
+          );
+        }
+      }
     },
     [
       addLog,
       broadcastSubtitle,
+      crowdAudioEnabled,
       emitBot,
       emitOptionalMcLine,
       schedule,
@@ -2413,6 +2601,8 @@ export function useOlympiaSandboxBots(opts: {
     setAutoJudgeAndStrategy,
     autoHostEnabled,
     setAutoHostEnabled,
+    crowdAudioEnabled,
+    setCrowdAudioEnabled: setCrowdAudioEnabledPref,
     autoHostStatus,
     waitingForHuman,
     skipOpeningCeremony,

@@ -561,8 +561,8 @@ export function estimateQuestionDifficulty(opts: {
   }
   if (opts.round === "tangToc") {
     if (opts.qIdx === 0) score -= 0.7;
-    else if (opts.qIdx === 2) score += 1.0;
-    else if (opts.qIdx === 3 || opts.hasVideo) score += 1.9;
+    else if (opts.qIdx === 2) score += 1.35;
+    else if (opts.qIdx === 3 || opts.hasVideo) score += 2.65;
   }
   if (opts.round === "cauHoiPhu") {
     score += 0.9;
@@ -1121,10 +1121,11 @@ export function generatePlausibleWrongAnswer(opts: {
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   allowSkip?: boolean;
   veDichOwnerMode?: boolean;
+  forceConcreteGuess?: boolean;
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
-  const allowSkip = opts.allowSkip !== false;
+  const allowSkip = opts.allowSkip !== false && !opts.forceConcreteGuess;
   const skipPhrase = () =>
     opts.veDichOwnerMode
       ? rng() < 0.5
@@ -1348,9 +1349,24 @@ export function generatePlausibleWrongAnswer(opts: {
   }
 
   // 4. Open-ended / unmatched questions:
-  // NEVER inject random words from other rounds (`opts.pool`) or arbitrary `FALLBACK_DOMAIN_DISTRACTORS`!
-  // For oral questions, either skip cleanly or politely admit forgetting; for Tăng Tốc, submit nothing ("").
+  // If forceConcreteGuess is set (e.g. a contestant buzzed in to steal in Về Đích or CHP),
+  // NEVER buzz and say "chưa nhớ" — always blurt a plausible domain guess!
   if (opts.mode === "oral") {
+    if (opts.forceConcreteGuess) {
+      const sameDomainPool = (opts.pool ?? [])
+        .filter((p) => p.domain === opts.domain && p.text && normalizeAnswer(p.text) !== correctNorm)
+        .map((p) => p.text.trim())
+        .filter((t) => t.length > 0 && t.length <= 45);
+      if (sameDomainPool.length > 0) {
+        return sameDomainPool[Math.floor(rng() * sameDomainPool.length)];
+      }
+      const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? FALLBACK_DOMAIN_DISTRACTORS.hieu_biet_chung).filter(
+        (c) => normalizeAnswer(c) !== correctNorm
+      );
+      if (fallbackList.length > 0) {
+        return fallbackList[Math.floor(rng() * fallbackList.length)];
+      }
+    }
     return allowSkip ? skipPhrase() : hesitantBlankOral();
   }
   return "";
@@ -1379,6 +1395,8 @@ export function planBotTypedAnswer(opts: {
   questionText?: string;
   difficultyDelta?: number;
   difficulty?: QuestionDifficultyEstimate;
+  /** Minimum delay before submitting when visual/video clues arrive progressively */
+  minClueDelayMs?: number;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   rng?: () => number;
 }): TypedAnswerPlan {
@@ -1484,7 +1502,7 @@ export function planBotTypedAnswer(opts: {
     baseDelayMs = Math.max(minPhysicalTypingMs, opts.timerMs * clamp(ratio, 0.4, 0.85) + typingOffsetMs);
   }
 
-  const floorMs = minPhysicalTypingMs;
+  const floorMs = Math.max(minPhysicalTypingMs, Math.min(opts.minClueDelayMs ?? 0, maxUsableMs));
   const rawDelay = baseDelayMs * opts.mentalEval.delayMultiplier * diffSpeed;
   const initialDelayMs = Math.round(clamp(rawDelay, floorMs, maxUsableMs));
 
@@ -1849,11 +1867,13 @@ export function planBotBuzzDecision(opts: {
         questionText: opts.questionText,
         pool: opts.pool,
         allowSkip: false,
+        forceConcreteGuess: Boolean(opts.isSteal || opts.maxWindowMs >= 4500),
         rng,
       });
 
+  const hasConcreteAnswer = Boolean(spokenAnswer && spokenAnswer.trim().length > 0);
   return {
-    shouldBuzz,
+    shouldBuzz: shouldBuzz && hasConcreteAnswer,
     delayMs,
     willBeCorrect: knows,
     spokenAnswer,

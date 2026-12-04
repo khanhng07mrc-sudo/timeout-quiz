@@ -635,6 +635,16 @@ export function useOlympiaCameraState(
       };
     }
 
+    // MC/Host manual trigger: Bật Đồ hoạ trường quay 3D / Hexagonal bất kỳ lúc nào (ưu tiên hơn manual camera để 0ms ẩn đồ hoạ)
+    if (state.showStageGraphics) {
+      return {
+        camAngle: 1, // CAM 1 Toàn Cảnh S14
+        transitionMode: "CUT",
+        isOverlayHidden: true, // Tạm ẩn overlay để thưởng thức trọn vẹn trường quay 3D
+        pushInProgress: 0,
+      };
+    }
+
     // 1.2. Host manual camera override (pinned until next gameplay transition or "TỰ ĐỘNG")
     // Exception: Khởi Động kd:start sweep (startCooldownUntil active) always overrides manual camera
     // so the low stage-floor sweep and orbit always play regardless of pinned camera angle.
@@ -643,10 +653,12 @@ export function useOlympiaCameraState(
       state.khoiDong?.startCooldownUntil != null &&
       getNow() < state.khoiDong.startCooldownUntil + 2500;
     if (state.studioCameraManual && state.studioCamera != null && !kdStartActive) {
+      const SCENIC_OVERHEAD_CAMS = new Set([1, 2, 4, 9, 11, 12, 13, 14, 18, 19]);
+      const bindOverlayToCam = state.studioCameraSceneSync !== false;
       return {
         camAngle: state.studioCamera,
         transitionMode: "CUT",
-        isOverlayHidden: false,
+        isOverlayHidden: bindOverlayToCam && SCENIC_OVERHEAD_CAMS.has(state.studioCamera),
         pushInProgress: 0,
       };
     }
@@ -676,16 +688,6 @@ export function useOlympiaCameraState(
         camAngle: 3,
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0,
-      };
-    }
-
-    // MC/Host manual trigger: Bật Đồ hoạ trường quay 3D / Hexagonal bất kỳ lúc nào
-    if (state.showStageGraphics) {
-      return {
-        camAngle: 1, // CAM 1 Toàn Cảnh S14
-        transitionMode: "CUT",
-        isOverlayHidden: true, // Tạm ẩn overlay để thưởng thức trọn vẹn trường quay 3D
         pushInProgress: 0,
       };
     }
@@ -907,7 +909,7 @@ export function useOlympiaCameraState(
             return {
               camAngle: 18, // Preset 18: wide_with_podium (0.75x -> 1.25x showing contestant + podium scoreboard)
               transitionMode: "CUT",
-              isOverlayHidden: pushIn > 0.05, // Hide 2D overlays during zoom so scoreboard reads cleanly
+              isOverlayHidden: true, // Hide 2D overlays immediately at t=0 of CAM 18 cut (0ms sync with camera)
               pushInProgress: pushIn,
             };
           }

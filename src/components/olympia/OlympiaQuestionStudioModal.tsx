@@ -22,6 +22,8 @@ import {
   type InventorySlotStats,
 } from "@/lib/olympia/ai-classifier";
 import { parseJsonSet, parseSheets } from "@/lib/olympia/excel-import";
+import TangTocVideoPoolModal from "./TangTocVideoPoolModal";
+import { videoPoolEntryToTangTocQuestion } from "@/lib/olympia/tangtoc-video-pool";
 import {
   autoFillOlympiaSetFromSample,
   downloadOlympiaSetExcel,
@@ -88,6 +90,7 @@ export default function OlympiaQuestionStudioModal({
 
   // Merge bank selector
   const [mergeSourceBankId, setMergeSourceBankId] = useState<string>("");
+  const [videoPoolTargetIdx, setVideoPoolTargetIdx] = useState<number | null>(null);
 
   const report = useMemo(
     () => analyzeSetInventoryAndThresholds(draft, simPlayers),
@@ -1200,23 +1203,32 @@ export default function OlympiaQuestionStudioModal({
                     <span className="text-sm font-black text-yellow-300">
                       Câu Tăng Tốc số {idx + 1}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateDraft((d) => {
-                          const list = d.tangToc[idx].clueImages ?? [];
-                          list.push({
-                            url: d.tangToc[idx].media || "",
-                            atSec: list.length * 5,
-                            label: `Gợi ý ${list.length + 1}`,
-                          });
-                          d.tangToc[idx].clueImages = list;
-                        })
-                      }
-                      className="px-2.5 py-1 rounded-lg bg-cyan-600/80 hover:bg-cyan-500 text-xs font-bold"
-                    >
-                      + Thêm mốc ảnh gợi ý theo giây (Clue Image)
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setVideoPoolTargetIdx(idx)}
+                        className="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 text-xs font-black cursor-pointer"
+                      >
+                        🎬 Chọn từ Kho Video (30s/40s)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDraft((d) => {
+                            const list = d.tangToc[idx].clueImages ?? [];
+                            list.push({
+                              url: d.tangToc[idx].media || "",
+                              atSec: list.length * 5,
+                              label: `Gợi ý ${list.length + 1}`,
+                            });
+                            d.tangToc[idx].clueImages = list;
+                          })
+                        }
+                        className="px-2.5 py-1 rounded-lg bg-cyan-600/80 hover:bg-cyan-500 text-xs font-bold"
+                      >
+                        + Thêm mốc ảnh gợi ý theo giây (Clue Image)
+                      </button>
+                    </div>
                   </div>
 
                   <div className="grid md:grid-cols-3 gap-3">
@@ -1712,6 +1724,20 @@ export default function OlympiaQuestionStudioModal({
           </div>
         )}
       </div>
+      <TangTocVideoPoolModal
+        open={videoPoolTargetIdx !== null}
+        onClose={() => setVideoPoolTargetIdx(null)}
+        activeVideoPoolId={
+          videoPoolTargetIdx !== null ? draft.tangToc[videoPoolTargetIdx]?.videoPoolId : undefined
+        }
+        onSelectEntry={(entry) => {
+          if (videoPoolTargetIdx === null) return;
+          const idx = videoPoolTargetIdx;
+          updateDraft((d) => {
+            d.tangToc[idx] = videoPoolEntryToTangTocQuestion(entry, "O26", idx);
+          });
+        }}
+      />
     </div>
   );
 }

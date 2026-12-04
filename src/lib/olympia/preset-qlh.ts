@@ -1,6 +1,8 @@
-import type { OlympiaQuestionSet, QA } from "./types";
+﻿import type { OlympiaQuestionSet, QA } from "./types";
 import { autoTagOlympiaSet } from "./ai-classifier";
 import { QLH_EXTRA_KD } from "./preset-extra-questions";
+import { buildTangTocV2Decks } from "./tangtoc-bank-v2";
+const TT_V2_QLH = buildTangTocV2Decks("qlh");
 
 function withExtraKhoiDong(
   set: OlympiaQuestionSet,
@@ -140,63 +142,7 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
       a: "MỤC TIÊU"
     }
   },
-  tangToc: [
-    {
-      type: "image",
-      category: "iq",
-      duration: 20,
-      media: "/olympia/presets/quan_ly_hoc/tt_q1.png",
-      answerImage: "/olympia/presets/quan_ly_hoc/tt_q1_ans.png",
-      q: "Quan sát ma trận tỷ trọng ba nhóm kỹ năng quản trị theo Robert Katz và hãy cho biết giá trị còn thiếu ở dấu '?' là bao nhiêu?",
-      answer: "15%",
-      acceptedAnswers: ["15%", "15"],
-      explanation: "Tổng tỷ trọng 3 nhóm kỹ năng ở mỗi cấp bằng 100%: 100% - 50% - 35% = 15%."
-    },
-    {
-      type: "image",
-      category: "arrange",
-      duration: 30,
-      media: "/olympia/presets/quan_ly_hoc/tt_q2.png",
-      answerImage: "/olympia/presets/quan_ly_hoc/tt_q2_ans.png",
-      q: "Hãy sắp xếp sáu bước của quy trình Ra quyết định quản lý (Chương 4 Quản lý học) theo đúng thứ tự bằng cách nhập dãy sáu chữ số từ 1 đến 6?",
-      answer: "241653",
-      acceptedAnswers: ["241653", "2-4-1-6-5-3", "2 4 1 6 5 3"],
-      explanation: "Thứ tự đúng: (2) Xác định vấn đề -> (4) Tiêu chuẩn đánh giá -> (1) Xây dựng phương án -> (6) Đánh giá phương án -> (5) Lựa chọn phương án -> (3) Thực hiện & kiểm tra."
-    },
-    {
-      type: "image",
-      category: "data",
-      duration: 30,
-      media: "/olympia/presets/quan_ly_hoc/tt_q3.png",
-      answerImage: "/olympia/presets/quan_ly_hoc/tt_q3_ans.png",
-      q: "Dựa vào bốn dữ kiện suy luận lịch sử quản trị trên màn hình, hãy cho biết tên nhà quản trị kinh điển này là ai?",
-      answer: "FREDERICK TAYLOR",
-      acceptedAnswers: ["TAYLOR", "FREDERICK TAYLOR", "F. TAYLOR", "FREDERICK WINSLOW TAYLOR"],
-      explanation: "Frederick Winslow Taylor (1856–1915) là cha đẻ của trường phái Quản trị khoa học."
-    },
-    {
-      type: "video",
-      category: "data",
-      duration: 40,
-      media: "/olympia/presets/quan_ly_hoc/tt_q4_40s.mp4",
-      q: "Xem video dữ kiện mở dần trong 40 giây và hãy cho biết đây là công cụ phân tích chiến lược nào?",
-      answer: "SWOT",
-      acceptedAnswers: ["SWOT", "MA TRAN SWOT"],
-      explanation: "Ma trận SWOT (Strengths - Weaknesses - Opportunities - Threats) dùng trong chức năng Hoạch định."
-    }
-  ],
-  tangTocBackup: [
-    {
-      type: "video",
-      category: "data",
-      duration: 30,
-      media: "/olympia/presets/quan_ly_hoc/tt_q4_30s.mp4",
-      q: "Xem video dữ kiện mở dần (bản 30s) và cho biết đây là công cụ phân tích chiến lược nào?",
-      answer: "SWOT",
-      acceptedAnswers: ["SWOT", "MA TRAN SWOT"],
-      explanation: "Bản 30s cho luật O13–O21: Ma trận SWOT."
-    }
-  ],
+  ...TT_V2_QLH,
   veDich: {
     "10": [
       { subject: "Chương 1", vdZone: "KHXH", q: "Trong 3 yếu tố cấu thành tổ chức (Mục tiêu chung, Tập hợp nhiều người và yếu tố thứ ba), yếu tố thứ ba là gì?", a: "Cơ cấu tổ chức" },

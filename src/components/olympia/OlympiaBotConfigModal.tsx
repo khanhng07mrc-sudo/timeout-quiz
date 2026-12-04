@@ -13,6 +13,7 @@ import {
   type OlympiaBotProfile,
 } from "@/lib/olympia/bot-engine";
 import type { BotRoomPreset } from "./useOlympiaSandboxBots";
+import { isCrowdAudioEnabled, setCrowdAudioEnabled } from "@/lib/olympia/crowd-audio";
 
 interface Props {
   open: boolean;
@@ -48,6 +49,7 @@ export default function OlympiaBotConfigModal({
   applyRoomPreset,
 }: Props) {
   const [expandedSeat, setExpandedSeat] = useState<number | null>(null);
+  const [crowdEnabled, setCrowdEnabled] = useState<boolean>(() => isCrowdAudioEnabled());
 
   if (!open) return null;
 
@@ -157,6 +159,35 @@ export default function OlympiaBotConfigModal({
                   }`}
                 >
                   {autoHostEnabled ? "🎬 AUTO-HOST: BẬT" : "🎬 AUTO-HOST: TẮT"}
+                </button>
+              </div>
+
+              <div className="border-t border-white/10 pt-2.5 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-black text-emerald-200">
+                    👏 Âm thanh Cổ động viên (Auto-Host)
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Vỗ tay, hô vang reo hò, im lặng nín thở &amp; ồ hài hước theo diễn biến trực tiếp
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !crowdEnabled;
+                    setCrowdEnabled(next);
+                    setCrowdAudioEnabled(next);
+                    if (typeof window !== "undefined") {
+                      window.dispatchEvent(new CustomEvent("olympia:crowd-audio-pref", { detail: { enabled: next } }));
+                    }
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-black border cursor-pointer transition whitespace-nowrap ${
+                    crowdEnabled
+                      ? "bg-emerald-500/25 border-emerald-400 text-emerald-100 shadow-[0_0_12px_rgba(16,185,129,0.25)]"
+                      : "bg-slate-800 border-white/15 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {crowdEnabled ? "👏 KHÁN GIẢ: BẬT" : "🔇 KHÁN GIẢ: TẮT"}
                 </button>
               </div>
             </div>

@@ -413,3 +413,59 @@ test("O22 Khởi Động expired clock waits for buzzed answer/MC readout & VCNV
   assert.equal(vSum.step?.actionType, "summary:start");
   assert.ok((vSum.step?.delayMs ?? 0) >= 6000, "VCNV summary:start must allow MC CNV congratulation + closing speech to finish");
 });
+
+test("Auto-Host drives Câu Hỏi Phụ (chp:selectSeats -> chp:openNext -> chp:wrong -> chp:correct -> winner finish)", () => {
+  const g = new OlympiaGame("CHP_AUTO", {
+    rulesetId: "O22",
+    rounds: ["khoiDong", "vcnv", "tangToc", "veDich", "cauHoiPhu"],
+    questionSet: SAMPLE_QUESTION_SET,
+    seatCount: 4,
+    teams: [{ name: "TS1" }, { name: "TS2" }, { name: "TS3" }, { name: "TS4" }],
+  });
+  let now = 2_000_000;
+  g.hostAction({ type: "game:start" }, now);
+  now += 500;
+  g.hostAction({ type: "score:set", seat: 0, score: 220 }, now);
+  g.hostAction({ type: "score:set", seat: 1, score: 220 }, now);
+  g.hostAction({ type: "score:set", seat: 2, score: 150 }, now);
+  g.hostAction({ type: "round:force", round: "cauHoiPhu" }, now);
+  now += 500;
+  g.hostAction({ type: "banner:skip" }, now);
+  now += 4000;
+
+  const botSeats = new Set([0, 1, 2, 3]);
+
+  // Step 1: idle without seatsConfirmed -> chp:selectSeats
+  const s1 = planNextAutoHostAction(g.state, botSeats, now);
+  assert.equal(s1.step?.actionType, "chp:selectSeats", `Expected chp:selectSeats, got ${s1.step?.actionType}`);
+  g.hostAction({ type: s1.step!.actionType, ...(s1.step!.payload ?? {}) }, now + 500);
+  assert.equal(g.state.cauHoiPhu!.seatsConfirmed, true);
+
+  // Step 2: idle with seatsConfirmed -> chp:openNext (or chp:show)
+  now += 2500;
+  const s2 = planNextAutoHostAction(g.state, botSeats, now);
+  assert.ok(
+    s2.step && (s2.step.actionType === "chp:openNext" || s2.step.actionType === "chp:show"),
+    `Expected chp:openNext or chp:show, got ${s2.step?.actionType}`
+  );
+  g.hostAction({ type: s2.step!.actionType, ...(s2.step!.payload ?? {}) }, now + 500);
+  assert.equal(g.state.cauHoiPhu!.phase, "question");
+  if (g.state.cauHoiPhu!.timer.startedAt == null) {
+    g.hostAction({ type: "chp:timer" }, now + 900);
+  }
+
+  // Step 3: seat 0 buzzes and wins -> chp:correct -> winner set
+  now += 1500;
+  const buzzRes = g.playerBuzz(0, now);
+  assert.equal(buzzRes.ok, true, "Tied seat 0 can buzz in CHP");
+  g.hostAction({ type: "chp:correct" }, now + 500);
+  assert.equal(g.state.cauHoiPhu!.winner, 0);
+
+  // Step 4: after winner, Auto-Host finishes CHP cleanly
+  now += 5000;
+  const s4 = planNextAutoHostAction(g.state, botSeats, now);
+  assert.ok(
+    s4.step && (s4.step.actionType === "chp:finish" || s4.step.actionType === "round:finish" || s4.step.actionType === "awards:start" || s4.step.actionType === "summary:start"),
+    `Expected chp:finish/round:finish/awards/summary after CHP winner, got ${s4.step?.actionType}`
+  );
+});

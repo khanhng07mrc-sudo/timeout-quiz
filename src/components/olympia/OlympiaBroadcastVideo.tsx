@@ -6,6 +6,10 @@ import { resolveMediaUrl } from "./ui";
 interface OlympiaBroadcastVideoProps {
   src?: string;
   isTiming: boolean;
+  /** Clue duration limit in seconds (e.g. 30 or 40). Video pauses cleanly before this point while playAnswerTail is false. */
+  clueLimitSec?: number;
+  /** When true, seeks cleanly to clueLimitSec and plays the dramatic ~4.5s answer-reveal tail */
+  playAnswerTail?: boolean;
   className?: string;
   onEnded?: () => void;
 }
@@ -24,6 +28,8 @@ const _blobLoadingPromises = new Map<string, Promise<string>>();
 export function OlympiaBroadcastVideo({
   src,
   isTiming,
+  clueLimitSec,
+  playAnswerTail = false,
   className = "w-full h-full object-contain",
   onEnded,
 }: OlympiaBroadcastVideoProps) {
@@ -138,9 +144,30 @@ export function OlympiaBroadcastVideo({
 
   const tryStartPlayback = useCallback(() => {
     const video = videoRef.current;
-    if (!video || !isTiming || isFinished) return;
+    if (!video) return;
     const readyNow = isBufferedReady || video.readyState >= 3;
     if (!readyNow) return;
+
+    if (playAnswerTail) {
+      if (!hasStartedPlaying) setHasStartedPlaying(true);
+      if (clueLimitSec != null && clueLimitSec > 0 && video.currentTime < clueLimitSec - 0.15) {
+        try {
+          video.currentTime = clueLimitSec;
+        } catch {}
+      }
+      if (video.paused && !video.ended) {
+        video.play().catch((err) => {
+          console.warn("[OlympiaVideo] Answer tail retry:", err);
+        });
+      }
+      return;
+    }
+
+    if (!isTiming || isFinished) return;
+    if (clueLimitSec != null && clueLimitSec > 0 && video.currentTime >= clueLimitSec - 0.08) {
+      video.pause();
+      return;
+    }
 
     if (!hasStartedPlaying) {
       setHasStartedPlaying(true);
@@ -150,7 +177,34 @@ export function OlympiaBroadcastVideo({
         console.warn("[OlympiaVideo] Playback retry:", err);
       });
     }
-  }, [isTiming, isFinished, isBufferedReady, hasStartedPlaying]);
+  }, [isTiming, isFinished, isBufferedReady, hasStartedPlaying, playAnswerTail, clueLimitSec]);
+
+  // Reset completion lock whenever playAnswerTail activates
+  useEffect(() => {
+    if (playAnswerTail) {
+      setIsFinished(false);
+    }
+  }, [playAnswerTail]);
+
+  // Strictly clamp playback at clueLimitSec - 0.08s during question countdown so answer tail never leaks
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video || playAnswerTail || !clueLimitSec || clueLimitSec <= 0) return;
+    const clampCheck = () => {
+      if (video.currentTime >= clueLimitSec - 0.08) {
+        try {
+          video.currentTime = Math.max(0, clueLimitSec - 0.08);
+        } catch {}
+        if (!video.paused) video.pause();
+      }
+    };
+    const id = setInterval(clampCheck, 80);
+    video.addEventListener("timeupdate", clampCheck);
+    return () => {
+      clearInterval(id);
+      video.removeEventListener("timeupdate", clampCheck);
+    };
+  }, [playAnswerTail, clueLimitSec, lockedSrc, blobUrl, resolvedSrc]);
 
   // Trigger playback whenever isTiming or readiness changes
   useEffect(() => {
@@ -186,7 +240,7 @@ export function OlympiaBroadcastVideo({
   if (!resolvedSrc) return null;
 
   const activeSrc = lockedSrc || blobUrl || resolvedSrc;
-  const showVideo = (isTiming || hasStartedPlaying) && isBufferedReady;
+  const showVideo = (isTiming || hasStartedPlaying || playAnswerTail) && isBufferedReady;
 
   return (
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-slate-950">

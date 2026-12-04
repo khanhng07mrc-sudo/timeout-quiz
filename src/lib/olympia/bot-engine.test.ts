@@ -775,3 +775,50 @@ test("Safe leader package protection, Top-1/Top-2 selective blocking without no-
   });
   assert.ok(slowTyped.initialDelayMs - snapTyped.initialDelayMs > 4000, "Bots must differentiate fast vs slow answers by >4s");
 });
+
+test("Về Đích zero-empty-buzz (forceConcreteGuess) & Tăng Tốc Q4 video difficulty + minClueDelayMs", () => {
+  const bot = createBotProfile(2, "tuan", true, "toan_dien");
+  const mental = evaluateBotMentalState(bot, createInitialMentalState(), {
+    round: "veDich",
+    seatScore: 160,
+    leaderScore: 190,
+  });
+
+  // 1. forceConcreteGuess never returns empty / skip / "chưa nhớ" when buzzing to steal or CHP
+  for (let i = 0; i < 30; i++) {
+    const wrong = generatePlausibleWrongAnswer({
+      correctAnswer: "Alan Turing",
+      domain: "toan_tin",
+      mode: "oral",
+      questionText: "Nhà khoa học nào đặt nền móng cho khoa học máy tính?",
+      forceConcreteGuess: true,
+      rng: () => (i * 0.031) % 0.99,
+    });
+    assert.ok(wrong.trim().length > 0, "forceConcreteGuess must not be empty");
+    assert.ok(!/chưa nhớ|bỏ qua|không nhớ|chịu/i.test(wrong), `forceConcreteGuess must be concrete, got: ${wrong}`);
+  }
+
+  // 2. Tăng Tốc Q4 video difficulty scores hard/extreme & minClueDelayMs is enforced
+  const q4Diff = estimateQuestionDifficulty({
+    questionText: "Đây là ai? Quan sát chuỗi hành trình dữ kiện trong video để xác định nhà khoa học.",
+    correctAnswer: "Alan Turing",
+    round: "tangToc",
+    qIdx: 3,
+    hasVideo: true,
+  });
+  assert.ok(q4Diff.tier === "hard" || q4Diff.tier === "extreme", `Q4 video should be hard/extreme, got ${q4Diff.tier}`);
+
+  const typed = planBotTypedAnswer({
+    profile: bot,
+    mentalEval: mental,
+    mode: "tangToc",
+    correctAnswer: "Alan Turing",
+    domain: "toan_tin",
+    timerMs: 30000,
+    questionText: "Đây là ai? Quan sát chuỗi hành trình dữ kiện trong video.",
+    difficulty: q4Diff,
+    minClueDelayMs: 9500,
+    rng: () => 0.05,
+  });
+  assert.ok(typed.initialDelayMs >= 9500, `Expected delay >= 9500ms for progressive video clue, got ${typed.initialDelayMs}`);
+});

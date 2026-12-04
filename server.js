@@ -102521,7 +102521,17 @@ function canStartScoreSummary(st) {
   if (st.stage !== "playing" || !st.currentRound) return false;
   const r = st.currentRound;
   if (st.roundStatus?.[r] === "done") return true;
-  if (r === "vcnv" && st.vcnv?.phase === "done") return true;
+  if (r === "vcnv" && st.vcnv) {
+    const v = st.vcnv;
+    if (v.phase === "done" || v.solvedBy != null) return true;
+    const allRowsFinished = v.rows.length > 0 && v.rows.every((row) => row.opened || row.wrong);
+    const centerFinished = !v.centerQuestion || v.centerOpened || v.centerWrong;
+    if (allRowsFinished && centerFinished && v.phase === "grid") return true;
+    const activeCount = st.seats.filter((s) => s.approved !== false && (s.name || s.playerKey)).length || st.seats.length;
+    if (activeCount > 0 && v.eliminatedSeats.length >= activeCount && v.bells.length === 0 && v.phase === "grid") {
+      return true;
+    }
+  }
   if (r === "tangToc" && st.tangToc != null && st.tangToc.questions.length > 0 && st.tangToc.qIdx >= st.tangToc.questions.length - 1 && st.tangToc.phase === "graded") {
     return true;
   }
@@ -110314,6 +110324,7 @@ var OlympiaGame = class _OlympiaGame {
         v.piecesRevealed[4] = true;
         v.bells = [];
         v.phase = "done";
+        st.roundStatus.vcnv = "done";
         this.cue("2_VuotChuongNgaiVat/cnv_correct");
         return OK;
       }
@@ -110353,6 +110364,8 @@ var OlympiaGame = class _OlympiaGame {
         return OK;
       }
       case "vcnv:end":
+        v.phase = "done";
+        v.bells = [];
         this.finishRound(now);
         return OK;
     }

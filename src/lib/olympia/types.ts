@@ -941,7 +941,18 @@ export function canStartScoreSummary(st: OlympiaState | null | undefined): boole
   const r = st.currentRound;
   if (st.roundStatus?.[r] === "done") return true;
 
-  if (r === "vcnv" && st.vcnv?.phase === "done") return true;
+  if (r === "vcnv" && st.vcnv) {
+    const v = st.vcnv;
+    if (v.phase === "done" || v.solvedBy != null) return true;
+    const allRowsFinished =
+      v.rows.length > 0 && v.rows.every((row) => row.opened || row.wrong);
+    const centerFinished = !v.centerQuestion || v.centerOpened || v.centerWrong;
+    if (allRowsFinished && centerFinished && v.phase === "grid") return true;
+    const activeCount = st.seats.filter((s) => s.approved !== false && (s.name || s.playerKey)).length || st.seats.length;
+    if (activeCount > 0 && v.eliminatedSeats.length >= activeCount && v.bells.length === 0 && v.phase === "grid") {
+      return true;
+    }
+  }
 
   if (
     r === "tangToc" &&

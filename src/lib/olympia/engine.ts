@@ -3866,6 +3866,7 @@ export class OlympiaGame {
         v.piecesRevealed[4] = true;
         v.bells = [];
         v.phase = "done";
+        st.roundStatus.vcnv = "done";
         this.cue("2_VuotChuongNgaiVat/cnv_correct");
         return OK;
       }
@@ -3907,6 +3908,8 @@ export class OlympiaGame {
         return OK;
       }
       case "vcnv:end":
+        v.phase = "done";
+        v.bells = [];
         this.finishRound(now);
         return OK;
     }

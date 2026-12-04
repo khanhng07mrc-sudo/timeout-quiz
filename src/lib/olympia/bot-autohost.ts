@@ -563,6 +563,24 @@ export function planNextAutoHostAction(
       };
     }
 
+    // If all contestants are eliminated from VCNV and no bells remain -> reveal all & finish VCNV
+    if (
+      activeSeatIds.length > 0 &&
+      v.eliminatedSeats.length >= activeSeatIds.length &&
+      (!v.bells || v.bells.length === 0)
+    ) {
+      return {
+        step: {
+          key: "ah:vcnv:allEliminatedReveal",
+          actionType: "vcnv:revealAll",
+          delayMs: ttsEnabled ? 2000 : 1200,
+          statusText: "Tất cả thí sinh đã mất quyền chơi — Mở toàn bộ CNV",
+        },
+        statusLabel: "Mở toàn bộ Chướng ngại vật để tổng kết điểm...",
+        waitingForHuman: false,
+      };
+    }
+
     if (!v.gridRevealed) {
       return {
         step: {

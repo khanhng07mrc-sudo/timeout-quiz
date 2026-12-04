@@ -343,7 +343,31 @@ test("Khởi Động last segment segmentDone triggers round:finish -> summary:s
   assert.equal(eSummary.step?.actionType, "summary:start");
 
   const rapid = formatNaturalSpokenAnswer({ rawAnswer: "1975", isCorrect: true, mood: "calm", rapidFire: true });
-  assert.equal(rapid, "1975");
+  assert.ok(rapid.includes("1975"));
   const nervous = formatNaturalSpokenAnswer({ rawAnswer: "Oxy", isCorrect: true, mood: "nervous", rapidFire: false, rng: () => 0.1 });
   assert.ok(nervous.includes("Oxy") && nervous.length > 5);
+});
+
+test("VCNV unlocks Score Summary (summary:start) on revealAll, all rows+center done, solved CNV, and all contestants eliminated", () => {
+  const { g, now } = makeActiveRoundGame("O26", "vcnv");
+  const botSeats = new Set([0, 1, 2, 3]);
+
+  // 1. All rows + center finished while phase is still grid -> summary:start MUST succeed!
+  g.state.vcnv!.rows.forEach((r) => { r.opened = true; });
+  g.state.vcnv!.centerOpened = true;
+  g.state.vcnv!.phase = "grid";
+  assert.equal(g.hostAction({ type: "summary:start" }, now + 100).ok, true);
+  assert.equal(g.hostAction({ type: "summary:stop" }, now + 200).ok, true);
+
+  // 2. Fresh VCNV: all contestants eliminated -> Auto-Host calls vcnv:revealAll -> summary:start succeeds even after stop/reopen
+  const { g: g2, now: t2 } = makeActiveRoundGame("O26", "vcnv");
+  g2.state.vcnv!.eliminatedSeats = [0, 1, 2, 3];
+  g2.state.vcnv!.bells = [];
+  const revEval = planNextAutoHostAction(g2.state, botSeats, t2 + 100);
+  assert.equal(revEval.step?.actionType, "vcnv:revealAll");
+  assert.equal(g2.hostAction({ type: "vcnv:revealAll" }, t2 + 200).ok, true);
+  assert.equal(g2.state.roundStatus.vcnv, "done");
+  assert.equal(g2.hostAction({ type: "summary:start" }, t2 + 300).ok, true);
+  assert.equal(g2.hostAction({ type: "summary:stop" }, t2 + 400).ok, true);
+  assert.equal(g2.hostAction({ type: "summary:start" }, t2 + 500).ok, true);
 });

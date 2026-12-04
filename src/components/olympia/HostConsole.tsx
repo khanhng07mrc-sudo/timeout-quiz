@@ -4680,8 +4680,14 @@ function VeDichDeck({
   const o22Quarter = (state.o22Quarter ?? 1) as O22Quarter;
   const rs = resolveEffectiveVeDichRules(state.rulesetId, o22Quarter);
   const isTwoQuestionTurn = rs.questionsPerSeat === 2;
+  const isPresetPackageMode = rs.selectionMode === "presetPackages" && Boolean(rs.presetPackages);
+  const presetEntries = useMemo(
+    () => (isPresetPackageMode && rs.presetPackages ? Object.entries(rs.presetPackages) : []),
+    [isPresetPackageMode, rs.presetPackages]
+  );
   const allowedPointOptions = rs.pointOptions;
 
+  const [selectedPresetKey, setSelectedPresetKey] = useState<string>("60");
   const [pkgQ1, setPkgQ1] = useState<number>(allowedPointOptions[0] ?? 20);
   const [pkgQ2, setPkgQ2] = useState<number>(isTwoQuestionTurn ? (allowedPointOptions[1] ?? 40) : allowedPointOptions[0] ?? 20);
   const [pkgQ3, setPkgQ3] = useState<number>(allowedPointOptions[0] ?? 20);
@@ -4809,104 +4815,151 @@ function VeDichDeck({
             </button>
           )}
 
-          {/* Gói Câu Hỏi Dropdowns strictly filtered by ruleset pointOptions */}
-          <div className="space-y-1 bg-[#162032] p-2 rounded-lg border border-white/5">
+          {/* Gói Câu Hỏi: Preset 40/60/80 for O13–O19 (O13–O14: 4 câu, O15–O19: 3 câu), or per-question dropdowns for O20+ */}
+          <div className="space-y-1.5 bg-[#162032] p-2 rounded-lg border border-white/5">
             <div className="flex items-center justify-between text-[11px] font-bold text-amber-300">
               <span>GÓI CÂU HỎI ({state.rulesetId})</span>
               <span className="text-[10px] text-amber-400 font-normal">
-                Mức điểm: {allowedPointOptions.map((p) => `${p}đ`).join(" / ")}
+                {isPresetPackageMode
+                  ? `Gói cố định (${rs.questionsPerSeat} câu)`
+                  : `Mức điểm: ${allowedPointOptions.map((p) => `${p}đ`).join(" / ")}`}
               </span>
             </div>
-            {isTwoQuestionTurn ? (
-              <div className="grid grid-cols-2 gap-1.5">
-                <div>
-                  <span className="text-[10px] text-slate-400">Câu 1</span>
-                  <select
-                    value={pkgQ1}
-                    onChange={(e) => setPkgQ1(Number(e.target.value))}
-                    className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
-                  >
-                    {allowedPointOptions.map((pt) => (
-                      <option key={pt} value={pt}>
-                        {pt}đ
-                      </option>
-                    ))}
-                  </select>
+            {isPresetPackageMode && rs.presetPackages ? (
+              <>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {presetEntries.map(([key, pts]) => {
+                    const isSelected = selectedPresetKey === key;
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => setSelectedPresetKey(key)}
+                        className={`py-1.5 px-1 rounded-lg border text-center transition cursor-pointer ${
+                          isSelected
+                            ? "bg-amber-500/25 border-amber-400 text-amber-200 shadow-[0_0_10px_rgba(251,191,36,0.25)]"
+                            : "bg-black/35 border-white/15 text-slate-300 hover:bg-white/10"
+                        }`}
+                      >
+                        <div className="text-sm font-black leading-tight">{key}đ</div>
+                        <div className="text-[9px] text-slate-300/90 font-semibold mt-0.5 tracking-tight">
+                          {pts.join("-")}
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
-                <div>
-                  <span className="text-[10px] text-slate-400">Câu 2</span>
-                  <select
-                    value={pkgQ2}
-                    onChange={(e) => setPkgQ2(Number(e.target.value))}
-                    className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
-                  >
-                    {allowedPointOptions.map((pt) => (
-                      <option key={pt} value={pt}>
-                        {pt}đ
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const activeKey = rs.presetPackages?.[selectedPresetKey]
+                      ? selectedPresetKey
+                      : presetEntries[0]?.[0] ?? "60";
+                    const pts = rs.presetPackages?.[activeKey] ?? [10, 20, 30];
+                    call("vd:confirmPackage", { points: pts });
+                  }}
+                  className="w-full mt-1 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-black shadow cursor-pointer"
+                >
+                  ✔ Xác nhận gói{" "}
+                  {rs.presetPackages[selectedPresetKey]
+                    ? `${selectedPresetKey}đ (${rs.presetPackages[selectedPresetKey].length} câu)`
+                    : ""}
+                </button>
+              </>
             ) : (
-              <div className="grid grid-cols-3 gap-1">
-                <div>
-                  <span className="text-[10px] text-slate-400">Câu 1</span>
-                  <select
-                    value={pkgQ1}
-                    onChange={(e) => setPkgQ1(Number(e.target.value))}
-                    className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
-                  >
-                    {allowedPointOptions.map((pt) => (
-                      <option key={pt} value={pt}>
-                        {pt}đ
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-400">Câu 2</span>
-                  <select
-                    value={pkgQ2}
-                    onChange={(e) => setPkgQ2(Number(e.target.value))}
-                    className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
-                  >
-                    {allowedPointOptions.map((pt) => (
-                      <option key={pt} value={pt}>
-                        {pt}đ
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <span className="text-[10px] text-slate-400">Câu 3</span>
-                  <select
-                    value={pkgQ3}
-                    onChange={(e) => setPkgQ3(Number(e.target.value))}
-                    className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
-                  >
-                    {allowedPointOptions.map((pt) => (
-                      <option key={pt} value={pt}>
-                        {pt}đ
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
+              <>
+                {isTwoQuestionTurn ? (
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <div>
+                      <span className="text-[10px] text-slate-400">Câu 1</span>
+                      <select
+                        value={pkgQ1}
+                        onChange={(e) => setPkgQ1(Number(e.target.value))}
+                        className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
+                      >
+                        {allowedPointOptions.map((pt) => (
+                          <option key={pt} value={pt}>
+                            {pt}đ
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400">Câu 2</span>
+                      <select
+                        value={pkgQ2}
+                        onChange={(e) => setPkgQ2(Number(e.target.value))}
+                        className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
+                      >
+                        {allowedPointOptions.map((pt) => (
+                          <option key={pt} value={pt}>
+                            {pt}đ
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-1">
+                    <div>
+                      <span className="text-[10px] text-slate-400">Câu 1</span>
+                      <select
+                        value={pkgQ1}
+                        onChange={(e) => setPkgQ1(Number(e.target.value))}
+                        className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
+                      >
+                        {allowedPointOptions.map((pt) => (
+                          <option key={pt} value={pt}>
+                            {pt}đ
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400">Câu 2</span>
+                      <select
+                        value={pkgQ2}
+                        onChange={(e) => setPkgQ2(Number(e.target.value))}
+                        className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
+                      >
+                        {allowedPointOptions.map((pt) => (
+                          <option key={pt} value={pt}>
+                            {pt}đ
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400">Câu 3</span>
+                      <select
+                        value={pkgQ3}
+                        onChange={(e) => setPkgQ3(Number(e.target.value))}
+                        className="w-full bg-black/40 border border-white/20 rounded p-1 text-xs text-white"
+                      >
+                        {allowedPointOptions.map((pt) => (
+                          <option key={pt} value={pt}>
+                            {pt}đ
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                )}
 
-            {/* ✔ Xác nhận gói */}
-            <button
-              type="button"
-              onClick={() =>
-                call("vd:confirmPackage", {
-                  points: isTwoQuestionTurn ? [pkgQ1, pkgQ2] : [pkgQ1, pkgQ2, pkgQ3],
-                })
-              }
-              className="w-full mt-1.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-black shadow cursor-pointer"
-            >
-              ✔ Xác nhận gói ({isTwoQuestionTurn ? `${pkgQ1 + pkgQ2}đ` : `${pkgQ1 + pkgQ2 + pkgQ3}đ`})
-            </button>
+                {/* ✔ Xác nhận gói */}
+                <button
+                  type="button"
+                  onClick={() =>
+                    call("vd:confirmPackage", {
+                      points: isTwoQuestionTurn ? [pkgQ1, pkgQ2] : [pkgQ1, pkgQ2, pkgQ3],
+                    })
+                  }
+                  className="w-full mt-1.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white text-xs font-black shadow cursor-pointer"
+                >
+                  ✔ Xác nhận gói ({isTwoQuestionTurn ? `${pkgQ1 + pkgQ2}đ` : `${pkgQ1 + pkgQ2 + pkgQ3}đ`})
+                </button>
+              </>
+            )}
           </div>
         </div>
 

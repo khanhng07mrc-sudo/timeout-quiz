@@ -1726,9 +1726,10 @@ function render3DFlipClockToCanvas(
   const timer = isStealing ? vd.steal?.timer : vd.timer;
   const startedAt = timer?.startedAt || (timeSec > 0 ? timeSec * 1000 : Date.now());
   const totalMs = timer?.totalMs || (isStealing ? 20000 : 30000);
+  const remBaseMs = timer?.remainingMs ?? totalMs;
   const wallNow = Date.now();
   const elapsedMs = Math.max(0, wallNow - startedAt);
-  const remainMs = Math.max(0, totalMs - elapsedMs);
+  const remainMs = Math.max(0, remBaseMs - elapsedMs);
   const remainSec = Math.max(0, Math.ceil(remainMs / 1000));
   const currentSecFrac = (elapsedMs % 1000) / 1000; // 0.0 to 1.0 progress through current second
 

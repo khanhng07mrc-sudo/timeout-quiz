@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  BOT_PLAYSTYLE_LIST,
+  BOT_PLAYSTYLE_META,
   BOT_TIER_ORDER,
   BOT_TIER_PRESETS,
   analyzeVisualClueState,
@@ -13,6 +15,7 @@ import {
   createInitialMentalState,
   estimateQuestionDifficulty,
   evaluateBotMentalState,
+  extractQuestionTraits,
   generatePlausibleWrongAnswer,
   planBotBuzzDecision,
   planBotCnvBell,
@@ -36,38 +39,78 @@ test("5 Olympia tier presets increase monotonically in knowledge, speed, boldnes
   }
 });
 
-test("Strong ('Tủ' +18%) and Weak ('Lệch tủ' -22%) domain modifiers create realistic contrasts", () => {
-  const bot = {
-    ...createBotProfile(0, "quy", true),
-    knowledge: 80,
-    strongDomains: ["toan_tin" as const],
-    weakDomain: "van_su" as const,
-  };
-  const calmMental = evaluateBotMentalState(bot, createInitialMentalState(), {
+test("5 Bot Playstyles replace fixed domain tags and adapt accuracy to QuestionTraits", () => {
+  assert.equal(BOT_PLAYSTYLE_LIST.length, 5);
+  for (const ps of BOT_PLAYSTYLE_LIST) {
+    assert.ok(BOT_PLAYSTYLE_META[ps]?.label, `Missing meta for playstyle ${ps}`);
+  }
+
+  const speedBot = { ...createBotProfile(0, "quy", true, "toc_do"), knowledge: 75 };
+  const deepBot = { ...createBotProfile(1, "quy", true, "cau_kho"), knowledge: 75 };
+  const visualBot = { ...createBotProfile(2, "quy", true, "truc_quan"), knowledge: 75 };
+  const calmMental = evaluateBotMentalState(speedBot, createInitialMentalState(), {
     round: "khoiDong",
     seatScore: 50,
     leaderScore: 50,
   });
 
-  const pStrong = computeCorrectProbability({
-    profile: bot,
-    mentalEval: calmMental,
-    domain: "toan_tin",
+  const shortTraits = extractQuestionTraits({
+    questionText: "Thủ đô của Pháp là gì?",
+    correctAnswer: "Paris",
+    round: "khoiDong",
   });
-  const pNeutral = computeCorrectProbability({
-    profile: bot,
-    mentalEval: calmMental,
-    domain: "sinh_dia",
+  const deepTraits = extractQuestionTraits({
+    questionText:
+      "Giải thích cơ chế nguyên lý hoạt động và điều kiện cân bằng động của hệ phản ứng thuận nghịch ở nhiệt độ cao?",
+    correctAnswer: "Nguyên lý chuyển dịch cân bằng Le Chatelier",
+    round: "veDich",
+    points: 30,
   });
-  const pWeak = computeCorrectProbability({
-    profile: bot,
-    mentalEval: calmMental,
-    domain: "van_su",
+  const visualTraits = extractQuestionTraits({
+    questionText: "Quan sát hình ảnh và cho biết biểu tượng này của tổ chức nào?",
+    correctAnswer: "ASEAN",
+    round: "tangToc",
+    hasVisual: true,
   });
 
-  assert.ok(pStrong >= 0.95, `expected strong domain ~95%+, got ${pStrong}`);
-  assert.ok(pStrong > pNeutral && pNeutral > pWeak, "strong > neutral > weak");
-  assert.ok(pWeak <= 0.62, `expected weak domain <= 62%, got ${pWeak}`);
+  const pSpeedShort = computeCorrectProbability({ profile: speedBot, mentalEval: calmMental, traits: shortTraits });
+  const pSpeedDeep = computeCorrectProbability({ profile: speedBot, mentalEval: calmMental, traits: deepTraits });
+  const pDeepOnComplex = computeCorrectProbability({ profile: deepBot, mentalEval: calmMental, traits: deepTraits });
+  const pVisualOnImg = computeCorrectProbability({ profile: visualBot, mentalEval: calmMental, traits: visualTraits });
+  const pSpeedOnImg = computeCorrectProbability({ profile: speedBot, mentalEval: calmMental, traits: visualTraits });
+
+  assert.ok(pSpeedShort > pSpeedDeep, `toc_do favors short recall (${pSpeedShort}) over deep (${pSpeedDeep})`);
+  assert.ok(pDeepOnComplex > pSpeedDeep, `cau_kho outperforms toc_do on deep Q (${pDeepOnComplex} vs ${pSpeedDeep})`);
+  assert.ok(pVisualOnImg > pSpeedOnImg, `truc_quan outperforms on visual Q (${pVisualOnImg} vs ${pSpeedOnImg})`);
+});
+
+test("Distractor generator avoids off-topic poets (Tố Hữu) on management questions and never emits joke phrases", () => {
+  const forbidden = new Set([
+    normalizeAnswer("Tố Hữu"),
+    normalizeAnswer("Nguyễn Du"),
+    normalizeAnswer("Hồ Xuân Hương"),
+    normalizeAnswer("EM BÓ TAY Ạ"),
+    normalizeAnswer("KHÔNG BIẾT NỮA"),
+  ]);
+  for (let i = 0; i < 12; i++) {
+    const wrong = generatePlausibleWrongAnswer({
+      correctAnswer: "Frederick Taylor",
+      domain: "van_su",
+      mode: "tangToc",
+      questionText: "Dựa vào dữ liệu lịch sử quản trị, hãy cho biết tên nhà quản trị kinh điển này là ai?",
+      rng: () => (i * 0.08 + 0.02) % 0.99,
+    });
+    assert.ok(!forbidden.has(normalizeAnswer(wrong)), `Absurd distractor on management Q: ${wrong}`);
+
+    const wrongVcnv = generatePlausibleWrongAnswer({
+      correctAnswer: "QUẢN TRỊ",
+      domain: "hieu_biet_chung",
+      mode: "vcnv",
+      questionText: "Hoạt động lập kế hoạch, tổ chức, lãnh đạo và kiểm soát nguồn lực tổ chức?",
+      rng: () => (i * 0.08 + 0.02) % 0.99,
+    });
+    assert.ok(!forbidden.has(normalizeAnswer(wrongVcnv)), `Joke distractor in VCNV: ${wrongVcnv}`);
+  }
 });
 
 test("Stage psychology: streaks boost hype, NSHV/CHP pressure hurts low-composure more than CKN", () => {
@@ -236,7 +279,7 @@ test("Typed answer, buzzer, CNV bell, and Hope Star planners behave within valid
     qIdx: 2,
     totalQuestions: 3,
     questionPoints: 30,
-    domain: bot.strongDomains[0],
+    domain: "toan_tin",
     alreadyUsed: true,
     seatScore: 50,
     leaderScore: 120,
@@ -252,11 +295,11 @@ test("Rapid Khởi Động & Buzzer use organic 3-tier timing distributions (fas
     leaderScore: 60,
   });
 
-  // Fast tier (low roll, correct, strong domain)
+  // Fast tier (low roll, correct, toc_do / short Q)
   const fast = planRapidKhoiDongTiming({
     profile: bot,
     mentalEval: mental,
-    domain: bot.strongDomains[0],
+    domain: "toan_tin",
     isCorrect: true,
     questionLength: 40,
     remainingClockMs: 45000,
@@ -277,11 +320,11 @@ test("Rapid Khởi Động & Buzzer use organic 3-tier timing distributions (fas
   });
   assert.ok(medium.delayMs >= 1050 && medium.delayMs <= 2600);
 
-  // Slow/hesitant tier (high roll, weak domain, wrong)
+  // Slow/hesitant tier (high roll, wrong)
   const slow = planRapidKhoiDongTiming({
     profile: bot,
     mentalEval: mental,
-    domain: bot.weakDomain ?? "van_su",
+    domain: "van_su",
     isCorrect: false,
     questionLength: 90,
     remainingClockMs: 45000,
@@ -295,7 +338,7 @@ test("Rapid Khởi Động & Buzzer use organic 3-tier timing distributions (fas
     profile: bot,
     mentalEval: mental,
     correctAnswer: "Oxy",
-    domain: bot.strongDomains[0],
+    domain: "toan_tin",
     maxWindowMs: 3000,
     rng: () => 0.05,
   });
@@ -303,7 +346,7 @@ test("Rapid Khởi Động & Buzzer use organic 3-tier timing distributions (fas
     profile: bot,
     mentalEval: mental,
     correctAnswer: "Oxy",
-    domain: bot.weakDomain ?? "van_su",
+    domain: "van_su",
     maxWindowMs: 3000,
     isOpponentDominating: true,
     rng: () => 0.96,
@@ -486,15 +529,15 @@ test("Safe leader package protection, Top-1/Top-2 selective blocking without no-
     profile: boldBot,
     mentalEval: mental,
     correctAnswer: "Không rõ",
-    domain: boldBot.weakDomain ?? "anh_nghe_thuat",
+    domain: "anh_nghe_thuat",
     maxWindowMs: 4500,
     isSteal: true,
     questionPoints: 20,
     seatScore: 110,
     opponents: [
-      { seatId: 1, score: 240, strongDomains: ["toan_tin"], weakDomain: null, eligibleToAnswer: true }, // Sole leader far ahead (+40 > 1.5*20)
-      { seatId: 2, score: 200, strongDomains: ["van_su"], weakDomain: null, eligibleToAnswer: false }, // Turn owner (cannot steal)
-      { seatId: 3, score: 120, strongDomains: ["anh_nghe_thuat"], weakDomain: null, eligibleToAnswer: true }, // +20 => 140 < Top 2 (200) -> pure Top-3 race
+      { seatId: 1, score: 240, playstyle: "cau_kho", knowledge: 78, eligibleToAnswer: true }, // Sole leader far ahead (+40 > 1.5*20)
+      { seatId: 2, score: 200, playstyle: "toc_do", knowledge: 70, eligibleToAnswer: false }, // Turn owner (cannot steal)
+      { seatId: 3, score: 120, playstyle: "toan_dien", knowledge: 72, eligibleToAnswer: true }, // +20 => 140 < Top 2 (200) -> pure Top-3 race
     ],
     rng: makeTwoStepRng([0.95, 0.05, 0.5]),
   });
@@ -519,28 +562,47 @@ test("Safe leader package protection, Top-1/Top-2 selective blocking without no-
     questionPoints: 30,
     seatScore: 190,
     opponents: [
-      { seatId: 1, score: 200, strongDomains: ["toan_tin"], weakDomain: "hieu_biet_chung", eligibleToAnswer: true },
+      { seatId: 1, score: 200, playstyle: "toc_do", knowledge: 65, eligibleToAnswer: true },
     ],
     rng: makeTwoStepRng([0.95, 0.05, 0.5]),
   });
   assert.equal(nobodyKnows.shouldBuzz, false);
 
-  // Genuine Top-1 threat with strong domain opponent -> tactical blocking buzz activates
+  // Genuine Top-1 threat on non-calculation conceptual question -> tactical blocking buzz activates
   const top1ThreatBlock = planBotBuzzDecision({
     profile: boldBot,
     mentalEval: mental,
     correctAnswer: "Phương trình Maxwell",
+    questionText: "Hệ phương trình cơ bản mô tả trường điện từ mang tên nhà vật lý nào?",
     domain: "ly_hoa",
     maxWindowMs: 4500,
     isSteal: true,
     questionPoints: 30,
     seatScore: 205,
     opponents: [
-      { seatId: 1, score: 190, strongDomains: ["ly_hoa"], weakDomain: null, eligibleToAnswer: true }, // 190+30=220 overtakes Top 1!
+      { seatId: 1, score: 190, playstyle: "cau_kho", knowledge: 80, eligibleToAnswer: true }, // 190+30=220 overtakes Top 1!
     ],
     rng: makeTwoStepRng([0.95, 0.05, 0.5]),
   });
   assert.equal(top1ThreatBlock.shouldBuzz, true);
+
+  // Calculation questions block blind tactical steals even on tight Top-1 score gap
+  const calcNoBlindBlock = planBotBuzzDecision({
+    profile: boldBot,
+    mentalEval: mental,
+    correctAnswer: "1/2",
+    questionText: "Tính tích phân xác định của sin(2x) từ 0 đến pi/4 bằng bao nhiêu?",
+    domain: "toan_tin",
+    maxWindowMs: 4500,
+    isSteal: true,
+    questionPoints: 30,
+    seatScore: 205,
+    opponents: [
+      { seatId: 1, score: 190, playstyle: "cau_kho", knowledge: 80, eligibleToAnswer: true },
+    ],
+    rng: makeTwoStepRng([0.99, 0.05, 0.5]),
+  });
+  assert.equal(calcNoBlindBlock.shouldBuzz, false);
 
   // 4. Hope Star restraint for comfortable leader vs activation for trailing anchor
   const leaderStar = shouldBotUseHopeStar({
@@ -549,7 +611,7 @@ test("Safe leader package protection, Top-1/Top-2 selective blocking without no-
     qIdx: 0,
     totalQuestions: 3,
     questionPoints: 30,
-    domain: "hieu_biet_chung", // non-strong
+    domain: "hieu_biet_chung",
     alreadyUsed: false,
     seatScore: 220,
     leaderScore: 220,
@@ -564,7 +626,7 @@ test("Safe leader package protection, Top-1/Top-2 selective blocking without no-
     qIdx: 2,
     totalQuestions: 3,
     questionPoints: 30,
-    domain: boldBot.strongDomains[0],
+    domain: "toan_tin",
     alreadyUsed: false,
     seatScore: 170,
     leaderScore: 215,
@@ -574,4 +636,41 @@ test("Safe leader package protection, Top-1/Top-2 selective blocking without no-
     rng: () => 0.1,
   });
   assert.equal(trailingAnchorStar, true);
+
+  // 5. Typed answer differentiation: short/easy/smart snaps < 1s while slow/weak spreads late
+  const cknBot = createBotProfile(0, "chung_ket_nam", true, "toc_do");
+  const cknMental = evaluateBotMentalState(cknBot, createInitialMentalState(), {
+    round: "tangToc",
+    seatScore: 120,
+    leaderScore: 120,
+  });
+  const snapTyped = planBotTypedAnswer({
+    profile: cknBot,
+    mentalEval: cknMental,
+    mode: "tangToc",
+    correctAnswer: "15%",
+    domain: "hieu_biet_chung",
+    timerMs: 20000,
+    questionText: "Giá trị còn thiếu là bao nhiêu?",
+    rng: () => 0.05,
+  });
+  assert.ok(snapTyped.initialDelayMs < 1000, `Expected sub-1s snap for '15%' by CKN bot, got ${snapTyped.initialDelayMs}ms`);
+
+  const noviceBot = createBotProfile(1, "tap_su", true);
+  const noviceMental = evaluateBotMentalState(noviceBot, createInitialMentalState(), {
+    round: "tangToc",
+    seatScore: 40,
+    leaderScore: 140,
+  });
+  const slowTyped = planBotTypedAnswer({
+    profile: noviceBot,
+    mentalEval: noviceMental,
+    mode: "tangToc",
+    correctAnswer: "Hiệp định Giơ-ne-vơ năm 1954",
+    domain: "van_su",
+    timerMs: 20000,
+    questionText: "Phân tích và nêu tên hiệp định được ký kết sau chiến dịch Điện Biên Phủ?",
+    rng: () => 0.88,
+  });
+  assert.ok(slowTyped.initialDelayMs - snapTyped.initialDelayMs > 4000, "Bots must differentiate fast vs slow answers by >4s");
 });

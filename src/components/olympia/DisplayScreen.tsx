@@ -675,6 +675,13 @@ export default function DisplayScreen({ code }: { code: string }) {
       try {
         window.parent?.postMessage({ type: "OLYMPIA_TTS_SPEAKER", speaker: detail?.speaker }, "*");
       } catch {}
+      try {
+        if (typeof BroadcastChannel !== "undefined") {
+          const ch = new BroadcastChannel("quizorra_olympia_tts_speaker");
+          ch.postMessage({ speaker: detail?.speaker ?? null });
+          ch.close();
+        }
+      } catch {}
     };
     const handleStorage = (e: StorageEvent) => {
       if (e.key === "olympia_tts_enabled") {
@@ -968,8 +975,8 @@ export default function DisplayScreen({ code }: { code: string }) {
         roundIntroInFlightRef.current = false;
         kdBridgeNeedsRecoveryRef.current = false;
         kdBridgeInFlightKeyRef.current = null;
-        if (cmd.meta?.reason === "kd:finishTurn") {
-          // Maintain active score-summary / result TTS when Host clicks Kết thúc lượt
+        if (cmd.meta?.reason === "kd:finishTurn" || cmd.meta?.reason === "kd:turnDone") {
+          // Maintain active score-summary / result TTS when Host finishes or advances turn
           cancelQuestionTTS();
         } else if (cmd.meta?.immediate) {
           cancelTTS();
@@ -1615,10 +1622,11 @@ export default function DisplayScreen({ code }: { code: string }) {
       });
     };
 
-    // 1. Round Completion bridge (when not handled by KĐ segmentDone timeout)
+    // 1. Round Completion bridge (when not handled by KĐ segmentDone or Tăng Tốc dedicated summary transition)
     if (state.roundStatus?.[round] === "done") {
       const skipForKdDone = round === "khoiDong" && state.khoiDong?.phase === "segmentDone";
-      if (!skipForKdDone) {
+      const skipForTtDone = round === "tangToc";
+      if (!skipForKdDone && !skipForTtDone) {
         speakBridgeOnce(`round-done-${round}`, buildRoundCompleteBridgeSegment(round));
       }
       return;
@@ -1904,10 +1912,13 @@ export default function DisplayScreen({ code }: { code: string }) {
     } else if (
       state.currentRound === "veDich" &&
       state.veDich?.current?.q?.q &&
-      (state.veDich.phase === "thinking" || state.veDich.phase === "stealing")
+      state.veDich.phase === "thinking"
     ) {
       currentQ = state.veDich.current.q.q;
       questionSeatId = state.veDich.order[state.veDich.turnIdx];
+    } else if (state.currentRound === "veDich" && state.veDich?.phase === "stealing") {
+      // Never re-read the question during the 5s steal buzz window
+      currentQ = "";
     } else if (state.currentRound === "cauHoiPhu" && state.cauHoiPhu?.phase === "question") {
       const cp = state.cauHoiPhu;
       currentQ = cp.questions[cp.qIdx]?.q || "";
@@ -2253,21 +2264,10 @@ export default function DisplayScreen({ code }: { code: string }) {
           speechText = "Đã hết thời gian suy nghĩ!";
           delayMs = 300;
         }
-      } else if (
-        vd.phase === "stealing" &&
-        vd.steal?.open &&
-        vd.steal?.buzzedSeat == null &&
-        vd.steal?.timer &&
-        vd.steal.timer.startedAt == null &&
-        vd.steal.timer.remainingMs <= 0
-      ) {
-        timeoutKey = `vedich-steal-timeout-turn-${vd.turnIdx}-q-${vd.qIdx}`;
-        if (!handledTimeoutsRef.current.has(timeoutKey)) {
-          speechRole = "khanh_vy";
-          speechText = "Đã hết 5 giây giành quyền trả lời!";
-          delayMs = 300;
-        }
       }
+      // Note: Do NOT speak separate "Đã hết 5 giây giành quyền trả lời!" here,
+      // because DisplayScreen's result announcement handler (noSteal) speaks it
+      // followed directly by the full detailed answer and explanation.
     }
 
     // Execute speech if a new timeout is detected
@@ -2432,12 +2432,16 @@ export default function DisplayScreen({ code }: { code: string }) {
             coHost = "khanh_vy";
           }
 
+          const isKdBuzz = state.currentRound === "khoiDong";
+          const isRapidTimedKd = isKdBuzz && Boolean(state.khoiDong?.globalTimer);
           handleBuzzerInterrupt(contestantName, {
             readingHost,
             coHost,
-            season: effectiveAudioSeason,
+            season: isKdBuzz ? effectiveTtsSeason : effectiveAudioSeason,
             round: state.currentRound || undefined,
-            reflexPauseMs: 650,
+            calloutStyle: isKdBuzz ? "concise" : "broadcast",
+            reflexPauseMs: isKdBuzz ? (isRapidTimedKd ? 180 : 320) : 650,
+            reflexStopMaxMs: isKdBuzz ? 220 : undefined,
           });
         }
       } else {
@@ -2710,13 +2714,13 @@ export default function DisplayScreen({ code }: { code: string }) {
         smoothStopOlympiaTTS(20, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
         if (state.khoiDong.lastVerdict === "correct") {
           speakOlympiaResult(true, state.khoiDong.current?.a, {
-            season: effectiveAudioSeason,
+            season: effectiveTtsSeason,
             round: "khoiDong",
             segIdx: state.khoiDong.segIdx,
           });
         } else if (state.khoiDong.lastVerdict === "wrong" && state.khoiDong.current?.a) {
           speakOlympiaResult(false, state.khoiDong.current.a, {
-            season: effectiveAudioSeason,
+            season: effectiveTtsSeason,
             round: "khoiDong",
             segIdx: state.khoiDong.segIdx,
           });
@@ -2908,13 +2912,18 @@ export default function DisplayScreen({ code }: { code: string }) {
     state.overlayMode === "FULLSCREEN";
 
   const isLowerThird = !showFullscreen;
-  // Unified Broadcast Graphics Master Bus (DSK): single authoritative ON/OFF state across all 2D overlays
-  const effectiveGraphicsOnAir =
-    state.graphicsOnAir !== undefined
+  // Unified Broadcast Graphics Master Bus (DSK):
+  // In automatic mode, lock DSK visibility 0ms directly to resolved camera transitions (`cameraState.isOverlayHidden`);
+  // when Host manually toggles DSK (`graphicsSource === "manual"`), honor the manual override strictly.
+  const isManualGraphicsOverride =
+    state.graphicsSource === "manual" || state.manualHideOverlay !== undefined;
+  const effectiveGraphicsOnAir = isManualGraphicsOverride
+    ? state.graphicsOnAir !== undefined
       ? Boolean(state.graphicsOnAir)
-      : state.manualHideOverlay !== undefined
-      ? !Boolean(state.manualHideOverlay)
-      : !((state.currentRound === "tangToc" && Boolean(state.tangToc?.hideOverlay)) || cameraState.isOverlayHidden);
+      : !Boolean(state.manualHideOverlay)
+    : !cameraState.isOverlayHidden &&
+      !(state.currentRound === "tangToc" && Boolean(state.tangToc?.hideOverlay)) &&
+      !(Boolean(state.kdIntroTimer) && state.currentRound === "khoiDong");
   const isOverlayHidden = !effectiveGraphicsOnAir;
   const activeRoundContent = hasActiveRoundContent(state);
   const isVcnvUnrevealedStudio =
@@ -3272,7 +3281,9 @@ export default function DisplayScreen({ code }: { code: string }) {
         <div
           data-testid="broadcast-graphics-master-bus"
           aria-hidden={isOverlayHidden}
-          className={`flex-1 min-h-0 flex flex-col justify-end transition-opacity duration-150 ${
+          className={`flex-1 min-h-0 flex flex-col justify-end ${
+            isManualGraphicsOverride ? "transition-opacity duration-150" : "transition-none"
+          } ${
             isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible"
           }`}
         >
@@ -3772,9 +3783,12 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
   const showQuestionFrame =
     isEarlyLowerThird ||
     Boolean(cur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result"));
-  const vdTimerKey = `vd-${owner}-${vd.qIdx}-${vd.phase}-${
-    vd.phase === "stealing" ? (vd.steal?.timer?.startedAt ?? 0) : (vd.timer?.startedAt ?? 0)
-  }`;
+  const vdPkgTotal =
+    (vd.packages?.[owner]?.length && vd.packages[owner].length > 0
+      ? vd.packages[owner].length
+      : state.rulesetId === "O22"
+        ? 2
+        : 3);
 
   return (
     <div key={`vd-turn-${owner}-${vd.turnIdx}`} className={isFullscreen ? "w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto flex flex-col justify-center items-center my-auto animate-fade-in" : "w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto flex flex-col justify-end"}>
@@ -3798,7 +3812,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             isFullscreen={isFullscreen}
             activeSeatId={owner}
             buzzedSeatId={vd.steal?.buzzedSeat ?? null}
-            badgeLabel={cur?.points ? `${cur.points} ĐIỂM` : `CÂU ${vd.qIdx + 1}/3`}
+            badgeLabel={cur?.points ? `${cur.points} ĐIỂM` : `CÂU ${vd.qIdx + 1}/${vdPkgTotal}`}
             subjectBadge={Boolean(state.showSubject) ? getVeDichSubject(state) : null}
             hopeStarActive={vd.hopeStarActive}
             questionText={cur?.q?.q || ""}
@@ -3818,7 +3832,6 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
                 ? vd.timer
                 : null
             }
-            timerKey={vdTimerKey}
             serverNow={serverNow}
             answerReveal={null}
           />
@@ -3849,7 +3862,6 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
                 ? vd.timer
                 : null
             }
-            timerKey={vdTimerKey}
             hopeStarActive={vd.hopeStarActive}
             showScoreTab={true}
             runAnim={overlayVisible && !arrowSettledTurnRef.current}

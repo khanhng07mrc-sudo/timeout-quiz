@@ -1075,15 +1075,15 @@ export function CameraController({
         if (elSec < 4.5) {
           const u = Math.min(1, elSec / 4.5);
           const sm = u * u * (3 - 2 * u);
-          // Sweep smoothly from the Golden Laurel Vitrine ([1.8, 0.75, 2.6]) out across center stage right into CAM 17 ([1.95, 1.58, 0.72])
+          // Sweep smoothly from center stage straight into CAM 17 ([1.97, 1.54, -0.84], target [-0.20, 1.38, -0.25], fov 34)
           _curPos.set(
-            THREE.MathUtils.lerp(-0.20, 1.95, sm),
-            THREE.MathUtils.lerp(1.55, 1.58, sm),
-            THREE.MathUtils.lerp(5.50, 0.72, sm)
+            THREE.MathUtils.lerp(-0.20, 1.97, sm),
+            THREE.MathUtils.lerp(1.55, 1.54, sm),
+            THREE.MathUtils.lerp(5.50, -0.84, sm)
           );
           _curTarget.set(
             THREE.MathUtils.lerp(0.85, -0.20, sm),
-            THREE.MathUtils.lerp(1.05, 1.30, sm),
+            THREE.MathUtils.lerp(1.05, 1.38, sm),
             THREE.MathUtils.lerp(1.60, -0.25, sm)
           );
           currentPos.current.copy(_curPos);
@@ -1091,7 +1091,7 @@ export function CameraController({
           camera.position.copy(_curPos);
           camera.lookAt(_curTarget);
           if (camera instanceof THREE.PerspectiveCamera) {
-            const nextFov = THREE.MathUtils.lerp(46, 38, sm);
+            const nextFov = THREE.MathUtils.lerp(46, 34, sm);
             if (Math.abs(camera.fov - nextFov) > 1e-4) {
               camera.fov = nextFov;
               camera.updateProjectionMatrix();

@@ -1281,7 +1281,18 @@ export const HostConsole = React.memo(function HostConsole({
                       : curRound === "tangToc" && state.tangToc
                         ? `Câu ${Math.max(0, state.tangToc.qIdx + 1)}/4`
                         : curRound === "veDich" && state.veDich
-                          ? `Câu ${Math.max(0, state.veDich.qIdx + 1)}/3`
+                          ? (() => {
+                              const vdCurSeat = state.veDich.order?.[state.veDich.turnIdx];
+                              const vdPkgLen = vdCurSeat != null ? state.veDich.packages?.[vdCurSeat]?.length : 0;
+                              const fallbackTotal =
+                                state.rulesetId === "O13" || state.rulesetId === "O14"
+                                  ? 4
+                                  : state.rulesetId === "O22" && (state.o22Quarter ?? 1) === 1
+                                  ? 2
+                                  : 3;
+                              const vdTotal = vdPkgLen || fallbackTotal;
+                              return `Câu ${Math.max(0, state.veDich.qIdx + 1)}/${vdTotal}`;
+                            })()
                           : curRound === "cauHoiPhu" && state.cauHoiPhu
                             ? `Câu ${Math.max(0, state.cauHoiPhu.qIdx + 1)}/${state.chpQuestionLimit === "unlimited" ? "∞" : 3}`
                             : "Vòng đấu"}

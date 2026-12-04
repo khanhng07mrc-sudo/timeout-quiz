@@ -11,7 +11,7 @@ import {
   formatNaturalSpokenAnswer,
 } from "./bot-engine";
 
-function makeActiveRoundGame(rulesetId: "O26" | "O14" = "O26", round: "khoiDong" | "vcnv" | "tangToc" | "veDich" = "khoiDong") {
+function makeActiveRoundGame(rulesetId: "O26" | "O14" | "O22" = "O26", round: "khoiDong" | "vcnv" | "tangToc" | "veDich" = "khoiDong") {
   const g = new OlympiaGame("SANDBOX", {
     rulesetId,
     rounds: ["khoiDong", "vcnv", "tangToc", "veDich"],
@@ -377,4 +377,39 @@ test("VCNV unlocks Score Summary (summary:start) on revealAll, all rows+center d
   assert.equal(g2.hostAction({ type: "summary:start" }, t2 + 300).ok, true);
   assert.equal(g2.hostAction({ type: "summary:stop" }, t2 + 400).ok, true);
   assert.equal(g2.hostAction({ type: "summary:start" }, t2 + 500).ok, true);
+});
+
+test("O22 Khởi Động expired clock waits for buzzed answer/MC readout & VCNV summary waits for closing TTS", () => {
+  const { g: gKd, now: kdNow0 } = makeActiveRoundGame("O22", "khoiDong");
+  let now = kdNow0;
+  const botSeats = new Set([0, 1, 2, 3]);
+  assert.equal(gKd.hostAction({ type: "kd:start" }, now).ok, true);
+  now += 3600; // clear startCooldownUntil
+  assert.equal(gKd.hostAction({ type: "kd:next" }, now).ok, true);
+  now += 2100; // clear O22 2s buzzUnlockAt lock
+  assert.equal(gKd.playerBuzz(1, now).ok, true);
+
+  // Simulate turn clock hitting 0 while seat 1 is still answering
+  gKd.state.khoiDong!.globalTimer!.remainingMs = 0;
+  gKd.state.khoiDong!.globalTimer!.startedAt = null;
+  const waitBuzzed = planNextAutoHostAction(gKd.state, botSeats, now + 500);
+  assert.equal(waitBuzzed.step, null, "Must NOT abort buzzed Khởi Động question on expired clock");
+
+  // Once graded into result while globalTimer expired -> wait ~2.1s for MC answer announcement
+  assert.equal(gKd.hostAction({ type: "kd:correct" }, now + 600).ok, true);
+  const waitResult = planNextAutoHostAction(gKd.state, botSeats, now + 700);
+  assert.equal(waitResult.step?.actionType, "kd:next");
+  assert.ok((waitResult.step?.delayMs ?? 0) >= 2000, "Expired-clock Khởi Động result must give MC time to announce");
+
+  // VCNV summary waits >= 6000ms when TTS enabled so congratulation + closing bridge never clip
+  const { g: gV, now: vNow } = makeActiveRoundGame("O26", "vcnv");
+  assert.equal(gV.hostAction({ type: "vcnv:showGrid" }, vNow + 100).ok, true);
+  assert.equal(gV.playerBuzz(0, vNow + 200).ok, true);
+  // Pending bell pauses auto-host row progression
+  const pausedBell = planNextAutoHostAction(gV.state, botSeats, vNow + 300);
+  assert.equal(pausedBell.step, null);
+  assert.equal(gV.hostAction({ type: "vcnv:correctCNV", seat: 0 }, vNow + 400).ok, true);
+  const vSum = planNextAutoHostAction(gV.state, botSeats, vNow + 500);
+  assert.equal(vSum.step?.actionType, "summary:start");
+  assert.ok((vSum.step?.delayMs ?? 0) >= 6000, "VCNV summary:start must allow MC CNV congratulation + closing speech to finish");
 });

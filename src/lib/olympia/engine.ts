@@ -918,7 +918,7 @@ export class OlympiaGame {
       const kd = st.khoiDong;
       if (kd.buzzedSeat != null && kd.buzzHoldUntil && now >= kd.buzzHoldUntil) {
         kd.buzzHoldUntil = undefined;
-        this.setGraphicsOnAir(false, "auto");
+        // Khởi Động keeps 2D broadcast graphics ON when cutting to personal camera (unlike Về Đích)
         changed = true;
       }
       if (kd.buzzUnlockAt && now >= kd.buzzUnlockAt) {
@@ -2824,7 +2824,7 @@ export class OlympiaGame {
         const isTimeUp = Boolean(seg.globalMs && kd.globalTimer && kd.globalTimer.remainingMs <= 0);
         const isLastQ = kd.qIdx >= (seg.questions || 6) - 1;
         if (kd.started && kd.phase !== "intro" && (isTimeUp || isLastQ)) {
-          this.emitTtsStop(now, "kd:turnDone", true);
+          this.emitTtsStop(now, "kd:turnDone", false);
           kd.phase = "segmentDone";
           kd.started = false;
           kd.questionRevealed = false;
@@ -3565,6 +3565,12 @@ export class OlympiaGame {
       }
       case "vcnv:timer": {
         if (row < 0) return fail("Chưa chọn hàng");
+        const wasMidQuestionPaused =
+          v.phase === "question" &&
+          v.timer &&
+          v.timer.startedAt == null &&
+          v.timer.remainingMs > 0 &&
+          v.timer.remainingMs < rs.vcnv.rowTimerMs;
         v.phase = "question";
         if (row >= 0 && row < 4) {
           v.questionRevealedRows = v.questionRevealedRows ?? v.rows.map(() => false);
@@ -3572,7 +3578,11 @@ export class OlympiaGame {
         } else if (row === 4) {
           v.centerQuestionRevealed = true;
         }
-        v.timer = mkTimer(rs.vcnv.rowTimerMs);
+        if (wasMidQuestionPaused) {
+          v.timer.remainingMs = Math.max(3000, v.timer.remainingMs);
+        } else {
+          v.timer = mkTimer(rs.vcnv.rowTimerMs);
+        }
         startTimer(v.timer, now);
         this.cue("2_VuotChuongNgaiVat/15s_tick", "bgm");
         return OK;
@@ -5115,7 +5125,7 @@ export class OlympiaGame {
         }
         if (!kd.buzzOpen) return fail("Chuông chưa mở");
         kd.buzzedSeat = seatId;
-        kd.buzzHoldUntil = now + 2000 + Math.floor(Math.random() * 1001);
+        kd.buzzHoldUntil = now + 500;
         kd.noBuzzWrongUnlockAt = undefined;
         kd.buzzOpen = false;
         this.setGraphicsOnAir(true, "auto");
@@ -5143,6 +5153,9 @@ export class OlympiaGame {
         if (v.eliminatedSeats.includes(seatId)) return fail("Bạn đã bị loại khỏi lượt đoán CNV");
         if (v.bells.some((b) => b.seat === seatId)) return fail("Bạn đã bấm chuông");
         v.bells.push({ seat: seatId, before: !v.answersRevealed, atMs: now, at: now } as any);
+        if (v.timer?.startedAt != null) {
+          pauseTimer(v.timer, now);
+        }
         this.cue("2_VuotChuongNgaiVat/bell_ring");
         break;
       }

@@ -5046,6 +5046,40 @@ test("Post-buzz holds graphicsOnAir ON for 2-3s then switches graphicsOnAir OFF 
   assert.ok(!g.state.cue?.sound?.includes("wrong"), "vd:wrongSteal must not emit wrong SFX");
 });
 
+test("Khởi Động O22 keeps graphics ON after ~0.5s buzz hold & VCNV pauses row timer while CNV bell is pending", () => {
+  const gKd = game("O22", ["khoiDong"], 4);
+  act(gKd, "game:start", {}, 1000);
+  act(gKd, "intro:skip", {}, 1100);
+  act(gKd, "banner:skip", {}, 1200);
+  act(gKd, "kd:start", {}, 1300);
+  act(gKd, "kd:next", {}, 5000);
+  const kdBuzz = gKd.playerBuzz(1, 7100);
+  assert.equal(kdBuzz.ok, true);
+  assert.equal(gKd.state.khoiDong!.buzzHoldUntil, 7600, "Khởi Động buzz hold must be 500ms");
+  gKd.tick(7610);
+  assert.equal(gKd.state.khoiDong!.buzzHoldUntil, undefined);
+  assert.equal(gKd.state.graphicsOnAir, true, "Khởi Động personal camera must keep graphics ON");
+
+  const gV = game("O26", ["vcnv"], 4);
+  act(gV, "game:start", {}, 1000);
+  act(gV, "intro:skip", {}, 1100);
+  act(gV, "banner:skip", {}, 1200);
+  act(gV, "vcnv:showGrid", {}, 1300);
+  act(gV, "vcnv:selectRow", { row: 0 }, 1400);
+  act(gV, "vcnv:openQuestion", {}, 1500);
+  act(gV, "vcnv:timer", {}, 1600);
+  assert.ok(gV.state.vcnv!.timer.startedAt != null);
+
+  // Contestant 2 rings CNV bell mid-row -> pauses 15s row timer cleanly
+  const vBuzz = gV.playerBuzz(2, 3600);
+  assert.equal(vBuzz.ok, true);
+  assert.equal(gV.state.vcnv!.timer.startedAt, null, "CNV bell must pause 15s row timer");
+
+  act(gV, "vcnv:wrongCNV", { seat: 2 }, 3800);
+  act(gV, "vcnv:clearBells", {}, 3900);
+  assert.equal(gV.hostAction({ type: "vcnv:timer" }, 4000).ok, true, "Row timer resumes after CNV bell cleared");
+});
+
 
 
 

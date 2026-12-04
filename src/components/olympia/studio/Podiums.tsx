@@ -7364,11 +7364,19 @@ export function Podiums({
         const hasFinishedEntrance = thisSeatStart > 0 && thisSeatElapsed >= seatTiming.bowEndSec;
 
         // ── PODIUM SCOREBOARD 3-PHASE LIFECYCLE ──
-        // 1. "logo": Mới mở phòng (Lobby / Pre-match / Intro / Thí sinh chưa bước tới bục) -> Logo Đường lên đỉnh Olympia
+        // 1. "logo": Mới mở phòng / Trước thi / Tổng kết cuối trận (hoặc Trao giải) với thí sinh 0đ hoặc 5đ -> Logo Đường lên đỉnh Olympia
         // 2. "name_school": Từng thí sinh chuẩn bị bước vào sau bục của mình xong -> Tên + Trường THPT
         // 3. "name_score": Khi bắt đầu một vòng thi (nhấn tên phần thi Khởi Động / VCNV / Tăng Tốc / Về Đích hoặc có state.currentRound và không còn introStandby) -> Tên + Điểm
+        const isPostMatchOrAwardsPodiumMask = Boolean(
+          (state?.summaryState?.active && state?.summaryState?.isPostMatch) ||
+            state?.awardsState?.active ||
+            state?.stage === "finished"
+        );
+        const isMinimalZeroOrFive = score <= 0 || score === 5;
         let screenMode: PodiumScreenMode = "logo";
-        if (isCompetitionRound) {
+        if (isPostMatchOrAwardsPodiumMask && isMinimalZeroOrFive) {
+          screenMode = "logo";
+        } else if (isCompetitionRound) {
           screenMode = "name_score";
         } else if (hasEntranceCompleted || isGameplayActive) {
           screenMode = "name_school";

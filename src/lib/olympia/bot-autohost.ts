@@ -273,14 +273,22 @@ export function planNextAutoHostAction(
   // Helper: End-of-round transition -> Summary first, then Next Round or Awards!
   const planEndOfRoundTransition = (roundLabel: string): AutoHostEvaluation => {
     if (!completedSummaryRounds.has(summaryRoundKey) && canStartScoreSummary(state)) {
+      const summaryDelayMs =
+        round === "vcnv"
+          ? ttsEnabled
+            ? 6500
+            : 2400
+          : ttsEnabled
+          ? 3200
+          : 2200;
       return {
         step: {
           key: `ah:summary:start:${summaryRoundKey}`,
           actionType: "summary:start",
-          delayMs: 2400,
+          delayMs: summaryDelayMs,
           statusText: `Mở Tổng kết điểm sau vòng ${roundLabel}`,
         },
-        statusLabel: `Chuẩn bị tổng kết điểm sau ${roundLabel}...`,
+        statusLabel: `Đợi MC đọc xong rồi tổng kết điểm sau ${roundLabel}...`,
         waitingForHuman: false,
       };
     }
@@ -406,8 +414,27 @@ export function planNextAutoHostAction(
       };
     }
 
-    // Global 60s timer expired (O13-O22) -> finish turn
+    // Global 60s timer expired (O13-O22) -> finish turn ONLY after any buzzed contestant is graded
     if (kd.phase === "question" && kd.globalTimer && isTimerExpired(kd.globalTimer, now)) {
+      if (kd.buzzedSeat != null) {
+        if (isTimerExpired(kd.timer, now)) {
+          return {
+            step: {
+              key: `ah:kd:buzzTimeout:${kd.segIdx}:${kd.qIdx}:${kd.buzzedSeat}`,
+              actionType: "kd:wrong",
+              delayMs: 500,
+              statusText: "Hết giờ trả lời sau chuông — Tính sai",
+            },
+            statusLabel: "Hết giờ trả lời sau khi bấm chuông...",
+            waitingForHuman: false,
+          };
+        }
+        return {
+          step: null,
+          statusLabel: "Hết giờ lượt — Đợi thí sinh trả lời xong câu đã bấm chuông...",
+          waitingForHuman: !botSeatIds.has(kd.buzzedSeat),
+        };
+      }
       return {
         step: {
           key: `ah:kd:finishGlobal:${kd.segIdx}`,
@@ -510,17 +537,32 @@ export function planNextAutoHostAction(
     }
 
     if (kd.phase === "result") {
-      // O13-O22 timed Khởi Động & O24+ Khởi Động: brisk flow without stalling on MC verdict
-      // (DisplayScreen chains the next question smoothly via queueAfterActive so nothing is clipped!)
+      // O13-O22 timed Khởi Động & O24+ Khởi Động: brisk flow between questions,
+      // but wait for MC answer announcement + inter-turn transition when clock is expired or at last question.
       const isRapidTimed = Boolean(kd.globalTimer);
+      const isTurnEnd =
+        (kd.globalTimer && isTimerExpired(kd.globalTimer, now)) ||
+        kd.qIdx >= (seg.questions || 6) - 1;
+      const delayMs =
+        isTurnEnd && ttsEnabled
+          ? 2100
+          : isRapidTimed
+          ? 450
+          : ttsEnabled
+          ? 1150
+          : 850;
       return {
         step: {
           key: `ah:kd:nextAfterResult:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs: isRapidTimed ? 680 : ttsEnabled ? 1150 : 850,
-          statusText: "Chuyển câu Khởi Động tiếp theo",
+          delayMs,
+          statusText: isTurnEnd ? "Đợi MC công bố xong — Kết thúc lượt" : "Chuyển câu Khởi Động tiếp theo",
         },
-        statusLabel: isRapidTimed ? "Chuyển câu tiếp theo..." : "Mở câu Khởi Động tiếp theo...",
+        statusLabel: isTurnEnd
+          ? "Đợi MC công bố đáp án..."
+          : isRapidTimed
+          ? "Chuyển câu tiếp theo..."
+          : "Mở câu Khởi Động tiếp theo...",
         waitingForHuman: false,
       };
     }
@@ -559,6 +601,15 @@ export function planNextAutoHostAction(
           statusText: "Tắt tín hiệu chuông CNV (đã chấm sai)",
         },
         statusLabel: "Tắt tín hiệu chuông CNV sau khi chấm sai...",
+        waitingForHuman: false,
+      };
+    }
+
+    // Safety guard: never advance rows/questions while ANY CNV bell signal remains active
+    if (v.bells && v.bells.length > 0) {
+      return {
+        step: null,
+        statusLabel: "Tạm dừng VCNV — Đang xử lý tín hiệu chuông CNV...",
         waitingForHuman: false,
       };
     }
@@ -630,14 +681,17 @@ export function planNextAutoHostAction(
             waitingForHuman: false,
           };
         }
+        const waitAfterCenter = v.lastRowGrade?.row === 4 && ttsEnabled;
         return {
           step: {
             key: "ah:vcnv:endRound",
             actionType: "vcnv:end",
-            delayMs: 2600,
+            delayMs: waitAfterCenter ? 9500 : 2600,
             statusText: "Kết thúc vòng VCNV",
           },
-          statusLabel: "Hoàn tất các hàng ngang — Chuẩn bị tổng kết VCNV...",
+          statusLabel: waitAfterCenter
+            ? "Đợi MC công bố câu trung tâm & 15s cuối CNV..."
+            : "Hoàn tất các hàng ngang — Chuẩn bị tổng kết VCNV...",
           waitingForHuman: false,
         };
       }

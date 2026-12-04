@@ -4,6 +4,13 @@ import { cleanVcnvWord, normalizeAnswer } from "./engine";
 
 export type BotTierId = "tap_su" | "tuan" | "thang" | "quy" | "chung_ket_nam";
 
+export type BotPlaystyleId =
+  | "toc_do"
+  | "cau_kho"
+  | "truc_quan"
+  | "but_pha"
+  | "toan_dien";
+
 export type BotSubjectDomain =
   | "toan_tin"
   | "ly_hoa"
@@ -14,10 +21,72 @@ export type BotSubjectDomain =
 
 export type BotMood = "calm" | "hyped" | "nervous" | "clutch";
 
+export interface BotPlaystyleMeta {
+  id: BotPlaystyleId;
+  label: string;
+  shortLabel: string;
+  icon: string;
+  badgeColor: string;
+  description: string;
+}
+
+export const BOT_PLAYSTYLE_LIST: BotPlaystyleId[] = [
+  "toc_do",
+  "cau_kho",
+  "truc_quan",
+  "but_pha",
+  "toan_dien",
+];
+
+export const BOT_PLAYSTYLE_META: Record<BotPlaystyleId, BotPlaystyleMeta> = {
+  toc_do: {
+    id: "toc_do",
+    label: "Săn tốc độ",
+    shortLabel: "Săn tốc độ",
+    icon: "⚡",
+    badgeColor: "text-amber-200 bg-amber-500/20 border-amber-400/40",
+    description: "Phản xạ cực nhanh, mạnh ở câu ngắn và vòng Khởi Động / Tăng Tốc.",
+  },
+  cau_kho: {
+    id: "cau_kho",
+    label: "Bản lĩnh câu khó",
+    shortLabel: "Câu khó",
+    icon: "🧠",
+    badgeColor: "text-cyan-200 bg-cyan-500/20 border-cyan-400/40",
+    description: "Điềm tĩnh xử lý câu dài, định lượng/tính toán và gói Về Đích 30–40đ.",
+  },
+  truc_quan: {
+    id: "truc_quan",
+    label: "Nhạy hình & Dữ kiện",
+    shortLabel: "Nhạy dữ kiện",
+    icon: "👁️",
+    badgeColor: "text-emerald-200 bg-emerald-500/20 border-emerald-400/40",
+    description: "Sắc bén với mảnh ghép VCNV, câu hỏi hình ảnh và video Tăng Tốc.",
+  },
+  but_pha: {
+    id: "but_pha",
+    label: "Bứt phá liều lĩnh",
+    shortLabel: "Bứt phá",
+    icon: "🔥",
+    badgeColor: "text-rose-200 bg-rose-500/20 border-rose-400/40",
+    description: "Hưng phấn khi rượt đuổi, dám đặt Ngôi sao hy vọng và cướp điểm kịch tính.",
+  },
+  toan_dien: {
+    id: "toan_dien",
+    label: "Toàn diện cân bằng",
+    shortLabel: "Toàn diện",
+    icon: "⚖️",
+    badgeColor: "text-violet-200 bg-violet-500/20 border-violet-400/40",
+    description: "Ổn định đồng đều mọi dạng câu hỏi và giữ nhịp điểm chắc chắn.",
+  },
+};
+
 export interface OlympiaBotProfile {
   seatId: number;
   enabled: boolean;
   tier: BotTierId;
+  /** Primary playstyle replacing fixed 6-domain strengths/weaknesses */
+  playstyle: BotPlaystyleId;
   /** 0..100 baseline knowledge accuracy */
   knowledge: number;
   /** 0..100 reaction & typing speed */
@@ -26,10 +95,9 @@ export interface OlympiaBotProfile {
   boldness: number;
   /** 0..100 stage composure (resistance to NSHV/CHP/streak pressure) */
   composure: number;
-  /** 1-2 strong domains ("Tủ", +18% accuracy) */
-  strongDomains: BotSubjectDomain[];
-  /** 0-1 weak domain ("Lệch tủ", -22% accuracy) */
-  weakDomain: BotSubjectDomain | null;
+  /** Optional legacy fields retained solely for migrating persisted localStorage configs */
+  strongDomains?: BotSubjectDomain[];
+  weakDomain?: BotSubjectDomain | null;
 }
 
 export interface BotMentalState {
@@ -168,23 +236,23 @@ export const BOT_MOOD_META: Record<
 
 const DEFAULT_SEAT_ARCHETYPES: Array<{
   tier: BotTierId;
-  strong: BotSubjectDomain[];
-  weak: BotSubjectDomain;
+  playstyle: BotPlaystyleId;
 }> = [
-  { tier: "tuan", strong: ["toan_tin", "ly_hoa"], weak: "van_su" },
-  { tier: "thang", strong: ["van_su", "anh_nghe_thuat"], weak: "toan_tin" },
-  { tier: "quy", strong: ["sinh_dia", "ly_hoa"], weak: "anh_nghe_thuat" },
-  { tier: "chung_ket_nam", strong: ["toan_tin", "hieu_biet_chung"], weak: "van_su" },
-  { tier: "tap_su", strong: ["hieu_biet_chung"], weak: "ly_hoa" },
-  { tier: "tuan", strong: ["sinh_dia"], weak: "toan_tin" },
-  { tier: "thang", strong: ["ly_hoa", "toan_tin"], weak: "sinh_dia" },
-  { tier: "quy", strong: ["van_su", "hieu_biet_chung"], weak: "ly_hoa" },
+  { tier: "tuan", playstyle: "toc_do" },
+  { tier: "thang", playstyle: "cau_kho" },
+  { tier: "quy", playstyle: "truc_quan" },
+  { tier: "chung_ket_nam", playstyle: "but_pha" },
+  { tier: "tap_su", playstyle: "toan_dien" },
+  { tier: "tuan", playstyle: "truc_quan" },
+  { tier: "thang", playstyle: "but_pha" },
+  { tier: "quy", playstyle: "cau_kho" },
 ];
 
 export function createBotProfile(
   seatId: number,
   tier?: BotTierId,
-  enabled = false
+  enabled = false,
+  playstyle?: BotPlaystyleId
 ): OlympiaBotProfile {
   const arch = DEFAULT_SEAT_ARCHETYPES[seatId % DEFAULT_SEAT_ARCHETYPES.length];
   const resolvedTier = tier ?? arch.tier;
@@ -193,12 +261,11 @@ export function createBotProfile(
     seatId,
     enabled,
     tier: resolvedTier,
+    playstyle: playstyle ?? arch.playstyle,
     knowledge: preset.knowledge,
     speed: preset.speed,
     boldness: preset.boldness,
     composure: preset.composure,
-    strongDomains: [...arch.strong],
-    weakDomain: arch.weak,
   };
 }
 
@@ -546,10 +613,69 @@ export function estimateQuestionDifficulty(opts: {
   };
 }
 
+export interface QuestionTraits {
+  isCalculation: boolean;
+  isShortRecall: boolean;
+  isDeepComplex: boolean;
+  isVisual: boolean;
+  round?: OlympiaState["currentRound"];
+  points?: number;
+}
+
+/**
+ * Extracts 100% objective structural traits of a question without guessing fragile school subjects.
+ */
+export function extractQuestionTraits(opts: {
+  questionText?: string | null;
+  correctAnswer?: string | null;
+  round?: OlympiaState["currentRound"];
+  points?: number;
+  hasVisual?: boolean;
+  hasVideo?: boolean;
+}): QuestionTraits {
+  const qRaw = String(opts.questionText ?? "").trim();
+  const aRaw = String(opts.correctAnswer ?? "").trim();
+  const qNorm = stripAccentsLower(qRaw);
+  const qLen = qRaw.length;
+  const aCleanLen = aRaw.replace(/\s+/g, "").length;
+  const aWords = aRaw.split(/\s+/).filter(Boolean).length;
+
+  const hasArithmeticExpr =
+    /\b\d{1,4}(?:[.,]\d+)?\s*(?:[+\-*÷:=]|%)/.test(qRaw) &&
+    !/\b(?:19|20)\d{2}\b/.test(qRaw.replace(/%/g, ""));
+  const hasQuantKeyword =
+    /\b(tinh|bao nhieu|gia tri|ty le|ti le|phan tram|giai phuong trinh|nghiem cua phuong trinh|tich phan|dao ham|xac suat|dien tich|chu vi|the tich|van toc|gia toc|nhiet luong|khoi luong|so mol|nong do|hieu dien the|cong suat|chieu cao|chieu dai|tong so|hieu so|tich so|trung binh cong)\b/.test(
+      qNorm
+    );
+  const hasPersonOrNameQuery =
+    /\b(mang ten|nha toan hoc|nha vat ly|nha hoa hoc|nha khoa hoc|ai la|tac gia)\b/.test(qNorm);
+  const hasUnitOrNumericAns =
+    /^-?\d+(?:[.,]\d+)?\s*(?:%|mol|g|kg|km|m|cm|mm|s|phut|gio|do|w|v|a|j|n|pa|hz)?$/i.test(aRaw) &&
+    !/^(?:1[0-9]{3}|20[0-3][0-9])$/.test(aRaw);
+
+  const isCalculation = Boolean(
+    hasArithmeticExpr || hasUnitOrNumericAns || (hasQuantKeyword && !hasPersonOrNameQuery)
+  );
+  const isShortRecall = qLen > 0 && qLen <= 75 && aCleanLen > 0 && aCleanLen <= 10 && !isCalculation;
+  const isDeepComplex = qLen >= 135 || (opts.points ?? 0) >= 30 || aWords >= 4;
+  const isVisual = Boolean(opts.hasVisual || opts.hasVideo || opts.round === "vcnv");
+
+  return {
+    isCalculation,
+    isShortRecall,
+    isDeepComplex,
+    isVisual,
+    round: opts.round,
+    points: opts.points,
+  };
+}
+
 export interface AccuracyInput {
   profile: OlympiaBotProfile;
   mentalEval: MentalEvaluation;
-  domain: BotSubjectDomain;
+  domain?: BotSubjectDomain;
+  /** Optional objective traits replacing legacy fixed-domain bonuses */
+  traits?: QuestionTraits;
   /** Optional question difficulty modifier (-0.3 .. +0.3) */
   difficultyDelta?: number;
   /** Optional full difficulty estimate (auto-detected from question & round) */
@@ -558,21 +684,37 @@ export interface AccuracyInput {
 
 /**
  * Computes final probability (0.05..0.99) that the Bot knows the correct answer.
- * Applies Strong ("Tủ" +18%), Weak ("Lệch tủ" -22%), stage psychology, and automatic question difficulty.
+ * Applies Bot Playstyle x Objective Question Traits, stage psychology, and automatic question difficulty
+ * (zero brittle fixed-domain bias).
  */
 export function computeCorrectProbability({
   profile,
   mentalEval,
-  domain,
+  traits,
   difficultyDelta = 0,
   difficulty,
 }: AccuracyInput): number {
   let p = clamp(profile.knowledge / 100, 0.05, 0.98);
 
-  if (profile.strongDomains.includes(domain)) {
-    p += 0.18;
-  } else if (profile.weakDomain === domain) {
-    p -= 0.22;
+  const style: BotPlaystyleId = profile.playstyle ?? "toan_dien";
+  const round = traits?.round;
+  const isHard = difficulty?.tier === "hard" || difficulty?.tier === "extreme" || traits?.isDeepComplex;
+  const isEasyOrShort = difficulty?.tier === "trivial" || difficulty?.tier === "easy" || traits?.isShortRecall;
+
+  if (style === "toc_do") {
+    if (isEasyOrShort || round === "khoiDong") p += 0.11;
+    if (isHard) p -= 0.04;
+  } else if (style === "cau_kho") {
+    if (isHard || traits?.isCalculation || (traits?.points ?? 0) >= 30) p += 0.14;
+    else p += 0.03;
+  } else if (style === "truc_quan") {
+    if (traits?.isVisual || round === "vcnv" || round === "tangToc") p += 0.13;
+  } else if (style === "but_pha") {
+    if (mentalEval.mental.mood === "hyped" || mentalEval.mental.mood === "clutch") p += 0.11;
+    else if (mentalEval.mental.mood === "nervous") p -= 0.05;
+    if ((traits?.points ?? 0) >= 30) p += 0.06;
+  } else {
+    p += 0.04;
   }
 
   p += difficulty ? difficulty.accuracyDelta : difficultyDelta;
@@ -629,22 +771,6 @@ const MANAGEMENT_VCNV_DISTRACTORS = [
   "QUẢN LÝ", "QUẢN TRỊ", "TỔ CHỨC", "NHÂN SỰ", "MỤC TIÊU", "ĐỘNG LỰC",
   "CƠ CẤU", "BỘ MÁY", "PHÂN CÔNG", "PHÂN QUYỀN", "ĐIỀU HÀNH", "KIỂM SOÁT",
   "HOẠCH ĐỊNH", "CHIẾN LƯỢC", "LÃNH ĐẠO", "DOANH NGHIỆP", "THỊ TRƯỜNG", "KHÁCH HÀNG",
-];
-
-const VCNV_WITTY_CANDID = [
-  "EM CHỊU Ạ",
-  "BÓ TAY RỒI",
-  "NHƯỜNG BẠN",
-  "QUÊN MẤT Ạ",
-];
-
-const WITTY_CANDID_MISSES_TT = [
-  "EM BÓ TAY Ạ",
-  "NHƯỜNG CÁC BẠN",
-  "CHỊU THUA RỒI",
-  "QUÊN MẤT RỒI Ạ",
-  "ĐOÁN ĐẠI THÔI",
-  "KHÔNG BIẾT Ạ",
 ];
 
 /**
@@ -790,12 +916,35 @@ const LEADERSHIP_STYLE_DISTRACTORS = [
   "Lãnh đạo ủy quyền",
 ];
 
+const MANAGEMENT_PERSON_DISTRACTORS = [
+  "Henri Fayol",
+  "Max Weber",
+  "Abraham Maslow",
+  "Philip Kotler",
+  "Peter Drucker",
+  "Michael Porter",
+  "Elton Mayo",
+  "Douglas McGregor",
+];
+
+const GENERAL_PERSON_DISTRACTORS = [
+  "Albert Einstein",
+  "Isaac Newton",
+  "Marie Curie",
+  "Charles Darwin",
+  "Galileo Galilei",
+  "Aristotle",
+  "Thomas Edison",
+  "Leonardo da Vinci",
+];
+
 const PERSON_DISTRACTORS_BY_DOMAIN: Partial<Record<BotSubjectDomain, string[]>> = {
   toan_tin: ["Pythagore", "Euler", "Gauss", "Descartes", "Alan Turing", "Lê Văn Thiêm"],
   ly_hoa: ["Isaac Newton", "Albert Einstein", "Marie Curie", "Mendeleev", "Galileo", "Faraday"],
   sinh_dia: ["Charles Darwin", "Gregor Mendel", "Louis Pasteur", "Hippocrates"],
-  van_su: ["Nguyễn Du", "Trần Hưng Đạo", "Lý Thái Tổ", "Nguyễn Trãi", "Nam Cao", "Tố Hữu", "Quang Trung", "Lê Lợi"],
+  van_su: ["Nguyễn Du", "Trần Hưng Đạo", "Lý Thái Tổ", "Nguyễn Trãi", "Nam Cao", "Xuân Diệu", "Quang Trung", "Lê Lợi"],
   anh_nghe_thuat: ["Mozart", "Beethoven", "Picasso", "Leonardo da Vinci", "Văn Cao", "Trịnh Công Sơn"],
+  hieu_biet_chung: GENERAL_PERSON_DISTRACTORS,
 };
 
 export function generatePlausibleWrongAnswer(opts: {
@@ -819,13 +968,12 @@ export function generatePlausibleWrongAnswer(opts: {
   const correct = String(opts.correctAnswer ?? "").trim();
   const correctNorm = normalizeAnswer(correct);
   const qNorm = stripAccentsLower(opts.questionText ?? "");
+  const isManagementOrEconQ =
+    /\b(quan ly|quan tri|lanh dao|nha quan tri|nha quan ly|marketing|kinh te|kinh doanh|doanh nghiep|thuyet|thi truong|tai chinh|khach hang|nhan su|ke toan|to chuc|kiem soat|hoach dinh)\b/.test(
+      qNorm
+    );
 
-  // 0. Rare (~10%) witty / candid student answer in Tăng Tốc when Bot truly doesn't know
-  if (opts.mode === "tangToc" && rng() < 0.1) {
-    return WITTY_CANDID_MISSES_TT[Math.floor(rng() * WITTY_CANDID_MISSES_TT.length)];
-  }
-
-  // 0b. Semantic Answer-Shape Matching so Bot never gives absurd off-type answers (e.g. "Truyện Kiều" for a leadership style!)
+  // 0b. Semantic Answer-Shape Matching so Bot never gives absurd off-type answers
   if (opts.mode !== "vcnv" && qNorm) {
     if (/\bphong cach\b/.test(qNorm) && /\b(lanh dao|quan ly|quan tri|nhan vien)\b/.test(qNorm)) {
       const styleCandidates = LEADERSHIP_STYLE_DISTRACTORS.filter(
@@ -851,17 +999,18 @@ export function generatePlausibleWrongAnswer(opts: {
       }
     }
 
-    // Person questions ("ai là...", "tác giả nào...", "nhà văn/thơ/khoa học nào...") -> only pick person names!
+    // Person questions ("ai là...", "tác giả nào...", "nhà quản trị/kinh tế/khoa học nào...") -> context-matched person only!
     if (
-      /\b(ai la|la ai|tac gia nao|nha van nao|nha tho nao|nha khoa hoc nao|nha toan hoc nao|nhac si nao|hoa si nao|danh tuong nao|vi vua nao|nhan vat nao)\b/.test(
+      /\b(ai la|la ai|tac gia nao|nha van nao|nha tho nao|nha khoa hoc nao|nha toan hoc nao|nha quan tri|nha quan ly|nha kinh te|nhac si nao|hoa si nao|danh tuong nao|vi vua nao|nhan vat nao)\b/.test(
         qNorm
       )
     ) {
-      const people = (
-        PERSON_DISTRACTORS_BY_DOMAIN[opts.domain] ??
-        PERSON_DISTRACTORS_BY_DOMAIN.van_su ??
-        []
-      ).filter((p) => normalizeAnswer(p) !== correctNorm);
+      const personList = isManagementOrEconQ
+        ? MANAGEMENT_PERSON_DISTRACTORS
+        : opts.domain === "van_su"
+        ? PERSON_DISTRACTORS_BY_DOMAIN.van_su ?? GENERAL_PERSON_DISTRACTORS
+        : PERSON_DISTRACTORS_BY_DOMAIN[opts.domain] ?? GENERAL_PERSON_DISTRACTORS;
+      const people = personList.filter((p) => normalizeAnswer(p) !== correctNorm);
       if (people.length > 0) {
         if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.05 : 0.2)) {
           return skipPhrase();
@@ -929,28 +1078,32 @@ export function generatePlausibleWrongAnswer(opts: {
     if (nearLen.length > 0) {
       return nearLen[Math.floor(rng() * nearLen.length)].toUpperCase();
     }
-    // No context-matched distractor exists: rarely (~8%) a candid student note, otherwise leave blank ("")!
-    if (rng() < 0.08) {
-      return VCNV_WITTY_CANDID[Math.floor(rng() * VCNV_WITTY_CANDID.length)];
-    }
+    // No context-matched distractor exists: leave blank cleanly instead of unfunny filler
     return "";
   }
 
-  // 4. Strictly same-domain distractor from pool or curated domain list (never wildly off-context!)
-  const domainPool = [
-    ...(opts.pool ?? []).filter((p) => p.domain === opts.domain).map((p) => p.text),
-    ...FALLBACK_DOMAIN_DISTRACTORS[opts.domain],
-  ].filter((w) => normalizeAnswer(w) !== correctNorm);
+  // 4. Context-matched distractor: NEVER dump unrelated generic words ("Bóng đá", "Tố Hữu") onto business/specialized Qs!
+  const matchedPool = (opts.pool ?? [])
+    .filter((p) => p.domain === opts.domain && normalizeAnswer(p.text) !== correctNorm)
+    .map((p) => p.text);
+  const fallbackList =
+    isManagementOrEconQ
+      ? MANAGEMENT_VCNV_DISTRACTORS.map((s) => s.charAt(0) + s.slice(1).toLowerCase())
+      : opts.domain !== "hieu_biet_chung"
+      ? FALLBACK_DOMAIN_DISTRACTORS[opts.domain]
+      : [];
+  const domainPool = [...matchedPool, ...fallbackList].filter(
+    (w) => normalizeAnswer(w) !== correctNorm
+  );
 
   if (domainPool.length > 0) {
     if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.06 : 0.45)) {
       return skipPhrase();
     }
-    const picked = domainPool[Math.floor(rng() * domainPool.length)];
-    return picked;
+    return domainPool[Math.floor(rng() * domainPool.length)];
   }
 
-  return opts.mode === "oral" ? (allowSkip ? skipPhrase() : "Không nhớ rõ") : "Không rõ";
+  return opts.mode === "oral" ? (allowSkip ? skipPhrase() : "Không nhớ rõ") : "";
 }
 
 export interface TypedAnswerPlan {
@@ -989,34 +1142,102 @@ export function planBotTypedAnswer(opts: {
           round: opts.mode === "tangToc" ? "tangToc" : "vcnv",
         })
       : undefined);
+  const traits = extractQuestionTraits({
+    questionText: opts.questionText,
+    correctAnswer: opts.correctAnswer,
+    round: opts.mode === "tangToc" ? "tangToc" : "vcnv",
+    hasVisual: opts.mode === "vcnv",
+  });
   const prob = computeCorrectProbability({
     profile: opts.profile,
     mentalEval: opts.mentalEval,
     domain: opts.domain,
+    traits,
     difficultyDelta: opts.difficultyDelta,
     difficulty: diff,
   });
 
   const knowsAnswer = rng() < prob;
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
+  const knowledgeNorm = clamp(opts.profile.knowledge / 100, 0, 1);
+  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
+  const isSpeedStyle = style === "toc_do" || style === "but_pha";
+  const isStyleAffinity =
+    (style === "toc_do" && traits.isShortRecall) ||
+    (style === "cau_kho" && (traits.isDeepComplex || traits.isCalculation)) ||
+    (style === "truc_quan" && traits.isVisual);
   const maxUsableMs = Math.max(2500, opts.timerMs - 1100);
 
-  // Base delay: scales with Bot speed, psychology, AND question difficulty (easy = faster, hard = slower)
-  const minRatio = opts.mode === "vcnv" ? 0.16 : 0.12;
-  const maxRatio = opts.mode === "vcnv" ? 0.78 : 0.82;
-  const speedRatio = maxRatio - speedNorm * (maxRatio - minRatio);
-  const jitter = (rng() - 0.5) * 0.24;
+  // Contestants start thinking as soon as the question appears (during MC reading before clock starts).
+  // Short answers + easy/smart/playstyle-matched fits can submit in <1s; harder/longer cases spread out naturally.
+  const cleanLen = opts.correctAnswer.trim().replace(/\s+/g, "").length;
+  const typingOffsetMs = Math.min(
+    3400,
+    Math.max(0, cleanLen - 4) * Math.round(92 - speedNorm * 42)
+  );
+  const isShortAnswer = cleanLen > 0 && cleanLen <= 6;
+  const isMediumShortAnswer = cleanLen > 0 && cleanLen <= 10;
+  const isEasyDiff = diff?.tier === "trivial" || diff?.tier === "easy";
+  const isHardDiff = diff?.tier === "hard" || diff?.tier === "extreme";
+  const canSubSecondSnap =
+    isShortAnswer ||
+    (isMediumShortAnswer &&
+      (isEasyDiff || isStyleAffinity || speedNorm >= 0.8 || knowledgeNorm >= 0.82));
+
+  const moodSnapBoost =
+    opts.mentalEval.mental.mood === "hyped" || opts.mentalEval.mental.mood === "clutch"
+      ? 0.1
+      : opts.mentalEval.mental.mood === "nervous"
+      ? -0.08
+      : 0;
+  const snapChance = clamp(
+    0.16 +
+      speedNorm * 0.22 +
+      knowledgeNorm * 0.18 +
+      (isSpeedStyle ? 0.09 : 0) +
+      (isStyleAffinity ? 0.11 : 0) +
+      (isEasyDiff ? 0.16 : 0) +
+      (isShortAnswer ? 0.14 : 0) -
+      (isHardDiff && style !== "cau_kho" ? 0.14 : 0) +
+      moodSnapBoost,
+    0.05,
+    0.68
+  );
+  const earlyChance = clamp(0.28 + speedNorm * 0.14 - (isHardDiff ? 0.08 : 0), 0.15, 0.45);
+  const midChance = clamp(0.32 - (style === "toc_do" ? 0.04 : 0), 0.18, 0.36);
+
+  const tierRoll = rng();
   const diffSpeed = diff?.speedMultiplier ?? 1.0;
-  const rawDelay =
-    opts.timerMs * clamp(speedRatio + jitter, 0.10, 0.9) * opts.mentalEval.delayMultiplier * diffSpeed;
-  const initialDelayMs = Math.round(clamp(rawDelay, 1200, maxUsableMs));
+  let baseDelayMs: number;
+  if (tierRoll < snapChance) {
+    // Zone 1: Instant recognition while question appeared -> fast burst (sub-1s when short/easy/smart!)
+    baseDelayMs = canSubSecondSnap
+      ? 380 + rng() * 520 + (isShortAnswer ? 0 : Math.min(450, typingOffsetMs * 0.35))
+      : 1400 + rng() * 1400 + typingOffsetMs * 0.45;
+  } else if (tierRoll < snapChance + earlyChance) {
+    // Zone 2: Early contender
+    const ratio = (opts.mode === "vcnv" ? 0.12 : 0.09) + rng() * 0.14 - speedNorm * 0.04;
+    baseDelayMs = opts.timerMs * Math.max(0.05, ratio) + typingOffsetMs * 0.65;
+  } else if (tierRoll < snapChance + earlyChance + midChance) {
+    // Zone 3: Mid thinker
+    const ratio = 0.28 + rng() * 0.24 - speedNorm * 0.06;
+    baseDelayMs = opts.timerMs * Math.max(0.18, ratio) + typingOffsetMs * 0.85;
+  } else {
+    // Zone 4: Late / cautious / struggling
+    const ratio = 0.52 + rng() * 0.28 + (isHardDiff ? 0.06 : 0) - speedNorm * 0.05;
+    baseDelayMs = opts.timerMs * clamp(ratio, 0.4, 0.85) + typingOffsetMs;
+  }
+
+  const floorMs = canSubSecondSnap ? 360 : 1400;
+  const rawDelay = baseDelayMs * opts.mentalEval.delayMultiplier * diffSpeed;
+  const initialDelayMs = Math.round(clamp(rawDelay, floorMs, maxUsableMs));
 
   if (!knowsAnswer) {
-    // Realistic human blank probability (rises sharply on hard/extreme questions or weak domain)
+    // Realistic human blank probability (rises sharply on hard/extreme questions or uncertainty)
     const baseBlank =
-      opts.profile.weakDomain === opts.domain
-        ? 0.42
-        : 0.22 + (1 - opts.profile.boldness / 100) * 0.18;
+      isHardDiff && style !== "cau_kho"
+        ? 0.36
+        : 0.20 + (1 - opts.profile.boldness / 100) * 0.18;
     const blankChance = clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.05, 0.78);
     if (rng() < blankChance) {
       return {
@@ -1143,14 +1364,15 @@ export function planRapidKhoiDongTiming(opts: {
 }): RapidKhoiDongTiming {
   const rng = opts.rng ?? Math.random;
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
-  const isStrong = opts.profile.strongDomains.includes(opts.domain);
-  const isWeak = opts.profile.weakDomain === opts.domain;
+  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
+  const isFastStyle = style === "toc_do" || style === "but_pha";
+  const isDeepStyle = style === "cau_kho";
   const isShortQ = (opts.questionLength ?? 60) < 65;
   const lowClock = opts.remainingClockMs != null && opts.remainingClockMs > 0 && opts.remainingClockMs < 15000;
 
-  // Dynamic relative tier weights (shift gently by specialty, mood, and speed — never absolute)
-  let fastWeight = 0.32 + speedNorm * 0.08 + (isStrong ? 0.14 : 0) + (isShortQ ? 0.06 : 0) + (opts.mentalEval.mental.mood === "hyped" ? 0.08 : 0) - (isWeak ? 0.14 : 0);
-  let slowWeight = 0.20 + (isWeak ? 0.15 : 0) + (!opts.isCorrect ? 0.12 : 0) + (opts.mentalEval.mental.mood === "nervous" ? 0.10 : 0) - (isStrong ? 0.08 : 0);
+  // Dynamic relative tier weights (shift gently by playstyle, mood, and speed — never fixed domain)
+  let fastWeight = 0.32 + speedNorm * 0.08 + (isFastStyle ? 0.14 : 0) + (isShortQ ? 0.06 : 0) + (opts.mentalEval.mental.mood === "hyped" ? 0.08 : 0) - (isDeepStyle && isShortQ ? 0.06 : 0);
+  let slowWeight = 0.20 + (!opts.isCorrect ? 0.12 : 0) + (opts.mentalEval.mental.mood === "nervous" ? 0.10 : 0) - (isFastStyle ? 0.06 : 0);
   if (lowClock) {
     fastWeight += 0.12;
     slowWeight -= 0.08;
@@ -1162,10 +1384,10 @@ export function planRapidKhoiDongTiming(opts: {
   const clockFactor = lowClock ? 0.78 + rng() * 0.12 : 1.0;
 
   if (roll < fastWeight && opts.isCorrect) {
-    // Tier 1: Snappy, confident (700-1300ms), may cut in lightly before MC finishes
-    const base = 700 + rng() * 600 - speedNorm * 120;
+    // Tier 1: Snappy, confident (600-980ms), may cut in lightly before MC finishes
+    const base = 600 + rng() * 380 - speedNorm * 80;
     return {
-      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 600, 1450)),
+      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 600, 980)),
       waitForMc: false,
       hesitant: false,
       quickSkip: false,
@@ -1173,24 +1395,24 @@ export function planRapidKhoiDongTiming(opts: {
   }
 
   if (roll > 1 - slowWeight) {
-    // Tier 3: Hesitant / thinking hard (2500-3800ms) or calls "Bỏ qua ạ!"
+    // Tier 3: Hesitant / thinking hard (1100-2350ms) or calls "Bỏ qua ạ!"
     const skipChance = !opts.isCorrect ? (lowClock ? 0.62 : 0.44) : 0;
     const quickSkip = rng() < skipChance;
-    const base = quickSkip ? 1450 + rng() * 900 : 2500 + rng() * 1300;
+    const base = quickSkip ? 1150 + rng() * 550 : 1550 + rng() * 800;
     return {
-      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1100, 3900)),
+      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1100, 2350)),
       waitForMc: true,
       hesitant: !quickSkip,
       quickSkip,
     };
   }
 
-  // Tier 2: Balanced natural thinking (1300-2400ms)
-  const base = 1300 + rng() * 1100 - speedNorm * 180;
+  // Tier 2: Balanced natural thinking (1050-1650ms)
+  const base = 1050 + rng() * 600 - speedNorm * 100;
   return {
-    delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1050, 2600)),
-    waitForMc: rng() < 0.72,
-    hesitant: !opts.isCorrect && rng() < 0.35,
+    delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1050, 1650)),
+    waitForMc: rng() < 0.55,
+    hesitant: !opts.isCorrect && rng() < 0.3,
     quickSkip: !opts.isCorrect && lowClock && rng() < 0.3,
   };
 }
@@ -1198,23 +1420,25 @@ export function planRapidKhoiDongTiming(opts: {
 export interface OpponentThreatSnapshot {
   seatId: number;
   score: number;
-  strongDomains: BotSubjectDomain[];
-  weakDomain: BotSubjectDomain | null;
+  playstyle?: BotPlaystyleId;
+  knowledge?: number;
+  strongDomains?: BotSubjectDomain[];
+  weakDomain?: BotSubjectDomain | null;
   eligibleToAnswer: boolean;
 }
 
 /**
  * Plans a Bot's buzzer reaction for Khởi Động shared, Về Đích steal, or Câu Hỏi Phụ.
- * Uses a natural 3-tier reflex distribution plus tactical Top-1 / Top-2 blocking analysis:
- * - Only considers blocking without knowing the answer when an eligible opponent can reach
- *   Top 1 (priority) or Top 2 (occasional) AND has realistic probability to know the answer.
- * - Never bluff-buzzes when projected answer probability across contestants is too low
- *   or when the contest only affects Top 3 and below.
+ * Uses Playstyle + Objective Question Traits + Top-1/Top-2 close-score tension:
+ * - Creates dramatic Top-1/Top-2 steal battles when leaders are within striking distance,
+ *   EXCEPT on calculation/quantitative questions where blind buzzing causes unfair numeric skew.
+ * - Never bluff-buzzes when projected solve likelihood across contestants is too low.
  */
 export function planBotBuzzDecision(opts: {
   profile: OlympiaBotProfile;
   mentalEval: MentalEvaluation;
   correctAnswer: string;
+  questionText?: string;
   domain: BotSubjectDomain;
   difficultyDelta?: number;
   difficulty?: QuestionDifficultyEstimate;
@@ -1230,10 +1454,17 @@ export function planBotBuzzDecision(opts: {
   rng?: () => number;
 }): BuzzDecision {
   const rng = opts.rng ?? Math.random;
+  const traits = extractQuestionTraits({
+    questionText: opts.questionText,
+    correctAnswer: opts.correctAnswer,
+    round: opts.isSteal ? "veDich" : "khoiDong",
+    points: opts.questionPoints,
+  });
   const prob = computeCorrectProbability({
     profile: opts.profile,
     mentalEval: opts.mentalEval,
     domain: opts.domain,
+    traits,
     difficultyDelta: opts.difficultyDelta,
     difficulty: opts.difficulty,
   });
@@ -1241,7 +1472,7 @@ export function planBotBuzzDecision(opts: {
   const knows = rng() < prob;
   const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
-  const isStrong = opts.profile.strongDomains.includes(opts.domain);
+  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
 
   const qPts = opts.questionPoints ?? (opts.isSteal ? 20 : 10);
   const myScore = opts.seatScore ?? 0;
@@ -1260,53 +1491,60 @@ export function planBotBuzzDecision(opts: {
     let bestThreatKnowProb = 0;
     let maxOpponentKnowProb = 0;
 
-    // Slight domain history clue: if this domain has barely appeared yet, strong specialists are primed
-    const domainAlreadySeenCount = (opts.passedDomains ?? []).filter((d) => d === opts.domain).length;
-    const freshDomainBonus = domainAlreadySeenCount === 0 ? 0.04 : 0;
-
+    const isTightTopRace = top1Score - top2Score <= qPts && myScore >= top2Score - qPts;
     for (const opp of opts.opponents) {
       if (!opp.eligibleToAnswer) continue;
-      const oppStrong = opp.strongDomains.includes(opts.domain);
-      const oppWeak = opp.weakDomain === opts.domain;
-      const estOppKnow = clamp(
-        (oppStrong ? 0.68 : oppWeak ? 0.22 : 0.44) + diffPenalty + freshDomainBonus,
-        0.08,
-        0.92
-      );
+      const oppBase = typeof opp.knowledge === "number" ? opp.knowledge / 100 : 0.62;
+      const oppStyleBonus =
+        (opp.playstyle === "cau_kho" && (traits.isDeepComplex || traits.isCalculation)) ||
+        (opp.playstyle === "toc_do" && traits.isShortRecall) ||
+        (opp.playstyle === "truc_quan" && traits.isVisual)
+          ? 0.12
+          : 0;
+      const estOppKnow = clamp(oppBase + oppStyleBonus + diffPenalty, 0.08, 0.92);
       if (estOppKnow > maxOpponentKnowProb) maxOpponentKnowProb = estOppKnow;
 
       const postScore = opp.score + qPts;
-      // Only block for Top 1 (challenger reaching/overtaking Top 1, or close leader breaking away from Top 2)
-      // or Top 2 (overtaking into Top 2 and passing us); ignore fights strictly for Top 3 and below.
       const isCurrentlySoleLeader = opp.score === top1Score && opp.score > top2Score;
       const hitsTop1 = isCurrentlySoleLeader
-        ? (top1Score - top2Score <= qPts * 1.5) && (myScore >= top2Score - qPts || top1Score - myScore <= qPts * 2)
+        ? top1Score - top2Score <= qPts * 1.5 && (myScore >= top2Score - qPts || top1Score - myScore <= qPts * 2)
         : postScore >= top1Score && (postScore > myScore || myScore >= top1Score - qPts);
-      const hitsTop2 = !hitsTop1 && !isCurrentlySoleLeader && postScore >= top2Score && postScore > myScore && (top2Score > 0 || postScore >= 20);
+      const hitsTop2 =
+        !hitsTop1 &&
+        !isCurrentlySoleLeader &&
+        postScore >= top2Score &&
+        postScore > myScore &&
+        (top2Score > 0 || postScore >= 20);
 
       if (hitsTop1 && estOppKnow >= 0.38) {
         threatensTop1 = true;
         bestThreatKnowProb = Math.max(bestThreatKnowProb, estOppKnow);
-      } else if (hitsTop2 && estOppKnow >= 0.44) {
+      } else if (hitsTop2 && estOppKnow >= (isTightTopRace ? 0.38 : 0.44)) {
         threatensTop2 = true;
         bestThreatKnowProb = Math.max(bestThreatKnowProb, estOppKnow);
       }
     }
 
-    // If neither we nor any eligible opponent can plausibly solve this hard/out-of-domain question -> DO NOT buzz!
-    if (Math.max(prob, maxOpponentKnowProb) < 0.36) {
+    if (maxOpponentKnowProb < 0.38 || opts.difficulty?.tier === "extreme" && maxOpponentKnowProb < 0.42) {
       nobodyExpectedToKnow = true;
     }
 
-    if (!nobodyExpectedToKnow) {
+    // Never blind-buzz on calculation/numeric questions (prevents unfair quantitative skew),
+    // while allowing dramatic Top-1 / Top-2 steals on conceptual/general questions when scores are close!
+    if (!nobodyExpectedToKnow && !traits.isCalculation) {
+      const styleAggro = style === "but_pha" ? 0.08 : style === "toc_do" ? 0.03 : 0;
+      const closeDramaBonus = isTightTopRace ? 0.06 : 0;
       if (threatensTop1) {
-        blockingChance = clamp(0.14 + boldnessNorm * 0.16 + (bestThreatKnowProb - 0.38) * 0.2, 0.14, 0.36);
+        blockingChance = clamp(
+          0.14 + boldnessNorm * 0.16 + styleAggro + closeDramaBonus + (bestThreatKnowProb - 0.38) * 0.2,
+          0.14,
+          0.42
+        );
       } else if (threatensTop2) {
-        blockingChance = clamp(0.05 + boldnessNorm * 0.09, 0.04, 0.16);
+        blockingChance = clamp(0.05 + boldnessNorm * 0.09 + styleAggro * 0.5 + closeDramaBonus, 0.04, 0.20);
       }
     }
-  } else {
-    // Legacy fallback when no opponents snapshot was supplied
+  } else if (!traits.isCalculation) {
     const blockingBonus = opts.isOpponentDominating ? 0.14 + boldnessNorm * 0.16 : 0;
     const baseGamble = opts.isSteal ? 0.04 + boldnessNorm * 0.1 : 0.06 + boldnessNorm * 0.12;
     blockingChance = clamp(baseGamble + blockingBonus, 0.03, 0.4);
@@ -1316,7 +1554,10 @@ export function planBotBuzzDecision(opts: {
 
   // Natural 3-tier buzzer reflex distribution
   const fastTierChance = clamp(
-    (knows ? 0.32 : 0.10) + speedNorm * 0.18 + (isStrong ? 0.12 : 0) + (opts.mentalEval.mental.mood === "hyped" ? 0.10 : 0),
+    (knows ? 0.32 : 0.10) +
+      speedNorm * 0.18 +
+      (style === "toc_do" ? 0.14 : style === "but_pha" ? 0.08 : 0) +
+      (opts.mentalEval.mental.mood === "hyped" ? 0.1 : 0),
     0.08,
     0.65
   );
@@ -1659,7 +1900,8 @@ export function shouldBotUseHopeStar(opts: {
   qIdx: number;
   totalQuestions: number;
   questionPoints: number;
-  domain: BotSubjectDomain;
+  domain?: BotSubjectDomain;
+  traits?: QuestionTraits;
   alreadyUsed: boolean;
   seatScore: number;
   leaderScore: number;
@@ -1678,23 +1920,25 @@ export function shouldBotUseHopeStar(opts: {
     opts.runnerUpScore !== undefined && opts.seatScore >= opts.leaderScore
       ? Math.max(0, opts.seatScore - opts.runnerUpScore)
       : 0;
-  const isStrong = opts.profile.strongDomains.includes(opts.domain);
-  const isWeak = opts.profile.weakDomain === opts.domain;
+  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
   const diffTier = opts.difficulty?.tier;
+  const isStyleIdeal =
+    (style === "cau_kho" && (opts.questionPoints >= 30 || opts.traits?.isCalculation)) ||
+    (style === "but_pha") ||
+    (style === "toc_do" && (diffTier === "trivial" || diffTier === "easy" || opts.traits?.isShortRecall)) ||
+    (style === "truc_quan" && Boolean(opts.traits?.isVisual));
 
-  // Hard restraint: never risk Hope Star on a weak domain before the last question
-  if (isWeak && !isLastQ) return false;
-
-  // Comfortable Leader ("giữ mạng"): protect lead, skip NSHV on risky/high-tier or non-strong questions
+  // Comfortable Leader ("giữ mạng"): protect lead, skip NSHV on risky/high-tier questions
   if (leadOverRunnerUp >= 35) {
-    if (!isStrong || diffTier === "hard" || diffTier === "extreme") return false;
-    return rng() < (isLastQ ? 0.16 : 0.10);
+    if (!isStyleIdeal || diffTier === "hard" || diffTier === "extreme") return false;
+    return rng() < (isLastQ ? 0.16 : 0.08);
   }
 
   let chance = 0.12 + (opts.profile.boldness / 100) * 0.28;
-  if (isStrong) chance += 0.34;
+  if (style === "but_pha") chance += 0.16;
+  else if (isStyleIdeal) chance += 0.20;
   if (diffTier === "trivial" || diffTier === "easy") chance += 0.14;
-  if (diffTier === "extreme") chance -= 0.20;
+  if (diffTier === "extreme") chance -= style === "cau_kho" ? 0.06 : 0.20;
 
   if (opts.questionPoints >= 30) chance += 0.16;
   else if (opts.questionPoints >= 20 && remainingQs <= 2) chance += 0.08;
@@ -1704,16 +1948,9 @@ export function shouldBotUseHopeStar(opts: {
   else if (gapToLeader >= 25) chance += 0.18;
 
   if ((opts.remainingTurnsAfterMe ?? 1) === 0 && gapToLeader > 0) {
-    // Last contestant of the match: doubling points directly decides whether the gap can be closed
     if (opts.questionPoints * 2 >= gapToLeader || isLastQ) {
-      chance += 0.22;
+      chance += 0.24;
     }
-  }
-
-  // Passed domain analysis: if earlier questions used other domains and now a strong domain shows up, seize it
-  const passed = opts.passedDomains ?? [];
-  if (isStrong && passed.length > 0 && !passed.includes(opts.domain)) {
-    chance += 0.12;
   }
 
   if (isLastQ && gapToLeader > 10) chance += 0.24;

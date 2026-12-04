@@ -1944,11 +1944,7 @@ export function ClassicUnifiedLowerThird({
         </div>
 
         {/* ── LOWER CHAMBER: Fixed Broadcast Height, Top-Left Aligned Question or Integrated Shutter Answer Reveal ── */}
-        <div className={`relative z-10 w-full flex-1 min-h-0 px-4 sm:px-6 md:px-7 py-2 sm:py-2.5 flex flex-col items-start justify-start text-left overflow-y-auto ${
-          isFullscreen
-            ? "min-h-[180px] sm:min-h-[220px] md:min-h-[260px] max-h-[400px]"
-            : "min-h-[140px] sm:min-h-[155px] md:min-h-[175px] max-h-[210px]"
-        }`}>
+        <div className="relative z-10 w-full flex-1 min-h-0 px-4 sm:px-6 md:px-7 py-2 sm:py-2.5 flex flex-col items-start justify-start text-left overflow-y-auto">
           {round === "khoiDong" && answerReveal?.show ? (
             <ClassicChamberAnswerView
               answerText={answerReveal.text}
@@ -1975,8 +1971,8 @@ export function ClassicUnifiedLowerThird({
 
         {/* ── BOTTOM FLUSH TIMER BAR (Dedicated unclipped container with guaranteed clearance) ── */}
         {timer && (
-          <div className="w-full shrink-0 h-[18px] px-4 pb-2.5 pt-0.5 relative z-20 flex items-center">
-            <Vtv3BottomEdgeTimerBar key={timerKey} timer={timer} serverNow={serverNow} />
+          <div className="w-full shrink-0 h-[18px] px-4 py-0.5 relative z-20 flex items-center">
+            <Vtv3BottomEdgeTimerBar timer={timer} serverNow={serverNow} />
           </div>
         )}
         </div>
@@ -5759,7 +5755,6 @@ export function EconovaLowerThirdV3({
             {/* Exact Econova Show Silver Trapezoid Timer Housing (screen.html: 22px height, #d1d5db->#6b7280 housing, 8px black track, red left-to-right progress bar + pulsing white handle) */}
             {shouldShowTimerBar && (
               <EconovaSpecializedTimerBar
-                key={timerKey}
                 timer={timer || { totalMs: 15000, remainingMs: 15000, startedAt: null }}
                 serverNow={serverNow}
                 defaultTotalMs={5000}
@@ -5767,10 +5762,10 @@ export function EconovaLowerThirdV3({
                 trackMargin="0 24px"
                 clipPath={timerClipPath}
                 clockFormat="mmss"
-                className="absolute z-20 pointer-events-none"
+                className="absolute z-30 pointer-events-none"
                 style={{
                   left: timerMinX,
-                  bottom: 0,
+                  bottom: 1,
                   width: timerBarW,
                 }}
               />

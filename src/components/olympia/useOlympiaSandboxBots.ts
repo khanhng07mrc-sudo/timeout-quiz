@@ -4,8 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Socket } from "socket.io-client";
 import type { OlympiaState, O22Quarter } from "@/lib/olympia/types";
 import {
-  BOT_DOMAIN_LIST,
   BOT_MOOD_META,
+  BOT_PLAYSTYLE_LIST,
+  BOT_PLAYSTYLE_META,
   BOT_TIER_ORDER,
   applyTierToProfile,
   buildRealisticCnvReasoning,
@@ -18,6 +19,7 @@ import {
   createInitialMentalState,
   estimateQuestionDifficulty,
   evaluateBotMentalState,
+  extractQuestionTraits,
   formatNaturalSpokenAnswer,
   generatePlausibleWrongAnswer,
   planBotBuzzDecision,
@@ -29,7 +31,7 @@ import {
   updateMentalAfterResult,
   type BotMentalState,
   type BotMood,
-  type BotSubjectDomain,
+  type BotPlaystyleId,
   type BotTierId,
   type OlympiaBotProfile,
 } from "@/lib/olympia/bot-engine";
@@ -99,9 +101,10 @@ function loadPersistedConfig(seatCount: number): PersistedBotConfig {
         ...def,
         ...saved,
         seatId: idx,
-        strongDomains: Array.isArray(saved.strongDomains)
-          ? saved.strongDomains.slice(0, 2)
-          : def.strongDomains,
+        playstyle:
+          saved.playstyle && BOT_PLAYSTYLE_META[saved.playstyle as BotPlaystyleId]
+            ? (saved.playstyle as BotPlaystyleId)
+            : def.playstyle,
         composure:
           typeof saved.composure === "number" ? saved.composure : def.composure,
       };
@@ -219,10 +222,24 @@ export function useOlympiaSandboxBots(opts: {
         mcQuietSinceRef.current = Date.now();
       }
     }, 2000);
+    let speakerCh: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        speakerCh = new BroadcastChannel("quizorra_olympia_tts_speaker");
+        speakerCh.onmessage = (e) => {
+          applySpeaker(e.data?.speaker ?? null);
+        };
+      }
+    } catch {
+      // ignore BroadcastChannel errors
+    }
     window.addEventListener("olympia:tts-speaker", onSpeakerEvt);
     window.addEventListener("message", onWinMsg);
     return () => {
       clearInterval(watchdog);
+      try {
+        speakerCh?.close();
+      } catch {}
       window.removeEventListener("olympia:tts-speaker", onSpeakerEvt);
       window.removeEventListener("message", onWinMsg);
     };
@@ -455,18 +472,16 @@ export function useOlympiaSandboxBots(opts: {
             if (!p.enabled && idx === 0) return p;
             const randTier =
               BOT_TIER_ORDER[Math.floor(Math.random() * BOT_TIER_ORDER.length)];
-            const shuffled = [...BOT_DOMAIN_LIST].sort(() => Math.random() - 0.5);
-            const strong: BotSubjectDomain[] = [shuffled[0], shuffled[1]];
-            const weak: BotSubjectDomain = shuffled[shuffled.length - 1];
+            const randStyle =
+              BOT_PLAYSTYLE_LIST[Math.floor(Math.random() * BOT_PLAYSTYLE_LIST.length)];
             return {
               ...applyTierToProfile(p, randTier),
               enabled: idx < count ? (idx === 0 ? p.enabled : true) : false,
-              strongDomains: strong,
-              weakDomain: weak,
+              playstyle: randStyle,
             };
           })
         );
-        addLog("🎲 Đã xáo trộn ngẫu nhiên trình độ, bản lĩnh và lĩnh vực tủ/lệch tủ cho các Bot AI.");
+        addLog("🎲 Đã xáo trộn ngẫu nhiên trình độ, bản lĩnh và phong cách thi đấu cho các Bot AI.");
       }
     },
     [seatCount, addLog]
@@ -594,10 +609,13 @@ export function useOlympiaSandboxBots(opts: {
             step.actionType === "vcnv:timer" ||
             step.actionType === "tt:timer" ||
             step.actionType === "vd:timer";
-          // Major broadcast transitions (Round Intro, Entrance, Awards) MUST NEVER cut off MC's previous speech!
+          // Major broadcast transitions (Round Intro, Entrance, Summary, VCNV Close, Awards) MUST NEVER cut off MC's speech!
           const isMajorTransition =
             step.actionType === "round:force" ||
             step.actionType === "round:next" ||
+            step.actionType === "summary:start" ||
+            step.actionType === "vcnv:end" ||
+            step.actionType === "vcnv:revealAll" ||
             step.actionType === "awards:start" ||
             step.actionType === "entrance:start";
 
@@ -617,7 +635,9 @@ export function useOlympiaSandboxBots(opts: {
             effectiveDelayMs = Math.max(effectiveDelayMs, 2400);
           }
           if (isMajorTransition && ttsEnabled) {
-            effectiveDelayMs = Math.max(effectiveDelayMs, 2200);
+            const minMajorDelay =
+              step.actionType === "summary:start" && s.currentRound === "vcnv" ? 5500 : 2400;
+            effectiveDelayMs = Math.max(effectiveDelayMs, minMajorDelay);
           }
 
           if (isTangTocFinalLeadIn && s.tangToc) {
@@ -668,8 +688,8 @@ export function useOlympiaSandboxBots(opts: {
             },
             effectiveDelayMs,
             allowKdOverlap ? false : ttsEnabled,
-            isMajorTransition ? 28000 : isTangTocFinalLeadIn ? 24000 : 18000,
-            isMajorTransition ? 1350 : isTimerStartStep ? 900 : 650
+            isMajorTransition ? 36000 : isTangTocFinalLeadIn ? 24000 : 18000,
+            isMajorTransition ? 1650 : isTimerStartStep ? 900 : 650
           );
         }
       } else {
@@ -738,8 +758,8 @@ export function useOlympiaSandboxBots(opts: {
             return {
               seatId,
               score: getSeatScore(seatId),
-              strongDomains: prof?.strongDomains ?? [],
-              weakDomain: prof?.weakDomain ?? null,
+              playstyle: prof?.playstyle,
+              knowledge: prof?.knowledge,
               eligibleToAnswer: isEligible(seatId),
             };
           });
@@ -862,7 +882,7 @@ export function useOlympiaSandboxBots(opts: {
                           if (!checkKd || checkKd.phase !== "question" || checkKd.qIdx !== kd.qIdx) return;
                           sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
                         },
-                        isRapidTimed ? 150 : 240,
+                        isRapidTimed ? 60 : 240,
                         4800
                       );
                     }
@@ -870,7 +890,7 @@ export function useOlympiaSandboxBots(opts: {
                   delayMs,
                   shouldWaitMc,
                   7000,
-                  500
+                  isRapidTimed ? 200 : 500
                 );
               }
             }
@@ -897,6 +917,7 @@ export function useOlympiaSandboxBots(opts: {
                     profile: bot,
                     mentalEval,
                     correctAnswer: cur.a,
+                    questionText: cur.q,
                     domain,
                     difficulty: kdSharedBuzzDiff,
                     maxWindowMs: 2800,
@@ -966,12 +987,15 @@ export function useOlympiaSandboxBots(opts: {
                   hesitant: !isCorrect && Math.random() < 0.4,
                 });
                 const baseKdDelayMs = isO22Rapid
-                  ? Math.round(480 + Math.random() * 440)
-                  : Math.round(680 + Math.random() * 520);
+                  ? Math.round(280 + Math.random() * 260)
+                  : Math.round(520 + Math.random() * 420);
                 const kdHoldRemMs = kd.buzzHoldUntil
                   ? Math.max(0, kd.buzzHoldUntil - Date.now())
                   : 0;
-                const answerDelayMs = Math.max(baseKdDelayMs, kdHoldRemMs > 0 ? kdHoldRemMs + 850 : 0);
+                const answerDelayMs = Math.max(
+                  baseKdDelayMs,
+                  kdHoldRemMs > 0 ? kdHoldRemMs + (isO22Rapid ? 160 : 260) : 0
+                );
 
                 scheduleTtsAware(
                   () => {
@@ -1016,7 +1040,7 @@ export function useOlympiaSandboxBots(opts: {
                           if (!checkKd || checkKd.buzzedSeat !== bot.seatId || checkKd.qIdx !== kd.qIdx) return;
                           sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
                         },
-                        isO22Rapid ? 160 : 240,
+                        isO22Rapid ? 60 : 200,
                         4800
                       );
                     }
@@ -1024,7 +1048,7 @@ export function useOlympiaSandboxBots(opts: {
                   answerDelayMs,
                   isO22Rapid ? false : ttsEnabled,
                   5500,
-                  450
+                  isO22Rapid ? 180 : 320
                 );
               }
             }
@@ -1035,10 +1059,16 @@ export function useOlympiaSandboxBots(opts: {
       // ── 3B. VƯỢT CHƯỚNG NGẠI VẬT ──────────────────────────────────────────
       if (round === "vcnv" && s.vcnv) {
         const v = s.vcnv;
+        const hasVcnvBells = Boolean(v.bells && v.bells.length > 0);
+        const hasPendingCnvBell = Boolean(
+          v.bells?.some((b) => !(b as any).judgedWrong) || s.pendingCnvWin
+        );
 
-        // Bot auto-selects horizontal row when it's Bot's turn & (Auto-Strategy or Auto-Host)
+        // Bot auto-selects horizontal row when it's Bot's turn & no CNV bell is pending
         if (
           (autoJudge || autoHost) &&
+          !hasVcnvBells &&
+          !s.pendingCnvWin &&
           v.gridRevealed &&
           (v.phase === "selecting" || v.phase === "grid") &&
           v.currentRow < 0
@@ -1056,7 +1086,15 @@ export function useOlympiaSandboxBots(opts: {
               () => {
                 const stPick = liveStateRef.current;
                 const latestV = stPick?.vcnv;
-                if (!stPick || !latestV || latestV.currentRow >= 0) return;
+                if (
+                  !stPick ||
+                  !latestV ||
+                  latestV.currentRow >= 0 ||
+                  (latestV.bells && latestV.bells.length > 0) ||
+                  stPick.pendingCnvWin
+                ) {
+                  return;
+                }
                 const pickLine = `Dạ, em xin chọn hàng ngang số ${chosen + 1} ạ!`;
                 addLog(`🎤🤖 ${getSeatName(bot.seatId)}: "${pickLine}"`);
                 const spId = speakContestantAnswer(
@@ -1072,8 +1110,17 @@ export function useOlympiaSandboxBots(opts: {
                 waitForContestantSpeechDone(
                   spId,
                   () => {
-                    const checkV = liveStateRef.current?.vcnv;
-                    if (!checkV || checkV.currentRow >= 0) return;
+                    const checkSt = liveStateRef.current;
+                    const checkV = checkSt?.vcnv;
+                    if (
+                      !checkSt ||
+                      !checkV ||
+                      checkV.currentRow >= 0 ||
+                      (checkV.bells && checkV.bells.length > 0) ||
+                      checkSt.pendingCnvWin
+                    ) {
+                      return;
+                    }
                     sendOlympiaAction("vcnv:selectRow", { row: chosen });
                   },
                   220,
@@ -1086,8 +1133,8 @@ export function useOlympiaSandboxBots(opts: {
           }
         }
 
-        // Row typing answers during 15s countdown
-        if (v.phase === "question" && v.currentRow >= 0 && v.timer?.startedAt) {
+        // Row typing answers during 15s countdown (pause if a contestant has a pending CNV bell!)
+        if (!hasPendingCnvBell && v.phase === "question" && v.currentRow >= 0 && v.timer?.startedAt) {
           const isCenter = v.currentRow === 4;
           const rowAnswer = isCenter
             ? v.centerQuestion?.a ?? v.keyword
@@ -1117,15 +1164,35 @@ export function useOlympiaSandboxBots(opts: {
               if (!plan.shouldSubmit) continue;
 
               schedule(() => {
-                const latestV = liveStateRef.current?.vcnv;
-                if (!latestV || latestV.phase !== "question" || latestV.currentRow !== v.currentRow) return;
+                const latestSt = liveStateRef.current;
+                const latestV = latestSt?.vcnv;
+                if (
+                  !latestSt ||
+                  !latestV ||
+                  latestV.phase !== "question" ||
+                  latestV.currentRow !== v.currentRow ||
+                  latestSt.pendingCnvWin ||
+                  latestV.bells?.some((b) => !(b as any).judgedWrong)
+                ) {
+                  return;
+                }
                 emitBot({ kind: "answer", seatId: bot.seatId, text: plan.initialText });
               }, plan.initialDelayMs);
 
               if (plan.revisedText && plan.revisedDelayMs) {
                 schedule(() => {
-                  const latestV = liveStateRef.current?.vcnv;
-                  if (!latestV || latestV.phase !== "question" || latestV.currentRow !== v.currentRow) return;
+                  const latestSt = liveStateRef.current;
+                  const latestV = latestSt?.vcnv;
+                  if (
+                    !latestSt ||
+                    !latestV ||
+                    latestV.phase !== "question" ||
+                    latestV.currentRow !== v.currentRow ||
+                    latestSt.pendingCnvWin ||
+                    latestV.bells?.some((b) => !(b as any).judgedWrong)
+                  ) {
+                    return;
+                  }
                   emitBot({ kind: "answer", seatId: bot.seatId, text: plan.revisedText });
                   addLog(`✏️🤖 ${getSeatName(bot.seatId)} sửa lại đáp án hàng ngang VCNV.`);
                 }, plan.revisedDelayMs);
@@ -1134,11 +1201,13 @@ export function useOlympiaSandboxBots(opts: {
           }
         }
 
-        // Strategic CNV Bell (driven by real visual patch clarity + opened horizontal row clues!)
+        // Strategic CNV Bell (pause if any CNV bell is currently pending/uncleared)
         const openedRowsCount = v.rows.filter((r) => r.opened).length;
         const openedRowTexts = v.rows.filter((r) => r.opened).map((r) => r.answer || "");
         const piecesRevealedCount = v.piecesRevealed.filter(Boolean).length;
         if (
+          !hasVcnvBells &&
+          !s.pendingCnvWin &&
           v.gridRevealed &&
           s.graphicsOnAir !== false &&
           v.solvedBy == null &&
@@ -1154,7 +1223,16 @@ export function useOlympiaSandboxBots(opts: {
             void sampleImagePatchClarity(imgUrl, piecesSnapshot).then((patchClarity) => {
               const stAfterSample = liveStateRef.current;
               const vNow = stAfterSample?.vcnv;
-              if (!stAfterSample || !vNow || vNow.phase === "done" || vNow.solvedBy != null) return;
+              if (
+                !stAfterSample ||
+                !vNow ||
+                vNow.phase === "done" ||
+                vNow.solvedBy != null ||
+                (vNow.bells && vNow.bells.length > 0) ||
+                stAfterSample.pendingCnvWin
+              ) {
+                return;
+              }
               for (const bot of activeProfiles) {
                 if (vNow.eliminatedSeats?.includes(bot.seatId)) continue;
                 if (vNow.bells?.some((b) => b.seat === bot.seatId)) continue;
@@ -1180,7 +1258,9 @@ export function useOlympiaSandboxBots(opts: {
                   latestV.phase === "done" ||
                   latestV.solvedBy != null ||
                   !latestV.gridRevealed ||
-                  latestSt.graphicsOnAir === false
+                  latestSt.graphicsOnAir === false ||
+                  latestSt.pendingCnvWin ||
+                  (latestV.bells && latestV.bells.length > 0)
                 ) {
                   return;
                 }
@@ -1398,10 +1478,10 @@ export function useOlympiaSandboxBots(opts: {
               // For progressive image/video clues, Bots wait until sufficient visual frames have revealed
               const knowledgeNorm = bot.knowledge / 100;
               const minVisualRevealMs = hasProgressiveVisual
-                ? Math.round(totalMs * (0.42 - knowledgeNorm * 0.2))
+                ? Math.round(totalMs * (0.36 - knowledgeNorm * 0.22))
                 : 0;
               const initialSubmitMs = Math.min(
-                Math.max(1200, totalMs - 1100),
+                Math.max(400, totalMs - 1100),
                 Math.max(plan.initialDelayMs, minVisualRevealMs)
               );
 
@@ -1513,6 +1593,13 @@ export function useOlympiaSandboxBots(opts: {
               round: "veDich",
               points: nextQ.points,
             });
+            const starTraits = extractQuestionTraits({
+              questionText: nextQ.q.q,
+              correctAnswer: nextQ.q.a,
+              round: "veDich",
+              points: nextQ.points,
+              hasVisual: Boolean(nextQ.q.media),
+            });
             const wantStar = shouldBotUseHopeStar({
               profile: ownerBot,
               mentalEval,
@@ -1520,6 +1607,7 @@ export function useOlympiaSandboxBots(opts: {
               totalQuestions: totalQs,
               questionPoints: nextQ.points,
               domain,
+              traits: starTraits,
               alreadyUsed: Boolean(vd.hopeStarUsed?.includes(ownerSeat)),
               seatScore: getSeatScore(ownerSeat),
               leaderScore,
@@ -1826,6 +1914,7 @@ export function useOlympiaSandboxBots(opts: {
                   profile: bot,
                   mentalEval,
                   correctAnswer: vdAnswer,
+                  questionText: vd.current.q.q,
                   domain,
                   difficultyDelta: diffDelta,
                   difficulty: vdStealDiff,
@@ -1993,6 +2082,7 @@ export function useOlympiaSandboxBots(opts: {
                   profile: bot,
                   mentalEval,
                   correctAnswer: chpCur.a,
+                  questionText: chpCur.q,
                   domain,
                   difficulty: chpDiff,
                   maxWindowMs: 5000,

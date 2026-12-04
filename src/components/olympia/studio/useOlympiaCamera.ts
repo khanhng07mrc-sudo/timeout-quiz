@@ -198,7 +198,7 @@ export function evaluateVeDichCameraState(
       return {
         camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),
         transitionMode: "CUT",
-        isOverlayHidden: false,
+        isOverlayHidden: true,
         pushInProgress: 0.16,
       };
     }
@@ -227,7 +227,7 @@ export function evaluateVeDichCameraState(
         camAngle: 17,
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0.04,
+        pushInProgress: 0,
       };
     }
     return {
@@ -252,7 +252,7 @@ export function evaluateVeDichCameraState(
       camAngle: 17,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: 0.04,
+      pushInProgress: 0,
     };
   }
 
@@ -410,16 +410,14 @@ export function useOlympiaCameraState(
     }
   }, [state?.khoiDong?.phase, state?.veDich?.phase]);
 
-  useEffect(() => {
-    const vd = state?.veDich;
-    const turnIdx = vd?.turnIdx ?? 0;
-    const p = vd?.phase ?? "idle";
-    const mode = vd?.onStage ? "onStage" : p === "seatDone" ? "seatDone" : "idle";
-    if (turnIdx !== lastVdRef.current.turnIdx || mode !== lastVdRef.current.mode) {
-      lastVdRef.current = { turnIdx, mode };
-      vdOnStageEnteredAtRef.current = getNow();
-    }
-  }, [state?.veDich?.turnIdx, state?.veDich?.phase, state?.veDich?.onStage]);
+  const vdState = state?.veDich;
+  const vdTurnIdxCur = vdState?.turnIdx ?? 0;
+  const vdPhaseCur = vdState?.phase ?? "idle";
+  const vdModeCur = vdState?.onStage ? "onStage" : vdPhaseCur === "seatDone" ? "seatDone" : "idle";
+  if (vdTurnIdxCur !== lastVdRef.current.turnIdx || vdModeCur !== lastVdRef.current.mode) {
+    lastVdRef.current = { turnIdx: vdTurnIdxCur, mode: vdModeCur };
+    vdOnStageEnteredAtRef.current = getNow();
+  }
 
   const awardsMcEnteredAtRef = useRef<number>(0);
   const isAwardsMcZoomOut = Boolean(state?.awardsState?.active && state.awardsState.cameraMode === "mc");
@@ -866,7 +864,7 @@ export function useOlympiaCameraState(
             }
             const holdActive = kd.buzzHoldUntil
               ? now < kd.buzzHoldUntil
-              : (now - kdBuzzedAtRef.current) / 1000 < 2.2;
+              : (now - kdBuzzedAtRef.current) / 1000 < 0.5;
             if (holdActive) {
               return {
                 camAngle: 10,

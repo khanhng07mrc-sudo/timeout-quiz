@@ -3659,10 +3659,21 @@ test("zero-score TTS summaries avoid '0 điểm' and encourage effort", async ()
   assert.ok(mixedText.includes("chưa ghi được điểm"));
 
   for (const totalSeats of [4, 6]) {
-    const pmSeg = buildPostMatchContestantSummarySegment(mixedSeats, 0, { totalSeats });
-    assert.ok(pmSeg, `Expected post-match segment for totalSeats=${totalSeats}`);
-    assert.ok(!/\b0 điểm/.test(pmSeg.text), `Post-match (totalSeats=${totalSeats}) must not say '0 điểm': ${pmSeg.text}`);
-    assert.ok(pmSeg.text.includes("chưa ghi được điểm"));
+    const pmSegZero = buildPostMatchContestantSummarySegment(mixedSeats, 0, { totalSeats });
+    assert.ok(pmSegZero, `Expected post-match segment for totalSeats=${totalSeats}`);
+    assert.ok(!/\b0 điểm/.test(pmSegZero.text), `Post-match (totalSeats=${totalSeats}) must not say '0 điểm': ${pmSegZero.text}`);
+    assert.ok(pmSegZero.text.includes("cảm ơn") && pmSegZero.text.includes("đã tham gia chương trình"), `Must thank participant cleanly: ${pmSegZero.text}`);
+
+    const fivePointSeats = [
+      { id: 0, name: "An", score: 5 },
+      { id: 1, name: "Bình", score: 40 },
+      { id: 2, name: "Chi", score: 70 },
+      { id: 3, name: "Dũng", score: 90 },
+    ];
+    const pmSegFive = buildPostMatchContestantSummarySegment(fivePointSeats, 0, { totalSeats });
+    assert.ok(pmSegFive, `Expected post-match segment for 5-pt contestant, totalSeats=${totalSeats}`);
+    assert.ok(!/\b5\s*điểm/.test(pmSegFive.text), `Post-match must omit 5 points: ${pmSegFive.text}`);
+    assert.ok(pmSegFive.text.includes("cảm ơn") && pmSegFive.text.includes("đã tham gia chương trình"), `Must thank 5-pt participant: ${pmSegFive.text}`);
   }
 
   for (const kind of ["pre_stage", "on_stage", "seat_done"] as const) {
@@ -3815,4 +3826,58 @@ test("computeTargetLightingMode follows broadcast transitions for KD final turn,
     computeTargetLightingMode({ stage: "playing", currentRound: "cauHoiPhu", cauHoiPhu: { phase: "question" } } as any),
     "BLUE"
   );
+});
+
+test("O13-21 Khởi Động uses crisp verdicts & concise buzzer callout mode", async () => {
+  const spoken: Array<{ text: string; pitch: number; rate: number; lang: string }> = [];
+  await withMockBrowserEnv({ spoken, autoFireEnd: false }, async () => {
+    resetOlympiaTtsSession();
+    setTtsEnabled(true);
+    speakOlympiaResult(true, "1945", { round: "khoiDong", season: "O13-21", segIdx: 0 });
+    speakOlympiaResult(false, "Nguyễn Du", { round: "khoiDong", season: "O13-21", segIdx: 0 });
+    assert.equal(spoken[0].text, "Đúng!");
+    assert.equal(spoken[1].text, "Nguyễn Du");
+
+    handleBuzzerInterrupt("Thí sinh Quỳnh Phương", {
+      readingHost: "ngoc_huy",
+      coHost: "khanh_vy",
+      season: "O22",
+      round: "khoiDong",
+      calloutStyle: "concise",
+      reflexPauseMs: 30,
+      reflexStopMaxMs: 30,
+    });
+    await new Promise((r) => setTimeout(r, 90));
+    assert.ok(spoken.length >= 3, "Concise Khởi Động buzzer callout must speak");
+    assert.ok(spoken[2].text.length <= 24 && spoken[2].text.includes("Quỳnh Phương"), `Expected concise callout, got: ${spoken[2].text}`);
+  });
+});
+
+test("Về Đích noSteal & stealWrong verdicts read full detailed answer and explanation", async () => {
+  const { buildVeDichDetailedVerdict } = await import("./tts");
+  const longAns = "Chiến lược đại dương xanh tập trung tạo không gian thị trường mới không cạnh tranh";
+  const expText = "Theo lý thuyết quản trị của Chan Kim và Renée Mauborgne năm 2004";
+
+  const noStealRes = buildVeDichDetailedVerdict({
+    verdict: "noSteal",
+    ownerName: "Phương Linh",
+    points: 30,
+    answer: longAns,
+    explanation: expText,
+    qIdx: 1,
+  });
+  assert.ok(noStealRes.text.includes(longAns), `Expected full answer in noSteal verdict: ${noStealRes.text}`);
+  assert.ok(noStealRes.text.includes("Chan Kim"), `Expected explanation in noSteal verdict: ${noStealRes.text}`);
+
+  const stealWrongRes = buildVeDichDetailedVerdict({
+    verdict: "stealWrong",
+    ownerName: "Phương Linh",
+    stealerName: "An Khánh",
+    points: 30,
+    answer: longAns,
+    explanation: expText,
+    qIdx: 0,
+  });
+  assert.ok(stealWrongRes.text.includes(longAns), `Expected full answer in stealWrong verdict: ${stealWrongRes.text}`);
+  assert.ok(stealWrongRes.text.includes("Chan Kim"), `Expected explanation in stealWrong verdict: ${stealWrongRes.text}`);
 });

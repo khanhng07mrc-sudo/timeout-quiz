@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import {
-  BOT_DOMAIN_LIST,
-  BOT_DOMAIN_META,
   BOT_MOOD_META,
+  BOT_PLAYSTYLE_LIST,
+  BOT_PLAYSTYLE_META,
   BOT_TIER_ORDER,
   BOT_TIER_PRESETS,
   type BotMentalState,
-  type BotSubjectDomain,
+  type BotPlaystyleId,
   type BotTierId,
   type OlympiaBotProfile,
 } from "@/lib/olympia/bot-engine";
@@ -51,22 +51,8 @@ export default function OlympiaBotConfigModal({
 
   if (!open) return null;
 
-  const toggleStrongDomain = (profile: OlympiaBotProfile, domain: BotSubjectDomain) => {
-    const exists = profile.strongDomains.includes(domain);
-    let nextStrong: BotSubjectDomain[];
-    if (exists) {
-      nextStrong = profile.strongDomains.filter((d) => d !== domain);
-    } else {
-      nextStrong = [...profile.strongDomains, domain].slice(-2);
-    }
-    const nextWeak = profile.weakDomain === domain ? null : profile.weakDomain;
-    updateProfile(profile.seatId, { strongDomains: nextStrong, weakDomain: nextWeak });
-  };
-
-  const toggleWeakDomain = (profile: OlympiaBotProfile, domain: BotSubjectDomain) => {
-    const nextWeak = profile.weakDomain === domain ? null : domain;
-    const nextStrong = profile.strongDomains.filter((d) => d !== domain);
-    updateProfile(profile.seatId, { strongDomains: nextStrong, weakDomain: nextWeak });
+  const setPlaystyle = (profile: OlympiaBotProfile, playstyle: BotPlaystyleId) => {
+    updateProfile(profile.seatId, { playstyle });
   };
 
   return (
@@ -87,7 +73,7 @@ export default function OlympiaBotConfigModal({
                 CẤU HÌNH BOT AI TỰ CHƠI — SANDBOX OLYMPIA
               </h2>
               <p className="text-[11px] text-slate-400">
-                Tuỳ chỉnh thông minh, tốc độ, bản lĩnh sân khấu &amp; lĩnh vực tủ/lệch tủ cho từng thí sinh
+                Tuỳ chỉnh thông minh, tốc độ, bản lĩnh sân khấu &amp; phong cách thi đấu cho từng thí sinh
               </p>
             </div>
           </div>
@@ -200,7 +186,7 @@ export default function OlympiaBotConfigModal({
                   onClick={() => applyRoomPreset("random_mix")}
                   className="px-2.5 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-100 text-xs font-bold cursor-pointer transition"
                 >
-                  🎲 Ngẫu nhiên trình độ &amp; tủ môn
+                  🎲 Ngẫu nhiên trình độ &amp; phong cách
                 </button>
                 <button
                   type="button"
@@ -270,7 +256,7 @@ export default function OlympiaBotConfigModal({
                         onClick={() => setExpandedSeat(isExpanded ? null : profile.seatId)}
                         className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/15 border border-white/15 text-slate-200 text-xs font-bold cursor-pointer transition"
                       >
-                        {isExpanded ? "▲ Thu gọn tinh chỉnh" : "⚙️ Tinh chỉnh sâu & Tủ môn"}
+                        {isExpanded ? "▲ Thu gọn tinh chỉnh" : "⚙️ Tinh chỉnh sâu & Phong cách"}
                       </button>
                     )}
                   </div>
@@ -305,16 +291,17 @@ export default function OlympiaBotConfigModal({
                         <span>⚡ {profile.speed}%</span>
                         <span>🎯 {profile.boldness}%</span>
                         <span>🛡️ {profile.composure}%</span>
-                        {profile.strongDomains.length > 0 && (
-                          <span className="text-emerald-300">
-                            Tủ: {profile.strongDomains.map((d) => BOT_DOMAIN_META[d].shortLabel).join(", ")}
-                          </span>
-                        )}
-                        {profile.weakDomain && (
-                          <span className="text-rose-300">
-                            Lệch: {BOT_DOMAIN_META[profile.weakDomain].shortLabel}
-                          </span>
-                        )}
+                        {(() => {
+                          const ps = BOT_PLAYSTYLE_META[profile.playstyle ?? "toan_dien"];
+                          return (
+                            <span
+                              className={`px-2 py-0.5 rounded-full border text-[10.5px] font-bold ${ps.badgeColor}`}
+                              title={ps.description}
+                            >
+                              {ps.icon} {ps.shortLabel}
+                            </span>
+                          );
+                        })()}
                       </div>
                     </div>
                   )}
@@ -393,58 +380,31 @@ export default function OlympiaBotConfigModal({
                         </label>
                       </div>
 
-                      {/* Strong & Weak Domains */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-                        <div className="space-y-1.5">
-                          <div className="text-xs font-bold text-emerald-300">
-                            ✨ Lĩnh vực Sở trường (&quot;Tủ&quot; +18%, chọn tối đa 2)
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {BOT_DOMAIN_LIST.map((d) => {
-                              const meta = BOT_DOMAIN_META[d];
-                              const selected = profile.strongDomains.includes(d);
-                              return (
-                                <button
-                                  key={d}
-                                  type="button"
-                                  onClick={() => toggleStrongDomain(profile, d)}
-                                  className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
-                                    selected
-                                      ? "bg-emerald-500/25 border-emerald-400 text-emerald-100"
-                                      : "bg-black/30 border-white/10 text-slate-400 hover:text-white"
-                                  }`}
-                                >
-                                  {meta.icon} {meta.shortLabel}
-                                </button>
-                              );
-                            })}
-                          </div>
+                      {/* Playstyle Selector (replaces fixed subject Tủ/Lệch) */}
+                      <div className="space-y-1.5 pt-1">
+                        <div className="text-xs font-bold text-cyan-200">
+                          🎭 Phong cách thi đấu (kết hợp đặc trưng câu hỏi &amp; diễn biến trận)
                         </div>
-
-                        <div className="space-y-1.5">
-                          <div className="text-xs font-bold text-rose-300">
-                            ⚠️ Lĩnh vực Sở đoản (&quot;Lệch tủ&quot; -22%, chọn 1)
-                          </div>
-                          <div className="flex flex-wrap gap-1.5">
-                            {BOT_DOMAIN_LIST.map((d) => {
-                              const meta = BOT_DOMAIN_META[d];
-                              const selected = profile.weakDomain === d;
-                              return (
-                                <button
-                                  key={d}
-                                  type="button"
-                                  onClick={() => toggleWeakDomain(profile, d)}
-                                  className={`px-2 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
-                                    selected
-                                      ? "bg-rose-500/25 border-rose-400 text-rose-100"
-                                      : "bg-black/30 border-white/10 text-slate-400 hover:text-white"
-                                  }`}
-                                >
-                                  {meta.icon} {meta.shortLabel}
-                                </button>
-                              );
-                            })}
-                          </div>
+                        <div className="flex flex-wrap gap-1.5">
+                          {BOT_PLAYSTYLE_LIST.map((psId) => {
+                            const meta = BOT_PLAYSTYLE_META[psId];
+                            const selected = (profile.playstyle ?? "toan_dien") === psId;
+                            return (
+                              <button
+                                key={psId}
+                                type="button"
+                                onClick={() => setPlaystyle(profile, psId)}
+                                title={meta.description}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer transition ${
+                                  selected
+                                    ? `${meta.badgeColor} ring-1 ring-white/40`
+                                    : "bg-black/30 border-white/10 text-slate-400 hover:text-white"
+                                }`}
+                              >
+                                {meta.icon} {meta.label}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     </div>

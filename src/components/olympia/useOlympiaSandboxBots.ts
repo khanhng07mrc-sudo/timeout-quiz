@@ -7,7 +7,6 @@ import {
   BOT_DOMAIN_LIST,
   BOT_MOOD_META,
   BOT_TIER_ORDER,
-  BOT_TIER_PRESETS,
   applyTierToProfile,
   chooseBotVeDichPackage,
   classifyQuestionDomain,
@@ -28,8 +27,9 @@ import {
   type BotTierId,
   type OlympiaBotProfile,
 } from "@/lib/olympia/bot-engine";
+import { planNextAutoHostAction } from "@/lib/olympia/bot-autohost";
 
-const STORAGE_KEY = "quizorra_olympia_sandbox_bots_v1";
+const STORAGE_KEY = "quizorra_olympia_sandbox_bots_v2";
 
 export interface BotSpeechAnnouncement {
   id: string;
@@ -51,6 +51,7 @@ export type BotRoomPreset = "vs_3_bots" | "4_bots_host" | "random_mix" | "all_of
 interface PersistedBotConfig {
   masterEnabled: boolean;
   autoJudgeAndStrategy: boolean;
+  autoHostEnabled: boolean;
   profiles: OlympiaBotProfile[];
 }
 
@@ -65,15 +66,19 @@ function loadPersistedConfig(seatCount: number): PersistedBotConfig {
     return {
       masterEnabled: false,
       autoJudgeAndStrategy: true,
+      autoHostEnabled: true,
       profiles: defaultProfiles(seatCount),
     };
   }
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem("quizorra_olympia_sandbox_bots_v1");
     if (!raw) {
       return {
         masterEnabled: false,
         autoJudgeAndStrategy: true,
+        autoHostEnabled: true,
         profiles: defaultProfiles(seatCount),
       };
     }
@@ -99,12 +104,15 @@ function loadPersistedConfig(seatCount: number): PersistedBotConfig {
         parsed.autoJudgeAndStrategy !== undefined
           ? Boolean(parsed.autoJudgeAndStrategy)
           : true,
+      autoHostEnabled:
+        parsed.autoHostEnabled !== undefined ? Boolean(parsed.autoHostEnabled) : true,
       profiles: merged,
     };
   } catch {
     return {
       masterEnabled: false,
       autoJudgeAndStrategy: true,
+      autoHostEnabled: true,
       profiles: defaultProfiles(seatCount),
     };
   }
@@ -112,16 +120,29 @@ function loadPersistedConfig(seatCount: number): PersistedBotConfig {
 
 export function useOlympiaSandboxBots(opts: {
   active: boolean;
+  code: string;
   olympiaState: OlympiaState | null;
   olympiaSocketRef: React.MutableRefObject<Socket | null>;
+  olympiaSocketVersion: number;
   sendOlympiaAction: (type: string, payload?: Record<string, unknown>) => void;
   addLog: (msg: string) => void;
 }) {
-  const { active, olympiaState, olympiaSocketRef, sendOlympiaAction, addLog } = opts;
+  const {
+    active,
+    code,
+    olympiaState,
+    olympiaSocketRef,
+    olympiaSocketVersion,
+    sendOlympiaAction,
+    addLog,
+  } = opts;
   const seatCount = olympiaState?.seats?.length ?? 4;
 
   const [botsMasterEnabled, setBotsMasterEnabled] = useState<boolean>(false);
   const [autoJudgeAndStrategy, setAutoJudgeAndStrategy] = useState<boolean>(true);
+  const [autoHostEnabled, setAutoHostEnabled] = useState<boolean>(true);
+  const [autoHostStatus, setAutoHostStatus] = useState<string>("");
+  const [waitingForHuman, setWaitingForHuman] = useState<boolean>(false);
   const [profiles, setProfiles] = useState<OlympiaBotProfile[]>(() =>
     defaultProfiles(4)
   );
@@ -139,17 +160,51 @@ export function useOlympiaSandboxBots(opts: {
     null
   );
 
-  // Hydrate persisted bot config once on client
+  // Refs for zero-stale closures inside direct socket listener
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const botsMasterEnabledRef = useRef(botsMasterEnabled);
+  botsMasterEnabledRef.current = botsMasterEnabled;
+  const autoJudgeRef = useRef(autoJudgeAndStrategy);
+  autoJudgeRef.current = autoJudgeAndStrategy;
+  const autoHostRef = useRef(autoHostEnabled);
+  autoHostRef.current = autoHostEnabled;
+  const profilesRef = useRef(profiles);
+  profilesRef.current = profiles;
+  const liveStateRef = useRef<OlympiaState | null>(olympiaState);
+
+  // Track live MC TTS speaking state across iframe & main window
+  const isMcSpeakingRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onSpeakerEvt = (e: Event) => {
+      const speaker = (e as CustomEvent).detail?.speaker ?? null;
+      isMcSpeakingRef.current = Boolean(speaker);
+    };
+    const onWinMsg = (e: MessageEvent) => {
+      if (e.data?.type === "OLYMPIA_TTS_SPEAKER") {
+        isMcSpeakingRef.current = Boolean(e.data.speaker);
+      }
+    };
+    window.addEventListener("olympia:tts-speaker", onSpeakerEvt);
+    window.addEventListener("message", onWinMsg);
+    return () => {
+      window.removeEventListener("olympia:tts-speaker", onSpeakerEvt);
+      window.removeEventListener("message", onWinMsg);
+    };
+  }, []);
+
+  // Hydrate persisted config once
   useEffect(() => {
     const loaded = loadPersistedConfig(seatCount);
     setBotsMasterEnabled(loaded.masterEnabled);
     setAutoJudgeAndStrategy(loaded.autoJudgeAndStrategy);
+    setAutoHostEnabled(loaded.autoHostEnabled);
     setProfiles(loaded.profiles);
     setHydrated(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Ensure profiles array always covers active seatCount
   useEffect(() => {
     setProfiles((prev) => {
       if (prev.length >= seatCount) return prev;
@@ -161,44 +216,20 @@ export function useOlympiaSandboxBots(opts: {
     });
   }, [seatCount]);
 
-  // Persist changes to localStorage
   useEffect(() => {
     if (!hydrated || typeof window === "undefined") return;
     try {
       const data: PersistedBotConfig = {
         masterEnabled: botsMasterEnabled,
         autoJudgeAndStrategy,
+        autoHostEnabled,
         profiles,
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
     } catch {
-      // ignore storage quota errors
+      // ignore storage errors
     }
-  }, [hydrated, botsMasterEnabled, autoJudgeAndStrategy, profiles]);
-
-  // Live psychology tracker: watch score deltas on seats to update streak & mood
-  const prevSeatScoresRef = useRef<Record<number, number>>({});
-  useEffect(() => {
-    if (!active || !olympiaState?.seats) return;
-    const prevScores = prevSeatScoresRef.current;
-    const updates: Record<number, BotMentalState> = {};
-    let hasUpdate = false;
-
-    for (const s of olympiaState.seats) {
-      const oldScore = prevScores[s.id];
-      if (oldScore !== undefined && oldScore !== s.score) {
-        const delta = s.score - oldScore;
-        const curMental = mentalStatesRef.current[s.id] ?? createInitialMentalState();
-        updates[s.id] = updateMentalAfterResult(curMental, delta > 0);
-        hasUpdate = true;
-      }
-      prevScores[s.id] = s.score;
-    }
-
-    if (hasUpdate) {
-      setMentalStates((prev) => ({ ...prev, ...updates }));
-    }
-  }, [active, olympiaState?.seats]);
+  }, [hydrated, botsMasterEnabled, autoJudgeAndStrategy, autoHostEnabled, profiles]);
 
   const emitBot = useCallback(
     (payload: {
@@ -212,6 +243,19 @@ export function useOlympiaSandboxBots(opts: {
       sock.emit("sandbox:bot", payload);
     },
     [olympiaSocketRef]
+  );
+
+  const emitOptionalMcLine = useCallback(
+    (state: OlympiaState, text: string, round: string, role: "khanh_vy" | "ngoc_huy" = "ngoc_huy") => {
+      if (!state.ttsSettings?.enabled) return;
+      sendOlympiaAction("tts:command", {
+        action: "custom",
+        round,
+        role,
+        text,
+      });
+    },
+    [sendOlympiaAction]
   );
 
   const updateProfile = useCallback(
@@ -234,34 +278,38 @@ export function useOlympiaSandboxBots(opts: {
       const count = Math.max(4, seatCount);
       if (preset === "all_off") {
         setBotsMasterEnabled(false);
+        setAutoHostEnabled(false);
         setProfiles((prev) => prev.map((p) => ({ ...p, enabled: false })));
         setLatestBotSpeech(null);
-        addLog("🤖 Đã tắt toàn bộ Bot AI (chuyển về điều khiển thủ công).");
+        setAutoHostStatus("");
+        setWaitingForHuman(false);
+        addLog("🤖 Đã tắt toàn bộ Bot AI & Auto-Host (chuyển về điều khiển thủ công).");
         return;
       }
       if (preset === "vs_3_bots") {
         const tiers: BotTierId[] = ["tuan", "tuan", "thang", "chung_ket_nam", "quy", "thang", "tuan", "quy"];
         setBotsMasterEnabled(true);
         setAutoJudgeAndStrategy(true);
+        setAutoHostEnabled(true);
         setProfiles((prev) =>
-          Array.from({ length: Math.max(prev.length, count) }, (_, i) => {
-            const base = createBotProfile(i, tiers[i % tiers.length], i > 0 && i < count);
-            return base;
-          })
+          Array.from({ length: Math.max(prev.length, count) }, (_, i) =>
+            createBotProfile(i, tiers[i % tiers.length], i > 0 && i < count)
+          )
         );
-        addLog("🤖 Chế độ Đấu với Bot: TS1 (Bạn) vs Bot AI (Auto-Judge BẬT để chơi mượt).");
+        addLog("🤖 Chế độ Đấu với 3 Bot: TS1 (Bạn) vs Bot AI (Auto-Host & Auto-Judge BẬT, tự dừng chờ lượt của Bạn).");
         return;
       }
       if (preset === "4_bots_host") {
         const tiers: BotTierId[] = ["tuan", "thang", "quy", "chung_ket_nam", "tuan", "thang", "quy", "chung_ket_nam"];
         setBotsMasterEnabled(true);
         setAutoJudgeAndStrategy(false);
+        setAutoHostEnabled(false);
         setProfiles((prev) =>
           Array.from({ length: Math.max(prev.length, count) }, (_, i) =>
             createBotProfile(i, tiers[i % tiers.length], i < count)
           )
         );
-        addLog("🤖 Chế độ Toàn Bot Tự Đấu: Cả 4 ghế là Bot AI (Host tự chấm như dẫn chương trình thật).");
+        addLog("🤖 Chế độ 4 Bot tự đấu (Tập làm Host): Cả 4 ghế là Bot AI, Host tự điều hành & chấm tay.");
         return;
       }
       if (preset === "random_mix") {
@@ -288,174 +336,162 @@ export function useOlympiaSandboxBots(opts: {
     [seatCount, addLog]
   );
 
-  // Active Bot Scheduler — manages all timers cleanly with zero double-fire
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Timer management
+  const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const executedKeysRef = useRef<Set<string>>(new Set());
+  const prevSeatScoresRef = useRef<Record<number, number>>({});
 
   const clearScheduledTimers = useCallback(() => {
     for (const t of timersRef.current) clearTimeout(t);
-    timersRef.current = [];
+    timersRef.current.clear();
   }, []);
 
   const schedule = useCallback((fn: () => void, ms: number) => {
-    const t = setTimeout(fn, Math.max(50, ms));
-    timersRef.current.push(t);
+    const t = setTimeout(() => {
+      timersRef.current.delete(t);
+      fn();
+    }, Math.max(50, ms));
+    timersRef.current.add(t);
     return t;
   }, []);
 
-  // Reset executed keys when room code changes or master toggle turns off
-  useEffect(() => {
-    executedKeysRef.current.clear();
-    clearScheduledTimers();
-    if (!botsMasterEnabled) setLatestBotSpeech(null);
-  }, [olympiaState?.code, botsMasterEnabled, clearScheduledTimers]);
-
-  // Main state-driven scheduler
-  useEffect(() => {
-    if (!active || !botsMasterEnabled || !olympiaState || olympiaState.stage !== "playing") {
-      clearScheduledTimers();
-      return;
-    }
-
-    const activeProfiles = profiles.filter(
-      (p) => p.enabled && p.seatId < olympiaState.seats.length
-    );
-    if (activeProfiles.length === 0) {
-      clearScheduledTimers();
-      return;
-    }
-
-    const bySeat = new Map<number, OlympiaBotProfile>(
-      activeProfiles.map((p) => [p.seatId, p])
-    );
-    const leaderScore = Math.max(0, ...olympiaState.seats.map((s) => s.score));
-    const pool = collectAnswerPool(olympiaState);
-    const getSeatName = (seatId: number) =>
-      olympiaState.seats[seatId]?.name || `TS${seatId + 1}`;
-    const getSeatScore = (seatId: number) =>
-      olympiaState.seats[seatId]?.score ?? 0;
-
-    const evalMental = (
-      profile: OlympiaBotProfile,
-      extra?: { isHopeStar?: boolean; isCauHoiPhu?: boolean; isStealAttempt?: boolean }
-    ) => {
-      const prev = mentalStatesRef.current[profile.seatId] ?? createInitialMentalState();
-      const evaluated = evaluateBotMentalState(profile, prev, {
-        round: olympiaState.currentRound,
-        seatScore: getSeatScore(profile.seatId),
-        leaderScore,
-        ...extra,
-      });
-      if (evaluated.mental.mood !== prev.mood) {
-        setMentalStates((curr) => ({ ...curr, [profile.seatId]: evaluated.mental }));
+  /**
+   * TTS-aware scheduler: when MC TTS is enabled, waits for MC to finish speaking
+   * (+ natural 500ms breather) before executing, with a safe maxWaitMs cap so it never deadlocks.
+   */
+  const scheduleTtsAware = useCallback(
+    (fn: () => void, baseDelayMs: number, ttsEnabled: boolean, maxWaitMs = 11000) => {
+      if (!ttsEnabled) {
+        schedule(fn, baseDelayMs);
+        return;
       }
-      return evaluated;
-    };
+      const startEpoch = Date.now();
+      const extraInitial = 450;
+      const checkAndRun = () => {
+        if (!activeRef.current || !botsMasterEnabledRef.current) return;
+        const elapsed = Date.now() - startEpoch;
+        if (isMcSpeakingRef.current && elapsed < maxWaitMs) {
+          schedule(checkAndRun, 260);
+          return;
+        }
+        // Small post-sentence breather so MC voice never clips
+        schedule(fn, isMcSpeakingRef.current ? 150 : 480);
+      };
+      schedule(checkAndRun, baseDelayMs + extraInitial);
+    },
+    [schedule]
+  );
 
-    const round = olympiaState.currentRound;
+  // Core imperative processor called on EVERY live socket "state" push + 600ms timer-expiry tick
+  const processLiveState = useCallback(
+    (s: OlympiaState | null) => {
+      liveStateRef.current = s;
+      if (!activeRef.current || !botsMasterEnabledRef.current || !s || s.stage !== "playing") {
+        setAutoHostStatus("");
+        setWaitingForHuman(false);
+        return;
+      }
 
-    // ── 1. KHỞI ĐỘNG ────────────────────────────────────────────────────────
-    if (round === "khoiDong" && olympiaState.khoiDong) {
-      const kd = olympiaState.khoiDong;
-      const seg = kd.segments[kd.segIdx];
-      const cur = kd.current;
-
-      if (kd.phase === "question" && kd.questionRevealed && cur && seg) {
-        const domain = classifyQuestionDomain(cur.subject, cur.q);
-
-        if (seg.kind === "solo" && typeof seg.seat === "number") {
-          const bot = bySeat.get(seg.seat);
-          const key = `kd-solo:${kd.segIdx}:${kd.qIdx}:${cur.q}`;
-          if (bot && !executedKeysRef.current.has(key)) {
-            executedKeysRef.current.add(key);
-            const mentalEval = evalMental(bot);
-            const prob = computeCorrectProbability({
-              profile: bot,
-              mentalEval,
-              domain,
-            });
-            const isCorrect = Math.random() < prob;
-            const spoken = isCorrect
-              ? cur.a
-              : generatePlausibleWrongAnswer({
-                  correctAnswer: cur.a,
-                  domain,
-                  mode: "oral",
-                  pool,
-                });
-            const speedNorm = bot.speed / 100;
-            const delayMs = Math.round(
-              (2800 - speedNorm * 1600 + Math.random() * 600) * mentalEval.delayMultiplier
-            );
-
-            schedule(() => {
-              const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-              addLog(
-                `🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}] trả lời KĐ: "${spoken}" ${
-                  isCorrect ? "✅" : "❌"
-                }`
-              );
-              setLatestBotSpeech({
-                id: `${key}-${Date.now()}`,
-                seatId: bot.seatId,
-                seatName: getSeatName(bot.seatId),
-                roundLabel: "Khởi Động",
-                spokenAnswer: spoken,
-                correctAnswer: cur.a,
-                isCorrect,
-                mood: mentalEval.mental.mood,
-                autoGraded: autoJudgeAndStrategy,
-                correctAction: { type: "kd:correct" },
-                wrongAction: { type: "kd:wrong" },
-                timestamp: Date.now(),
-              });
-              if (autoJudgeAndStrategy) {
-                schedule(() => {
-                  sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
-                }, 950);
-              }
-            }, delayMs);
+      // 1. Update live psychology states from score deltas
+      if (s.seats) {
+        const prevScores = prevSeatScoresRef.current;
+        const updates: Record<number, BotMentalState> = {};
+        let hasUpdate = false;
+        for (const seat of s.seats) {
+          const oldScore = prevScores[seat.id];
+          if (oldScore !== undefined && oldScore !== seat.score) {
+            const curMental = mentalStatesRef.current[seat.id] ?? createInitialMentalState();
+            updates[seat.id] = updateMentalAfterResult(curMental, seat.score > oldScore);
+            hasUpdate = true;
           }
-        } else {
-          // Shared / Turn Khởi Động: Buzz after unlock, then speak answer
-          if (kd.buzzedSeat == null) {
-            const key = `kd-shared-buzz:${kd.segIdx}:${kd.qIdx}:${kd.buzzUnlockAt ?? 0}`;
-            if (!executedKeysRef.current.has(key)) {
-              executedKeysRef.current.add(key);
-              const waitUntilUnlockMs = kd.buzzUnlockAt
-                ? Math.max(0, kd.buzzUnlockAt - Date.now())
-                : 0;
+          prevScores[seat.id] = seat.score;
+        }
+        if (hasUpdate) {
+          setMentalStates((prev) => ({ ...prev, ...updates }));
+        }
+      }
 
-              for (const bot of activeProfiles) {
-                if (kd.lockedSeats?.includes(bot.seatId)) continue;
-                const mentalEval = evalMental(bot);
-                const decision = planBotBuzzDecision({
-                  profile: bot,
-                  mentalEval,
-                  correctAnswer: cur.a,
-                  domain,
-                  maxWindowMs: 3800,
-                  pool,
-                });
-                if (!decision.shouldBuzz) continue;
+      const activeProfiles = profilesRef.current.filter(
+        (p) => p.enabled && p.seatId < s.seats.length
+      );
+      const botSeatIds = new Set<number>(activeProfiles.map((p) => p.seatId));
+      const ttsEnabled = Boolean(s.ttsSettings?.enabled);
+      const autoJudge = autoJudgeRef.current;
+      const autoHost = autoHostRef.current;
 
-                schedule(() => {
-                  emitBot({ kind: "buzz", seatId: bot.seatId });
-                }, waitUntilUnlockMs + decision.delayMs);
-              }
-            }
-          } else {
-            // Someone buzzed: if it's a Bot, announce spoken answer + optional Auto-Judge
-            const bot = bySeat.get(kd.buzzedSeat);
-            const key = `kd-shared-ans:${kd.segIdx}:${kd.qIdx}:${kd.buzzedSeat}`;
+      // 2. Auto-Host Orchestrator (seat-aware + TTS-aware)
+      if (autoHost) {
+        const ahEval = planNextAutoHostAction(s, botSeatIds, Date.now());
+        setAutoHostStatus(ahEval.statusLabel);
+        setWaitingForHuman(ahEval.waitingForHuman);
+
+        if (ahEval.step && !executedKeysRef.current.has(ahEval.step.key)) {
+          const step = ahEval.step;
+          executedKeysRef.current.add(step.key);
+          scheduleTtsAware(
+            () => {
+              const latest = liveStateRef.current;
+              if (!latest || !autoHostRef.current || !botsMasterEnabledRef.current) return;
+              // Re-validate against latest live state so manual Host actions are never overridden!
+              const recheck = planNextAutoHostAction(latest, botSeatIds, Date.now());
+              if (!recheck.step || recheck.step.key !== step.key) return;
+              addLog(`🎬 Auto-Host: ${step.statusText}`);
+              sendOlympiaAction(step.actionType, step.payload);
+            },
+            step.delayMs,
+            ttsEnabled
+          );
+        }
+      } else {
+        setAutoHostStatus("");
+        setWaitingForHuman(false);
+      }
+
+      if (activeProfiles.length === 0) return;
+
+      const bySeat = new Map<number, OlympiaBotProfile>(
+        activeProfiles.map((p) => [p.seatId, p])
+      );
+      const leaderScore = Math.max(0, ...s.seats.map((seat) => seat.score));
+      const pool = collectAnswerPool(s);
+      const getSeatName = (seatId: number) => s.seats[seatId]?.name || `TS${seatId + 1}`;
+      const getSeatScore = (seatId: number) => s.seats[seatId]?.score ?? 0;
+
+      const evalMental = (
+        profile: OlympiaBotProfile,
+        extra?: { isHopeStar?: boolean; isCauHoiPhu?: boolean; isStealAttempt?: boolean }
+      ) => {
+        const prev = mentalStatesRef.current[profile.seatId] ?? createInitialMentalState();
+        const evaluated = evaluateBotMentalState(profile, prev, {
+          round: s.currentRound,
+          seatScore: getSeatScore(profile.seatId),
+          leaderScore,
+          ...extra,
+        });
+        if (evaluated.mental.mood !== prev.mood) {
+          setMentalStates((curr) => ({ ...curr, [profile.seatId]: evaluated.mental }));
+        }
+        return evaluated;
+      };
+
+      const round = s.currentRound;
+
+      // ── 3A. KHỞI ĐỘNG ─────────────────────────────────────────────────────
+      if (round === "khoiDong" && s.khoiDong) {
+        const kd = s.khoiDong;
+        const seg = kd.segments[kd.segIdx];
+        const cur = kd.current;
+
+        if (kd.phase === "question" && kd.questionRevealed && cur && seg) {
+          const domain = classifyQuestionDomain(cur.subject, cur.q);
+
+          if (seg.kind === "solo" && typeof seg.seat === "number") {
+            const bot = bySeat.get(seg.seat);
+            const key = `kd-solo:${kd.segIdx}:${kd.qIdx}:${cur.q}`;
             if (bot && !executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
               const mentalEval = evalMental(bot);
-              const prob = computeCorrectProbability({
-                profile: bot,
-                mentalEval,
-                domain,
-              });
+              const prob = computeCorrectProbability({ profile: bot, mentalEval, domain });
               const isCorrect = Math.random() < prob;
               const spoken = isCorrect
                 ? cur.a
@@ -465,379 +501,453 @@ export function useOlympiaSandboxBots(opts: {
                     mode: "oral",
                     pool,
                   });
-
-              schedule(() => {
-                const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-                addLog(
-                  `🔔🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}] bấm chuông & trả lời: "${spoken}" ${
-                    isCorrect ? "✅" : "❌"
-                  }`
-                );
-                setLatestBotSpeech({
-                  id: `${key}-${Date.now()}`,
-                  seatId: bot.seatId,
-                  seatName: getSeatName(bot.seatId),
-                  roundLabel: "Khởi Động Chung",
-                  spokenAnswer: spoken,
-                  correctAnswer: cur.a,
-                  isCorrect,
-                  mood: mentalEval.mental.mood,
-                  autoGraded: autoJudgeAndStrategy,
-                  correctAction: { type: "kd:correct" },
-                  wrongAction: { type: "kd:wrong" },
-                  timestamp: Date.now(),
-                });
-                if (autoJudgeAndStrategy) {
-                  schedule(() => {
-                    sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
-                  }, 1250);
-                }
-              }, 850);
-            }
-          }
-        }
-      }
-    }
-
-    // ── 2. VƯỢT CHƯỚNG NGẠI VẬT ──────────────────────────────────────────────
-    if (round === "vcnv" && olympiaState.vcnv) {
-      const v = olympiaState.vcnv;
-
-      // Auto-select row if Auto-Strategy is ON & selector is a Bot
-      if (
-        autoJudgeAndStrategy &&
-        (v.phase === "selecting" || v.phase === "grid") &&
-        v.currentRow < 0
-      ) {
-        const chooserSeat = v.selectorSeat ?? 0;
-        const bot = bySeat.get(chooserSeat);
-        const unopened = v.rows
-          .map((r, i) => ({ r, i }))
-          .filter(({ r }) => !r.opened && !r.wrong);
-        const key = `vcnv-pick:${v.selectorSeat}:${unopened.map((u) => u.i).join(",")}`;
-        if (bot && unopened.length > 0 && !executedKeysRef.current.has(key)) {
-          executedKeysRef.current.add(key);
-          const chosen = unopened[Math.floor(Math.random() * unopened.length)].i;
-          schedule(() => {
-            addLog(`🤖 ${getSeatName(bot.seatId)} chọn Hàng ngang số ${chosen + 1}.`);
-            sendOlympiaAction("vcnv:selectRow", { row: chosen });
-          }, 1500);
-        }
-      }
-
-      // Row typing answers during 15s countdown
-      if (v.phase === "question" && v.currentRow >= 0 && v.timer?.startedAt) {
-        const isCenter = v.currentRow === 4;
-        const rowAnswer = isCenter
-          ? v.centerQuestion?.a ?? v.keyword
-          : v.rows[v.currentRow]?.answer ?? "";
-        const rowQ = isCenter ? v.centerQuestion?.q : v.rows[v.currentRow]?.hint;
-        const domain = classifyQuestionDomain(undefined, rowQ);
-        const key = `vcnv-ans:${v.currentRow}:${v.timer.startedAt}`;
-
-        if (rowAnswer && !executedKeysRef.current.has(key)) {
-          executedKeysRef.current.add(key);
-          const totalMs = v.timer.totalMs || 15000;
-
-          for (const bot of activeProfiles) {
-            if (v.eliminatedSeats?.includes(bot.seatId)) continue;
-            if (v.answers?.[bot.seatId]?.text) continue;
-            const mentalEval = evalMental(bot);
-            const plan = planBotTypedAnswer({
-              profile: bot,
-              mentalEval,
-              mode: "vcnv",
-              correctAnswer: rowAnswer,
-              domain,
-              timerMs: totalMs,
-              pool,
-            });
-            if (!plan.shouldSubmit) continue;
-
-            schedule(() => {
-              emitBot({ kind: "answer", seatId: bot.seatId, text: plan.initialText });
-            }, plan.initialDelayMs);
-
-            if (plan.revisedText && plan.revisedDelayMs) {
-              schedule(() => {
-                emitBot({ kind: "answer", seatId: bot.seatId, text: plan.revisedText });
-                addLog(`✏️🤖 ${getSeatName(bot.seatId)} sửa lại đáp án hàng ngang VCNV.`);
-              }, plan.revisedDelayMs);
-            }
-          }
-        }
-      }
-
-      // Strategic CNV Bell (after >= 1 clue opened)
-      const openedRowsCount = v.rows.filter((r) => r.opened).length;
-      const piecesRevealedCount = v.piecesRevealed.filter(Boolean).length;
-      if (
-        (v.phase === "question" || v.phase === "answers" || v.phase === "grid") &&
-        v.keyword &&
-        openedRowsCount + piecesRevealedCount >= 1
-      ) {
-        const bellKey = `vcnv-bell:${openedRowsCount}:${piecesRevealedCount}:${v.currentRow}`;
-        if (!executedKeysRef.current.has(bellKey)) {
-          executedKeysRef.current.add(bellKey);
-          for (const bot of activeProfiles) {
-            if (v.eliminatedSeats?.includes(bot.seatId)) continue;
-            if (v.bells?.some((b) => b.seat === bot.seatId)) continue;
-            const mentalEval = evalMental(bot);
-            const bellPlan = planBotCnvBell({
-              profile: bot,
-              mentalEval,
-              keyword: v.keyword,
-              openedRowsCount,
-              piecesRevealedCount,
-            });
-            if (!bellPlan.shouldRing) continue;
-
-            schedule(() => {
-              emitBot({ kind: "buzz", seatId: bot.seatId });
-              const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-              addLog(
-                `🚨🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}] BẤM CHUÔNG CNV: "${bellPlan.spokenKeyword}" ${
-                  bellPlan.willBeCorrect ? "✅" : "❌"
-                }`
+              const speedNorm = bot.speed / 100;
+              const delayMs = Math.round(
+                (2400 - speedNorm * 1300 + Math.random() * 500) * mentalEval.delayMultiplier
               );
-              setLatestBotSpeech({
-                id: `${bellKey}-${bot.seatId}-${Date.now()}`,
-                seatId: bot.seatId,
-                seatName: getSeatName(bot.seatId),
-                roundLabel: "Chuông CNV",
-                spokenAnswer: bellPlan.spokenKeyword,
-                correctAnswer: v.keyword.toUpperCase(),
-                isCorrect: bellPlan.willBeCorrect,
-                mood: mentalEval.mental.mood,
-                autoGraded: false,
-                correctAction: { type: "vcnv:correctCNV", payload: { seat: bot.seatId } },
-                wrongAction: { type: "vcnv:wrongCNV", payload: { seat: bot.seatId } },
-                timestamp: Date.now(),
-              });
-            }, bellPlan.delayMs);
-          }
-        }
-      }
-    }
 
-    // ── 3. TĂNG TỐC ──────────────────────────────────────────────────────────
-    if (round === "tangToc" && olympiaState.tangToc) {
-      const tt = olympiaState.tangToc;
-      const ttCur = tt.qIdx >= 0 ? tt.questions?.[tt.qIdx] : undefined;
-      if (tt.phase === "question" && ttCur && tt.timer?.startedAt) {
-        const key = `tt-ans:${tt.qIdx}:${tt.timer.startedAt}`;
-        if (!executedKeysRef.current.has(key)) {
-          executedKeysRef.current.add(key);
-          const domain = classifyQuestionDomain(undefined, ttCur.q);
-          const totalMs = tt.timer.totalMs || 30000;
-          const difficultyDelta = tt.qIdx === 3 ? -0.06 : tt.qIdx === 2 ? -0.03 : 0.02;
+              scheduleTtsAware(
+                () => {
+                  const latestKd = liveStateRef.current?.khoiDong;
+                  if (!latestKd || latestKd.phase !== "question" || latestKd.qIdx !== kd.qIdx) return;
+                  const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                  addLog(
+                    `🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}] trả lời KĐ: "${spoken}" ${
+                      isCorrect ? "✅" : "❌"
+                    }`
+                  );
+                  setLatestBotSpeech({
+                    id: `${key}-${Date.now()}`,
+                    seatId: bot.seatId,
+                    seatName: getSeatName(bot.seatId),
+                    roundLabel: "Khởi Động",
+                    spokenAnswer: spoken,
+                    correctAnswer: cur.a,
+                    isCorrect,
+                    mood: mentalEval.mental.mood,
+                    autoGraded: autoJudge,
+                    correctAction: { type: "kd:correct" },
+                    wrongAction: { type: "kd:wrong" },
+                    timestamp: Date.now(),
+                  });
+                  if (autoJudgeRef.current) {
+                    schedule(() => {
+                      const checkKd = liveStateRef.current?.khoiDong;
+                      if (!checkKd || checkKd.phase !== "question" || checkKd.qIdx !== kd.qIdx) return;
+                      sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
+                    }, 950);
+                  }
+                },
+                delayMs,
+                ttsEnabled,
+                7000
+              );
+            }
+          } else {
+            // Shared / Turn Khởi Động
+            if (kd.buzzedSeat == null) {
+              const key = `kd-shared-buzz:${kd.segIdx}:${kd.qIdx}:${kd.buzzUnlockAt ?? 0}`;
+              if (!executedKeysRef.current.has(key)) {
+                executedKeysRef.current.add(key);
+                const waitUntilUnlockMs = kd.buzzUnlockAt
+                  ? Math.max(0, kd.buzzUnlockAt - Date.now())
+                  : 0;
 
-          for (const bot of activeProfiles) {
-            if (tt.submissions?.[bot.seatId]?.answer) continue;
-            const mentalEval = evalMental(bot);
-            const plan = planBotTypedAnswer({
-              profile: bot,
-              mentalEval,
-              mode: "tangToc",
-              correctAnswer: ttCur.answer,
-              domain,
-              timerMs: totalMs,
-              difficultyDelta,
-              pool,
-            });
-            if (!plan.shouldSubmit) continue;
+                for (const bot of activeProfiles) {
+                  if (kd.lockedSeats?.includes(bot.seatId)) continue;
+                  const mentalEval = evalMental(bot);
+                  const decision = planBotBuzzDecision({
+                    profile: bot,
+                    mentalEval,
+                    correctAnswer: cur.a,
+                    domain,
+                    maxWindowMs: 3800,
+                    pool,
+                  });
+                  if (!decision.shouldBuzz) continue;
 
-            schedule(() => {
-              emitBot({ kind: "answer", seatId: bot.seatId, text: plan.initialText });
-            }, plan.initialDelayMs);
+                  // In Khởi Động shared, fast bots buzz right after buzzUnlockAt (even near end of MC sentence)
+                  const ttsBump = ttsEnabled ? Math.round((1 - bot.speed / 100) * 900) : 0;
+                  schedule(() => {
+                    const latestKd = liveStateRef.current?.khoiDong;
+                    if (
+                      !latestKd ||
+                      latestKd.phase !== "question" ||
+                      latestKd.qIdx !== kd.qIdx ||
+                      latestKd.buzzedSeat != null
+                    ) {
+                      return;
+                    }
+                    emitBot({ kind: "buzz", seatId: bot.seatId });
+                  }, waitUntilUnlockMs + decision.delayMs + ttsBump);
+                }
+              }
+            } else {
+              const bot = bySeat.get(kd.buzzedSeat);
+              const key = `kd-shared-ans:${kd.segIdx}:${kd.qIdx}:${kd.buzzedSeat}`;
+              if (bot && !executedKeysRef.current.has(key)) {
+                executedKeysRef.current.add(key);
+                const mentalEval = evalMental(bot);
+                const prob = computeCorrectProbability({ profile: bot, mentalEval, domain });
+                const isCorrect = Math.random() < prob;
+                const spoken = isCorrect
+                  ? cur.a
+                  : generatePlausibleWrongAnswer({
+                      correctAnswer: cur.a,
+                      domain,
+                      mode: "oral",
+                      pool,
+                    });
 
-            if (plan.revisedText && plan.revisedDelayMs) {
-              schedule(() => {
-                emitBot({ kind: "answer", seatId: bot.seatId, text: plan.revisedText });
-                addLog(`✏️🤖 ${getSeatName(bot.seatId)} đổi đáp án Tăng Tốc câu ${tt.qIdx + 1}.`);
-              }, plan.revisedDelayMs);
+                scheduleTtsAware(
+                  () => {
+                    const latestKd = liveStateRef.current?.khoiDong;
+                    if (!latestKd || latestKd.buzzedSeat !== bot.seatId || latestKd.qIdx !== kd.qIdx) return;
+                    const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                    addLog(
+                      `🔔🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}] bấm chuông & trả lời: "${spoken}" ${
+                        isCorrect ? "✅" : "❌"
+                      }`
+                    );
+                    setLatestBotSpeech({
+                      id: `${key}-${Date.now()}`,
+                      seatId: bot.seatId,
+                      seatName: getSeatName(bot.seatId),
+                      roundLabel: "Khởi Động Chung",
+                      spokenAnswer: spoken,
+                      correctAnswer: cur.a,
+                      isCorrect,
+                      mood: mentalEval.mental.mood,
+                      autoGraded: autoJudgeRef.current,
+                      correctAction: { type: "kd:correct" },
+                      wrongAction: { type: "kd:wrong" },
+                      timestamp: Date.now(),
+                    });
+                    if (autoJudgeRef.current) {
+                      schedule(() => {
+                        const checkKd = liveStateRef.current?.khoiDong;
+                        if (!checkKd || checkKd.buzzedSeat !== bot.seatId || checkKd.qIdx !== kd.qIdx) return;
+                        sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
+                      }, 1200);
+                    }
+                  },
+                  750,
+                  ttsEnabled,
+                  5500
+                );
+              }
             }
           }
         }
       }
-    }
 
-    // ── 4. VỀ ĐÍCH ───────────────────────────────────────────────────────────
-    if (round === "veDich" && olympiaState.veDich) {
-      const vd = olympiaState.veDich;
-      const ownerSeat = vd.order[vd.turnIdx];
-      const ownerBot = bySeat.get(ownerSeat);
+      // ── 3B. VƯỢT CHƯỚNG NGẠI VẬT ──────────────────────────────────────────
+      if (round === "vcnv" && s.vcnv) {
+        const v = s.vcnv;
 
-      // Auto-pick package when choosing
-      if (vd.phase === "choosing" && ownerBot && autoJudgeAndStrategy) {
-        const key = `vd-pkg:${vd.turnIdx}:${ownerSeat}`;
-        if (!executedKeysRef.current.has(key)) {
-          executedKeysRef.current.add(key);
-          const mentalEval = evalMental(ownerBot);
-          const pts = chooseBotVeDichPackage({
-            profile: ownerBot,
-            mentalEval,
-            rulesetId: olympiaState.rulesetId,
-            o22Quarter: (olympiaState.o22Quarter ?? 1) as O22Quarter,
-            seatScore: getSeatScore(ownerSeat),
-            leaderScore,
-          });
-          schedule(() => {
-            addLog(
-              `🎯🤖 ${getSeatName(ownerSeat)} chọn gói Về Đích: ${pts.reduce(
-                (a, b) => a + b,
-                0
-              )}đ (${pts.join("-")}).`
-            );
-            sendOlympiaAction("vd:confirmPackage", { points: pts });
-          }, 1600);
-        }
-      }
-
-      // Optional Hope Star before timer starts on current question
-      if (
-        (vd.phase === "thinking" || vd.phase === "packageReady") &&
-        ownerBot &&
-        autoJudgeAndStrategy &&
-        !vd.hopeStarActive &&
-        !vd.hopeStarUsed?.includes(ownerSeat) &&
-        vd.timer?.startedAt == null
-      ) {
-        const nextQ =
-          vd.current ?? vd.packages?.[ownerSeat]?.[Math.max(0, vd.qIdx + 1)];
-        const starKey = `vd-star:${vd.turnIdx}:${vd.qIdx}:${vd.phase}`;
-        if (nextQ && !executedKeysRef.current.has(starKey)) {
-          executedKeysRef.current.add(starKey);
-          const mentalEval = evalMental(ownerBot, { isHopeStar: true });
-          const domain = classifyQuestionDomain(nextQ.q.subject, nextQ.q.q);
-          const totalQs = vd.packages?.[ownerSeat]?.length ?? 3;
-          const wantStar = shouldBotUseHopeStar({
-            profile: ownerBot,
-            mentalEval,
-            qIdx: Math.max(0, vd.qIdx),
-            totalQuestions: totalQs,
-            questionPoints: nextQ.points,
-            domain,
-            alreadyUsed: Boolean(vd.hopeStarUsed?.includes(ownerSeat)),
-            seatScore: getSeatScore(ownerSeat),
-            leaderScore,
-          });
-          if (wantStar) {
-            schedule(() => {
-              addLog(`⭐🤖 ${getSeatName(ownerSeat)} quyết định đặt NGÔI SAO HY VỌNG!`);
-              sendOlympiaAction("vd:hopeStar");
-            }, 900);
-          }
-        }
-      }
-
-      // Owner Bot answering during thinking timer
-      if (vd.phase === "thinking" && vd.current && vd.timer?.startedAt && ownerBot) {
-        const key = `vd-ans:${vd.turnIdx}:${vd.qIdx}:${vd.timer.startedAt}`;
-        if (!executedKeysRef.current.has(key)) {
-          executedKeysRef.current.add(key);
-          const mentalEval = evalMental(ownerBot, { isHopeStar: vd.hopeStarActive });
-          const domain = classifyQuestionDomain(vd.current.q.subject, vd.current.q.q);
-          const pts = vd.current.points;
-          const diffDelta = pts <= 10 ? 0.08 : pts === 20 ? 0 : pts === 30 ? -0.1 : -0.15;
-          const prob = computeCorrectProbability({
-            profile: ownerBot,
-            mentalEval,
-            domain,
-            difficultyDelta: diffDelta,
-          });
-          const isCorrect = Math.random() < prob;
-          const vdAnswer = vd.current.q.a;
-          const spoken = isCorrect
-            ? vdAnswer
-            : generatePlausibleWrongAnswer({
-                correctAnswer: vdAnswer,
-                domain,
-                mode: "oral",
-                pool,
-              });
-          const totalMs = vd.timer.totalMs || 15000;
-          const speedNorm = ownerBot.speed / 100;
-          const delayMs = Math.round(
-            Math.min(
-              totalMs - 1800,
-              (5500 - speedNorm * 2800 + Math.random() * 1400) * mentalEval.delayMultiplier
-            )
-          );
-
-          schedule(() => {
-            const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-            addLog(
-              `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] trả lời câu ${pts}đ${
-                vd.hopeStarActive ? " ⭐NSHV" : ""
-              }: "${spoken}" ${isCorrect ? "✅" : "❌"}`
-            );
-            setLatestBotSpeech({
-              id: `${key}-${Date.now()}`,
-              seatId: ownerSeat,
-              seatName: getSeatName(ownerSeat),
-              roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
-              spokenAnswer: spoken,
-              correctAnswer: vdAnswer,
-              isCorrect,
-              mood: mentalEval.mental.mood,
-              autoGraded: autoJudgeAndStrategy,
-              correctAction: { type: "vd:correct" },
-              wrongAction: { type: "vd:wrong" },
-              timestamp: Date.now(),
-            });
-            if (autoJudgeAndStrategy) {
-              schedule(() => {
-                sendOlympiaAction(isCorrect ? "vd:correct" : "vd:wrong");
-              }, 1350);
-            }
-          }, Math.max(1600, delayMs));
-        }
-      }
-
-      // Stealing window (5s)
-      if (vd.phase === "stealing" && vd.current && vd.steal) {
-        const domain = classifyQuestionDomain(vd.current.q.subject, vd.current.q.q);
-        const pts = vd.current.points;
-        const vdAnswer = vd.current.q.a;
-        const diffDelta = pts <= 10 ? 0.08 : pts === 20 ? 0 : pts === 30 ? -0.1 : -0.15;
-
-        if (vd.steal.buzzedSeat == null) {
-          const key = `vd-steal-buzz:${vd.turnIdx}:${vd.qIdx}`;
-          if (!executedKeysRef.current.has(key)) {
+        // Bot auto-selects horizontal row when it's Bot's turn & (Auto-Strategy or Auto-Host)
+        if (
+          (autoJudge || autoHost) &&
+          v.gridRevealed &&
+          (v.phase === "selecting" || v.phase === "grid") &&
+          v.currentRow < 0
+        ) {
+          const chooserSeat = v.selectorSeat ?? 0;
+          const bot = bySeat.get(chooserSeat);
+          const unopened = v.rows
+            .map((r, i) => ({ r, i }))
+            .filter(({ r }) => !r.opened && !r.wrong);
+          const key = `vcnv-pick:${v.selectorSeat}:${unopened.map((u) => u.i).join(",")}`;
+          if (bot && unopened.length > 0 && !executedKeysRef.current.has(key)) {
             executedKeysRef.current.add(key);
+            const chosen = unopened[Math.floor(Math.random() * unopened.length)].i;
+            scheduleTtsAware(
+              () => {
+                const latestV = liveStateRef.current?.vcnv;
+                if (!latestV || latestV.currentRow >= 0) return;
+                addLog(`🤖 ${getSeatName(bot.seatId)} chọn Hàng ngang số ${chosen + 1}.`);
+                emitOptionalMcLine(
+                  liveStateRef.current!,
+                  `Bạn ${getSeatName(bot.seatId)} lựa chọn hàng ngang số ${chosen + 1}.`,
+                  "vcnv",
+                  "khanh_vy"
+                );
+                sendOlympiaAction("vcnv:selectRow", { row: chosen });
+              },
+              1400,
+              ttsEnabled
+            );
+          }
+        }
+
+        // Row typing answers during 15s countdown
+        if (v.phase === "question" && v.currentRow >= 0 && v.timer?.startedAt) {
+          const isCenter = v.currentRow === 4;
+          const rowAnswer = isCenter
+            ? v.centerQuestion?.a ?? v.keyword
+            : v.rows[v.currentRow]?.answer ?? "";
+          const rowQ = isCenter ? v.centerQuestion?.q : v.rows[v.currentRow]?.hint;
+          const domain = classifyQuestionDomain(undefined, rowQ);
+          const key = `vcnv-ans:${v.currentRow}:${v.timer.startedAt}`;
+
+          if (rowAnswer && !executedKeysRef.current.has(key)) {
+            executedKeysRef.current.add(key);
+            const totalMs = v.timer.totalMs || 15000;
+
             for (const bot of activeProfiles) {
-              if (bot.seatId === ownerSeat) continue;
-              const mentalEval = evalMental(bot, { isStealAttempt: true });
-              const decision = planBotBuzzDecision({
+              if (v.eliminatedSeats?.includes(bot.seatId)) continue;
+              if (v.answers?.[bot.seatId]?.text) continue;
+              const mentalEval = evalMental(bot);
+              const plan = planBotTypedAnswer({
                 profile: bot,
                 mentalEval,
-                correctAnswer: vdAnswer,
+                mode: "vcnv",
+                correctAnswer: rowAnswer,
                 domain,
-                difficultyDelta: diffDelta,
-                maxWindowMs: 4600,
-                isSteal: true,
+                timerMs: totalMs,
                 pool,
               });
-              if (!decision.shouldBuzz) continue;
+              if (!plan.shouldSubmit) continue;
+
               schedule(() => {
-                emitBot({ kind: "buzz", seatId: bot.seatId });
-              }, decision.delayMs);
+                const latestV = liveStateRef.current?.vcnv;
+                if (!latestV || latestV.phase !== "question" || latestV.currentRow !== v.currentRow) return;
+                emitBot({ kind: "answer", seatId: bot.seatId, text: plan.initialText });
+              }, plan.initialDelayMs);
+
+              if (plan.revisedText && plan.revisedDelayMs) {
+                schedule(() => {
+                  const latestV = liveStateRef.current?.vcnv;
+                  if (!latestV || latestV.phase !== "question" || latestV.currentRow !== v.currentRow) return;
+                  emitBot({ kind: "answer", seatId: bot.seatId, text: plan.revisedText });
+                  addLog(`✏️🤖 ${getSeatName(bot.seatId)} sửa lại đáp án hàng ngang VCNV.`);
+                }, plan.revisedDelayMs);
+              }
             }
           }
-        } else {
-          const stealerBot = bySeat.get(vd.steal.buzzedSeat);
-          const key = `vd-steal-ans:${vd.turnIdx}:${vd.qIdx}:${vd.steal.buzzedSeat}`;
-          if (stealerBot && !executedKeysRef.current.has(key)) {
+        }
+
+        // Strategic CNV Bell (after >= 1 clue opened)
+        const openedRowsCount = v.rows.filter((r) => r.opened).length;
+        const piecesRevealedCount = v.piecesRevealed.filter(Boolean).length;
+        if (
+          (v.phase === "question" || v.phase === "answers" || v.phase === "grid") &&
+          v.keyword &&
+          openedRowsCount + piecesRevealedCount >= 1
+        ) {
+          const bellKey = `vcnv-bell:${openedRowsCount}:${piecesRevealedCount}:${v.currentRow}`;
+          if (!executedKeysRef.current.has(bellKey)) {
+            executedKeysRef.current.add(bellKey);
+            for (const bot of activeProfiles) {
+              if (v.eliminatedSeats?.includes(bot.seatId)) continue;
+              if (v.bells?.some((b) => b.seat === bot.seatId)) continue;
+              const mentalEval = evalMental(bot);
+              const bellPlan = planBotCnvBell({
+                profile: bot,
+                mentalEval,
+                keyword: v.keyword,
+                openedRowsCount,
+                piecesRevealedCount,
+              });
+              if (!bellPlan.shouldRing) continue;
+
+              schedule(() => {
+                const latestV = liveStateRef.current?.vcnv;
+                if (!latestV || latestV.phase === "done") return;
+                emitBot({ kind: "buzz", seatId: bot.seatId });
+                const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                addLog(
+                  `🚨🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}] BẤM CHUÔNG CNV: "${bellPlan.spokenKeyword}" ${
+                    bellPlan.willBeCorrect ? "✅" : "❌"
+                  }`
+                );
+                const shouldAutoGradeBell = autoJudgeRef.current && autoHostRef.current;
+                setLatestBotSpeech({
+                  id: `${bellKey}-${bot.seatId}-${Date.now()}`,
+                  seatId: bot.seatId,
+                  seatName: getSeatName(bot.seatId),
+                  roundLabel: "Chuông CNV",
+                  spokenAnswer: bellPlan.spokenKeyword,
+                  correctAnswer: v.keyword.toUpperCase(),
+                  isCorrect: bellPlan.willBeCorrect,
+                  mood: mentalEval.mental.mood,
+                  autoGraded: shouldAutoGradeBell,
+                  correctAction: { type: "vcnv:correctCNV", payload: { seat: bot.seatId } },
+                  wrongAction: { type: "vcnv:wrongCNV", payload: { seat: bot.seatId } },
+                  timestamp: Date.now(),
+                });
+                if (shouldAutoGradeBell) {
+                  scheduleTtsAware(
+                    () => {
+                      const checkV = liveStateRef.current?.vcnv;
+                      if (!checkV || checkV.phase === "done") return;
+                      sendOlympiaAction(
+                        bellPlan.willBeCorrect ? "vcnv:correctCNV" : "vcnv:wrongCNV",
+                        { seat: bot.seatId }
+                      );
+                    },
+                    2200,
+                    Boolean(liveStateRef.current?.ttsSettings?.enabled)
+                  );
+                }
+              }, bellPlan.delayMs);
+            }
+          }
+        }
+      }
+
+      // ── 3C. TĂNG TỐC ──────────────────────────────────────────────────────
+      if (round === "tangToc" && s.tangToc) {
+        const tt = s.tangToc;
+        const ttCur = tt.qIdx >= 0 ? tt.questions?.[tt.qIdx] : undefined;
+        if (tt.phase === "question" && ttCur && tt.timer?.startedAt) {
+          const key = `tt-ans:${tt.qIdx}:${tt.timer.startedAt}`;
+          if (!executedKeysRef.current.has(key)) {
             executedKeysRef.current.add(key);
-            const mentalEval = evalMental(stealerBot, { isStealAttempt: true });
+            const domain = classifyQuestionDomain(undefined, ttCur.q);
+            const totalMs = tt.timer.totalMs || 30000;
+            const difficultyDelta = tt.qIdx === 3 ? -0.06 : tt.qIdx === 2 ? -0.03 : 0.02;
+
+            for (const bot of activeProfiles) {
+              if (tt.submissions?.[bot.seatId]?.answer) continue;
+              const mentalEval = evalMental(bot);
+              const plan = planBotTypedAnswer({
+                profile: bot,
+                mentalEval,
+                mode: "tangToc",
+                correctAnswer: ttCur.answer,
+                domain,
+                timerMs: totalMs,
+                difficultyDelta,
+                pool,
+              });
+              if (!plan.shouldSubmit) continue;
+
+              schedule(() => {
+                const latestTt = liveStateRef.current?.tangToc;
+                if (!latestTt || latestTt.phase !== "question" || latestTt.qIdx !== tt.qIdx) return;
+                emitBot({ kind: "answer", seatId: bot.seatId, text: plan.initialText });
+              }, plan.initialDelayMs);
+
+              if (plan.revisedText && plan.revisedDelayMs) {
+                schedule(() => {
+                  const latestTt = liveStateRef.current?.tangToc;
+                  if (!latestTt || latestTt.phase !== "question" || latestTt.qIdx !== tt.qIdx) return;
+                  emitBot({ kind: "answer", seatId: bot.seatId, text: plan.revisedText });
+                  addLog(`✏️🤖 ${getSeatName(bot.seatId)} đổi đáp án Tăng Tốc câu ${tt.qIdx + 1}.`);
+                }, plan.revisedDelayMs);
+              }
+            }
+          }
+        }
+      }
+
+      // ── 3D. VỀ ĐÍCH ───────────────────────────────────────────────────────
+      if (round === "veDich" && s.veDich) {
+        const vd = s.veDich;
+        const ownerSeat = vd.order[vd.turnIdx];
+        const ownerBot = bySeat.get(ownerSeat);
+
+        // Bot picks Về Đích package
+        if (vd.phase === "choosing" && ownerBot && (autoJudge || autoHost)) {
+          const key = `vd-pkg:${vd.turnIdx}:${ownerSeat}`;
+          if (!executedKeysRef.current.has(key)) {
+            executedKeysRef.current.add(key);
+            const mentalEval = evalMental(ownerBot);
+            const pts = chooseBotVeDichPackage({
+              profile: ownerBot,
+              mentalEval,
+              rulesetId: s.rulesetId,
+              o22Quarter: (s.o22Quarter ?? 1) as O22Quarter,
+              seatScore: getSeatScore(ownerSeat),
+              leaderScore,
+            });
+            scheduleTtsAware(
+              () => {
+                const latestVd = liveStateRef.current?.veDich;
+                if (!latestVd || latestVd.phase !== "choosing" || latestVd.turnIdx !== vd.turnIdx) return;
+                const total = pts.reduce((a, b) => a + b, 0);
+                addLog(`🎯🤖 ${getSeatName(ownerSeat)} chọn gói Về Đích: ${total}đ (${pts.join("-")}).`);
+                emitOptionalMcLine(
+                  liveStateRef.current!,
+                  `Bạn ${getSeatName(ownerSeat)} đã lựa chọn gói câu hỏi ${total} điểm.`,
+                  "veDich",
+                  "ngoc_huy"
+                );
+                sendOlympiaAction("vd:confirmPackage", { points: pts });
+              },
+              1500,
+              ttsEnabled
+            );
+          }
+        }
+
+        // Bot Hope Star before timer starts
+        if (
+          (vd.phase === "thinking" || vd.phase === "packageReady") &&
+          ownerBot &&
+          (autoJudge || autoHost) &&
+          !vd.hopeStarActive &&
+          !vd.hopeStarUsed?.includes(ownerSeat) &&
+          vd.timer?.startedAt == null
+        ) {
+          const nextQ =
+            vd.current ?? vd.packages?.[ownerSeat]?.[Math.max(0, vd.qIdx + 1)];
+          const starKey = `vd-star:${vd.turnIdx}:${vd.qIdx}:${vd.phase}`;
+          if (nextQ && !executedKeysRef.current.has(starKey)) {
+            executedKeysRef.current.add(starKey);
+            const mentalEval = evalMental(ownerBot, { isHopeStar: true });
+            const domain = classifyQuestionDomain(nextQ.q.subject, nextQ.q.q);
+            const totalQs = vd.packages?.[ownerSeat]?.length ?? 3;
+            const wantStar = shouldBotUseHopeStar({
+              profile: ownerBot,
+              mentalEval,
+              qIdx: Math.max(0, vd.qIdx),
+              totalQuestions: totalQs,
+              questionPoints: nextQ.points,
+              domain,
+              alreadyUsed: Boolean(vd.hopeStarUsed?.includes(ownerSeat)),
+              seatScore: getSeatScore(ownerSeat),
+              leaderScore,
+            });
+            if (wantStar) {
+              scheduleTtsAware(
+                () => {
+                  const latestVd = liveStateRef.current?.veDich;
+                  if (!latestVd || latestVd.hopeStarActive || latestVd.timer?.startedAt != null) return;
+                  addLog(`⭐🤖 ${getSeatName(ownerSeat)} quyết định đặt NGÔI SAO HY VỌNG!`);
+                  emitOptionalMcLine(
+                    liveStateRef.current!,
+                    `Bạn ${getSeatName(ownerSeat)} quyết định lựa chọn Ngôi sao hy vọng cho câu hỏi này!`,
+                    "veDich",
+                    "khanh_vy"
+                  );
+                  sendOlympiaAction("vd:hopeStar");
+                },
+                750,
+                ttsEnabled
+              );
+            }
+          }
+        }
+
+        // Owner Bot answering during thinking timer
+        if (vd.phase === "thinking" && vd.current && vd.timer?.startedAt && ownerBot) {
+          const key = `vd-ans:${vd.turnIdx}:${vd.qIdx}:${vd.timer.startedAt}`;
+          if (!executedKeysRef.current.has(key)) {
+            executedKeysRef.current.add(key);
+            const mentalEval = evalMental(ownerBot, { isHopeStar: vd.hopeStarActive });
+            const domain = classifyQuestionDomain(vd.current.q.subject, vd.current.q.q);
+            const pts = vd.current.points;
+            const diffDelta = pts <= 10 ? 0.08 : pts === 20 ? 0 : pts === 30 ? -0.1 : -0.15;
             const prob = computeCorrectProbability({
-              profile: stealerBot,
+              profile: ownerBot,
               mentalEval,
               domain,
               difficultyDelta: diffDelta,
             });
             const isCorrect = Math.random() < prob;
+            const vdAnswer = vd.current.q.a;
             const spoken = isCorrect
               ? vdAnswer
               : generatePlausibleWrongAnswer({
@@ -846,129 +956,285 @@ export function useOlympiaSandboxBots(opts: {
                   mode: "oral",
                   pool,
                 });
+            const totalMs = vd.timer.totalMs || 15000;
+            const speedNorm = ownerBot.speed / 100;
+            const delayMs = Math.round(
+              Math.min(
+                totalMs - 1800,
+                (5200 - speedNorm * 2600 + Math.random() * 1400) * mentalEval.delayMultiplier
+              )
+            );
+
             schedule(() => {
+              const latestVd = liveStateRef.current?.veDich;
+              if (!latestVd || latestVd.phase !== "thinking" || latestVd.qIdx !== vd.qIdx) return;
               const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
               addLog(
-                `⚡🤖 ${getSeatName(stealerBot.seatId)} [${moodMeta.icon} ${moodMeta.label}] CƯỚP ĐIỂM trả lời: "${spoken}" ${
-                  isCorrect ? "✅" : "❌"
-                }`
+                `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] trả lời câu ${pts}đ${
+                  vd.hopeStarActive ? " ⭐NSHV" : ""
+                }: "${spoken}" ${isCorrect ? "✅" : "❌"}`
               );
               setLatestBotSpeech({
                 id: `${key}-${Date.now()}`,
-                seatId: stealerBot.seatId,
-                seatName: getSeatName(stealerBot.seatId),
-                roundLabel: `Cướp điểm ${pts}đ`,
+                seatId: ownerSeat,
+                seatName: getSeatName(ownerSeat),
+                roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
                 spokenAnswer: spoken,
                 correctAnswer: vdAnswer,
                 isCorrect,
                 mood: mentalEval.mental.mood,
-                autoGraded: autoJudgeAndStrategy,
-                correctAction: { type: "vd:correctSteal" },
-                wrongAction: { type: "vd:wrongSteal" },
+                autoGraded: autoJudgeRef.current,
+                correctAction: { type: "vd:correct" },
+                wrongAction: { type: "vd:wrong" },
                 timestamp: Date.now(),
               });
-              if (autoJudgeAndStrategy) {
+              if (autoJudgeRef.current) {
                 schedule(() => {
-                  sendOlympiaAction(isCorrect ? "vd:correctSteal" : "vd:wrongSteal");
-                }, 1450);
+                  const checkVd = liveStateRef.current?.veDich;
+                  if (!checkVd || checkVd.phase !== "thinking" || checkVd.qIdx !== vd.qIdx) return;
+                  sendOlympiaAction(isCorrect ? "vd:correct" : "vd:wrong");
+                }, 1300);
               }
-            }, 950);
+            }, Math.max(1600, delayMs));
           }
         }
-      }
-    }
 
-    // ── 5. CÂU HỎI PHỤ ───────────────────────────────────────────────────────
-    if (round === "cauHoiPhu" && olympiaState.cauHoiPhu) {
-      const chp = olympiaState.cauHoiPhu;
-      const chpCur = chp.qIdx >= 0 ? chp.questions?.[chp.qIdx] : undefined;
-      if (chp.phase === "question" && chpCur) {
-        const domain = classifyQuestionDomain(chpCur.subject, chpCur.q);
-        if (chp.buzzedSeat == null) {
-          const key = `chp-buzz:${chp.qIdx}`;
-          if (!executedKeysRef.current.has(key)) {
-            executedKeysRef.current.add(key);
-            for (const bot of activeProfiles) {
-              if (!chp.tied?.includes(bot.seatId)) continue;
-              if (chp.buzzedThisQuestion?.includes(bot.seatId)) continue;
-              const mentalEval = evalMental(bot, { isCauHoiPhu: true });
-              const decision = planBotBuzzDecision({
-                profile: bot,
-                mentalEval,
-                correctAnswer: chpCur.a,
-                domain,
-                maxWindowMs: 5000,
-                pool,
-              });
-              if (!decision.shouldBuzz) continue;
-              schedule(() => {
-                emitBot({ kind: "buzz", seatId: bot.seatId });
-              }, decision.delayMs);
-            }
-          }
-        } else {
-          const chpBot = bySeat.get(chp.buzzedSeat);
-          const key = `chp-ans:${chp.qIdx}:${chp.buzzedSeat}`;
-          if (chpBot && !executedKeysRef.current.has(key)) {
-            executedKeysRef.current.add(key);
-            const mentalEval = evalMental(chpBot, { isCauHoiPhu: true });
-            const prob = computeCorrectProbability({
-              profile: chpBot,
-              mentalEval,
-              domain,
-            });
-            const isCorrect = Math.random() < prob;
-            const spoken = isCorrect
-              ? chpCur.a
-              : generatePlausibleWrongAnswer({
-                  correctAnswer: chpCur.a,
+        // Stealing window (5s)
+        if (vd.phase === "stealing" && vd.current && vd.steal) {
+          const domain = classifyQuestionDomain(vd.current.q.subject, vd.current.q.q);
+          const pts = vd.current.points;
+          const vdAnswer = vd.current.q.a;
+          const diffDelta = pts <= 10 ? 0.08 : pts === 20 ? 0 : pts === 30 ? -0.1 : -0.15;
+
+          if (vd.steal.buzzedSeat == null) {
+            const key = `vd-steal-buzz:${vd.turnIdx}:${vd.qIdx}`;
+            if (!executedKeysRef.current.has(key)) {
+              executedKeysRef.current.add(key);
+              for (const bot of activeProfiles) {
+                if (bot.seatId === ownerSeat) continue;
+                const mentalEval = evalMental(bot, { isStealAttempt: true });
+                const decision = planBotBuzzDecision({
+                  profile: bot,
+                  mentalEval,
+                  correctAnswer: vdAnswer,
                   domain,
-                  mode: "oral",
+                  difficultyDelta: diffDelta,
+                  maxWindowMs: 4500,
+                  isSteal: true,
                   pool,
                 });
-            schedule(() => {
-              const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-              addLog(
-                `🏆🤖 ${getSeatName(chpBot.seatId)} [${moodMeta.icon} ${moodMeta.label}] CHP trả lời: "${spoken}" ${
-                  isCorrect ? "✅" : "❌"
-                }`
-              );
-              setLatestBotSpeech({
-                id: `${key}-${Date.now()}`,
-                seatId: chpBot.seatId,
-                seatName: getSeatName(chpBot.seatId),
-                roundLabel: "Câu Hỏi Phụ",
-                spokenAnswer: spoken,
-                correctAnswer: chpCur.a,
-                isCorrect,
-                mood: mentalEval.mental.mood,
-                autoGraded: autoJudgeAndStrategy,
-                correctAction: { type: "chp:correct" },
-                wrongAction: { type: "chp:wrong" },
-                timestamp: Date.now(),
-              });
-              if (autoJudgeAndStrategy) {
+                if (!decision.shouldBuzz) continue;
                 schedule(() => {
-                  sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
-                }, 1350);
+                  const latestVd = liveStateRef.current?.veDich;
+                  if (
+                    !latestVd ||
+                    latestVd.phase !== "stealing" ||
+                    latestVd.steal?.buzzedSeat != null
+                  ) {
+                    return;
+                  }
+                  emitBot({ kind: "buzz", seatId: bot.seatId });
+                }, decision.delayMs);
               }
-            }, 950);
+            }
+          } else {
+            const stealerBot = bySeat.get(vd.steal.buzzedSeat);
+            const key = `vd-steal-ans:${vd.turnIdx}:${vd.qIdx}:${vd.steal.buzzedSeat}`;
+            if (stealerBot && !executedKeysRef.current.has(key)) {
+              executedKeysRef.current.add(key);
+              const mentalEval = evalMental(stealerBot, { isStealAttempt: true });
+              const prob = computeCorrectProbability({
+                profile: stealerBot,
+                mentalEval,
+                domain,
+                difficultyDelta: diffDelta,
+              });
+              const isCorrect = Math.random() < prob;
+              const spoken = isCorrect
+                ? vdAnswer
+                : generatePlausibleWrongAnswer({
+                    correctAnswer: vdAnswer,
+                    domain,
+                    mode: "oral",
+                    pool,
+                  });
+              scheduleTtsAware(
+                () => {
+                  const latestVd = liveStateRef.current?.veDich;
+                  if (!latestVd || latestVd.steal?.buzzedSeat !== stealerBot.seatId) return;
+                  const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                  addLog(
+                    `⚡🤖 ${getSeatName(stealerBot.seatId)} [${moodMeta.icon} ${moodMeta.label}] CƯỚP ĐIỂM trả lời: "${spoken}" ${
+                      isCorrect ? "✅" : "❌"
+                    }`
+                  );
+                  setLatestBotSpeech({
+                    id: `${key}-${Date.now()}`,
+                    seatId: stealerBot.seatId,
+                    seatName: getSeatName(stealerBot.seatId),
+                    roundLabel: `Cướp điểm ${pts}đ`,
+                    spokenAnswer: spoken,
+                    correctAnswer: vdAnswer,
+                    isCorrect,
+                    mood: mentalEval.mental.mood,
+                    autoGraded: autoJudgeRef.current,
+                    correctAction: { type: "vd:correctSteal" },
+                    wrongAction: { type: "vd:wrongSteal" },
+                    timestamp: Date.now(),
+                  });
+                  if (autoJudgeRef.current) {
+                    schedule(() => {
+                      const checkVd = liveStateRef.current?.veDich;
+                      if (!checkVd || checkVd.steal?.buzzedSeat !== stealerBot.seatId) return;
+                      sendOlympiaAction(isCorrect ? "vd:correctSteal" : "vd:wrongSteal");
+                    }, 1400);
+                  }
+                },
+                900,
+                ttsEnabled,
+                5500
+              );
+            }
           }
         }
       }
+
+      // ── 3E. CÂU HỎI PHỤ ───────────────────────────────────────────────────
+      if (round === "cauHoiPhu" && s.cauHoiPhu) {
+        const chp = s.cauHoiPhu;
+        const chpCur = chp.qIdx >= 0 ? chp.questions?.[chp.qIdx] : undefined;
+        if (chp.phase === "question" && chpCur) {
+          const domain = classifyQuestionDomain(chpCur.subject, chpCur.q);
+          if (chp.buzzedSeat == null) {
+            const key = `chp-buzz:${chp.qIdx}`;
+            if (!executedKeysRef.current.has(key)) {
+              executedKeysRef.current.add(key);
+              for (const bot of activeProfiles) {
+                if (!chp.tied?.includes(bot.seatId)) continue;
+                if (chp.buzzedThisQuestion?.includes(bot.seatId)) continue;
+                const mentalEval = evalMental(bot, { isCauHoiPhu: true });
+                const decision = planBotBuzzDecision({
+                  profile: bot,
+                  mentalEval,
+                  correctAnswer: chpCur.a,
+                  domain,
+                  maxWindowMs: 5000,
+                  pool,
+                });
+                if (!decision.shouldBuzz) continue;
+                schedule(() => {
+                  const latestChp = liveStateRef.current?.cauHoiPhu;
+                  if (!latestChp || latestChp.buzzedSeat != null || latestChp.qIdx !== chp.qIdx) return;
+                  emitBot({ kind: "buzz", seatId: bot.seatId });
+                }, decision.delayMs);
+              }
+            }
+          } else {
+            const chpBot = bySeat.get(chp.buzzedSeat);
+            const key = `chp-ans:${chp.qIdx}:${chp.buzzedSeat}`;
+            if (chpBot && !executedKeysRef.current.has(key)) {
+              executedKeysRef.current.add(key);
+              const mentalEval = evalMental(chpBot, { isCauHoiPhu: true });
+              const prob = computeCorrectProbability({ profile: chpBot, mentalEval, domain });
+              const isCorrect = Math.random() < prob;
+              const spoken = isCorrect
+                ? chpCur.a
+                : generatePlausibleWrongAnswer({
+                    correctAnswer: chpCur.a,
+                    domain,
+                    mode: "oral",
+                    pool,
+                  });
+              scheduleTtsAware(
+                () => {
+                  const latestChp = liveStateRef.current?.cauHoiPhu;
+                  if (!latestChp || latestChp.buzzedSeat !== chpBot.seatId) return;
+                  const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                  addLog(
+                    `🏆🤖 ${getSeatName(chpBot.seatId)} [${moodMeta.icon} ${moodMeta.label}] CHP trả lời: "${spoken}" ${
+                      isCorrect ? "✅" : "❌"
+                    }`
+                  );
+                  setLatestBotSpeech({
+                    id: `${key}-${Date.now()}`,
+                    seatId: chpBot.seatId,
+                    seatName: getSeatName(chpBot.seatId),
+                    roundLabel: "Câu Hỏi Phụ",
+                    spokenAnswer: spoken,
+                    correctAnswer: chpCur.a,
+                    isCorrect,
+                    mood: mentalEval.mental.mood,
+                    autoGraded: autoJudgeRef.current,
+                    correctAction: { type: "chp:correct" },
+                    wrongAction: { type: "chp:wrong" },
+                    timestamp: Date.now(),
+                  });
+                  if (autoJudgeRef.current) {
+                    schedule(() => {
+                      const checkChp = liveStateRef.current?.cauHoiPhu;
+                      if (!checkChp || checkChp.buzzedSeat !== chpBot.seatId) return;
+                      sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
+                    }, 1300);
+                  }
+                },
+                900,
+                ttsEnabled,
+                5500
+              );
+            }
+          }
+        }
+      }
+    },
+    [
+      addLog,
+      emitBot,
+      emitOptionalMcLine,
+      schedule,
+      scheduleTtsAware,
+      sendOlympiaAction,
+    ]
+  );
+
+  // Reset when room changes or master toggle turns off
+  useEffect(() => {
+    executedKeysRef.current.clear();
+    clearScheduledTimers();
+    if (!botsMasterEnabled) {
+      setLatestBotSpeech(null);
+      setAutoHostStatus("");
+      setWaitingForHuman(false);
+    } else if (liveStateRef.current) {
+      processLiveState(liveStateRef.current);
     }
-  }, [
-    active,
-    botsMasterEnabled,
-    autoJudgeAndStrategy,
-    olympiaState,
-    profiles,
-    emitBot,
-    sendOlympiaAction,
-    addLog,
-    schedule,
-    clearScheduledTimers,
-  ]);
+  }, [code, botsMasterEnabled, autoHostEnabled, autoJudgeAndStrategy, clearScheduledTimers, processLiveState]);
+
+  // Direct live subscription on olympiaSocketRef (bypasses throttled React olympiaState!)
+  useEffect(() => {
+    const sock = olympiaSocketRef.current;
+    if (!active || !sock) return;
+    const onLiveState = (s: OlympiaState) => {
+      processLiveState(s);
+    };
+    sock.on("state", onLiveState);
+    if (olympiaState) {
+      processLiveState(olympiaState);
+    }
+    return () => {
+      sock.off("state", onLiveState);
+    };
+  }, [active, olympiaSocketRef, olympiaSocketVersion, olympiaState, processLiveState]);
+
+  // Lightweight 600ms expiry watcher when Auto-Host is ON so timer expiration triggers immediately
+  useEffect(() => {
+    if (!active || !botsMasterEnabled || !autoHostEnabled) return;
+    const id = setInterval(() => {
+      if (liveStateRef.current) {
+        processLiveState(liveStateRef.current);
+      }
+    }, 600);
+    return () => clearInterval(id);
+  }, [active, botsMasterEnabled, autoHostEnabled, processLiveState]);
 
   const enabledBotCount = useMemo(
     () =>
@@ -983,6 +1249,10 @@ export function useOlympiaSandboxBots(opts: {
     setBotsMasterEnabled,
     autoJudgeAndStrategy,
     setAutoJudgeAndStrategy,
+    autoHostEnabled,
+    setAutoHostEnabled,
+    autoHostStatus,
+    waitingForHuman,
     profiles: profiles.slice(0, seatCount),
     enabledBotCount,
     mentalStates,

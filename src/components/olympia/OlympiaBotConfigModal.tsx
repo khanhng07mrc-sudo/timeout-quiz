@@ -22,6 +22,8 @@ interface Props {
   setBotsMasterEnabled: (v: boolean) => void;
   autoJudgeAndStrategy: boolean;
   setAutoJudgeAndStrategy: (v: boolean) => void;
+  autoHostEnabled: boolean;
+  setAutoHostEnabled: (v: boolean) => void;
   profiles: OlympiaBotProfile[];
   mentalStates: Record<number, BotMentalState>;
   updateProfile: (seatId: number, patch: Partial<OlympiaBotProfile>) => void;
@@ -37,6 +39,8 @@ export default function OlympiaBotConfigModal({
   setBotsMasterEnabled,
   autoJudgeAndStrategy,
   setAutoJudgeAndStrategy,
+  autoHostEnabled,
+  setAutoHostEnabled,
   profiles,
   mentalStates,
   updateProfile,
@@ -141,6 +145,32 @@ export default function OlympiaBotConfigModal({
                   }`}
                 >
                   {autoJudgeAndStrategy ? "⚡ TỰ ĐỘNG" : "🎤 HOST CHẤM"}
+                </button>
+              </div>
+
+              <div className="border-t border-white/10 pt-2.5 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-black text-cyan-200">
+                    🎬 Tự động điều hành trận (Auto-Host)
+                  </div>
+                  <div className="text-[11px] text-slate-400">
+                    Tự mở câu, bấm đồng hồ (tự đợi MC đọc xong nếu bật TTS), chấm VCNV/Tăng Tốc &amp; chuyển lượt; tự dừng khi đến lượt Người thật
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !autoHostEnabled;
+                    setAutoHostEnabled(next);
+                    if (next && !botsMasterEnabled) setBotsMasterEnabled(true);
+                  }}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-black border cursor-pointer transition whitespace-nowrap ${
+                    autoHostEnabled
+                      ? "bg-cyan-500/25 border-cyan-400 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.25)]"
+                      : "bg-slate-800 border-white/15 text-slate-400 hover:text-white"
+                  }`}
+                >
+                  {autoHostEnabled ? "🎬 AUTO-HOST: BẬT" : "🎬 AUTO-HOST: TẮT"}
                 </button>
               </div>
             </div>

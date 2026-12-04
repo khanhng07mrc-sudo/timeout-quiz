@@ -629,6 +629,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
   const launchOfflineQuestionRef = useRef<(idx: number) => void>(() => {});
 
   const olympiaSocketRef = useRef<Socket | null>(null);
+  const [olympiaSocketVersion, setOlympiaSocketVersion] = useState<number>(0);
   const [olympiaState, setOlympiaState] = useState<OlympiaState | null>(null);
 
   const olympiaHostKey = useMemo(() => {
@@ -639,6 +640,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
     if (effectiveActiveMode !== "OLYMPIA" || !code) return;
     const sock = io("/olympia", { transports: ["websocket", "polling"], reconnection: true });
     olympiaSocketRef.current = sock;
+    setOlympiaSocketVersion((v) => v + 1);
     sock.on("connect", () => {
       sock.emit("join", { code, role: "host", key: olympiaHostKey });
     });
@@ -703,8 +705,10 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
   const [showOlympiaBotModal, setShowOlympiaBotModal] = useState(false);
   const olympiaBots = useOlympiaSandboxBots({
     active: effectiveActiveMode === "OLYMPIA" && Boolean(code),
+    code: code || "",
     olympiaState,
     olympiaSocketRef,
+    olympiaSocketVersion,
     sendOlympiaAction,
     addLog,
   });
@@ -12478,6 +12482,10 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
               olympiaSocketRef={olympiaSocketRef}
               botsMasterEnabled={olympiaBots.botsMasterEnabled}
               autoJudgeAndStrategy={olympiaBots.autoJudgeAndStrategy}
+              autoHostEnabled={olympiaBots.autoHostEnabled}
+              setAutoHostEnabled={olympiaBots.setAutoHostEnabled}
+              autoHostStatus={olympiaBots.autoHostStatus}
+              waitingForHuman={olympiaBots.waitingForHuman}
               enabledBotCount={olympiaBots.enabledBotCount}
               botProfiles={olympiaBots.profiles}
               mentalStates={olympiaBots.mentalStates}
@@ -15318,6 +15326,8 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
         setBotsMasterEnabled={olympiaBots.setBotsMasterEnabled}
         autoJudgeAndStrategy={olympiaBots.autoJudgeAndStrategy}
         setAutoJudgeAndStrategy={olympiaBots.setAutoJudgeAndStrategy}
+        autoHostEnabled={olympiaBots.autoHostEnabled}
+        setAutoHostEnabled={olympiaBots.setAutoHostEnabled}
         profiles={olympiaBots.profiles}
         mentalStates={olympiaBots.mentalStates}
         updateProfile={olympiaBots.updateProfile}
@@ -15336,6 +15346,10 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
   olympiaSocketRef,
   botsMasterEnabled,
   autoJudgeAndStrategy,
+  autoHostEnabled,
+  setAutoHostEnabled,
+  autoHostStatus,
+  waitingForHuman,
   enabledBotCount,
   botProfiles,
   mentalStates,
@@ -15350,6 +15364,10 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
   olympiaSocketRef: MutableRefObject<Socket<any, any> | null>;
   botsMasterEnabled: boolean;
   autoJudgeAndStrategy: boolean;
+  autoHostEnabled: boolean;
+  setAutoHostEnabled: (v: boolean) => void;
+  autoHostStatus: string;
+  waitingForHuman: boolean;
   enabledBotCount: number;
   botProfiles: OlympiaBotProfile[];
   mentalStates: Record<number, BotMentalState>;
@@ -15445,6 +15463,21 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
                 : "Bot AI: Tắt"}
             </span>
           </button>
+          {botsMasterEnabled && (
+            <button
+              type="button"
+              onClick={() => setAutoHostEnabled(!autoHostEnabled)}
+              title="Bật/Tắt Tự động điều hành trận (mở câu, bấm giờ đồng bộ TTS, chấm VCNV/Tăng Tốc, tự dừng chờ lượt Người thật)"
+              className={`px-2 py-0.5 rounded border text-[10px] font-black transition cursor-pointer whitespace-nowrap flex items-center gap-1 ${
+                autoHostEnabled
+                  ? "bg-emerald-500/25 hover:bg-emerald-500/40 text-emerald-100 border-emerald-400/60"
+                  : "bg-white/10 hover:bg-white/20 text-slate-300 border-white/15"
+              }`}
+            >
+              <span>🎬</span>
+              <span>{autoHostEnabled ? "Auto-Host: BẬT" : "Auto-Host: Tắt"}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={handleRandomBuzz}
@@ -15534,6 +15567,29 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
           {isAutoFollow ? "🎯 Theo lượt" : "📌 Ghim tab"}
         </button>
       </div>
+
+      {/* Live Auto-Host Status Bar */}
+      {botsMasterEnabled && autoHostEnabled && autoHostStatus && (
+        <div
+          className={`px-2.5 py-1 border-b text-[11px] font-bold flex items-center justify-between gap-2 shrink-0 ${
+            waitingForHuman
+              ? "bg-amber-950/50 border-amber-400/40 text-amber-200"
+              : "bg-emerald-950/35 border-emerald-400/30 text-emerald-200"
+          }`}
+        >
+          <span className="flex items-center gap-1.5">
+            <span>{waitingForHuman ? "⏸️" : "🎬"}</span>
+            <span>Auto-Host: {autoHostStatus}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setAutoHostEnabled(false)}
+            className="px-1.5 py-0.5 rounded bg-black/30 hover:bg-black/50 text-[10px] font-bold text-slate-200 cursor-pointer whitespace-nowrap"
+          >
+            Tạm dừng
+          </button>
+        </div>
+      )}
 
       {/* Live Bot Oral Answer Speech Bubble */}
       {latestBotSpeech && (

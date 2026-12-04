@@ -689,6 +689,42 @@ export default function DisplayScreen({ code }: { code: string }) {
     };
   }, [isExplicitMuteParam, recoverBlockedOpeningDuo, recoverBlockedRoundSpeech]);
 
+  // Live Contestant Oral Answer / Explanation Subtitle (from Sandbox Bot AI BroadcastChannel)
+  const [liveSpeechSubtitle, setLiveSpeechSubtitle] = useState<{
+    kind: "contestant" | "explanation";
+    seatName?: string;
+    roundLabel: string;
+    text: string;
+    isCorrect?: boolean;
+    ts: number;
+  } | null>(null);
+  const liveSpeechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
+    const ch = new BroadcastChannel("quizorra_olympia_bot_speech");
+    ch.onmessage = (e: MessageEvent) => {
+      const d = e.data;
+      if (!d || typeof d.text !== "string" || !d.text.trim()) return;
+      setLiveSpeechSubtitle({
+        kind: d.kind === "explanation" ? "explanation" : "contestant",
+        seatName: d.seatName,
+        roundLabel: d.roundLabel || "",
+        text: d.text,
+        isCorrect: d.isCorrect,
+        ts: d.ts || Date.now(),
+      });
+      if (liveSpeechTimerRef.current) clearTimeout(liveSpeechTimerRef.current);
+      liveSpeechTimerRef.current = setTimeout(() => {
+        setLiveSpeechSubtitle(null);
+      }, d.kind === "explanation" ? 5200 : 3800);
+    };
+    return () => {
+      if (liveSpeechTimerRef.current) clearTimeout(liveSpeechTimerRef.current);
+      ch.close();
+    };
+  }, []);
+
   useEffect(() => {
     (window as any).__OLYMPIA_CALL__ = (actionType: string, payload?: any) => {
       emit("action", { type: actionType, ...(payload || {}) });
@@ -3133,6 +3169,31 @@ export default function DisplayScreen({ code }: { code: string }) {
             questionRevealed={cameraState.questionRevealed ?? Boolean(state?.khoiDong?.questionRevealed)}
           />
         </div>
+
+        {/* Live Contestant Oral Answer / Explanation Subtitle Overlay (always readable even when TTS is OFF) */}
+        {liveSpeechSubtitle && (
+          <div className="fixed top-12 left-1/2 -translate-x-1/2 z-[60] max-w-[88vw] sm:max-w-2xl px-4 py-2 rounded-2xl border border-cyan-400/70 bg-slate-950/90 backdrop-blur-md shadow-[0_12px_36px_rgba(0,0,0,0.85)] pointer-events-none flex flex-wrap items-center justify-center gap-2 text-center animate-fade-in">
+            {liveSpeechSubtitle.kind === "explanation" ? (
+              <>
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/50 text-amber-200 text-[11px] font-black">
+                  💡 {liveSpeechSubtitle.roundLabel || "Giải thích"}
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-slate-100 leading-snug">
+                  {liveSpeechSubtitle.text}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="px-2 py-0.5 rounded-full bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 text-[11px] font-black">
+                  🎤 {liveSpeechSubtitle.seatName}
+                </span>
+                <span className="text-xs sm:text-sm font-black text-amber-300 leading-snug">
+                  &ldquo;{liveSpeechSubtitle.text}&rdquo;
+                </span>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Banner Kích hoạt Âm thanh Màn chiếu (Audio Autoplay Unlock Banner) */}
         {!audioUnlocked && (

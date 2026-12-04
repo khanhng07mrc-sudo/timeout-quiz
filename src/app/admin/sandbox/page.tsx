@@ -12486,6 +12486,8 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
               setAutoHostEnabled={olympiaBots.setAutoHostEnabled}
               autoHostStatus={olympiaBots.autoHostStatus}
               waitingForHuman={olympiaBots.waitingForHuman}
+              isLobbyStage={olympiaState?.stage === "lobby"}
+              onSkipCeremony={olympiaBots.skipOpeningCeremony}
               enabledBotCount={olympiaBots.enabledBotCount}
               botProfiles={olympiaBots.profiles}
               mentalStates={olympiaBots.mentalStates}
@@ -15350,6 +15352,8 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
   setAutoHostEnabled,
   autoHostStatus,
   waitingForHuman,
+  isLobbyStage,
+  onSkipCeremony,
   enabledBotCount,
   botProfiles,
   mentalStates,
@@ -15368,6 +15372,8 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
   setAutoHostEnabled: (v: boolean) => void;
   autoHostStatus: string;
   waitingForHuman: boolean;
+  isLobbyStage: boolean;
+  onSkipCeremony: () => void;
   enabledBotCount: number;
   botProfiles: OlympiaBotProfile[];
   mentalStates: Record<number, BotMentalState>;
@@ -15581,13 +15587,25 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
             <span>{waitingForHuman ? "⏸️" : "🎬"}</span>
             <span>Auto-Host: {autoHostStatus}</span>
           </span>
-          <button
-            type="button"
-            onClick={() => setAutoHostEnabled(false)}
-            className="px-1.5 py-0.5 rounded bg-black/30 hover:bg-black/50 text-[10px] font-bold text-slate-200 cursor-pointer whitespace-nowrap"
-          >
-            Tạm dừng
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isLobbyStage && (
+              <button
+                type="button"
+                onClick={onSkipCeremony}
+                className="px-2 py-0.5 rounded bg-cyan-600/40 hover:bg-cyan-500/60 border border-cyan-400/50 text-[10px] font-black text-cyan-100 cursor-pointer whitespace-nowrap"
+                title="Bỏ qua hoạt cảnh mở màn & chào sân để vào thẳng vòng 1"
+              >
+                ⏭ Bỏ qua lễ nghi
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setAutoHostEnabled(false)}
+              className="px-1.5 py-0.5 rounded bg-black/30 hover:bg-black/50 text-[10px] font-bold text-slate-200 cursor-pointer whitespace-nowrap"
+            >
+              Tạm dừng
+            </button>
+          </div>
         </div>
       )}
 

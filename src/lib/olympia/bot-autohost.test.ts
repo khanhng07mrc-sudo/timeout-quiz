@@ -21,10 +21,94 @@ function makeSandboxGame(rulesetId: "O26" | "O14" = "O26") {
   let now = 1_000_000;
   g.hostAction({ type: "game:start" }, now);
   now += 500;
-  // Dismiss round intro banner so Auto-Host can act
+  // Dismiss round intro banner + advance past 1.8s post-banner MC lead-in breather
   g.hostAction({ type: "banner:skip" }, now);
+  now += 2000;
   return { g, now };
 }
+
+test("Lobby Opening Ceremony follows VTV3 order: intro:start -> 12s wait -> entrance:start -> entranceCompleted -> game:start", () => {
+  const g = new OlympiaGame("SANDBOX", {
+    rulesetId: "O26",
+    rounds: ["khoiDong", "vcnv", "tangToc", "veDich"],
+    questionSet: SAMPLE_QUESTION_SET,
+    seatCount: 4,
+    teams: [{ name: "TS1" }, { name: "TS2" }, { name: "TS3" }, { name: "TS4" }],
+  });
+  const botSeats = new Set([1, 2, 3]);
+  let now = 2_000_000;
+
+  // 1. Triggers 12s MC intro first (never jumps straight to game:start!)
+  const s1 = planNextAutoHostAction(g.state, botSeats, now);
+  assert.equal(s1.step?.actionType, "intro:start");
+  assert.equal(g.hostAction({ type: "intro:start" }, now).ok, true);
+
+  // 2. At +5s, still waits for 12s MC intro
+  const s2 = planNextAutoHostAction(g.state, botSeats, now + 5000);
+  assert.equal(s2.step, null);
+
+  // 3. At +12.5s, triggers entrance:start
+  now += 12500;
+  const s3 = planNextAutoHostAction(g.state, botSeats, now);
+  assert.equal(s3.step?.actionType, "entrance:start");
+  assert.equal(g.hostAction({ type: "entrance:start" }, now).ok, true);
+
+  // 4. While entranceState.active is true, waits patiently
+  const s4 = planNextAutoHostAction(g.state, botSeats, now + 2000);
+  assert.equal(s4.step, null);
+
+  // 5. After entrance completes, triggers game:start
+  g.state.entranceState = null;
+  g.state.entranceCompleted = true;
+  const s5 = planNextAutoHostAction(g.state, botSeats, now + 20000);
+  assert.equal(s5.step?.actionType, "game:start");
+  assert.equal(g.hostAction({ type: "game:start" }, now + 20000).ok, true);
+  assert.equal(g.state.stage, "playing");
+});
+
+test("Khởi Động O26 solo enforces strict 5s timeout -> kd:wrong", () => {
+  const { g, now: t0 } = makeSandboxGame("O26");
+  let now = t0;
+  const botSeats = new Set([0, 1, 2, 3]);
+
+  assert.equal(g.hostAction({ type: "kd:start" }, now).ok, true);
+  now += 4000;
+  assert.equal(g.hostAction({ type: "kd:next" }, now).ok, true);
+
+  // At +2s (within 5s window): still waiting
+  const mid = planNextAutoHostAction(g.state, botSeats, now + 2000);
+  assert.equal(mid.step, null);
+
+  // At +5.2s (after 5s expired): auto-marks kd:wrong!
+  const timeoutEval = planNextAutoHostAction(g.state, botSeats, now + 5200);
+  assert.equal(timeoutEval.step?.actionType, "kd:wrong");
+});
+
+test("VCNV Auto-Host triggers vcnv:revealTile after horizontal row is opened", () => {
+  const { g, now: t0 } = makeSandboxGame("O26");
+  let now = t0;
+  const botSeats = new Set([0, 1, 2, 3]);
+
+  g.hostAction({ type: "round:force", round: "vcnv" }, now);
+  g.hostAction({ type: "banner:skip" }, now + 100);
+  now += 2200;
+
+  assert.equal(g.hostAction({ type: "vcnv:showGrid" }, now).ok, true);
+  assert.equal(g.hostAction({ type: "vcnv:selectRow", row: 0 }, now + 500).ok, true);
+  assert.equal(g.hostAction({ type: "vcnv:openQuestion" }, now + 1000).ok, true);
+  assert.equal(g.hostAction({ type: "vcnv:timer" }, now + 1500).ok, true);
+  const rowAns = g.state.vcnv!.rows[0].answer;
+  g.playerAnswer(1, rowAns, now + 3000);
+  assert.equal(g.hostAction({ type: "vcnv:reveal" }, now + 17000).ok, true);
+  assert.equal(g.hostAction({ type: "vcnv:correct" }, now + 18000).ok, true);
+
+  // Row 0 is opened, piece 0 not revealed yet -> Auto-Host MUST call vcnv:revealTile!
+  g.state.vcnv!.phase = "grid";
+  g.state.vcnv!.piecesRevealed[0] = false;
+  const tileEval = planNextAutoHostAction(g.state, botSeats, now + 19000);
+  assert.equal(tileEval.step?.actionType, "vcnv:revealTile");
+  assert.equal(tileEval.step?.payload?.row, 0);
+});
 
 test("Auto-Host drives Khởi Động start -> next and cleanly PAUSES for Human TS1 solo turn", () => {
   const { g, now: t0 } = makeSandboxGame("O26");
@@ -56,7 +140,7 @@ test("Auto-Host automates full Tăng Tốc question lifecycle (next -> timer -> 
 
   g.hostAction({ type: "round:force", round: "tangToc" }, now);
   g.hostAction({ type: "banner:skip" }, now + 100);
-  now += 500;
+  now += 2200;
 
   // 1. tt:next -> tt:show
   const e1 = planNextAutoHostAction(g.state, botSeats, now);
@@ -108,7 +192,7 @@ test("Auto-Host drives Về Đích O14 Bot turn (onStage -> showPackage -> Bot p
 
   g.hostAction({ type: "round:force", round: "veDich" }, now);
   g.hostAction({ type: "banner:skip" }, now + 100);
-  now += 500;
+  now += 2200;
 
   // 1. vd:onStage
   const e1 = planNextAutoHostAction(g.state, botSeats, now);

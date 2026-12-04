@@ -702,6 +702,48 @@ test("Safe leader package protection, Top-1/Top-2 selective blocking without no-
   });
   assert.ok(snapTyped.initialDelayMs < 1000, `Expected sub-1s snap for '15%' by CKN bot, got ${snapTyped.initialDelayMs}ms`);
 
+  // ~10-keystroke Vietnamese word ('KHẢO SÁT') must NEVER submit under 1s even on fastest snap roll
+  const mediumTenKeyTyped = planBotTypedAnswer({
+    profile: cknBot,
+    mentalEval: cknMental,
+    mode: "vcnv",
+    correctAnswer: "KHẢO SÁT",
+    domain: "hieu_biet_chung",
+    timerMs: 15000,
+    questionText: "Phương pháp thu thập dữ liệu phổ biến bằng bảng hỏi là gì?",
+    rng: () => 0.05,
+  });
+  assert.ok(
+    mediumTenKeyTyped.initialDelayMs >= 1200,
+    `Expected >= 1200ms physical typing time for 'KHẢO SÁT', got ${mediumTenKeyTyped.initialDelayMs}ms`
+  );
+
+  // CNV bell must NEVER emit willBeCorrect: false with exact keyword match, and reasoning cites corner visual clue
+  for (let i = 0; i < 12; i++) {
+    const cnvRes = planBotCnvBell({
+      profile: cknBot,
+      mentalEval: cknMental,
+      keyword: "THỊ TRƯỜNG",
+      openedRowsCount: 1,
+      piecesRevealedCount: 1,
+      piecesRevealed: [true, false, false, false, false],
+      openedRowTexts: ["KHẢO SÁT"],
+      rng: () => (i * 0.08 + 0.03) % 0.99,
+    });
+    if (cnvRes.shouldRing && cleanVcnvWord(cnvRes.spokenKeyword) === cleanVcnvWord("THỊ TRƯỜNG")) {
+      assert.equal(cnvRes.willBeCorrect, true, "Matching CNV keyword must be graded correct");
+    }
+  }
+  const reasoned = buildRealisticCnvReasoning({
+    spokenKeyword: "THỊ TRƯỜNG",
+    openedRowAnswers: ["KHẢO SÁT"],
+    keywordLength: 9,
+    piecesRevealedCount: 1,
+    willBeCorrect: true,
+    visualClues: ["mảnh ghép số 1 ở góc trên bên trái với đường nét sáng màu vàng cam nổi bật trên nền xanh đậm"],
+  });
+  assert.ok(reasoned.includes("góc trên bên trái") && reasoned.includes("màu vàng cam"), `Expected concrete visual clue: ${reasoned}`);
+
   const noviceBot = createBotProfile(1, "tap_su", true);
   const noviceMental = evaluateBotMentalState(noviceBot, createInitialMentalState(), {
     round: "tangToc",

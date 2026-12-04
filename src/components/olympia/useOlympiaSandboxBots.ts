@@ -26,7 +26,7 @@ import {
   planBotCnvBell,
   planBotTypedAnswer,
   planRapidKhoiDongTiming,
-  sampleImagePatchClarity,
+  sampleImagePatchDetails,
   shouldBotUseHopeStar,
   updateMentalAfterResult,
   type BotMentalState,
@@ -35,7 +35,7 @@ import {
   type BotTierId,
   type OlympiaBotProfile,
 } from "@/lib/olympia/bot-engine";
-import { normalizeAnswer } from "@/lib/olympia/engine";
+import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
 import { formatFullOlympiaAnswer } from "@/lib/olympia/tts";
 import { planNextAutoHostAction } from "@/lib/olympia/bot-autohost";
 
@@ -688,8 +688,20 @@ export function useOlympiaSandboxBots(opts: {
             },
             effectiveDelayMs,
             allowKdOverlap ? false : ttsEnabled,
-            isMajorTransition ? 36000 : isTangTocFinalLeadIn ? 24000 : 18000,
-            isMajorTransition ? 1650 : isTimerStartStep ? 900 : 650
+            step.actionType === "vcnv:clearBells"
+              ? 4200
+              : isMajorTransition
+              ? 36000
+              : isTangTocFinalLeadIn
+              ? 24000
+              : 18000,
+            step.actionType === "vcnv:clearBells"
+              ? 350
+              : isMajorTransition
+              ? 1650
+              : isTimerStartStep
+              ? 900
+              : 650
           );
         }
       } else {
@@ -1064,11 +1076,13 @@ export function useOlympiaSandboxBots(opts: {
           v.bells?.some((b) => !(b as any).judgedWrong) || s.pendingCnvWin
         );
 
-        // Bot auto-selects horizontal row when it's Bot's turn & no CNV bell is pending
+        // Bot auto-selects horizontal row when it's Bot's turn, tile reveal settled & no CNV bell is pending
+        const hasUnflippedOpenedRow = v.rows.some((r, idx) => r.opened && !v.piecesRevealed[idx]);
         if (
           (autoJudge || autoHost) &&
           !hasVcnvBells &&
           !s.pendingCnvWin &&
+          !hasUnflippedOpenedRow &&
           v.gridRevealed &&
           (v.phase === "selecting" || v.phase === "grid") &&
           v.currentRow < 0
@@ -1078,7 +1092,7 @@ export function useOlympiaSandboxBots(opts: {
           const unopened = v.rows
             .map((r, i) => ({ r, i }))
             .filter(({ r }) => !r.opened && !r.wrong);
-          const key = `vcnv-pick:${v.selectorSeat}:${unopened.map((u) => u.i).join(",")}`;
+          const key = `vcnv-pick:${v.selectorSeat}:${unopened.map((u) => u.i).join(",")}:${v.lastJudgedWrongAt ?? 0}`;
           if (bot && unopened.length > 0 && !executedKeysRef.current.has(key)) {
             executedKeysRef.current.add(key);
             const chosen = unopened[Math.floor(Math.random() * unopened.length)].i;
@@ -1093,6 +1107,7 @@ export function useOlympiaSandboxBots(opts: {
                   (latestV.bells && latestV.bells.length > 0) ||
                   stPick.pendingCnvWin
                 ) {
+                  executedKeysRef.current.delete(key);
                   return;
                 }
                 const pickLine = `Dạ, em xin chọn hàng ngang số ${chosen + 1} ạ!`;
@@ -1119,6 +1134,7 @@ export function useOlympiaSandboxBots(opts: {
                       (checkV.bells && checkV.bells.length > 0) ||
                       checkSt.pendingCnvWin
                     ) {
+                      executedKeysRef.current.delete(key);
                       return;
                     }
                     sendOlympiaAction("vcnv:selectRow", { row: chosen });
@@ -1220,7 +1236,7 @@ export function useOlympiaSandboxBots(opts: {
             executedKeysRef.current.add(bellKey);
             const piecesSnapshot = [...v.piecesRevealed];
             const imgUrl = (v as any).image || (v as any).imageUrl || null;
-            void sampleImagePatchClarity(imgUrl, piecesSnapshot).then((patchClarity) => {
+            void sampleImagePatchDetails(imgUrl, piecesSnapshot).then(({ clarity: patchClarity, cornerLabels, visualClues }) => {
               const stAfterSample = liveStateRef.current;
               const vNow = stAfterSample?.vcnv;
               if (
@@ -1231,6 +1247,9 @@ export function useOlympiaSandboxBots(opts: {
                 (vNow.bells && vNow.bells.length > 0) ||
                 stAfterSample.pendingCnvWin
               ) {
+                if (vNow && vNow.phase !== "done" && vNow.solvedBy == null) {
+                  executedKeysRef.current.delete(bellKey);
+                }
                 return;
               }
               for (const bot of activeProfiles) {
@@ -1262,14 +1281,25 @@ export function useOlympiaSandboxBots(opts: {
                   latestSt.pendingCnvWin ||
                   (latestV.bells && latestV.bells.length > 0)
                 ) {
+                  if (latestV && latestV.phase !== "done" && latestV.solvedBy == null) {
+                    executedKeysRef.current.delete(bellKey);
+                  }
                   return;
                 }
                 emitBot({ kind: "buzz", seatId: bot.seatId });
                 const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                 const botName = getSeatName(bot.seatId);
+                const matchesProgramKeyword =
+                  cleanVcnvWord(bellPlan.spokenKeyword) === cleanVcnvWord(latestV.keyword);
+                const finalWillBeCorrect = matchesProgramKeyword || bellPlan.willBeCorrect;
+                const liveOpenedRowTexts = (latestV.rows || [])
+                  .filter((r) => r.opened)
+                  .map((r) => r.answer || "");
+                const liveOpenedRowsCount = liveOpenedRowTexts.length;
+                const livePiecesCount = (latestV.piecesRevealed || []).filter(Boolean).length;
                 addLog(
                   `🚨🤖 ${botName} [${moodMeta.icon} ${moodMeta.label}] BẤM CHUÔNG CNV: "${bellPlan.spokenKeyword}" ${
-                    bellPlan.willBeCorrect ? "✅" : "❌"
+                    finalWillBeCorrect ? "✅" : "❌"
                   }`
                 );
                 // 1. MC ONLY asks for the CNV answer first (authentic VTV3 pacing!)
@@ -1281,14 +1311,16 @@ export function useOlympiaSandboxBots(opts: {
                   false
                 );
 
-                const isEarlyBuzz = openedRowsCount <= 2;
+                const isEarlyBuzz = liveOpenedRowsCount <= 2;
                 const answerLine = `Dạ, câu trả lời của em là ${bellPlan.spokenKeyword} ạ!`;
                 const reasoningLine = buildRealisticCnvReasoning({
                   spokenKeyword: bellPlan.spokenKeyword,
-                  openedRowAnswers: openedRowTexts,
+                  openedRowAnswers: liveOpenedRowTexts.length > 0 ? liveOpenedRowTexts : openedRowTexts,
                   keywordLength: latestV.keywordLength || latestV.keyword.replace(/\s+/g, "").length,
-                  piecesRevealedCount,
-                  willBeCorrect: bellPlan.willBeCorrect,
+                  piecesRevealedCount: livePiecesCount,
+                  willBeCorrect: finalWillBeCorrect,
+                  visualClues,
+                  cornerLabels,
                 });
                 const shouldAutoGradeBell = autoJudgeRef.current && autoHostRef.current;
 
@@ -1298,8 +1330,8 @@ export function useOlympiaSandboxBots(opts: {
                   seatName: botName,
                   roundLabel: "Chuông CNV",
                   spokenAnswer: bellPlan.spokenKeyword,
-                  correctAnswer: v.keyword.toUpperCase(),
-                  isCorrect: bellPlan.willBeCorrect,
+                  correctAnswer: latestV.keyword.toUpperCase(),
+                  isCorrect: finalWillBeCorrect,
                   mood: mentalEval.mental.mood,
                   autoGraded: shouldAutoGradeBell,
                   correctAction: { type: "vcnv:correctCNV", payload: { seat: bot.seatId } },
@@ -1318,23 +1350,32 @@ export function useOlympiaSandboxBots(opts: {
                       "vcnv",
                       "Chuông CNV",
                       answerLine,
-                      bellPlan.willBeCorrect,
+                      finalWillBeCorrect,
                       mentalEval.mental.mood,
                       false
                     );
 
-                    // 3. Wait for Contestant -> MC follows up (longer & deeper on early rows 0-2!)
+                    // 3. Wait for Contestant -> MC follows up citing exact LIVE count of revealed rows & visual pieces!
                     waitForContestantSpeechDone(
                       spAnsId,
                       () => {
                         const stFollow = liveStateRef.current;
                         if (!stFollow || !stFollow.vcnv || stFollow.vcnv.phase === "done" || stFollow.vcnv.solvedBy != null) return;
-                        const followUpQuestion = isEarlyBuzz
-                          ? `Ồ, mới chỉ có ${openedRowsCount} hàng ngang được lật mở mà bạn ${botName} đã bấm chuông rất sớm! Điều gì khiến bạn tự tin đưa ra từ khóa ${bellPlan.spokenKeyword} như vậy?`
-                          : `Vì sao bạn lại lựa chọn từ khóa ${bellPlan.spokenKeyword}?`;
+                        const actualOpenedRows = (stFollow.vcnv.rows || []).filter((r) => r.opened).length;
+                        const actualPiecesCount = (stFollow.vcnv.piecesRevealed || []).filter(Boolean).length;
+                        const isActuallyEarly = actualOpenedRows <= 2;
+                        const rowPhrase =
+                          actualOpenedRows === 0
+                            ? "chưa có hàng ngang nào được lật mở"
+                            : actualPiecesCount > 0
+                            ? `mới chỉ có ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh được lật mở`
+                            : `mới chỉ có ${actualOpenedRows} hàng ngang được lật mở`;
+                        const followUpQuestion = isActuallyEarly
+                          ? `Ồ, ${rowPhrase} mà bạn ${botName} đã bấm chuông rất sớm! Điều gì khiến bạn tự tin đưa ra từ khóa ${bellPlan.spokenKeyword} như vậy?`
+                          : `Bạn đã thấy ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh — vì sao bạn lại lựa chọn từ khóa ${bellPlan.spokenKeyword}?`;
                         emitOptionalMcLine(stFollow, followUpQuestion, "vcnv", "ngoc_huy", false);
 
-                        // 4. Wait for MC follow-up -> Contestant explains grounded in ACTUAL opened row words!
+                        // 4. Wait for MC follow-up -> Contestant explains grounded in ACTUAL opened row words & corner visual detail!
                         scheduleTtsAware(
                           () => {
                             const stReason = liveStateRef.current;
@@ -1346,7 +1387,7 @@ export function useOlympiaSandboxBots(opts: {
                               "vcnv",
                               "Giải thích CNV",
                               reasoningLine,
-                              bellPlan.willBeCorrect,
+                              finalWillBeCorrect,
                               mentalEval.mental.mood,
                               false
                             );
@@ -1358,7 +1399,7 @@ export function useOlympiaSandboxBots(opts: {
                                 () => {
                                   const stSuspense = liveStateRef.current;
                                   if (!stSuspense || !stSuspense.vcnv || stSuspense.vcnv.phase === "done" || stSuspense.vcnv.solvedBy != null) return;
-                                  const suspenseLine = isEarlyBuzz
+                                  const suspenseLine = isActuallyEarly
                                     ? `Một pha bấm chuông cực kỳ táo bạo ngay từ những dữ kiện đầu tiên! Liệu ${bellPlan.spokenKeyword} có mang về điểm số tối đa cho bạn ${botName} hay không?`
                                     : `Một lập luận rất rõ ràng! Hãy cùng xem ${bellPlan.spokenKeyword} có phải là Chướng ngại vật của chương trình không!`;
                                   emitOptionalMcLine(stSuspense, suspenseLine, "vcnv", "khanh_vy", false);
@@ -1367,15 +1408,17 @@ export function useOlympiaSandboxBots(opts: {
                                     () => {
                                       const checkV = liveStateRef.current?.vcnv;
                                       if (!checkV || checkV.phase === "done" || checkV.solvedBy != null) return;
+                                      const latestKeywordMatch =
+                                        cleanVcnvWord(bellPlan.spokenKeyword) === cleanVcnvWord(checkV.keyword);
                                       sendOlympiaAction(
-                                        bellPlan.willBeCorrect ? "vcnv:correctCNV" : "vcnv:wrongCNV",
+                                        latestKeywordMatch || finalWillBeCorrect ? "vcnv:correctCNV" : "vcnv:wrongCNV",
                                         { seat: bot.seatId }
                                       );
                                     },
-                                    isEarlyBuzz ? 1450 : 900,
+                                    isActuallyEarly ? 1450 : 900,
                                     Boolean(stSuspense.ttsSettings?.enabled),
-                                    9000,
-                                    500
+                                    6500,
+                                    450
                                   );
                                 },
                                 350,

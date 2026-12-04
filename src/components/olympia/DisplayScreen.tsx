@@ -1669,7 +1669,8 @@ export default function DisplayScreen({ code }: { code: string }) {
       const selectorSeat = v.selectorSeat;
       const selectorName =
         selectorSeat != null ? state.seats[selectorSeat]?.name : undefined;
-      const turnCount = v.selectorTurnCount ?? 1;
+      const completedRowCount = (v.rows || []).filter((r) => r.opened || r.wrong).length;
+      const turnCount = Math.max(1, completedRowCount + 1);
 
       if (v.phase === "selecting" && v.currentRow >= 0) {
         const rowAns =
@@ -1696,7 +1697,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           })
         );
       } else if (v.phase === "grid" && v.currentRow < 0 && v.gridRevealed) {
-        const openedCount = (v.rows || []).filter((r) => r.opened || r.wrong).length;
+        const openedCount = completedRowCount;
         if (openedCount === 0 && (v.gridRevealCount ?? 0) > 0) {
           speakBridgeOnce(
             "vcnv-grid-reveal",

@@ -788,6 +788,8 @@ export function buildRealisticCnvReasoning(opts: {
   keywordLength: number;
   piecesRevealedCount: number;
   willBeCorrect: boolean;
+  visualClues?: string[];
+  cornerLabels?: string[];
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
@@ -796,39 +798,45 @@ export function buildRealisticCnvReasoning(opts: {
     .map((r) => String(r || "").trim())
     .filter(Boolean);
   const lenText = opts.keywordLength > 0 ? `${opts.keywordLength} chữ cái` : "số chữ cái gợi ý";
+  const visualDetail =
+    opts.visualClues && opts.visualClues.length > 0
+      ? opts.visualClues[0]
+      : opts.cornerLabels && opts.cornerLabels.length > 0
+      ? `${opts.cornerLabels[0]} vừa mở hé lộ chi tiết khá đặc trưng`
+      : "mảnh ghép vừa lật";
 
   if (!opts.willBeCorrect) {
     if (rows.length >= 2) {
-      return `Dạ, em thấy có hai từ ${rows[0]} và ${rows[1]}, em liên tưởng ngay đến ${kw} dù cũng hơi mạo hiểm một chút ạ!`;
+      return `Dạ, từ hai từ ${rows[0]} và ${rows[1]} kết hợp với ${visualDetail}, em liên tưởng sang ${kw} nên xin mạo hiểm bấm chuông ạ!`;
     }
     if (rows.length === 1) {
-      return `Dạ, từ khóa ${rows[0]} cộng với góc ảnh vừa mở làm em nghĩ tới ${kw}, em quyết định đánh liều bấm chuông luôn ạ!`;
+      return `Dạ, từ khóa ${rows[0]} cùng ${visualDetail} làm em nghĩ tới ${kw}, em quyết định đánh liều bấm chuông luôn ạ!`;
     }
-    return `Dạ, em nhìn chi tiết trên mảnh ghép đầu tiên và đếm ${lenText} nên em đoán mạnh dạn là ${kw} ạ!`;
+    return `Dạ, quan sát thấy ${visualDetail} và đối chiếu với ${lenText} nên em đoán mạnh dạn là ${kw} ạ!`;
   }
 
   if (rows.length >= 3) {
     const templates = [
-      `Dạ, khi ba từ ${rows[0]}, ${rows[1]} và ${rows[2]} cùng mở ra thì chủ đề chung đã rất rõ rồi, ghép với ${lenText} chắc chắn là ${kw} ạ!`,
-      `Dạ, các từ khóa ${rows[0]}, ${rows[1]} và ${rows[2]} đều xoay quanh khái niệm ${kw}, lại khớp đúng ${lenText} nữa ạ!`,
+      `Dạ, ba từ ${rows[0]}, ${rows[1]} và ${rows[2]} cộng thêm ${visualDetail} đều quy về chủ đề chung là ${kw}, khớp đúng ${lenText} ạ!`,
+      `Dạ, cả ${rows[0]}, ${rows[1]}, ${rows[2]} lẫn ${visualDetail} đều hướng thẳng tới khái niệm ${kw} (${lenText}) ạ!`,
     ];
     return templates[Math.floor(rng() * templates.length)];
   }
   if (rows.length === 2) {
     const templates = [
-      `Dạ, khi thấy hai từ ${rows[0]} và ${rows[1]} cùng xuất hiện, em xâu chuỗi ngay ra chủ đề chung là ${kw}, hơn nữa khớp vừa tròn ${lenText} ạ!`,
-      `Dạ, ${rows[0]} và ${rows[1]} là hai mảnh ghép rất đặc trưng của ${kw}, cộng thêm phần hình ảnh vừa lật mở nên em tự tin bấm chuông ạ!`,
+      `Dạ, từ ${rows[0]} và ${rows[1]} ghép với ${visualDetail}, em xâu chuỗi ngay ra từ khóa chung là ${kw}, khớp vừa tròn ${lenText} ạ!`,
+      `Dạ, ${rows[0]} và ${rows[1]} là dữ kiện rất rõ của ${kw}, cộng thêm ${visualDetail} nên em tự tin bấm chuông ạ!`,
     ];
     return templates[Math.floor(rng() * templates.length)];
   }
   if (rows.length === 1) {
     const templates = [
-      `Dạ, vừa thấy từ ${rows[0]} hiện lên kết hợp với chi tiết trên góc ảnh gợi ý, em nảy ngay ra ${kw} và đếm lại thấy đúng ${lenText} nên bấm chuông sớm luôn ạ!`,
-      `Dạ, tuy mới mở một hàng ngang là ${rows[0]}, nhưng từ này gắn rất chặt với ${kw} và khớp đúng ${lenText} nên em quyết định mạo hiểm ạ!`,
+      `Dạ, vừa thấy từ ${rows[0]} hiện lên kết hợp với ${visualDetail}, em liên hệ ngay ra ${kw} và đếm thấy đúng ${lenText} nên bấm chuông sớm luôn ạ!`,
+      `Dạ, tuy mới mở hàng ngang ${rows[0]}, nhưng ${visualDetail} gợi rất sát tới ${kw} và khớp ${lenText} nên em quyết định bấm chuông ạ!`,
     ];
     return templates[Math.floor(rng() * templates.length)];
   }
-  return `Dạ, em nhận ra chi tiết đặc trưng ngay trên mảnh ghép hình ảnh vừa mở, khớp với ${lenText} nên em đoán là ${kw} ạ!`;
+  return `Dạ, em nhận ra ${visualDetail}, khớp với ${lenText} nên em suy luận là ${kw} ạ!`;
 }
 
 /**
@@ -1316,20 +1324,26 @@ export function planBotTypedAnswer(opts: {
   const maxUsableMs = Math.max(2500, opts.timerMs - 1100);
 
   // Contestants start thinking as soon as the question appears (during MC reading before clock starts).
-  // Short answers + easy/smart/playstyle-matched fits can submit in <1s; harder/longer cases spread out naturally.
-  const cleanLen = opts.correctAnswer.trim().replace(/\s+/g, "").length;
+  // However, physical typing requires realistic Telex/keystroke time (~85-115ms per keystroke + reaction):
+  // sub-1s snap ONLY makes sense for ultra-short <= 5 keystrokes ('15%', '1945', 'OXY'); ~10+ keys take >= 1.35s!
+  const trimmedAns = opts.correctAnswer.trim();
+  const cleanLen = trimmedAns.replace(/\s+/g, "").length;
+  const nonAsciiCount = (trimmedAns.match(/[^\x00-\x7F]/g) || []).length;
+  const spacesCount = (trimmedAns.match(/\s+/g) || []).length;
+  const approxKeystrokes = cleanLen + nonAsciiCount + spacesCount;
+  const msPerKey = 108 - speedNorm * 24;
+  const minPhysicalTypingMs =
+    approxKeystrokes <= 5
+      ? 720
+      : Math.round(clamp(560 + approxKeystrokes * msPerKey, 1250, Math.min(4800, maxUsableMs)));
   const typingOffsetMs = Math.min(
-    3400,
-    Math.max(0, cleanLen - 4) * Math.round(92 - speedNorm * 42)
+    3600,
+    Math.max(0, approxKeystrokes - 4) * Math.round(92 - speedNorm * 34)
   );
-  const isShortAnswer = cleanLen > 0 && cleanLen <= 6;
-  const isMediumShortAnswer = cleanLen > 0 && cleanLen <= 10;
+  const isShortAnswer = approxKeystrokes > 0 && approxKeystrokes <= 5 && cleanLen <= 4;
   const isEasyDiff = diff?.tier === "trivial" || diff?.tier === "easy";
   const isHardDiff = diff?.tier === "hard" || diff?.tier === "extreme";
-  const canSubSecondSnap =
-    isShortAnswer ||
-    (isMediumShortAnswer &&
-      (isEasyDiff || isStyleAffinity || speedNorm >= 0.8 || knowledgeNorm >= 0.82));
+  const canSubSecondSnap = isShortAnswer;
 
   const moodSnapBoost =
     opts.mentalEval.mental.mood === "hyped" || opts.mentalEval.mental.mood === "clutch"
@@ -1357,25 +1371,25 @@ export function planBotTypedAnswer(opts: {
   const diffSpeed = diff?.speedMultiplier ?? 1.0;
   let baseDelayMs: number;
   if (tierRoll < snapChance) {
-    // Zone 1: Instant recognition while question appeared -> fast burst (sub-1s when short/easy/smart!)
+    // Zone 1: Instant recognition while question appeared (sub-1s ONLY when <= 5 keystrokes; otherwise physical typing time!)
     baseDelayMs = canSubSecondSnap
-      ? 380 + rng() * 520 + (isShortAnswer ? 0 : Math.min(450, typingOffsetMs * 0.35))
-      : 1400 + rng() * 1400 + typingOffsetMs * 0.45;
+      ? 680 + rng() * 270
+      : Math.max(minPhysicalTypingMs, 1250 + rng() * 650 + typingOffsetMs * 0.4);
   } else if (tierRoll < snapChance + earlyChance) {
     // Zone 2: Early contender
     const ratio = (opts.mode === "vcnv" ? 0.12 : 0.09) + rng() * 0.14 - speedNorm * 0.04;
-    baseDelayMs = opts.timerMs * Math.max(0.05, ratio) + typingOffsetMs * 0.65;
+    baseDelayMs = Math.max(minPhysicalTypingMs, opts.timerMs * Math.max(0.05, ratio) + typingOffsetMs * 0.65);
   } else if (tierRoll < snapChance + earlyChance + midChance) {
     // Zone 3: Mid thinker
     const ratio = 0.28 + rng() * 0.24 - speedNorm * 0.06;
-    baseDelayMs = opts.timerMs * Math.max(0.18, ratio) + typingOffsetMs * 0.85;
+    baseDelayMs = Math.max(minPhysicalTypingMs, opts.timerMs * Math.max(0.18, ratio) + typingOffsetMs * 0.85);
   } else {
     // Zone 4: Late / cautious / struggling
     const ratio = 0.52 + rng() * 0.28 + (isHardDiff ? 0.06 : 0) - speedNorm * 0.05;
-    baseDelayMs = opts.timerMs * clamp(ratio, 0.4, 0.85) + typingOffsetMs;
+    baseDelayMs = Math.max(minPhysicalTypingMs, opts.timerMs * clamp(ratio, 0.4, 0.85) + typingOffsetMs);
   }
 
-  const floorMs = canSubSecondSnap ? 360 : 1400;
+  const floorMs = minPhysicalTypingMs;
   const rawDelay = baseDelayMs * opts.mentalEval.delayMultiplier * diffSpeed;
   const initialDelayMs = Math.round(clamp(rawDelay, floorMs, maxUsableMs));
 
@@ -1809,20 +1823,41 @@ export function analyzeVisualClueState(opts: {
   return { evidenceScore, patchWeight, hasCenterFocus };
 }
 
+export const VCNV_CORNER_LABELS: string[] = [
+  "mảnh ghép số 1 ở góc trên bên trái",
+  "mảnh ghép số 2 ở góc trên bên phải",
+  "mảnh ghép số 3 ở góc dưới bên phải",
+  "mảnh ghép số 4 ở góc dưới bên trái",
+  "ô trung tâm của bức ảnh",
+];
+
+export interface VisualPatchAnalysis {
+  clarity: number;
+  cornerLabels: string[];
+  visualClues: string[];
+}
+
 /**
- * Browser-side visual patch analyzer: draws the mystery image onto a tiny offscreen canvas
- * and computes normalized luminance contrast & edge density strictly inside the REVEALED patches
- * (4 quadrants + center focal box). Returns 0..1 visual clarity, or 0.65 fallback if CORS/offline.
+ * Browser-side visual patch analyzer: draws the mystery image onto an offscreen canvas
+ * and extracts both edge-density clarity AND concrete color/stroke cues strictly inside
+ * the REVEALED patches (clockwise: 0=TL, 1=TR, 2=BR, 3=BL, 4=Center).
  */
-export async function sampleImagePatchClarity(
+export async function sampleImagePatchDetails(
   imageUrl?: string | null,
   piecesRevealed?: boolean[]
-): Promise<number> {
-  if (typeof window === "undefined" || typeof document === "undefined" || !imageUrl) {
-    return 0.65;
-  }
+): Promise<VisualPatchAnalysis> {
   const pieces = piecesRevealed ?? [];
-  if (!pieces.some(Boolean)) return 0;
+  const cornerLabels = VCNV_CORNER_LABELS.filter((_, idx) => Boolean(pieces[idx]));
+  if (!pieces.some(Boolean)) {
+    return { clarity: 0, cornerLabels: [], visualClues: [] };
+  }
+  if (typeof window === "undefined" || typeof document === "undefined" || !imageUrl) {
+    return {
+      clarity: 0.65,
+      cornerLabels,
+      visualClues: cornerLabels.map((lbl) => `${lbl} vừa mở với đường nét gợi ý đặc trưng`),
+    };
+  }
 
   try {
     const img = await new Promise<HTMLImageElement | null>((resolve) => {
@@ -1833,7 +1868,13 @@ export async function sampleImagePatchClarity(
       el.onerror = () => { clearTimeout(timer); resolve(null); };
       el.src = imageUrl;
     });
-    if (!img || !img.width || !img.height) return 0.65;
+    if (!img || !img.width || !img.height) {
+      return {
+        clarity: 0.65,
+        cornerLabels,
+        visualClues: cornerLabels.map((lbl) => `${lbl} vừa mở với chi tiết trung tâm đáng chú ý`),
+      };
+    }
 
     const W = 96;
     const H = 64;
@@ -1841,46 +1882,137 @@ export async function sampleImagePatchClarity(
     canvas.width = W;
     canvas.height = H;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return 0.65;
+    if (!ctx) {
+      return {
+        clarity: 0.65,
+        cornerLabels,
+        visualClues: cornerLabels.map((lbl) => `${lbl} vừa mở với chi tiết đặc trưng`),
+      };
+    }
     ctx.drawImage(img, 0, 0, W, H);
     const data = ctx.getImageData(0, 0, W, H).data;
 
-    // 5 patch bounding boxes: 0=TL, 1=TR, 2=BL, 3=BR, 4=Center
+    // 5 patch bounding boxes matching UI grid: 0=TL(#1), 1=TR(#2), 2=BR(#3), 3=BL(#4), 4=Center(#5)
     const boxes: Array<[number, number, number, number]> = [
       [0, 0, W / 2, H / 2],
       [W / 2, 0, W, H / 2],
-      [0, H / 2, W / 2, H],
       [W / 2, H / 2, W, H],
+      [0, H / 2, W / 2, H],
       [W * 0.25, H * 0.25, W * 0.75, H * 0.75],
     ];
 
     let totalEdge = 0;
     let totalSamples = 0;
+    const visualClues: string[] = [];
+
     boxes.forEach(([x0, y0, x1, y1], idx) => {
       if (!pieces[idx]) return;
       const sx0 = Math.floor(x0);
       const sy0 = Math.floor(y0);
       const sx1 = Math.floor(x1) - 1;
       const sy1 = Math.floor(y1) - 1;
+      let patchEdgeH = 0;
+      let patchEdgeV = 0;
+      let patchSamples = 0;
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      let sumLum = 0;
+      let warmAccent = 0;
+      let coolAccent = 0;
+      let brightPixels = 0;
+
       for (let y = sy0; y < sy1; y += 2) {
         for (let x = sx0; x < sx1; x += 2) {
           const i = (y * W + x) * 4;
           const iR = (y * W + (x + 1)) * 4;
-          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const iD = ((y + 1) * W + x) * 4;
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          const lum = 0.299 * r + 0.587 * g + 0.114 * b;
           const lumR = 0.299 * data[iR] + 0.587 * data[iR + 1] + 0.114 * data[iR + 2];
-          totalEdge += Math.abs(lum - lumR);
+          const lumD = 0.299 * data[iD] + 0.587 * data[iD + 1] + 0.114 * data[iD + 2];
+          const dx = Math.abs(lum - lumR);
+          const dy = Math.abs(lum - lumD);
+          totalEdge += dx;
           totalSamples += 1;
+          patchEdgeH += dy;
+          patchEdgeV += dx;
+          patchSamples += 1;
+          sumR += r;
+          sumG += g;
+          sumB += b;
+          sumLum += lum;
+          if (lum > 185) brightPixels += 1;
+          if (r > b + 35 && (r > 150 || g > 130)) warmAccent += 1;
+          if (b > r + 25 && b > 110) coolAccent += 1;
         }
+      }
+
+      if (patchSamples > 0) {
+        const avgR = sumR / patchSamples;
+        const avgG = sumG / patchSamples;
+        const avgB = sumB / patchSamples;
+        const avgLum = sumLum / patchSamples;
+        const meanPatchEdge = (patchEdgeH + patchEdgeV) / (2 * patchSamples);
+
+        let bgDesc = "mảng màu trung tính";
+        if (avgLum < 72 && avgB > avgR + 15) bgDesc = "nền xanh đậm";
+        else if (avgLum < 68) bgDesc = "nền tối tương phản cao";
+        else if (avgLum > 190) bgDesc = "nền sáng rõ";
+        else if (avgB > avgR + 25) bgDesc = "gam màu xanh dương";
+        else if (avgG > avgR + 20 && avgG > avgB + 15) bgDesc = "gam màu xanh lá";
+        else if (avgR > avgB + 35) bgDesc = "tông màu ấm nóng";
+
+        const strokeDesc =
+          warmAccent / patchSamples > 0.04
+            ? "đường nét sáng màu vàng cam nổi bật"
+            : brightPixels / patchSamples > 0.16 && avgLum < 120
+            ? "các đường nét và ký hiệu sáng nổi bật"
+            : patchEdgeV > patchEdgeH * 1.32 && meanPatchEdge > 10
+            ? "các cột và đường thẳng đứng"
+            : patchEdgeH > patchEdgeV * 1.32 && meanPatchEdge > 10
+            ? "các dòng chữ và dải ngang"
+            : meanPatchEdge > 14
+            ? "các đường nét chi tiết và hình khối rõ"
+            : coolAccent / patchSamples > 0.2
+            ? "mảng hình khối sắc xanh"
+            : "chi tiết hình ảnh gợi ý";
+
+        const label = VCNV_CORNER_LABELS[idx] || `mảnh ghép số ${idx + 1}`;
+        visualClues.push(`${label} với ${strokeDesc} trên ${bgDesc}`);
       }
     });
 
-    if (totalSamples === 0) return 0.65;
-    // Mean gradient ~ 18..40 on rich subjects, < 6 on flat background sky
+    if (totalSamples === 0) {
+      return {
+        clarity: 0.65,
+        cornerLabels,
+        visualClues: cornerLabels.map((lbl) => `${lbl} vừa lật mở`),
+      };
+    }
     const meanEdge = totalEdge / totalSamples;
-    return clamp((meanEdge - 4) / 28, 0.15, 1.0);
+    return {
+      clarity: clamp((meanEdge - 4) / 28, 0.15, 1.0),
+      cornerLabels,
+      visualClues,
+    };
   } catch {
-    return 0.65;
+    return {
+      clarity: 0.65,
+      cornerLabels,
+      visualClues: cornerLabels.map((lbl) => `${lbl} vừa lật mở với chi tiết gợi ý`),
+    };
   }
+}
+
+export async function sampleImagePatchClarity(
+  imageUrl?: string | null,
+  piecesRevealed?: boolean[]
+): Promise<number> {
+  const details = await sampleImagePatchDetails(imageUrl, piecesRevealed);
+  return details.clarity;
 }
 
 /**
@@ -1957,7 +2089,11 @@ export function planBotCnvBell(opts: {
         rng,
       })
     : "";
-  if (!willBeCorrect && !wrongCnvKeyword) {
+  if (
+    !willBeCorrect &&
+    (!wrongCnvKeyword ||
+      cleanVcnvWord(wrongCnvKeyword) === cleanVcnvWord(opts.keyword))
+  ) {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
   }
   const spokenKeyword = willBeCorrect ? opts.keyword.toUpperCase() : wrongCnvKeyword;

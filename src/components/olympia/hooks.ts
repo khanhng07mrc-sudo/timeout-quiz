@@ -13,7 +13,7 @@ import {
 } from "@/lib/olympia/audio-channel";
 
 export const OLYMPIA_AUDIO_CACHE_NAME = "olympia-audio-v2";
-export const OLYMPIA_AUDIO_ASSET_VERSION = "20261126b";
+export const OLYMPIA_AUDIO_ASSET_VERSION = "20261204a";
 
 export function withOlympiaAudioVersion(url: string): string {
   if (!url || !url.startsWith("/olympia-audio/")) return url;
@@ -1443,8 +1443,24 @@ export function useOlympiaAudio(
           if (!d) return;
           if (d.type === "SET_CHANNEL" && (d.channel === "both" || d.channel === "left" || d.channel === "right")) {
             window.dispatchEvent(new CustomEvent("olympia_audio_channel_change", { detail: { channel: d.channel } }));
-          } else if (d.type === "STOP_ALL") {
+          } else if (d.type === "STOP_ALL" || d.type === "STOP_TRACK") {
             killAllBgmAudio();
+            activeAudioSet.current.forEach((el) => disposeAudioElement(el));
+            activeAudioSet.current.clear();
+          } else if (d.type === "PLAY_TRACK" && enabled && d.folder && d.id) {
+            killAllBgmAudio();
+            const manualUrl = withOlympiaAudioVersion(`/olympia-audio/${d.folder}/${d.id}.mp3`);
+            const manualAudio = new Audio(manualUrl);
+            manualAudio.crossOrigin = "anonymous";
+            manualAudio.volume = 0.92;
+            connectPanner(manualAudio, d.channel || getStoredOlympiaAudioChannel() || "both");
+            activeAudioSet.current.add(manualAudio);
+            manualAudio.onended = () => {
+              activeAudioSet.current.delete(manualAudio);
+            };
+            manualAudio.play().catch(() => {
+              activeAudioSet.current.delete(manualAudio);
+            });
           }
         };
       }

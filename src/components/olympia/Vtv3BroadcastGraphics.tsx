@@ -2480,17 +2480,17 @@ export function VcnvCountdownGraphic({
               : "border-cyan-300/80 shadow-[0_0_28px_rgba(6,182,212,0.4),inset_0_0_24px_rgba(56,189,248,0.14)] bg-gradient-to-br from-[#092454] via-[#06183a] to-[#030d21]"
           } flex flex-col justify-between p-2 sm:p-2.5 md:p-3`}
         >
-          {/* Header Badge: CHƯỚNG NGẠI VẬT CÓ X CHỮ CÁI */}
+          {/* Header Badge: CHƯỚNG NGẠI VẬT CÓ X CHỮ CÁI (spacious vertical padding so Vietnamese diacritics never clip) */}
           <div className="flex items-center justify-center w-full pb-1.5 shrink-0">
             <div
-              className={`px-4 sm:px-6 py-1 rounded-full border-2 ${
+              className={`px-4 sm:px-6 py-1.5 rounded-full border-2 ${
                 !isV3Arrow
                   ? "border-amber-400/80 bg-gradient-to-r from-amber-950 via-[#2e1d05] to-amber-950 shadow-[0_0_20px_rgba(245,158,11,0.4)]"
                   : "border-cyan-400/80 bg-gradient-to-r from-cyan-950 via-[#0a2e66] to-cyan-950 shadow-[0_0_20px_rgba(6,182,212,0.4)]"
               } flex items-center justify-center`}
             >
               <span
-                className={`font-black text-[11px] sm:text-xs md:text-sm uppercase tracking-wider ${
+                className={`font-black text-[11px] sm:text-xs md:text-sm uppercase tracking-wider leading-normal ${
                   !isV3Arrow ? "text-amber-100" : "text-cyan-100"
                 } drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]`}
               >
@@ -2612,11 +2612,15 @@ export function VcnvCountdownGraphic({
                 <div className="px-4 py-1 rounded-full bg-emerald-500/20 border-2 border-emerald-400 text-emerald-300 text-xs sm:text-sm font-black uppercase tracking-widest shadow-[0_0_15px_rgba(16,185,129,0.5)]">
                   CHƯỚNG NGẠI VẬT ĐÃ ĐƯỢC GIẢI MÃ
                 </div>
-                <BoundedText
-                  text={v.keyword || "—"}
-                  className="text-2xl sm:text-4xl md:text-5xl font-black text-amber-300 tracking-wider drop-shadow-[0_4px_16px_rgba(245,158,11,0.8)]"
-                  align="center"
-                />
+                <div
+                  className={`w-full px-3 py-2 font-black text-amber-300 tracking-wider leading-snug break-words overflow-visible drop-shadow-[0_4px_16px_rgba(245,158,11,0.8)] ${
+                    (v.keyword || "").length > 18
+                      ? "text-xl sm:text-3xl md:text-4xl"
+                      : "text-2xl sm:text-4xl md:text-5xl"
+                  }`}
+                >
+                  {v.keyword || "—"}
+                </div>
                 {v.solvedBy != null && state.seats[v.solvedBy] && (
                   <div className="text-sm sm:text-lg text-cyan-200 font-bold">
                     Chúc mừng thí sinh <span className="text-white font-black underline">{state.seats[v.solvedBy].name}</span>!
@@ -3232,9 +3236,22 @@ export function TangTocQuestionGraphic({
     const qText = q?.q || "Sắp xếp các miếng ghép sau để có được bức hình hoàn chỉnh.";
     return (
       <div
+        key={`tt-q-v3-${tt.qIdx}`}
         className="absolute inset-0 flex items-center justify-center px-6 py-4 sm:px-10 sm:py-6 md:px-12 md:py-7 z-20 pointer-events-auto bg-[#040d21] overflow-hidden font-v3-avo"
         style={{ fontFamily: "'UTM Avo', 'Montserrat', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif" }}
       >
+        <style>{`
+          @keyframes tt-q-header-in {
+            0%   { opacity: 0; transform: translateY(-22px) scaleX(0.92); }
+            100% { opacity: 1; transform: translateY(0) scaleX(1); }
+          }
+          @keyframes tt-q-media-in {
+            0%   { opacity: 0; transform: scale(0.94) translateY(14px); }
+            100% { opacity: 1; transform: scale(1) translateY(0); }
+          }
+          .tt-q-header-anim { animation: tt-q-header-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+          .tt-q-media-anim  { animation: tt-q-media-in 0.55s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        `}</style>
         <Olympia22BackgroundBackdrop />
 
         <div
@@ -3250,7 +3267,7 @@ export function TangTocQuestionGraphic({
           >
             {/* Full-width rounded rectangle Question Box matching exact width of 16:9 box below */}
             <div
-              className="relative z-10 w-full shrink-0 px-5 sm:px-7 py-2 sm:py-2.5 rounded-2xl border-2 border-cyan-400/75 text-center"
+              className="tt-q-header-anim relative z-10 w-full shrink-0 px-5 sm:px-7 py-2 sm:py-2.5 rounded-2xl border-2 border-cyan-400/75 text-center"
               style={{
                 background: "linear-gradient(180deg, #0b2b59 0%, #061838 65%, #041026 100%)",
                 boxShadow: "0 4px 16px rgba(0,0,0,0.8), inset 0 1px 2px rgba(103,232,249,0.35)",
@@ -3269,7 +3286,7 @@ export function TangTocQuestionGraphic({
 
             {/* Strict 16:9 Media + Flush Bottom Timer Container matching Question Box width */}
             <div
-              className="relative w-full aspect-video rounded-2xl overflow-hidden border-2 border-cyan-400/80 shadow-[0_20px_50px_rgba(0,0,0,0.9),0_0_28px_rgba(34,211,238,0.28)]"
+              className="tt-q-media-anim relative w-full aspect-video rounded-2xl overflow-hidden border-2 border-cyan-400/80 shadow-[0_20px_50px_rgba(0,0,0,0.9),0_0_28px_rgba(34,211,238,0.28)]"
               style={{
                 background: "linear-gradient(160deg, #071a3d 0%, #041026 65%, #020914 100%)",
               }}
@@ -3349,9 +3366,22 @@ export function TangTocQuestionGraphic({
 
   return (
     <div
+      key={`tt-q-classic-${tt.qIdx}`}
       className="absolute inset-0 flex items-center justify-center p-4 sm:p-8 z-20 pointer-events-auto font-classic-arial"
       style={{ fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif" }}
     >
+      <style>{`
+        @keyframes tt-classic-header-in {
+          0%   { opacity: 0; transform: translateY(-20px) scaleX(0.94); }
+          100% { opacity: 1; transform: translateY(0) scaleX(1); }
+        }
+        @keyframes tt-classic-frame-in {
+          0%   { opacity: 0; transform: scale(0.94) translateY(14px); }
+          100% { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .tt-classic-header-anim { animation: tt-classic-header-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+        .tt-classic-frame-anim  { animation: tt-classic-frame-in 0.55s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both; }
+      `}</style>
       {/* Classic Chalkboard backdrop */}
       <Vtv3ChalkboardBackdrop />
 
@@ -3362,7 +3392,7 @@ export function TangTocQuestionGraphic({
 
         {/* ── 2. Top Header Plaque (Attached directly above frame, responsive sizing) ── */}
         <div
-          className="relative z-10 px-6 sm:px-8 py-2.5 sm:py-3 rounded-t-2xl border-2 border-amber-500/80 shadow-lg w-full max-w-4xl text-center"
+          className="tt-classic-header-anim relative z-10 px-6 sm:px-8 py-2.5 sm:py-3 rounded-t-2xl border-2 border-amber-500/80 shadow-lg w-full max-w-4xl text-center"
           style={{
             background: "linear-gradient(180deg, #2a1815 0%, #170d0b 60%, #0a0504 100%)",
             boxShadow: "0 6px 18px rgba(0,0,0,0.85), inset 0 1px 2px rgba(255,255,255,0.25)",
@@ -3375,7 +3405,7 @@ export function TangTocQuestionGraphic({
 
         {/* ── 3. Ornate Gold Picture Frame (Classic) ── */}
         <div
-          className="relative z-10 w-full rounded-b-2xl p-4 sm:p-6 flex flex-col items-center justify-center shadow-2xl"
+          className="tt-classic-frame-anim relative z-10 w-full rounded-b-2xl p-4 sm:p-6 flex flex-col items-center justify-center shadow-2xl"
           style={{
             background: "#080e1a",
             border: "10px solid #d4af37",

@@ -3103,13 +3103,18 @@ export default function DisplayScreen({ code }: { code: string }) {
 
       {/* ── 5. GAME STAGE LAYERS (Z-20) ── */}
       <div className="flex-1 min-h-0 relative z-20 flex flex-col justify-end overflow-hidden pointer-events-none">
-        {/* ── 1. 3D BROADCAST STUDIO (FULLSCREEN OR VCNV BOTTOM-RIGHT QUADRANT WINDOW) ── */}
+        {/* ── 1. 3D BROADCAST STUDIO (Fixed layout size + GPU transform for VCNV Quad View -> ZERO WebGL resize lag!) ── */}
         <div
-          className={
+          className={`fixed inset-0 w-full h-full overflow-hidden pointer-events-auto transition-transform duration-300 ease-out ${
             isVcnvQuadView
-              ? "absolute z-[35] rounded-2xl border-2 border-cyan-400/80 shadow-[0_0_30px_rgba(6,182,212,0.35)] overflow-hidden pointer-events-auto top-[calc(50%+0.375rem)] left-[calc(50%+0.375rem)] right-3 bottom-3 sm:top-[calc(50%+0.5rem)] sm:left-[calc(50%+0.5rem)] sm:right-5 sm:bottom-5 md:top-[calc(50%+0.625rem)] md:left-[calc(50%+0.625rem)] md:right-6 md:bottom-6"
-              : "fixed inset-0 w-full h-full z-0 overflow-hidden pointer-events-auto"
-          }
+              ? "z-[35] rounded-3xl border-4 border-cyan-400/80 shadow-[0_0_40px_rgba(6,182,212,0.4)]"
+              : "z-0"
+          }`}
+          style={{
+            transformOrigin: "bottom right",
+            transform: isVcnvQuadView ? "translate3d(-1.5%, -1.5%, 0) scale(0.478)" : "translate3d(0, 0, 0) scale(1)",
+            willChange: "transform",
+          }}
         >
           <OlympiaStudio3DScene
             state={state}

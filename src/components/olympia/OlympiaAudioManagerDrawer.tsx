@@ -413,6 +413,14 @@ export default function OlympiaAudioManagerDrawer({
     if (!autoAudioMode) {
       onPlayAudio?.({ folder, id, channel, isBgm });
     }
+    // Always broadcast manual play to any open Display tab (including Fullscreen Sandbox /olympia/display/[code])
+    if (typeof window !== "undefined") {
+      try {
+        const bc = new BroadcastChannel("quizorra_olympia_audio_ctrl");
+        bc.postMessage({ type: "PLAY_TRACK", folder, id, channel, isBgm });
+        bc.close();
+      } catch {}
+    }
     // Always load the base stereo file. Dual-mono channel routing (left/right/both)
     // is performed dynamically in real time via connectPanner (WebAudio ChannelSplitter/Merger),
     // ensuring switching channels mid-playback seamlessly re-routes without reloading or restarting.
@@ -454,13 +462,23 @@ export default function OlympiaAudioManagerDrawer({
     const existing = activeAudiosRef.current.get(id);
     if (existing) {
       try {
+        existing.onerror = null;
+        existing.onended = null;
         existing.pause();
         existing.currentTime = 0;
-        existing.src = "";
+        existing.removeAttribute("src");
+        existing.load();
       } catch {}
       activeAudiosRef.current.delete(id);
     }
     setPlayingId((curr) => (curr === id ? null : curr));
+    if (typeof window !== "undefined") {
+      try {
+        const bc = new BroadcastChannel("quizorra_olympia_audio_ctrl");
+        bc.postMessage({ type: "STOP_TRACK", id });
+        bc.close();
+      } catch {}
+    }
     if (!autoAudioMode) {
       onStopAudio?.({ id });
     }

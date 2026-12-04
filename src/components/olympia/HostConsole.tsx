@@ -822,7 +822,7 @@ export const HostConsole = React.memo(function HostConsole({
       {showMiniDisplay && (
         <div className="fixed bottom-16 right-4 z-40 w-[320px] sm:w-[384px] rounded-xl bg-slate-950/95 border-2 border-cyan-400/60 shadow-[0_12px_40px_rgba(0,0,0,0.9)] overflow-hidden flex flex-col">
           <div className="flex items-center justify-between text-[11px] px-2.5 py-1.5 bg-slate-900 border-b border-cyan-500/30 text-cyan-300 font-bold">
-            <span className="truncate">📺 PiP Màn hình Chiếu (16:9)</span>
+            <span className="">📺 PiP Màn hình Chiếu (16:9)</span>
             <div className="flex items-center gap-2 shrink-0">
               <a
                 href={`/olympia/display/${code}`}
@@ -1084,22 +1084,22 @@ export const HostConsole = React.memo(function HostConsole({
                   <button
                     type="button"
                     onClick={() => call("entrance:start")}
-                    className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-sky-300 bg-sky-950/40 border border-sky-500/30 hover:bg-sky-500/20 flex items-center gap-1 cursor-pointer truncate"
+                    className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-sky-300 bg-sky-950/40 border border-sky-500/30 hover:bg-sky-500/20 flex items-center gap-1 cursor-pointer "
                     title="Bắt đầu hoạt cảnh từng thí sinh bước từ cổng vòm xuống bục"
                   >
                     <span>👥</span>
-                    <span className="truncate">Chào sân TS</span>
+                    <span className="">Chào sân TS</span>
                   </button>
                 ) : null}
 
                 <button
                   type="button"
                   onClick={() => call("intro:start")}
-                  className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-amber-300 bg-amber-950/40 border border-amber-500/30 hover:bg-amber-500/20 flex items-center gap-1 cursor-pointer truncate"
+                  className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-amber-300 bg-amber-950/40 border border-amber-500/30 hover:bg-amber-500/20 flex items-center gap-1 cursor-pointer "
                   title="Kích hoạt lại hoạt cảnh mở đầu 12s của 2 MC Khánh Vy & Ngọc Huy"
                 >
                   <span>🎬</span>
-                  <span className="truncate">Hoạt cảnh MC (12s)</span>
+                  <span className="">Hoạt cảnh MC (12s)</span>
                 </button>
               </>
             )}
@@ -1107,11 +1107,11 @@ export const HostConsole = React.memo(function HostConsole({
             <button
               type="button"
               onClick={() => call("scoreboard:toggle")}
-              className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-300 hover:bg-white/10 flex items-center gap-1 cursor-pointer truncate"
+              className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-300 hover:bg-white/10 flex items-center gap-1 cursor-pointer "
               title="Bật/Tắt Bảng Điểm Tĩnh"
             >
               <span>📊</span>
-              <span className="truncate">Bảng điểm</span>
+              <span className="">Bảng điểm</span>
             </button>
             <button
               type="button"
@@ -1119,35 +1119,35 @@ export const HostConsole = React.memo(function HostConsole({
                 if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
                 else document.exitFullscreen().catch(() => {});
               }}
-              className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-300 hover:bg-white/10 flex items-center gap-1 cursor-pointer truncate"
+              className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-300 hover:bg-white/10 flex items-center gap-1 cursor-pointer "
               title="Phóng to toàn màn hình trình duyệt (F11 / Phím F)"
             >
               <span>⛶</span>
-              <span className="truncate">F11 Trình duyệt</span>
+              <span className="">F11 Trình duyệt</span>
             </button>
             <button
               type="button"
               onClick={() => setShowMiniDisplay((v) => !v)}
-              className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-300 hover:bg-white/10 flex items-center gap-1 cursor-pointer truncate"
+              className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-300 hover:bg-white/10 flex items-center gap-1 cursor-pointer "
               title="Bật PIP xem trước Màn chiếu"
             >
               <span>👁️</span>
-              <span className="truncate">Chiếu</span>
+              <span className="">Chiếu</span>
             </button>
             <button
               type="button"
               onClick={() => setShowReport(true)}
-              className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-300 hover:bg-white/10 flex items-center gap-1 cursor-pointer truncate"
+              className="w-full text-left px-1.5 py-1 rounded text-[10px] sm:text-[11px] font-bold text-slate-300 hover:bg-white/10 flex items-center gap-1 cursor-pointer "
               title="Cài đặt & Xuất kết quả"
             >
               <span>⚙️</span>
-              <span className="truncate">Cài đặt</span>
+              <span className="">Cài đặt</span>
             </button>
             <div
               className="w-full px-1 py-1 rounded bg-amber-950/35 border border-amber-500/25 flex flex-col gap-0.5"
               title="Đồng bộ giới hạn số câu hỏi phụ (3 câu chuẩn VTV3 vs Không giới hạn)"
             >
-              <span className="text-[9px] font-bold text-amber-300/90 truncate">❓ Giới hạn CHP</span>
+              <span className="text-[9px] font-bold text-amber-300/90 ">❓ Giới hạn CHP</span>
               <div className="grid grid-cols-2 gap-0.5">
                 <button
                   type="button"
@@ -1178,7 +1178,7 @@ export const HostConsole = React.memo(function HostConsole({
               className="w-full px-1 py-1 rounded bg-purple-950/35 border border-purple-500/25 flex flex-col gap-0.5"
               title="Chế độ Tổng kết điểm: Kiểu mới O27 (quay cận cảnh từng thí sinh từ thấp đến cao) hoặc Đồ họa truyền thống (Bảng điểm 2D toàn màn)"
             >
-              <span className="text-[9px] font-bold text-purple-300/90 truncate">🏆 Kiểu Tổng Kết</span>
+              <span className="text-[9px] font-bold text-purple-300/90 ">🏆 Kiểu Tổng Kết</span>
               <div className="grid grid-cols-2 gap-0.5">
                 <button
                   type="button"
@@ -1210,7 +1210,7 @@ export const HostConsole = React.memo(function HostConsole({
                 className="w-full px-1 py-1 rounded bg-sky-950/35 border border-sky-500/25 flex flex-col gap-0.5"
                 title="Chế độ nhạc nền Khởi động (O23-O27): Tự động theo câu hỏi hoặc Host chọn thủ công 1, 2, 3"
               >
-                <span className="text-[9px] font-bold text-sky-300/90 truncate">🎵 BGM Khởi Động</span>
+                <span className="text-[9px] font-bold text-sky-300/90 ">🎵 BGM Khởi Động</span>
                 <div className="grid grid-cols-2 gap-0.5">
                   <button
                     type="button"
@@ -1361,7 +1361,7 @@ export const HostConsole = React.memo(function HostConsole({
                 <div className="rounded-lg bg-sky-950/40 border border-sky-400/35 px-2.5 py-1 text-xs text-sky-200 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 overflow-hidden">
                     <span className="font-black text-sky-400 shrink-0 text-[11px] uppercase tracking-wider">LĨNH VỰC:</span>
-                    <span className="font-semibold text-sky-100 text-[11px] select-text truncate">{getSubjectText(state)}</span>
+                    <span className="font-semibold text-sky-100 text-[11px] select-text ">{getSubjectText(state)}</span>
                   </div>
                   <button
                     type="button"
@@ -1383,7 +1383,7 @@ export const HostConsole = React.memo(function HostConsole({
               {getExplanationText(state) && (
                 <div className="rounded-lg bg-purple-950/40 border border-purple-400/30 px-2.5 py-1 text-xs text-purple-200 flex items-center gap-2">
                   <span className="font-black text-purple-400 shrink-0 text-[11px] uppercase tracking-wider">GIẢI THÍCH:</span>
-                  <span className="text-slate-300 text-[11px] truncate select-text">{getExplanationText(state)}</span>
+                  <span className="text-slate-300 text-[11px] select-text">{getExplanationText(state)}</span>
                 </div>
               )}
             </div>
@@ -1460,12 +1460,12 @@ export const HostConsole = React.memo(function HostConsole({
               );
             })()}
 
-            {/* Utility Bar: NỀN CHỜ (W), BẢNG ĐIỂM (B), TRƯỜNG QUAY 3D (H) & CHẾ ĐỘ HIỂN THỊ */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+            {/* Utility Bar: NỀN CHỜ (W), BẢNG ĐIỂM (B), TRƯỜNG QUAY 3D (H) & CHẾ ĐỘ HIỂN THỊ (flex-wrap, zero text clipping) */}
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => call("bgm:waiting")}
-                className={`py-1.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black uppercase tracking-wide flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition ${
                   state.waitingBgm
                     ? "bg-amber-500/30 border-amber-400 text-amber-200 shadow-[0_0_15px_rgba(245,158,11,0.3)] animate-pulse"
                     : "bg-violet-500/10 border-violet-500/20 text-violet-300 hover:bg-violet-500/20"
@@ -1484,7 +1484,7 @@ export const HostConsole = React.memo(function HostConsole({
                     call("summary:start");
                   }
                 }}
-                className={`py-1.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition ${
+                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black uppercase tracking-wide flex items-center justify-center gap-1.5 whitespace-nowrap transition ${
                   state.summaryState?.active
                     ? "bg-amber-500/30 border-amber-400 text-amber-200 shadow-[0_0_15px_rgba(251,191,36,0.3)] animate-pulse cursor-pointer"
                     : summaryAllowed
@@ -1512,7 +1512,7 @@ export const HostConsole = React.memo(function HostConsole({
                       call("awards:start");
                     }
                   }}
-                  className={`py-1.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition ${
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black uppercase tracking-wide flex items-center justify-center gap-1.5 whitespace-nowrap transition ${
                     state.awardsState?.active
                       ? "bg-amber-500/35 border-amber-300 text-amber-100 shadow-[0_0_15px_rgba(251,191,36,0.4)] ring-1 ring-amber-400 animate-pulse cursor-pointer"
                       : "bg-amber-500/15 border-amber-400/40 text-amber-200 hover:bg-amber-500/25 cursor-pointer"
@@ -1526,7 +1526,7 @@ export const HostConsole = React.memo(function HostConsole({
               <button
                 type="button"
                 onClick={() => call("studio:toggle")}
-                className={`py-1.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black uppercase tracking-wide flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer transition ${
                   state.showStageGraphics
                     ? "bg-cyan-500/35 border-cyan-300 text-cyan-100 shadow-[0_0_15px_rgba(34,211,238,0.4)] ring-1 ring-cyan-400"
                     : "bg-cyan-500/10 border-cyan-500/20 text-cyan-300 hover:bg-cyan-500/20"
@@ -1534,13 +1534,13 @@ export const HostConsole = React.memo(function HostConsole({
                 title="Bật/Tắt chế độ toàn cảnh trường quay 3D & Cổng lục giác (Phím H)"
               >
                 <span>💎</span>
-                <span className="truncate">{state.showStageGraphics ? "TRƯỜNG QUAY 3D: BẬT" : "TRƯỜNG QUAY 3D (H)"}</span>
+                <span>{state.showStageGraphics ? "TRƯỜNG QUAY 3D: BẬT" : "TRƯỜNG QUAY 3D (H)"}</span>
               </button>
               {!state.summaryState?.active && !state.awardsState?.active && (
                 <button
                   type="button"
                   onClick={() => call("display:overlayMode")}
-                  className={`py-1.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1 transition cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black uppercase tracking-wide flex items-center justify-center gap-1 whitespace-nowrap transition cursor-pointer ${
                     state.overlayMode === "FULLSCREEN"
                       ? "bg-purple-600/30 text-purple-200 border-purple-400 shadow-[0_0_10px_rgba(168,85,247,0.3)]"
                       : "bg-emerald-600/25 text-emerald-200 border-emerald-400/60 shadow-[0_0_10px_rgba(16,185,129,0.3)]"
@@ -1548,7 +1548,7 @@ export const HostConsole = React.memo(function HostConsole({
                   title="Chuyển chế độ hiển thị: 1/3 Dưới đè lên 3D hoặc Toàn Màn Hình"
                 >
                   <span>{state.overlayMode === "FULLSCREEN" ? "🔲" : "📺"}</span>
-                  <span className="truncate">{state.overlayMode === "FULLSCREEN" ? "Toàn Màn" : "1/3 Dưới"}</span>
+                  <span>{state.overlayMode === "FULLSCREEN" ? "Toàn Màn" : "1/3 Dưới"}</span>
                 </button>
               )}
               {(() => {
@@ -1561,7 +1561,7 @@ export const HostConsole = React.memo(function HostConsole({
                   <button
                     type="button"
                     onClick={() => call("display:toggleOverlay")}
-                    className={`py-1.5 px-2.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-black uppercase tracking-wide flex items-center justify-center gap-1.5 whitespace-nowrap transition cursor-pointer ${
                       isGraphicsOnAir
                         ? "bg-emerald-600/35 text-emerald-100 border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.4)] hover:bg-emerald-600/45"
                         : "bg-rose-600/35 text-rose-100 border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.35)] hover:bg-rose-600/45"
@@ -1573,7 +1573,7 @@ export const HostConsole = React.memo(function HostConsole({
                         isGraphicsOnAir ? "bg-emerald-400 animate-pulse" : "bg-rose-400"
                       }`}
                     />
-                    <span className="truncate">
+                    <span>
                       {isGraphicsOnAir ? `Đồ hoạ: BẬT · ${sourceTag} (H)` : `Đồ hoạ: TẮT · ${sourceTag} (H)`}
                     </span>
                   </button>
@@ -1898,7 +1898,7 @@ export const HostConsole = React.memo(function HostConsole({
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="text-xs">🎥</span>
                   <span className="uppercase tracking-wider font-black text-cyan-300 text-[10px]">ĐẠO DIỄN 3D:</span>
-                  <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-cyan-950/80 text-cyan-300 border border-cyan-700/50 truncate max-w-[130px]">
+                  <span className="text-[10px] px-1.5 py-0.2 rounded font-mono bg-cyan-950/80 text-cyan-300 border border-cyan-700/50 ">
                     {state.studioCameraManual
                       ? `Góc C${state.studioCamera ?? 1}${state.studioCamera === 16 ? " (Màn TS)" : ""}`
                       : state.summaryState?.active
@@ -2086,7 +2086,7 @@ export const HostConsole = React.memo(function HostConsole({
                         }`}
                       >
                         <span className="text-[9px] opacity-75 font-mono">C{c.id}</span>
-                        <span className="truncate max-w-full text-[10px] leading-tight">{c.short}</span>
+                        <span className="max-w-full text-[10px] leading-tight">{c.short}</span>
                       </button>
                     );
                   })}
@@ -2116,7 +2116,7 @@ export const HostConsole = React.memo(function HostConsole({
                           }`}
                         >
                           <span className="text-[8px] opacity-70 font-mono">C{c.id}</span>
-                          <span className="truncate max-w-full leading-tight">{c.short}</span>
+                          <span className="max-w-full leading-tight">{c.short}</span>
                         </button>
                       );
                     })}
@@ -2332,7 +2332,7 @@ export const HostConsole = React.memo(function HostConsole({
                       </div>
                       <div className="text-xs text-slate-300 flex items-center justify-center md:justify-start gap-2 flex-wrap">
                         <span className="text-slate-400">Link thí sinh:</span>
-                        <code className="text-cyan-300 font-mono text-[11px] bg-black/40 px-2 py-0.5 rounded border border-cyan-500/30 truncate max-w-[260px] sm:max-w-xs">
+                        <code className="text-cyan-300 font-mono text-[11px] bg-black/40 px-2 py-0.5 rounded border border-cyan-500/30 max-w-[260px] sm:max-w-xs">
                           {typeof window !== "undefined" ? `${window.location.origin}/olympia/play/${code}` : `/olympia/play/${code}`}
                         </code>
                         <button
@@ -2477,9 +2477,9 @@ export const HostConsole = React.memo(function HostConsole({
                                   <span className="w-5 h-5 rounded-md text-[10px] font-black bg-cyan-500/20 text-cyan-300 border border-cyan-400/30 flex items-center justify-center shrink-0">
                                     {req.seatId + 1}
                                   </span>
-                                  <span className="font-bold text-xs text-white truncate">{req.name}</span>
+                                  <span className="font-bold text-xs text-white ">{req.name}</span>
                                 </div>
-                                {req.school && <div className="text-[10px] text-slate-400 truncate mt-0.5">{req.school}</div>}
+                                {req.school && <div className="text-[10px] text-slate-400 mt-0.5">{req.school}</div>}
                               </div>
                               <div className="flex items-center gap-1.5 shrink-0">
                                 <button
@@ -2750,7 +2750,7 @@ export const HostConsole = React.memo(function HostConsole({
               <div className="bg-violet-900/20 rounded-lg p-2 border border-violet-500/10 space-y-1 text-[11px]">
                 <div className="flex justify-between">
                   <span className="text-slate-400">Round:</span>
-                  <b className="text-sky-300 truncate max-w-[80px]">{curRound || "lobby"}</b>
+                  <b className="text-sky-300 ">{curRound || "lobby"}</b>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Timer:</span>
@@ -2764,7 +2764,7 @@ export const HostConsole = React.memo(function HostConsole({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Buzzed:</span>
-                  <b className="text-yellow-300 truncate max-w-[80px]">{buzzedNameText}</b>
+                  <b className="text-yellow-300 ">{buzzedNameText}</b>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">Clients:</span>
@@ -3790,13 +3790,13 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
                     : "bg-slate-900/90 border-white/10"
                 }`}
               >
-                {/* 1. Contestant Badge & Name */}
-                <div className="w-24 sm:w-28 shrink-0 flex items-center gap-1.5 min-w-0">
+                {/* 1. Contestant Badge & Name (never clipped) */}
+                <div className="min-w-[115px] shrink-0 flex items-center gap-1.5">
                   <span className="px-1.5 py-0.5 rounded bg-cyan-500/20 border border-cyan-400/35 text-cyan-200 font-mono font-black text-[10px] shrink-0">
                     TS{s.id + 1}
                   </span>
                   <span
-                    className="font-bold text-xs text-slate-100 truncate"
+                    className="font-bold text-xs text-slate-100 whitespace-nowrap"
                     title={s.name || `Ghế ${s.id + 1}`}
                   >
                     {s.name || `Ghế ${s.id + 1}`}
@@ -3804,10 +3804,10 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
                 </div>
 
                 {/* 2. Dedicated Wide Answer Box (separated from Time so text is large & easy to read) */}
-                <div className="flex-1 min-w-0 rounded-md bg-black/55 border border-white/10 px-2.5 py-1 min-h-[30px] flex items-center gap-2 overflow-hidden">
+                <div className="flex-1 min-w-0 rounded-md bg-black/55 border border-white/10 px-2.5 py-1 min-h-[30px] flex flex-wrap items-center gap-x-2 gap-y-0.5">
                   {ans?.text ? (
                     <span
-                      className="font-black text-xs sm:text-sm text-amber-300 uppercase tracking-wide select-text truncate"
+                      className="font-black text-xs sm:text-sm text-amber-300 uppercase tracking-wide select-text break-words"
                       title={ans.text}
                     >
                       {ans.text}
@@ -3816,7 +3816,7 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
                     <span className="text-[11px] text-slate-500 italic">Chưa gửi đáp án</span>
                   )}
                   {ans?.previousText && (
-                    <span className="text-[10px] text-slate-400 truncate hidden lg:inline shrink-0">
+                    <span className="text-[10px] text-slate-400 break-words">
                       (Trước: {ans.previousText})
                     </span>
                   )}
@@ -4115,7 +4115,7 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
                         <span className="w-5 h-5 rounded-full bg-amber-500/20 text-amber-300 font-black text-xs flex items-center justify-center shrink-0">
                           #{idx + 1}
                         </span>
-                        <span className="font-black text-xs whitespace-nowrap truncate">
+                        <span className="font-black text-xs whitespace-nowrap ">
                           TS{b.seat + 1} · {s?.name || `Ghế ${b.seat + 1}`}
                         </span>
                         <span className="text-[10px] text-slate-400 font-mono whitespace-nowrap shrink-0">
@@ -4409,7 +4409,7 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
                     TS{s.id + 1}
                   </span>
                   <span
-                    className="font-bold text-xs text-slate-100 truncate"
+                    className="font-bold text-xs text-slate-100 whitespace-nowrap"
                     title={s.name || `Ghế ${s.id + 1}`}
                   >
                     {s.name || `Ghế ${s.id + 1}`}
@@ -4418,7 +4418,7 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
 
                 {/* Live Answer + Edited History */}
                 <div className="flex-1 min-w-0 rounded-md bg-black/55 border border-white/10 px-2.5 py-1 min-h-[30px] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0 flex-wrap max-h-12 overflow-y-auto">
+                  <div className="flex items-center gap-2 min-w-0 flex-wrap">
                     {sub?.answer ? (
                       <span
                         className="font-black text-xs sm:text-[13px] text-white uppercase tracking-wide break-words select-text"
@@ -4430,7 +4430,7 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
                       <span className="text-[11px] text-slate-500 italic">Chưa gửi đáp án</span>
                     )}
                     {sub?.previousAnswer && (
-                      <span className="text-[10px] text-slate-400 truncate">
+                      <span className="text-[10px] text-slate-400 break-words">
                         (Trước đó: {sub.previousAnswer} · {((sub.previousMs || 0) / 1000).toFixed(2)}s)
                       </span>
                     )}
@@ -4572,7 +4572,7 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
               title="Bước 1: Hiện bảng đáp án hoặc chuyển đổi xem lại câu hỏi"
             >
               <span>{tt.phase === "ranking" || tt.phase === "graded" ? (tt.viewMode === "question" ? "👁" : "❓") : "👁"}</span>
-              <span className="truncate">
+              <span className="">
                 {tt.phase === "ranking" || tt.phase === "graded"
                   ? tt.viewMode === "question"
                     ? "Bảng ĐA (R)"
@@ -5086,7 +5086,7 @@ function VeDichDeck({
                     text: `Với câu hỏi ${nextPts} điểm này, bạn ${ownerName} có muốn lựa chọn Ngôi sao hy vọng không?`,
                   });
                 }}
-                className="py-1.5 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 text-[11px] font-bold cursor-pointer truncate"
+                className="py-1.5 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/40 text-amber-200 text-[11px] font-bold leading-tight text-center cursor-pointer break-words"
                 title="MC hỏi thí sinh có muốn đặt Ngôi sao hy vọng không"
               >
                 ⭐ Hỏi chọn Sao?
@@ -5102,7 +5102,7 @@ function VeDichDeck({
                     text: `Không chọn Ngôi sao hy vọng. Mời bạn ${ownerName} lắng nghe câu hỏi ${nextPts} điểm!`,
                   });
                 }}
-                className="py-1.5 px-2 rounded-lg bg-slate-700/60 hover:bg-slate-600/80 border border-white/15 text-slate-200 text-[11px] font-bold cursor-pointer truncate"
+                className="py-1.5 px-2 rounded-lg bg-slate-700/60 hover:bg-slate-600/80 border border-white/15 text-slate-200 text-[11px] font-bold leading-tight text-center cursor-pointer break-words"
                 title="Báo không chọn Ngôi sao hy vọng và dẫn vào câu hỏi"
               >
                 🚫 Không chọn Sao
@@ -5116,7 +5116,7 @@ function VeDichDeck({
                     ...(thoaiRole !== "auto" ? { role: thoaiRole } : {}),
                   });
                 }}
-                className="py-1.5 px-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-[11px] font-black cursor-pointer truncate"
+                className="py-1.5 px-2 rounded-lg bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 text-white text-[11px] font-black leading-tight text-center cursor-pointer break-words"
                 title="Phát khẩu lệnh MC: Mời các bạn còn lại giành quyền trả lời!"
               >
                 📢 Mời cướp điểm
@@ -5131,7 +5131,7 @@ function VeDichDeck({
                     text: `Bạn ${ownerName} hiện đang có ${ownerScore} điểm, hãy giữ sự bình tĩnh và tự tin nhất nhé!`,
                   })
                 }
-                className="py-1.5 px-2 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/45 border border-cyan-400/40 text-cyan-200 text-[11px] font-bold cursor-pointer truncate"
+                className="py-1.5 px-2 rounded-lg bg-cyan-600/30 hover:bg-cyan-600/45 border border-cyan-400/40 text-cyan-200 text-[11px] font-bold leading-tight text-center cursor-pointer break-words"
                 title="Lời dẫn đệm / cổ vũ tinh thần thí sinh đang thi"
               >
                 💬 Cổ vũ / Đệm
@@ -5146,7 +5146,7 @@ function VeDichDeck({
                     text: `Bạn ${ownerName} đã hoàn thành phần thi Về Đích với số điểm ${ownerScore} điểm. Xin mời bạn trở về vị trí!`,
                   })
                 }
-                className="col-span-2 py-1.5 px-2 rounded-lg bg-emerald-700/35 hover:bg-emerald-700/55 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold cursor-pointer truncate"
+                className="col-span-2 py-1.5 px-2 rounded-lg bg-emerald-700/35 hover:bg-emerald-700/55 border border-emerald-400/35 text-emerald-200 text-[11px] font-bold leading-tight text-center cursor-pointer break-words"
                 title="MC tổng kết điểm lượt Về Đích của thí sinh và mời về vị trí"
               >
                 🏁 Chốt lượt & Mời về vị trí ({ownerScore}đ)
@@ -5347,7 +5347,7 @@ function CauHoiPhuDeck({ state, call, seats }: { state: OlympiaState; call: Call
                   <span className="px-1.5 py-0.5 rounded text-[10px] font-black bg-white/10 text-slate-300 shrink-0">
                     TS{s.id + 1}
                   </span>
-                  <span className="truncate text-white font-medium">
+                  <span className="text-white font-medium">
                     {contestantName}
                   </span>
                 </div>
@@ -5523,9 +5523,9 @@ function RoundTabButton({
           : "bg-white/5 border-white/10 text-slate-400 hover:bg-white/10 hover:text-slate-200"
       }`}
     >
-      <div className="flex items-center gap-1.5 truncate">
+      <div className="flex items-center gap-1.5 ">
         <span>{icon}</span>
-        <span className="truncate">{label}</span>
+        <span className="">{label}</span>
       </div>
       {done && <span className="text-[10px] text-emerald-400">✓</span>}
     </button>

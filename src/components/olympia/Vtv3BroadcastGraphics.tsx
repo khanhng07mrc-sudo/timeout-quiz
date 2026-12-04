@@ -2355,7 +2355,7 @@ export function VcnvCountdownGraphic({
   const hasBell = v.bells && v.bells.length > 0;
 
   return (
-    <div className="absolute inset-0 z-20 pointer-events-auto flex flex-col p-3 sm:p-5 md:p-6 overflow-hidden bg-[#040d21]">
+    <div className="absolute inset-0 z-20 pointer-events-auto overflow-hidden bg-[#040d21]">
       {/* ── Specialized Econova Backdrop for V3, or Subtle Dot Pattern for Classic ── */}
       {isV3Arrow ? (
         <Olympia22BackgroundBackdrop />
@@ -2371,14 +2371,20 @@ export function VcnvCountdownGraphic({
         </div>
       )}
 
-      {/* ── 4-QUADRANT GRID LAYOUT (2 Columns x 2 Rows) ── */}
-      <div className="relative z-10 grid grid-cols-2 grid-rows-2 gap-3 sm:gap-4 md:gap-5 w-full h-full">
+      {/* ── 4-QUADRANT GRID LAYOUT (Exact 1.5% / 47.5% / 2% / 47.5% / 1.5% tracks matching 3D studio slot pixel-for-pixel) ── */}
+      <div
+        className="absolute inset-0 z-10 grid w-full h-full"
+        style={{
+          gridTemplateColumns: "1.5% 47.5% 2% 47.5% 1.5%",
+          gridTemplateRows: "1.5% 47.5% 2% 47.5% 1.5%",
+        }}
+      >
 
         {/* ═══════════════════════════════════════════════════════════════════
             QUADRANT 1: TOP-LEFT (MYSTERY PUZZLE GRID: 1, 2, 4, 3 + CENTER 5)
            ═══════════════════════════════════════════════════════════════════ */}
         <div
-          className={`relative w-full h-full rounded-2xl overflow-hidden border-2 ${
+          className={`col-start-2 row-start-2 relative w-full h-full rounded-2xl overflow-hidden border-2 ${
             !isV3Arrow
               ? "border-amber-400/80 shadow-[0_0_25px_rgba(245,158,11,0.25)] bg-[#0d131f]"
               : "border-cyan-400/60 shadow-[0_0_25px_rgba(6,182,212,0.3)] bg-[#071739]"
@@ -2474,7 +2480,7 @@ export function VcnvCountdownGraphic({
             QUADRANT 2: TOP-RIGHT (ROWS BOARD: SINGLE-LINE DOME ROWS 1..4)
            ═══════════════════════════════════════════════════════════════════ */}
         <div
-          className={`relative w-full h-full rounded-2xl overflow-hidden border-2 ${
+          className={`col-start-4 row-start-2 relative w-full h-full rounded-2xl overflow-hidden border-2 ${
             !isV3Arrow
               ? "border-amber-300/90 shadow-[0_0_28px_rgba(245,158,11,0.35),inset_0_0_24px_rgba(245,158,11,0.12)] bg-gradient-to-br from-[#232834] via-[#151922] to-[#0a0c12]"
               : "border-cyan-300/80 shadow-[0_0_28px_rgba(6,182,212,0.4),inset_0_0_24px_rgba(56,189,248,0.14)] bg-gradient-to-br from-[#092454] via-[#06183a] to-[#030d21]"
@@ -2599,7 +2605,7 @@ export function VcnvCountdownGraphic({
             QUADRANT 3: BOTTOM-LEFT (UNIFORM ROUNDED QUESTION BOX + FLUSH BOTTOM TIMER)
            ═══════════════════════════════════════════════════════════════════ */}
         <div
-          className={`relative w-full h-full rounded-2xl overflow-hidden border-2 ${
+          className={`col-start-2 row-start-4 relative w-full h-full rounded-2xl overflow-hidden border-2 ${
             !isV3Arrow
               ? "border-amber-400/80 shadow-[0_0_30px_rgba(245,158,11,0.3)] bg-gradient-to-br from-[#1e222a] via-[#15181f] to-[#0d0f14]"
               : "border-cyan-400/80 shadow-[0_0_30px_rgba(6,182,212,0.35)] bg-gradient-to-br from-[#061838] via-[#041026] to-[#020914]"
@@ -2689,7 +2695,7 @@ export function VcnvCountdownGraphic({
         {/* ═══════════════════════════════════════════════════════════════════
             QUADRANT 4: BOTTOM-RIGHT (3D STUDIO CAMERA WINDOW SLOT)
            ═══════════════════════════════════════════════════════════════════ */}
-        <div className="relative w-full h-full rounded-2xl overflow-hidden pointer-events-none" />
+        <div className="col-start-4 row-start-4 relative w-full h-full rounded-2xl overflow-hidden pointer-events-none" />
 
       </div>
 

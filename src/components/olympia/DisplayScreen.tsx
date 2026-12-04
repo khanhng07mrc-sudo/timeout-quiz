@@ -3103,18 +3103,18 @@ export default function DisplayScreen({ code }: { code: string }) {
 
       {/* ── 5. GAME STAGE LAYERS (Z-20) ── */}
       <div className="flex-1 min-h-0 relative z-20 flex flex-col justify-end overflow-hidden pointer-events-none">
-        {/* ── 1. 3D BROADCAST STUDIO (Fixed layout size + GPU transform for VCNV Quad View -> ZERO WebGL resize lag!) ── */}
+        {/* ── 1. 3D BROADCAST STUDIO (Instant non-animated snap for VCNV Quad View -> exact 47.5% fit, zero 18-frame WebGL resize stutter, always 100% fullscreen on round switch) ── */}
         <div
-          className={`fixed inset-0 w-full h-full overflow-hidden pointer-events-auto transition-transform duration-300 ease-out ${
+          className={`absolute overflow-hidden pointer-events-auto ${
             isVcnvQuadView
-              ? "z-[35] rounded-3xl border-4 border-cyan-400/80 shadow-[0_0_40px_rgba(6,182,212,0.4)]"
+              ? "z-[35] rounded-2xl border-2 border-cyan-400/80 shadow-[0_0_25px_rgba(6,182,212,0.35)]"
               : "z-0"
           }`}
-          style={{
-            transformOrigin: "bottom right",
-            transform: isVcnvQuadView ? "translate3d(-1.5%, -1.5%, 0) scale(0.478)" : "translate3d(0, 0, 0) scale(1)",
-            willChange: "transform",
-          }}
+          style={
+            isVcnvQuadView
+              ? { left: "51%", top: "51%", width: "47.5%", height: "47.5%" }
+              : { left: 0, top: 0, width: "100%", height: "100%" }
+          }
         >
           <OlympiaStudio3DScene
             state={state}

@@ -2736,8 +2736,8 @@ export default function DisplayScreen({ code }: { code: string }) {
             round: "khoiDong",
             segIdx: state.khoiDong.segIdx,
           });
-        } else if (state.khoiDong.lastVerdict === "wrong" && state.khoiDong.current?.a) {
-          speakOlympiaResult(false, state.khoiDong.current.a, {
+        } else if (state.khoiDong.lastVerdict === "wrong") {
+          speakOlympiaResult(false, state.khoiDong.current?.a, {
             season: effectiveTtsSeason,
             round: "khoiDong",
             segIdx: state.khoiDong.segIdx,
@@ -2812,7 +2812,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           stealerName,
           points: vd.current?.points ?? 20,
           hopeStarActive: Boolean(vd.hopeStarActive),
-          answer: vd.current?.q?.a,
+          answer: vd.current?.q?.a || vd.ttsAnswer,
           explanation: (vd.current?.q as any)?.explanation,
           hint: (vd.current?.q as any)?.hint,
           questionText: vd.current?.q?.q,
@@ -2861,11 +2861,14 @@ export default function DisplayScreen({ code }: { code: string }) {
 
     // Câu Hỏi Phụ verdict
     if (state.currentRound === "cauHoiPhu" && state.cauHoiPhu?.phase === "result") {
-      const vKey = `chp-${state.cauHoiPhu.qIdx}-${state.cauHoiPhu.buzzedSeat}`;
+      const chp = state.cauHoiPhu;
+      const chpWon = chp.winner != null;
+      const chpAns = chp.questions?.[chp.qIdx]?.a || undefined;
+      const vKey = `chp-${chp.qIdx}-${chp.buzzedSeat}-${chpWon ? "win" : "miss"}`;
       if (vKey !== prevVerdictRef.current) {
         prevVerdictRef.current = vKey;
         smoothStopOlympiaTTS(20, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
-        speakOlympiaResult(true, undefined, { season: effectiveAudioSeason, round: "cauHoiPhu" });
+        speakOlympiaResult(chpWon, chpAns, { season: effectiveAudioSeason, round: "cauHoiPhu" });
       }
     }
   }, [

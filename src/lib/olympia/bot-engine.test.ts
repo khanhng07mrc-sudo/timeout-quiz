@@ -16,6 +16,7 @@ import {
   estimateQuestionDifficulty,
   evaluateBotMentalState,
   extractQuestionTraits,
+  formatNaturalSpokenAnswer,
   generatePlausibleWrongAnswer,
   planBotBuzzDecision,
   planBotCnvBell,
@@ -821,4 +822,56 @@ test("Về Đích zero-empty-buzz (forceConcreteGuess) & Tăng Tốc Q4 video di
     rng: () => 0.05,
   });
   assert.ok(typed.initialDelayMs >= 9500, `Expected delay >= 9500ms for progressive video clue, got ${typed.initialDelayMs}`);
+});
+
+test("VCNV 0-piece guard bans visual/image analysis & concise skip/forget phrasing stays <= 6 words", () => {
+  // 1. 0 pieces revealed -> reasoning NEVER mentions image/pieces/corners/charts
+  for (const willBeCorrect of [true, false]) {
+    for (const rows of [[], ["ĐỊNH LƯỢNG"], ["KHẢO SÁT", "ĐỊNH LƯỢNG"]]) {
+      const reason = buildRealisticCnvReasoning({
+        spokenKeyword: "THỊ TRƯỜNG",
+        openedRowAnswers: rows,
+        keywordLength: 9,
+        piecesRevealedCount: 0,
+        willBeCorrect,
+        visualClues: ["góc trên trái với biểu đồ"],
+        cornerLabels: ["góc trên bên trái"],
+      });
+      assert.ok(
+        !/góc ảnh|mảnh ghép|bức ảnh|khung hình|biểu đồ|góc trên|góc dưới|ô trung tâm/i.test(reason),
+        `0-piece CNV reasoning must NOT mention image/pieces, got: ${reason}`
+      );
+    }
+  }
+
+  // 2. 0 pieces & 0 rows -> planBotCnvBell strictly refuses to ring
+  const bot = createBotProfile(1, "chung_ket_nam", true, "but_pha");
+  const mental = evaluateBotMentalState(bot, createInitialMentalState(), {
+    round: "vcnv",
+    seatScore: 80,
+    leaderScore: 80,
+  });
+  const bell = planBotCnvBell({
+    profile: bot,
+    mentalEval: mental,
+    keyword: "THỊ TRƯỜNG",
+    openedRowsCount: 0,
+    piecesRevealedCount: 0,
+    piecesRevealed: [false, false, false, false, false],
+    rng: () => 0.01,
+  });
+  assert.equal(bell.shouldRing, false, "Bot must not ring CNV with 0 rows and 0 pieces");
+
+  // 3. Short skip/forget phrases stay concise (<= 5 words)
+  for (let i = 0; i < 20; i++) {
+    const s = formatNaturalSpokenAnswer({
+      rawAnswer: "Bỏ qua",
+      isCorrect: false,
+      mood: "calm",
+      rapidFire: i % 2 === 0,
+      rng: () => (i * 0.047) % 0.99,
+    });
+    const wordCount = s.trim().split(/\s+/).length;
+    assert.ok(wordCount <= 5, `Skip phrase too verbose (${wordCount} words): ${s}`);
+  }
 });

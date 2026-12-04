@@ -553,6 +553,8 @@ export interface VeDichState {
   /** Keys of VeDich questions already drawn in this match */
   usedKeys?: string[];
   lastVerdict: "correct" | "wrong" | "stealCorrect" | "stealWrong" | "noSteal" | null;
+  /** TTS-only correct answer populated strictly on phase === "result" so MC can announce it without displaying on LED */
+  ttsAnswer?: string;
   lastGradeUndo?: {
     seatId: number;
     scoreDelta: number;

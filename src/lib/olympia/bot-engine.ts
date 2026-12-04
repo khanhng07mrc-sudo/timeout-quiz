@@ -893,14 +893,26 @@ export function buildRealisticCnvReasoning(opts: {
     .map((d) => `${d.answer} ${d.hint || ""} ${d.explanation || ""}`)
     .join(" ");
   const lenText = opts.keywordLength > 0 ? `${opts.keywordLength} chữ cái` : "số chữ cái gợi ý";
-  const imagery = interpretVisualCornerImagery({
-    keyword: kw,
-    contextText: rowContextText,
-    visualClues: opts.visualClues,
-    cornerLabels: opts.cornerLabels,
-  });
+  const hasImagePieces = (opts.piecesRevealedCount ?? 0) > 0;
+  const imagery = hasImagePieces
+    ? interpretVisualCornerImagery({
+        keyword: kw,
+        contextText: rowContextText,
+        visualClues: opts.visualClues,
+        cornerLabels: opts.cornerLabels,
+      })
+    : "";
 
   if (!opts.willBeCorrect) {
+    if (!hasImagePieces) {
+      if (rowSummaries.length >= 2) {
+        return `Dạ, từ hai hàng ngang ${rowSummaries[0]} và ${rowSummaries[1]} cùng số lượng ${lenText}, em thử liên hệ về khái niệm ${kw} dù vẫn còn hơi mạo hiểm ạ!`;
+      }
+      if (rowSummaries.length === 1) {
+        return `Dạ, mới chỉ từ dữ kiện hàng ngang ${rowSummaries[0]} và số lượng ${lenText}, em thử đoán hướng trọng tâm sang ${kw} ạ!`;
+      }
+      return `Dạ, đối chiếu ${lenText} nên em thử phán đoán mạnh dạn là ${kw} ạ!`;
+    }
     if (rowSummaries.length >= 2) {
       return `Dạ, từ hai dữ kiện ${rowSummaries[0]} và ${rowSummaries[1]} kết hợp với ${imagery}, em thử liên hệ về khái niệm ${kw} dù vẫn còn hơi mạo hiểm ạ!`;
     }
@@ -908,6 +920,19 @@ export function buildRealisticCnvReasoning(opts: {
       return `Dạ, từ dữ kiện ${rowSummaries[0]} cùng ${imagery}, em thử đoán hướng trọng tâm sang ${kw} (${lenText}) ạ!`;
     }
     return `Dạ, nhìn ${imagery} và đối chiếu ${lenText} nên em thử phán đoán mạnh dạn là ${kw} ạ!`;
+  }
+
+  if (!hasImagePieces) {
+    if (rowSummaries.length >= 3) {
+      return `Dạ, cả ba hàng ngang ${rowSummaries[0]}, ${rowSummaries[1]} và ${rowSummaries[2]} đều liên kết chặt chẽ với chủ đề trung tâm là ${kw}, vừa khớp ${lenText} nên em tự tin bấm chuông ạ!`;
+    }
+    if (rowSummaries.length === 2) {
+      return `Dạ, hai hàng ngang ${rowSummaries[0]} và ${rowSummaries[1]} cùng hướng trực tiếp về hoạt động ${kw}, đối chiếu vừa khớp ${lenText} nên em chốt đáp án là ${kw} ạ!`;
+    }
+    if (rowSummaries.length === 1) {
+      return `Dạ, tuy mới mở một hàng ngang ${rowSummaries[0]}, nhưng từ ý nghĩa của từ khóa này kết hợp số lượng ${lenText}, em liên kết ngay tới trọng tâm ${kw} nên quyết định bấm chuông sớm ạ!`;
+    }
+    return `Dạ, dựa vào số lượng ${lenText} và phán đoán chủ đề, em quyết định bấm chuông trả lời ${kw} ạ!`;
   }
 
   if (rowSummaries.length >= 3) {
@@ -959,21 +984,23 @@ export function formatNaturalSpokenAnswer(opts: {
 }): string {
   const rng = opts.rng ?? Math.random;
   const clean = String(opts.rawAnswer ?? "").trim();
-  if (/nhường các bạn|chưa nhớ|quên mất/i.test(clean)) {
+  if (/nhường các bạn|chưa nhớ|quên mất|không nhớ|em chịu|thôi bỏ qua|em quên/i.test(clean)) {
     return clean;
   }
   if (!clean || /^em xin bỏ qua/i.test(clean) || /^bỏ qua/i.test(clean)) {
     if (opts.rapidFire) {
-      return rng() < 0.65 ? "Bỏ qua ạ!" : "Bỏ qua!";
+      const rapidSkips = ["Bỏ qua ạ!", "Thôi bỏ qua!", "Bỏ qua!", "Em quên!"];
+      return rapidSkips[Math.floor(rng() * rapidSkips.length)];
     }
-    return rng() < 0.5 ? "Uhm... em xin bỏ qua câu này ạ!" : "Dạ câu này em xin bỏ qua ạ!";
+    const shortSkips = ["Thôi bỏ qua ạ!", "Em quên mất!", "Em không nhớ ạ!", "Bỏ qua ạ!", "Em chịu ạ!"];
+    return shortSkips[Math.floor(rng() * shortSkips.length)];
   }
   if (opts.rapidFire) {
     // O13-O21 & O22 timed Khởi Động: crisp & clear, never verbose
     if (opts.hesitant) {
-      return rng() < 0.5 ? `Uhm... ${clean}!` : `À... ${clean} ạ!`;
+      return rng() < 0.5 ? `À... ${clean}!` : `${clean} ạ!`;
     }
-    return rng() < 0.35 ? `${clean} ạ!` : clean;
+    return rng() < 0.25 ? `${clean} ạ!` : clean;
   }
 
   if (opts.mood === "nervous") {
@@ -1126,16 +1153,18 @@ export function generatePlausibleWrongAnswer(opts: {
 }): string {
   const rng = opts.rng ?? Math.random;
   const allowSkip = opts.allowSkip !== false && !opts.forceConcreteGuess;
-  const skipPhrase = () =>
-    opts.veDichOwnerMode
-      ? rng() < 0.5
-        ? "Thôi câu này em nhường các bạn ạ!"
-        : "Câu này em xin nhường các bạn còn lại ạ!"
-      : "Em xin bỏ qua câu này ạ!";
-  const hesitantBlankOral = () =>
-    rng() < 0.5
-      ? "Dạ... em chưa nhớ chính xác đáp án câu này ạ!"
-      : "Câu này em quên mất đáp án chính xác rồi ạ!";
+  const skipPhrase = () => {
+    if (opts.veDichOwnerMode) {
+      const ownerSkips = ["Em nhường các bạn!", "Thôi bỏ qua ạ!", "Em quên mất!", "Em chịu ạ!"];
+      return ownerSkips[Math.floor(rng() * ownerSkips.length)];
+    }
+    const skips = ["Bỏ qua ạ!", "Thôi bỏ qua!", "Em quên!", "Em không nhớ ạ!", "Em chịu ạ!"];
+    return skips[Math.floor(rng() * skips.length)];
+  };
+  const hesitantBlankOral = () => {
+    const blanks = ["Em quên mất!", "Em không nhớ ạ!", "Thôi bỏ qua!", "Em chịu ạ!"];
+    return blanks[Math.floor(rng() * blanks.length)];
+  };
 
   const pickNonMatching = (candidates: string[]): string | null => {
     const filtered = candidates.filter((c) => normalizeAnswer(c) !== correctNorm);
@@ -2160,6 +2189,12 @@ export function planBotCnvBell(opts: {
   const knowledgeNorm = clamp(opts.profile.knowledge / 100, 0, 1);
   const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
 
+  const hasAnyPiece = pieces.some(Boolean);
+  // Cannot analyze image when 0 pieces are revealed; also refuse blind ring when 0 rows & 0 pieces
+  if (!hasAnyPiece && opts.openedRowsCount <= 0) {
+    return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
+  }
+
   // Require real visual/textual clue evidence before attempting CNV
   if (visual.evidenceScore < 0.12) {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
@@ -2174,13 +2209,23 @@ export function planBotCnvBell(opts: {
     0.96
   );
 
-  // Higher-tier / bolder Bots can deduce from smaller patches; average Bots wait for higher visual evidence
-  const minEvidenceToRing = clamp(0.42 - boldnessNorm * 0.22 - knowledgeNorm * 0.12, 0.14, 0.45);
+  // Higher-tier / bolder Bots can deduce from smaller patches; average Bots wait for higher visual evidence.
+  // When 0 image pieces are open, require much stronger row evidence & sharply reduce early-ring odds.
+  const zeroPiecePenalty = hasAnyPiece ? 0 : 0.22;
+  const minEvidenceToRing = clamp(
+    0.42 - boldnessNorm * 0.22 - knowledgeNorm * 0.12 + zeroPiecePenalty,
+    0.14,
+    0.68
+  );
   if (visual.evidenceScore < minEvidenceToRing) {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
   }
 
-  const ringProb = clamp(solveProb * (0.45 + visual.evidenceScore * 0.55), 0.08, 0.92);
+  const ringProb = clamp(
+    solveProb * (0.45 + visual.evidenceScore * 0.55) * (hasAnyPiece ? 1 : 0.30),
+    0.04,
+    0.92
+  );
   const shouldRing = rng() < ringProb;
 
   if (!shouldRing) {

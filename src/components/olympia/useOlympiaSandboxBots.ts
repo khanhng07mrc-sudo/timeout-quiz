@@ -1375,8 +1375,12 @@ export function useOlympiaSandboxBots(opts: {
           if (!executedKeysRef.current.has(bellKey)) {
             executedKeysRef.current.add(bellKey);
             const piecesSnapshot = [...v.piecesRevealed];
+            const hasRevealedPieces = piecesSnapshot.some(Boolean);
             const imgUrl = v.mysteryImage || (v as any).image || (v as any).imageUrl || null;
-            void sampleImagePatchDetails(imgUrl, piecesSnapshot).then(({ clarity: patchClarity, cornerLabels, visualClues }) => {
+            const patchPromise = hasRevealedPieces
+              ? sampleImagePatchDetails(imgUrl, piecesSnapshot)
+              : Promise.resolve({ clarity: 0, cornerLabels: [] as string[], visualClues: [] as string[] });
+            void patchPromise.then(({ clarity: patchClarity, cornerLabels, visualClues }) => {
               const stAfterSample = liveStateRef.current;
               const vNow = stAfterSample?.vcnv;
               if (
@@ -1509,13 +1513,14 @@ export function useOlympiaSandboxBots(opts: {
                         const isActuallyEarly = actualOpenedRows <= 2;
                         const rowPhrase =
                           actualOpenedRows === 0
-                            ? "chưa có hàng ngang nào được lật mở"
+                            ? "chưa có hàng ngang hay góc ảnh nào được lật mở"
                             : actualPiecesCount > 0
                             ? `mới chỉ có ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh được lật mở`
-                            : `mới chỉ có ${actualOpenedRows} hàng ngang được lật mở`;
-                        const followUpQuestion = isActuallyEarly
-                          ? `Ồ, ${rowPhrase} mà bạn ${botName} đã bấm chuông rất sớm! Điều gì khiến bạn tự tin đưa ra từ khóa ${bellPlan.spokenKeyword} như vậy?`
-                          : `Bạn đã thấy ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh — vì sao bạn lại lựa chọn từ khóa ${bellPlan.spokenKeyword}?`;
+                            : `chưa có góc ảnh nào được lật mở mà chỉ mới có ${actualOpenedRows} hàng ngang`;
+                        const followUpQuestion =
+                          isActuallyEarly || actualPiecesCount === 0
+                            ? `Ồ, ${rowPhrase} mà bạn ${botName} đã bấm chuông rất sớm! Điều gì khiến bạn tự tin đưa ra từ khóa ${bellPlan.spokenKeyword} như vậy?`
+                            : `Bạn đã thấy ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh — vì sao bạn lại lựa chọn từ khóa ${bellPlan.spokenKeyword}?`;
                         emitOptionalMcLine(stFollow, followUpQuestion, "vcnv", "ngoc_huy", false);
 
                         // 4. Strictly wait for MC follow-up to finish -> Contestant explains with concrete visual & row links!

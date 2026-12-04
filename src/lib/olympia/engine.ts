@@ -5419,7 +5419,7 @@ export class OlympiaGame {
     if (s.khoiDong) {
       delete s.khoiDong.seatQueues;
       delete s.khoiDong.sharedQueue;
-      if (s.khoiDong.current && s.khoiDong.phase !== "result") {
+      if (s.khoiDong.current && s.khoiDong.phase !== "result" && s.khoiDong.lastVerdict == null) {
         delete (s.khoiDong.current as { a?: string }).a;
         if (role === "player") {
           delete (s.khoiDong.current as { explanation?: string }).explanation;
@@ -5524,6 +5524,11 @@ export class OlympiaGame {
       const vd = s.veDich;
       const showAns = vd.phase === "result" && role !== "display";
       delete (s.veDich as any).usedKeys;
+      if (vd.phase === "result" && this.state.veDich?.current?.q?.a) {
+        vd.ttsAnswer = this.state.veDich.current.q.a;
+      } else {
+        delete vd.ttsAnswer;
+      }
       // Strip unrevealed questions completely from packages so browser/player cannot cache or leak them
       Object.values(vd.packages).forEach((pkg) =>
         pkg.forEach((p) => {
@@ -5563,7 +5568,7 @@ export class OlympiaGame {
           const revealed = cp.phase === "result";
           const mapped: QA = {
             ...q,
-            a: role === "player" && revealed ? q.a : "",
+            a: revealed ? q.a : "",
           };
           if (role === "display" || (role === "player" && !revealed)) {
             delete (mapped as { explanation?: string }).explanation;

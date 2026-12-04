@@ -3966,7 +3966,7 @@ export function speakOlympiaResult(
     const crispText = isCorrect
       ? "Đúng!"
       : crispAnswer
-      ? crispAnswer
+      ? (Math.random() < 0.55 ? `Sai! Đáp án: ${crispAnswer}` : `Đáp án: ${crispAnswer}`)
       : "Sai!";
     speakOlympiaTTS(crispText, {
       ...options,

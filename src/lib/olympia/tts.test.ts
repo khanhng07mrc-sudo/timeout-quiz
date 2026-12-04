@@ -3836,7 +3836,7 @@ test("O13-21 Khởi Động uses crisp verdicts & concise buzzer callout mode", 
     speakOlympiaResult(true, "1945", { round: "khoiDong", season: "O13-21", segIdx: 0 });
     speakOlympiaResult(false, "Nguyễn Du", { round: "khoiDong", season: "O13-21", segIdx: 0 });
     assert.equal(spoken[0].text, "Đúng!");
-    assert.equal(spoken[1].text, "Nguyễn Du");
+    assert.ok(/^(?:Sai! )?Đáp án: Nguyễn Du$/.test(spoken[1].text), `Expected crisp answer announcement, got: ${spoken[1].text}`);
 
     handleBuzzerInterrupt("Thí sinh Quỳnh Phương", {
       readingHost: "ngoc_huy",

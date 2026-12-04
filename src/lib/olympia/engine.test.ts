@@ -5176,3 +5176,39 @@ test("Track A & B: tt:pickVideoPool, CHP selectSeats/openNext/redactState, and s
   assert.ok(redactedActive.cauHoiPhu!.questions[0]?.q, "Player sees question text once openNext is triggered");
   assert.equal(redactedActive.cauHoiPhu!.questions[0]?.a, "", "Player never sees CHP answer");
 });
+
+test("Display receives correct answer on result phase (Về Đích, Câu Hỏi Phụ, Khởi Động wrong) without leaking during play", () => {
+  // 1. Về Đích
+  const gVd = game("O26", ["khoiDong", "vcnv", "tangToc", "veDich"], 4);
+  act(gVd, "game:start", {}, 100);
+  act(gVd, "round:force", { round: "veDich" }, 120);
+  act(gVd, "banner:skip", {}, 140);
+  act(gVd, "vd:showPackageGraphic", {}, 160);
+  act(gVd, "vd:confirmPackage", { points: [20, 20, 20] }, 180);
+  act(gVd, "vd:startQuestion", {}, 220);
+  assert.equal(gVd.view("display").veDich!.current!.q.a, "", "VD answer stays hidden on display while asking");
+  assert.equal(gVd.view("display").veDich!.ttsAnswer, undefined, "VD ttsAnswer stays hidden while asking");
+  act(gVd, "vd:timer", {}, 240);
+  act(gVd, "vd:wrong", {}, 260);
+  act(gVd, "vd:openSteal", {}, 280);
+  act(gVd, "vd:closeSteal", {}, 300);
+  assert.equal(gVd.state.veDich!.phase, "result");
+  assert.equal(gVd.view("display").veDich!.current!.q.a, "", "VD display LED still never renders q.a");
+  assert.ok((gVd.view("display").veDich!.ttsAnswer?.length ?? 0) > 0, "VD display receives ttsAnswer in result phase so MC reads it");
+
+  // 2. Câu Hỏi Phụ
+  const gChp = game("O22", ["khoiDong", "vcnv", "tangToc", "veDich", "cauHoiPhu"], 4);
+  act(gChp, "game:start", {}, 100);
+  act(gChp, "score:set", { seat: 0, score: 200 }, 110);
+  act(gChp, "score:set", { seat: 1, score: 200 }, 120);
+  act(gChp, "round:force", { round: "cauHoiPhu" }, 130);
+  act(gChp, "banner:skip", {}, 140);
+  act(gChp, "chp:selectSeats", { seats: [0, 1] }, 150);
+  act(gChp, "chp:openNext", {}, 160);
+  assert.equal(gChp.view("display").cauHoiPhu!.questions[0].a, "", "CHP answer stays hidden during question");
+  act(gChp, "chp:timer", {}, 170);
+  gChp.playerBuzz(0, 190);
+  act(gChp, "chp:correct", {}, 210);
+  assert.equal(gChp.state.cauHoiPhu!.phase, "result");
+  assert.ok(gChp.view("display").cauHoiPhu!.questions[0].a.length > 0, "CHP display receives q.a in result phase");
+});

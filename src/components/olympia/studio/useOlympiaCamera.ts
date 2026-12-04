@@ -344,11 +344,12 @@ export function useOlympiaCameraState(
   const [tick, setTick] = useState(0);
 
   const lastRoundRef = useRef<string | null>(null);
-  const roundEnteredAtRef = useRef<number>(Date.now());
+  const roundEnteredAtRef = useRef<number>(getNow());
   const lastPhaseRef = useRef<string | null>(null);
-  const phaseEnteredAtRef = useRef<number>(Date.now());
+  const phaseEnteredAtRef = useRef<number>(getNow());
   const lastVdRef = useRef<{ turnIdx: number; mode: string }>({ turnIdx: -1, mode: "idle" });
-  const vdOnStageEnteredAtRef = useRef<number>(Date.now());
+  const vdOnStageEnteredAtRef = useRef<number>(getNow());
+  const kdIntroCam1LockedRef = useRef<boolean>(false);
   const lastKdBuzzedSeatRef = useRef<number | null>(null);
   const kdBuzzedAtRef = useRef<number>(0);
   const lastVcnvBuzzedSeatRef = useRef<number | null>(null);
@@ -358,15 +359,22 @@ export function useOlympiaCameraState(
   const lastChpBuzzedSeatRef = useRef<number | null>(null);
   const chpBuzzedAtRef = useRef<number>(0);
 
+  const lastKdSegIdxRef = useRef<number>(-1);
   const lastKdQIdxRef = useRef<number>(-1);
   const lastKdRevealedRef = useRef<boolean>(false);
   const kdQuestionEnteredAtRef = useRef<number>(0);
   const kdFrozenPushRef = useRef<number | null>(null);
 
-  // Synchronously update question entered timestamp on render frame 0 of a new question
+  // Synchronously update question entered timestamp on render frame 0 of a new question or segment
+  const kdSegIdx = state?.khoiDong?.segIdx ?? -1;
   const kdQIdx = state?.khoiDong?.qIdx ?? -1;
   const kdRevealed = Boolean(state?.khoiDong?.questionRevealed);
-  if (kdQIdx !== lastKdQIdxRef.current || (kdRevealed && !lastKdRevealedRef.current)) {
+  if (
+    kdSegIdx !== lastKdSegIdxRef.current ||
+    kdQIdx !== lastKdQIdxRef.current ||
+    (kdRevealed && !lastKdRevealedRef.current)
+  ) {
+    lastKdSegIdxRef.current = kdSegIdx;
     lastKdQIdxRef.current = kdQIdx;
     lastKdRevealedRef.current = kdRevealed;
     kdQuestionEnteredAtRef.current = getNow();
@@ -379,6 +387,7 @@ export function useOlympiaCameraState(
     if (state?.currentRound && state.currentRound !== lastRoundRef.current) {
       lastRoundRef.current = state.currentRound;
       roundEnteredAtRef.current = getNow();
+      kdIntroCam1LockedRef.current = false;
     }
   }, [state?.currentRound]);
 
@@ -766,7 +775,7 @@ export function useOlympiaCameraState(
       // Giữ zoom in bục MC 2.8s để MC dẫn trọn lời trước khi CUT sang toàn cảnh (CAM 1)
       if (!kd.started && kd.phase !== "segmentDone" && (kd.phase === "intro" || kd.phase === "idle" || kd.qIdx < 0)) {
         const introElapsed = Math.max(0, (now - (state.roundIntroDoneAt ?? roundEnteredAtRef.current)) / 1000);
-        if (introElapsed < 2.8) {
+        if (!kdIntroCam1LockedRef.current && introElapsed < 2.8) {
           return {
             camAngle: 3, // Zoom in bục MC
             transitionMode: "CUT",
@@ -774,6 +783,7 @@ export function useOlympiaCameraState(
             pushInProgress: Math.min(1.0, introElapsed / 2.8) * 0.15,
           };
         }
+        kdIntroCam1LockedRef.current = true;
         return {
           camAngle: 1, // Toàn cảnh trường quay bao quát toàn bộ bục thí sinh
           transitionMode: "CUT",
@@ -834,18 +844,20 @@ export function useOlympiaCameraState(
           );
 
           let push = 0;
+          const postMorphFloor = kd.startCooldownUntil ? kd.startCooldownUntil + 2500 : 0;
+          const effectiveQStart = Math.max(kdQuestionEnteredAtRef.current || now, postMorphFloor);
           if (isTimerRunning) {
             // Đóng băng zoom khi timer đang chạy (nhấn tính giờ)
             if (kdFrozenPushRef.current === null) {
-              const qStart = kdQuestionEnteredAtRef.current || now;
-              const elapsedSec = Math.max(0, ((kd.timer?.startedAt || now) - qStart) / 1000);
+              const elapsedSec = Math.max(0, ((kd.timer?.startedAt || now) - effectiveQStart) / 1000);
               kdFrozenPushRef.current = Math.min(1.0, elapsedSec / 7.5);
             }
             push = kdFrozenPushRef.current;
+          } else if (kdFrozenPushRef.current !== null) {
+            // Giữ nguyên mức zoom đã đóng băng sau khi hết giờ cho tới khi sang câu mới (tránh giật 1 frame)
+            push = kdFrozenPushRef.current;
           } else {
-            kdFrozenPushRef.current = null;
-            const qStart = kdQuestionEnteredAtRef.current || now;
-            const elapsedSec = Math.max(0, (now - qStart) / 1000);
+            const elapsedSec = Math.max(0, (now - effectiveQStart) / 1000);
             // 7.5s từ 1.0x (push=0.0) lên 1.25x (push=1.0)
             // Sau 7.5s: Math.min(1.0, ...) giữ chặt ở mức tối đa 1.25x (push=1.0), không tự hoàn lại
             push = Math.min(1.0, elapsedSec / 7.5);

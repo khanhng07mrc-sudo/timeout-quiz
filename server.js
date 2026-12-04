@@ -112306,7 +112306,7 @@ var OlympiaGame = class _OlympiaGame {
     if (s.khoiDong) {
       delete s.khoiDong.seatQueues;
       delete s.khoiDong.sharedQueue;
-      if (s.khoiDong.current && s.khoiDong.phase !== "result") {
+      if (s.khoiDong.current && s.khoiDong.phase !== "result" && s.khoiDong.lastVerdict == null) {
         delete s.khoiDong.current.a;
         if (role === "player") {
           delete s.khoiDong.current.explanation;
@@ -112406,6 +112406,11 @@ var OlympiaGame = class _OlympiaGame {
       const vd = s.veDich;
       const showAns = vd.phase === "result" && role !== "display";
       delete s.veDich.usedKeys;
+      if (vd.phase === "result" && this.state.veDich?.current?.q?.a) {
+        vd.ttsAnswer = this.state.veDich.current.q.a;
+      } else {
+        delete vd.ttsAnswer;
+      }
       Object.values(vd.packages).forEach(
         (pkg) => pkg.forEach((p) => {
           p.q = {
@@ -112444,7 +112449,7 @@ var OlympiaGame = class _OlympiaGame {
           const revealed = cp.phase === "result";
           const mapped = {
             ...q,
-            a: role === "player" && revealed ? q.a : ""
+            a: revealed ? q.a : ""
           };
           if (role === "display" || role === "player" && !revealed) {
             delete mapped.explanation;

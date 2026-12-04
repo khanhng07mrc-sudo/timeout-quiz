@@ -591,6 +591,63 @@ const BOUNDARY_CONJUNCTIONS = new Set([
  * - Strips markdown, leading "Đáp án:" / "Kết quả:" labels, and score/letter-count tags like "(10 điểm)"
  * - Converts meaningful parentheticals `(text)` into comma-joined phrases so TTS reads the complete essence
  */
+const ORDERING_LETTER_VI: Record<string, string> = {
+  A: "A",
+  B: "Bê",
+  C: "Xê",
+  D: "Đê",
+  E: "E",
+  F: "Ép",
+};
+
+const ORDERING_DIGIT_VI: Record<string, string> = {
+  "1": "Một",
+  "2": "Hai",
+  "3": "Ba",
+  "4": "Bốn",
+  "5": "Năm",
+  "6": "Sáu",
+};
+
+/**
+ * Formats ordering/sequencing answers for clear Vietnamese broadcast pronunciation:
+ * - "ABCD" / "B-D-A-C" / "C, A, D, B" -> "A, Bê, Xê, Đê" / "Bê, Đê, A, Xê"
+ * - "1234" / "1-3-2-4" / "3 1 4 2" -> "Một, Hai, Ba, Bốn" / "Một, Ba, Hai, Bốn"
+ * Preserves regular numbers & years (e.g. "1975", "2026", "42", "1000") untouched.
+ */
+export function formatOrderingSequenceForSpeech(raw: string): string | null {
+  const s = String(raw ?? "").trim();
+  if (!s) return null;
+
+  // Match letter ordering: 3-6 tokens of A-F separated by optional space/hyphen/comma/arrow
+  const letterTokens = s.replace(/[,\-–—>→\s]+/g, "").toUpperCase();
+  if (
+    /^[A-F]{3,6}$/.test(letterTokens) &&
+    /^[A-Fa-f,\-–—>→\s]+$/.test(s) &&
+    new Set(letterTokens.split("")).size === letterTokens.length
+  ) {
+    return letterTokens
+      .split("")
+      .map((ch) => ORDERING_LETTER_VI[ch] ?? ch)
+      .join(", ");
+  }
+
+  // Match digit ordering: 3-6 DISTINCT digits strictly in 1..6 (never years like 1975/2026 or 1000)
+  const digitTokens = s.replace(/[,\-–—>→\s]+/g, "");
+  if (
+    /^[1-6]{3,6}$/.test(digitTokens) &&
+    /^[1-6,\-–—>→\s]+$/.test(s) &&
+    new Set(digitTokens.split("")).size === digitTokens.length
+  ) {
+    return digitTokens
+      .split("")
+      .map((d) => ORDERING_DIGIT_VI[d] ?? d)
+      .join(", ");
+  }
+
+  return null;
+}
+
 export function formatFullOlympiaAnswer(rawAnswer: string): string {
   if (!rawAnswer) return "";
   let a = rawAnswer.trim();
@@ -598,6 +655,9 @@ export function formatFullOlympiaAnswer(rawAnswer: string): string {
   a = a.replace(/\*\*(.*?)\*\*/g, "$1").replace(/\*(.*?)\*/g, "$1").trim();
   a = a.replace(/^(đáp án|kết quả|từ khóa|câu trả lời)(\s+(đúng\s+)?là)?\s*[:=]?\s*/i, "").trim();
   a = a.replace(/\(\s*\d+\s*(điểm|chữ cái|ký tự|giây)\s*\)/gi, "").trim();
+
+  const orderingSpoken = formatOrderingSequenceForSpeech(a);
+  if (orderingSpoken) return orderingSpoken;
 
   // Preserve explanatory/meaningful parentheticals cleanly as spoken comma clauses,
   // skipping parenthetical aliases whose normalized speech repeats the immediately preceding phrase (e.g. "Nước (H2O)")
@@ -637,6 +697,9 @@ export function summarizeOlympiaAnswer(rawAnswer: string): string {
 
   // Strip parenthetical count annotations: (10 điểm), (7 chữ cái), etc.
   a = a.replace(/\(\s*\d+\s*(điểm|chữ cái|ký tự|giây)\s*\)/gi, "").trim();
+
+  const orderingSpoken = formatOrderingSequenceForSpeech(a);
+  if (orderingSpoken) return orderingSpoken;
 
   // Iteratively strip parenthetical clarifications while keeping primary answer if substantive
   let prev = "";
@@ -3885,6 +3948,26 @@ export function speakOlympiaResult(
 ): void {
   if (!ttsEnabled || typeof window === "undefined") return;
 
+  // O13-O22 Khởi Động runs on a tight 30s/60s/90s clock: keep MC verdicts ultra-crisp!
+  const isRapidKdSeason =
+    options?.round === "khoiDong" &&
+    /^O(1[3-9]|2[0-2])$/i.test(String(options?.season || ""));
+  if (isRapidKdSeason) {
+    const role = resolveMCRole({ ...options, segment: "result" });
+    const crispAnswer = answer ? formatFullOlympiaAnswer(answer) : "";
+    const crispText = isCorrect
+      ? "Đúng!"
+      : crispAnswer
+      ? crispAnswer
+      : "Sai!";
+    speakOlympiaTTS(crispText, {
+      ...options,
+      segment: "result",
+      role,
+    });
+    return;
+  }
+
   const { text, role } = generateGradingCallout(isCorrect, answer, options);
   speakOlympiaTTS(text, {
     ...options,
@@ -7118,4 +7201,142 @@ export function handleVcnvBellInterrupt(
       role: singleRole,
     });
   }, delayMs);
+}
+
+let activeContestantVoiceCount = 0;
+
+function emitContestantBgmDuck(active: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent("olympia:contestant-duck", { detail: { active } }));
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Plays a Sandbox Bot contestant's spoken answer on the shared unlocked Web Audio AudioContext:
+ * - Never blocked by iframe autoplay policy (reuses MC's unlocked AudioContext)
+ * - Loud, clear GainNode boost (~1.85x) + ducks BGM to ~30% while speaking
+ * - Natural intelligible rate (1.04-1.15x, never chipmunk-fast)
+ * - Drives 3D contestant lip-sync (`__olympiaSpeakingSeat`) from start to `onended`
+ * - Falls back cleanly to Web Speech if server TTS fetch fails
+ * - Always resolves once the voice finishes speaking so MC waits before grading!
+ */
+export async function playContestantVoiceAsync(
+  text: string,
+  opts: {
+    seatId?: number;
+    gender?: "male" | "female";
+    rapidFire?: boolean;
+    chorus?: boolean;
+  } = {}
+): Promise<boolean> {
+  if (typeof window === "undefined") return false;
+  const clean = String(text || "").trim();
+  if (!clean) return false;
+
+  const seatIdNum = typeof opts.seatId === "number" ? opts.seatId : null;
+  const seatIdx = seatIdNum ?? 0;
+  const role: DualMcRole = opts.gender === "female" ? "khanh_vy" : "ngoc_huy";
+
+  // Distinct per-seat timbre within a crisp, completely intelligible rate range (1.04-1.15x)
+  const seatRates = [1.05, 1.1, 1.13, 1.04];
+  const seatPlaybackRates = [0.98, 1.03, 1.06, 0.96];
+  const baseRate = seatRates[seatIdx % seatRates.length];
+  const rate = opts.rapidFire ? Math.min(1.16, baseRate + 0.04) : baseRate;
+  const playbackRate = seatPlaybackRates[seatIdx % seatPlaybackRates.length];
+
+  activeContestantVoiceCount += 1;
+  if (activeContestantVoiceCount === 1) {
+    emitContestantBgmDuck(true);
+  }
+  if (seatIdNum !== null) {
+    (window as any).__olympiaSpeakingSeat = seatIdNum;
+  }
+
+  try {
+    const resp = await fetch("/api/olympia/tts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: clean, role, rate }),
+    });
+
+    if (resp.ok) {
+      const arrayBuf = await resp.arrayBuffer();
+      const ctx = getOrCreateAudioContext();
+      if (ctx) {
+        if (ctx.state === "suspended") {
+          await ctx.resume().catch(() => {});
+        }
+        if (ctx.state === "running") {
+          const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+          await new Promise<void>((resolve) => {
+            const src = ctx.createBufferSource();
+            const gain = ctx.createGain();
+            src.buffer = decoded;
+            src.playbackRate.value = playbackRate;
+            // Boost contestant voice clearly above ducked BGM (~1.85x)
+            const vol = Math.min(2.4, Math.max(1.35, getOlympiaTtsVolume() * 1.85));
+            gain.gain.setValueAtTime(opts.chorus ? vol * 0.72 : vol, ctx.currentTime);
+            src.connect(gain);
+            gain.connect(getTtsOutputDestination(ctx));
+            let done = false;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              try { src.disconnect(); } catch {}
+              try { gain.disconnect(); } catch {}
+              resolve();
+            };
+            src.onended = finish;
+            const safetyMs = Math.max(1800, Math.round(((decoded.duration || 1.5) / playbackRate) * 1000) + 600);
+            const timer = setTimeout(finish, safetyMs);
+            src.onended = () => {
+              clearTimeout(timer);
+              finish();
+            };
+            if (seatIdNum !== null) {
+              (window as any).__olympiaSpeakingSeat = seatIdNum;
+            }
+            src.start(0);
+          });
+          return true;
+        }
+      }
+    }
+
+    // Fallback to Web Speech API so contestant voice is NEVER silently dropped
+    if (typeof window.speechSynthesis !== "undefined") {
+      await new Promise<void>((resolve) => {
+        const u = new SpeechSynthesisUtterance(clean);
+        u.lang = "vi-VN";
+        u.rate = rate;
+        u.pitch = role === "khanh_vy" ? 1.15 : 0.88;
+        u.volume = 1.0;
+        let done = false;
+        const finish = () => {
+          if (done) return;
+          done = true;
+          resolve();
+        };
+        const timer = setTimeout(finish, 4200);
+        u.onend = () => { clearTimeout(timer); finish(); };
+        u.onerror = () => { clearTimeout(timer); finish(); };
+        window.speechSynthesis.speak(u);
+      });
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  } finally {
+    if (seatIdNum !== null && (window as any).__olympiaSpeakingSeat === seatIdNum) {
+      (window as any).__olympiaSpeakingSeat = null;
+    }
+    activeContestantVoiceCount = Math.max(0, activeContestantVoiceCount - 1);
+    if (activeContestantVoiceCount === 0) {
+      emitContestantBgmDuck(false);
+    }
+  }
 }

@@ -803,6 +803,37 @@ export function useOlympiaAudio(
   const isAudioUnlockedRef = useRef(false);
   const isBgmPausedExplicitlyRef = useRef(false);
 
+  // Automatically duck background music to ~30% while a Sandbox Bot contestant is speaking
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onContestantDuck = (e: Event) => {
+      const active = Boolean((e as CustomEvent)?.detail?.active);
+      const targets = new Set<HTMLAudioElement>();
+      if (bgm.current) targets.add(bgm.current);
+      activeBgmSet.current.forEach((a) => targets.add(a));
+      targets.forEach((a) => {
+        try {
+          if (active) {
+            if ((a as any).__preDuckVol == null && a.volume > 0.05) {
+              (a as any).__preDuckVol = a.volume;
+            }
+            const base = typeof (a as any).__preDuckVol === "number" ? (a as any).__preDuckVol : 0.85;
+            a.volume = Math.max(0.05, Math.min(a.volume, base * 0.28));
+          } else if (typeof (a as any).__preDuckVol === "number") {
+            a.volume = (a as any).__preDuckVol;
+            delete (a as any).__preDuckVol;
+          }
+        } catch {
+          // ignore
+        }
+      });
+    };
+    window.addEventListener("olympia:contestant-duck", onContestantDuck);
+    return () => {
+      window.removeEventListener("olympia:contestant-duck", onContestantDuck);
+    };
+  }, []);
+
   const getAudioContext = useCallback(() => {
     const shared = getSharedDecodeAudioContext();
     if (!shared) return null;

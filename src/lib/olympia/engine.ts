@@ -603,6 +603,7 @@ export class OlympiaGame {
     v.piecesRevealed[4] = true;
     v.phase = "done";
     v.currentRow = 4;
+    v.answersRevealed = false;
     this.state.roundStatus.vcnv = "done";
     this.state.pendingCnvWin = null;
     pauseTimer(v.timer, now);
@@ -3865,6 +3866,7 @@ export class OlympiaGame {
         v.centerOpened = true;
         v.piecesRevealed[4] = true;
         v.bells = [];
+        v.answersRevealed = false;
         v.phase = "done";
         st.roundStatus.vcnv = "done";
         this.cue("2_VuotChuongNgaiVat/cnv_correct");

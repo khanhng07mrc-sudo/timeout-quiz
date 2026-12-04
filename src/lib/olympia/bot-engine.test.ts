@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import {
   BOT_TIER_ORDER,
   BOT_TIER_PRESETS,
+  analyzeVisualClueState,
   chooseBotVeDichPackage,
   classifyQuestionDomain,
   computeCorrectProbability,
   createBotProfile,
   createInitialMentalState,
+  estimateQuestionDifficulty,
   evaluateBotMentalState,
   generatePlausibleWrongAnswer,
   planBotBuzzDecision,
@@ -19,6 +21,7 @@ import {
 } from "./bot-engine";
 import { cleanVcnvWord, normalizeAnswer } from "./engine";
 import { classifyOlympiaQuestion } from "./ai-classifier";
+import { formatOrderingSequenceForSpeech } from "./tts";
 
 test("5 Olympia tier presets increase monotonically in knowledge, speed, boldness, composure", () => {
   for (let i = 1; i < BOT_TIER_ORDER.length; i++) {
@@ -328,4 +331,86 @@ test("AI Classifier & semantic distractor prevent mis-tagging 'hiện đại' as
       `Unexpected off-context distractor: ${wrong}`
     );
   }
+
+  // VCNV management row ("TỔ CHỨC") must NEVER produce unrelated generic words like "BÓNG ĐÁ"
+  const vcnvQ = "Chức năng thiết kế cơ cấu bộ máy, phân công nhiệm vụ và phân quyền trong doanh nghiệp được gọi là gì?";
+  for (let i = 0; i < 25; i++) {
+    const wrongVcnv = generatePlausibleWrongAnswer({
+      correctAnswer: "TỔ CHỨC",
+      domain: "hieu_biet_chung",
+      mode: "vcnv",
+      questionText: vcnvQ,
+    });
+    assert.ok(
+      !/bóng đá|cà phê|sông|núi|biển/i.test(wrongVcnv),
+      `Unexpected unrelated VCNV distractor: ${wrongVcnv}`
+    );
+  }
+});
+
+test("Automatic 5-tier question difficulty makes trivial Qs ~93-99% accurate & fast, while extreme Qs drop accuracy sharply", () => {
+  const tuanBot = createBotProfile(0, "tuan", true);
+  const mental = evaluateBotMentalState(tuanBot, createInitialMentalState(), {
+    round: "khoiDong",
+    seatScore: 40,
+    leaderScore: 60,
+  });
+
+  const trivialDiff = estimateQuestionDifficulty({
+    questionText: "Tính tổng 15 + 25 bằng bao nhiêu?",
+    correctAnswer: "40",
+    round: "khoiDong",
+  });
+  assert.equal(trivialDiff.tier, "trivial");
+  assert.ok(trivialDiff.speedMultiplier < 0.75);
+  const trivialProb = computeCorrectProbability({
+    profile: tuanBot,
+    mentalEval: mental,
+    domain: "toan_tin",
+    difficulty: trivialDiff,
+  });
+  assert.ok(trivialProb >= 0.93, `Expected trivial prob >= 0.93, got ${trivialProb}`);
+
+  const extremeDiff = estimateQuestionDifficulty({
+    questionText:
+      "Trong phân tích chiến lược quản trị tài chính doanh nghiệp đa quốc gia, mô hình cơ chế điều tiết và so sánh xác suất đồng thời kết hợp học thuyết định giá tài sản vốn (CAPM) với rủi ro hệ thống được xác định theo công thức nào?",
+    correctAnswer: "Mô hình chiết khấu dòng tiền tự do điều chỉnh rủi ro hệ thống",
+    round: "veDich",
+    points: 40,
+  });
+  assert.equal(extremeDiff.tier, "extreme");
+  assert.ok(extremeDiff.speedMultiplier > 1.25);
+  const extremeProb = computeCorrectProbability({
+    profile: tuanBot,
+    mentalEval: mental,
+    domain: "hieu_biet_chung",
+    difficulty: extremeDiff,
+  });
+  assert.ok(extremeProb < 0.45, `Expected extreme prob < 0.45, got ${extremeProb}`);
+});
+
+test("Ordering sequence TTS reads ABCD as 'A, Bê, Xê, Đê' & 1234 as 'Một, Hai, Ba, Bốn' (preserving years), and visual clue analyzer weighs focal center + patch clarity", () => {
+  assert.equal(formatOrderingSequenceForSpeech("ABCD"), "A, Bê, Xê, Đê");
+  assert.equal(formatOrderingSequenceForSpeech("B-D-A-C"), "Bê, Đê, A, Xê");
+  assert.equal(formatOrderingSequenceForSpeech("1234"), "Một, Hai, Ba, Bốn");
+  assert.equal(formatOrderingSequenceForSpeech("3-1-4-2"), "Ba, Một, Bốn, Hai");
+  assert.equal(formatOrderingSequenceForSpeech("1975"), null);
+  assert.equal(formatOrderingSequenceForSpeech("2026"), null);
+
+  const flatCorner = analyzeVisualClueState({
+    piecesRevealed: [true, false, false, false, false],
+    openedRowsCount: 0,
+    patchClarity: 0.2,
+  });
+  const focalCenter = analyzeVisualClueState({
+    piecesRevealed: [true, false, false, false, true],
+    openedRowsCount: 2,
+    openedRowTexts: ["QUẢN LÝ", "TỔ CHỨC"],
+    keyword: "QUẢN TRỊ",
+    patchClarity: 0.9,
+  });
+  assert.ok(
+    focalCenter.evidenceScore > flatCorner.evidenceScore + 0.35,
+    `Expected focal center evidence (${focalCenter.evidenceScore}) >> flat corner (${flatCorner.evidenceScore})`
+  );
 });

@@ -14,6 +14,7 @@ import {
   computeCorrectProbability,
   createBotProfile,
   createInitialMentalState,
+  estimateQuestionDifficulty,
   evaluateBotMentalState,
   formatNaturalSpokenAnswer,
   generatePlausibleWrongAnswer,
@@ -21,6 +22,7 @@ import {
   planBotCnvBell,
   planBotTypedAnswer,
   planRapidKhoiDongTiming,
+  sampleImagePatchClarity,
   shouldBotUseHopeStar,
   updateMentalAfterResult,
   type BotMentalState,
@@ -29,6 +31,8 @@ import {
   type BotTierId,
   type OlympiaBotProfile,
 } from "@/lib/olympia/bot-engine";
+import { normalizeAnswer } from "@/lib/olympia/engine";
+import { formatFullOlympiaAnswer } from "@/lib/olympia/tts";
 import { planNextAutoHostAction } from "@/lib/olympia/bot-autohost";
 
 const STORAGE_KEY = "quizorra_olympia_sandbox_bots_v2";
@@ -293,9 +297,31 @@ export function useOlympiaSandboxBots(opts: {
     [sendOlympiaAction]
   );
 
+  // Track pending contestant speech-completion callbacks (`contestant_done` from DisplayScreen)
+  const pendingSpeechDoneRef = useRef<Map<string, () => void>>(new Map());
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
+    const ch = new BroadcastChannel("quizorra_olympia_bot_speech");
+    ch.onmessage = (e: MessageEvent) => {
+      const d = e.data;
+      if (d?.kind === "contestant_done" && typeof d.speechId === "string") {
+        const cb = pendingSpeechDoneRef.current.get(d.speechId);
+        if (cb) {
+          pendingSpeechDoneRef.current.delete(d.speechId);
+          cb();
+        }
+      }
+    };
+    return () => {
+      pendingSpeechDoneRef.current.clear();
+      ch.close();
+    };
+  }, []);
+
   const broadcastSubtitle = useCallback(
     (payload: {
       kind: "contestant" | "explanation";
+      speechId?: string;
       seatId?: number;
       seatName?: string;
       gender?: "male" | "female";
@@ -331,16 +357,18 @@ export function useOlympiaSandboxBots(opts: {
       mood: BotMood,
       rapidFire = false,
       chorus = false
-    ) => {
+    ): string => {
       const seat = state.seats[seatId];
       const seatName = seat?.name || `TS${seatId + 1}`;
       const ttsEnabled = Boolean(state.ttsSettings?.enabled);
       const isFemale =
         seat?.gender === "female" || (seat?.gender == null && seatId % 2 === 0);
-      // Play contestant voice on DisplayScreen's independent audio channel via BroadcastChannel
-      // so MC verdict NEVER kills the contestant's voice and natural overlap works in Khởi Động!
+      const speechId = `sp-${seatId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      // Play contestant voice on DisplayScreen's shared Web Audio channel (1.85x gain + 30% BGM ducking)
+      // and broadcast `contestant_done` when `source.onended` finishes so MC NEVER interrupts!
       broadcastSubtitle({
         kind: "contestant",
+        speechId,
         seatId,
         seatName,
         gender: isFemale ? "female" : "male",
@@ -353,6 +381,7 @@ export function useOlympiaSandboxBots(opts: {
         mood,
         ttsEnabled,
       });
+      return speechId;
     },
     [broadcastSubtitle]
   );
@@ -594,6 +623,51 @@ export function useOlympiaSandboxBots(opts: {
 
           // Allow Khởi Động next-question flow to overlap cleanly with tail of MC verdict (no 3s stall!)
           const allowKdOverlap = step.key.startsWith("ah:kd:nextAfterResult:");
+          // Timer-start steps MUST NEVER fire before MC finishes reading the question!
+          // Enforce a safe lead-in floor (2400ms when TTS enabled) so /api/olympia/tts fetch starts & sets isMcSpeakingRef=true first.
+          const isTimerStartStep =
+            step.actionType === "vcnv:timer" ||
+            step.actionType === "tt:timer" ||
+            step.actionType === "vd:timer";
+
+          // Tăng Tốc Q4 (final question): dramatic VTV3 spoken buffer before grading,
+          // adapting tone if >=3 contestants got it right vs <=2 right!
+          const isTangTocFinalGrade =
+            step.actionType === "tt:grade" &&
+            s.tangToc != null &&
+            s.tangToc.questions.length > 0 &&
+            s.tangToc.qIdx >= s.tangToc.questions.length - 1;
+
+          let effectiveDelayMs = Math.max(
+            350,
+            Math.round(step.delayMs * (0.78 + Math.random() * 0.44))
+          );
+          if (isTimerStartStep && ttsEnabled) {
+            effectiveDelayMs = Math.max(effectiveDelayMs, 2400);
+          }
+
+          if (isTangTocFinalGrade && s.tangToc) {
+            const ttCurQ = s.tangToc.questions[s.tangToc.qIdx];
+            const spokenAns = formatFullOlympiaAnswer(ttCurQ?.answer || "") || (ttCurQ?.answer || "");
+            const targetNorm = normalizeAnswer(ttCurQ?.answer || "");
+            const subs = Object.values(s.tangToc.submissions || {});
+            const correctCount = subs.filter((sub) => {
+              const txt = (sub as any)?.answer ?? (sub as any)?.text ?? "";
+              return txt && targetNorm && normalizeAnswer(String(txt)) === targetNorm;
+            }).length;
+
+            let q4LeadIn = "";
+            if (correctCount >= 3) {
+              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc! Chúng ta đã biết đáp án là ${spokenAns}. Vấn đề bây giờ là ai là người trả lời nhanh nhất và chính xác nhất! Sau đây là kết quả... Người giành được tối đa 40 điểm là!`;
+            } else if (correctCount >= 1) {
+              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc. Đáp án chính xác là ${spokenAns}. Ở câu hỏi khá thử thách này, chỉ có ${correctCount} bạn đưa ra câu trả lời chính xác. Hãy cùng xem số điểm thuộc về ai!`;
+            } else {
+              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc. Đáp án chính xác là ${spokenAns}. Rất tiếc là chưa có thí sinh nào trả lời chính xác ở câu hỏi cuối cùng này.`;
+            }
+            emitOptionalMcLine(s, q4LeadIn, "tangToc", "ngoc_huy", true);
+            effectiveDelayMs = ttsEnabled ? Math.max(effectiveDelayMs, 3800) : 2200;
+          }
+
           scheduleTtsAware(
             () => {
               const latest = liveStateRef.current;
@@ -618,9 +692,10 @@ export function useOlympiaSandboxBots(opts: {
               addLog(`🎬 Auto-Host: ${step.statusText}`);
               sendOlympiaAction(step.actionType, step.payload);
             },
-            // Organic ±22% pacing variation so broadcast rhythm feels human, never robotic
-            Math.max(350, Math.round(step.delayMs * (0.78 + Math.random() * 0.44))),
-            allowKdOverlap ? false : ttsEnabled
+            effectiveDelayMs,
+            allowKdOverlap ? false : ttsEnabled,
+            isTangTocFinalGrade ? 24000 : 18000,
+            isTimerStartStep ? 900 : 650
           );
         }
       } else {
@@ -655,6 +730,23 @@ export function useOlympiaSandboxBots(opts: {
         return evaluated;
       };
 
+      const waitForContestantSpeechDone = (
+        speechId: string,
+        onDone: () => void,
+        postBeatMs = 220,
+        maxFallbackMs = 5200
+      ) => {
+        let fired = false;
+        const trigger = () => {
+          if (fired) return;
+          fired = true;
+          pendingSpeechDoneRef.current.delete(speechId);
+          schedule(onDone, postBeatMs);
+        };
+        pendingSpeechDoneRef.current.set(speechId, trigger);
+        schedule(trigger, maxFallbackMs);
+      };
+
       const round = s.currentRound;
 
       // ── 3A. KHỞI ĐỘNG ─────────────────────────────────────────────────────
@@ -672,7 +764,17 @@ export function useOlympiaSandboxBots(opts: {
             if (bot && !executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
               const mentalEval = evalMental(bot);
-              const prob = computeCorrectProbability({ profile: bot, mentalEval, domain });
+              const kdDiff = estimateQuestionDifficulty({
+                questionText: cur.q,
+                correctAnswer: cur.a,
+                round: "khoiDong",
+              });
+              const prob = computeCorrectProbability({
+                profile: bot,
+                mentalEval,
+                domain,
+                difficulty: kdDiff,
+              });
               const isCorrect = Math.random() < prob;
               const isRapidTimed = Boolean(kd.globalTimer); // O13-O21 60s personal clock
               // O24+ solo (5s per question): ~30% of misses stay silent to hit the real 5s timeout rule!
@@ -732,7 +834,7 @@ export function useOlympiaSandboxBots(opts: {
                         isCorrect ? "✅" : "❌"
                       }`
                     );
-                    speakContestantAnswer(
+                    const spId = speakContestantAnswer(
                       latestState,
                       bot.seatId,
                       "khoiDong",
@@ -757,17 +859,16 @@ export function useOlympiaSandboxBots(opts: {
                       timestamp: Date.now(),
                     });
                     if (autoJudgeRef.current) {
-                      // Ensure contestant's independent voice is clearly heard before MC grades
-                      const gradeDelayMs = isRapidTimed
-                        ? Math.round(850 + Math.random() * 380)
-                        : Math.round(1250 + Math.random() * 420);
-                      schedule(
+                      // Strictly wait for contestant audio `onended` (`contestant_done`) BEFORE MC grades!
+                      waitForContestantSpeechDone(
+                        spId,
                         () => {
                           const checkKd = liveStateRef.current?.khoiDong;
                           if (!checkKd || checkKd.phase !== "question" || checkKd.qIdx !== kd.qIdx) return;
                           sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
                         },
-                        gradeDelayMs
+                        isRapidTimed ? 150 : 240,
+                        4800
                       );
                     }
                   },
@@ -826,7 +927,17 @@ export function useOlympiaSandboxBots(opts: {
               if (bot && !executedKeysRef.current.has(key)) {
                 executedKeysRef.current.add(key);
                 const mentalEval = evalMental(bot);
-                const prob = computeCorrectProbability({ profile: bot, mentalEval, domain });
+                const kdSharedDiff = estimateQuestionDifficulty({
+                  questionText: cur.q,
+                  correctAnswer: cur.a,
+                  round: "khoiDong",
+                });
+                const prob = computeCorrectProbability({
+                  profile: bot,
+                  mentalEval,
+                  domain,
+                  difficulty: kdSharedDiff,
+                });
                 const isCorrect = Math.random() < prob;
                 const isO22Rapid = Boolean(kd.globalTimer);
                 const rawSpoken = isCorrect
@@ -860,14 +971,15 @@ export function useOlympiaSandboxBots(opts: {
                         isCorrect ? "✅" : "❌"
                       }`
                     );
-                    speakContestantAnswer(
+                    const spId = speakContestantAnswer(
                       latestState,
                       bot.seatId,
                       "khoiDong",
                       "Khởi Động Chung",
                       spoken,
                       isCorrect,
-                      mentalEval.mental.mood
+                      mentalEval.mental.mood,
+                      isO22Rapid
                     );
                     setLatestBotSpeech({
                       id: `${key}-${Date.now()}`,
@@ -884,19 +996,15 @@ export function useOlympiaSandboxBots(opts: {
                       timestamp: Date.now(),
                     });
                     if (autoJudgeRef.current) {
-                      const gradeDelayMs = isO22Rapid
-                        ? Math.round(480 + Math.random() * 340)
-                        : Math.round(900 + Math.random() * 450);
-                      scheduleTtsAware(
+                      waitForContestantSpeechDone(
+                        spId,
                         () => {
                           const checkKd = liveStateRef.current?.khoiDong;
                           if (!checkKd || checkKd.buzzedSeat !== bot.seatId || checkKd.qIdx !== kd.qIdx) return;
                           sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
                         },
-                        gradeDelayMs,
-                        isO22Rapid ? false : Boolean(latestState.ttsSettings?.enabled),
-                        4500,
-                        450
+                        isO22Rapid ? 160 : 240,
+                        4800
                       );
                     }
                   },
@@ -975,6 +1083,7 @@ export function useOlympiaSandboxBots(opts: {
                 correctAnswer: rowAnswer,
                 domain,
                 timerMs: totalMs,
+                questionText: rowQ,
                 pool,
               });
               if (!plan.shouldSubmit) continue;
@@ -997,8 +1106,9 @@ export function useOlympiaSandboxBots(opts: {
           }
         }
 
-        // Strategic CNV Bell (strictly after grid & graphics are on-air and >= 1 clue opened)
+        // Strategic CNV Bell (driven by real visual patch clarity + opened horizontal row clues!)
         const openedRowsCount = v.rows.filter((r) => r.opened).length;
+        const openedRowTexts = v.rows.filter((r) => r.opened).map((r) => r.answer || "");
         const piecesRevealedCount = v.piecesRevealed.filter(Boolean).length;
         if (
           v.gridRevealed &&
@@ -1011,18 +1121,27 @@ export function useOlympiaSandboxBots(opts: {
           const bellKey = `vcnv-bell:${openedRowsCount}:${piecesRevealedCount}:${v.currentRow}`;
           if (!executedKeysRef.current.has(bellKey)) {
             executedKeysRef.current.add(bellKey);
-            for (const bot of activeProfiles) {
-              if (v.eliminatedSeats?.includes(bot.seatId)) continue;
-              if (v.bells?.some((b) => b.seat === bot.seatId)) continue;
-              const mentalEval = evalMental(bot);
-              const bellPlan = planBotCnvBell({
-                profile: bot,
-                mentalEval,
-                keyword: v.keyword,
-                openedRowsCount,
-                piecesRevealedCount,
-              });
-              if (!bellPlan.shouldRing) continue;
+            const piecesSnapshot = [...v.piecesRevealed];
+            const imgUrl = (v as any).image || (v as any).imageUrl || null;
+            void sampleImagePatchClarity(imgUrl, piecesSnapshot).then((patchClarity) => {
+              const stAfterSample = liveStateRef.current;
+              const vNow = stAfterSample?.vcnv;
+              if (!stAfterSample || !vNow || vNow.phase === "done" || vNow.solvedBy != null) return;
+              for (const bot of activeProfiles) {
+                if (vNow.eliminatedSeats?.includes(bot.seatId)) continue;
+                if (vNow.bells?.some((b) => b.seat === bot.seatId)) continue;
+                const mentalEval = evalMental(bot);
+                const bellPlan = planBotCnvBell({
+                  profile: bot,
+                  mentalEval,
+                  keyword: vNow.keyword,
+                  openedRowsCount,
+                  piecesRevealedCount,
+                  piecesRevealed: piecesSnapshot,
+                  openedRowTexts,
+                  patchClarity,
+                });
+                if (!bellPlan.shouldRing) continue;
 
               schedule(() => {
                 const latestSt = liveStateRef.current;
@@ -1048,35 +1167,21 @@ export function useOlympiaSandboxBots(opts: {
                 // 1. MC invites the contestant and asks for their reasoning
                 emitOptionalMcLine(
                   latestSt,
-                  `Tín hiệu chuông trả lời Chướng ngại vật từ bạn ${botName}! Xin mời bạn nêu đáp án và chia sẻ lý do của mình!`,
+                  `Tín hiệu chuông trả lời Chướng ngại vật từ bạn ${botName}! Xin mời bạn nêu đáp án và chia sẻ lý do!`,
                   "vcnv",
                   "khanh_vy",
                   false
                 );
 
-                // 2. Contestant speaks both the CNV keyword AND a natural reasoning bridge on their own voice channel!
+                // 2. Strictly WAIT until MC finishes inviting before the contestant speaks (ZERO overlap!)
                 const reasonVariants = [
-                  `Dạ, câu trả lời Chướng ngại vật của em là ${bellPlan.spokenKeyword} ạ! Vì em xâu chuỗi các từ hàng ngang đã mở cùng chi tiết trên hình ảnh gợi ý ạ!`,
-                  `Dạ thưa MC, em xin trả lời từ khóa là ${bellPlan.spokenKeyword} ạ! Em dựa vào số chữ cái và các dữ kiện vừa lật mở ạ!`,
-                  `Em xin mạnh dạn trả lời Chướng ngại vật là ${bellPlan.spokenKeyword} ạ! Các gợi ý vừa rồi đều hướng rất rõ về từ khóa này ạ!`,
+                  `Dạ, Chướng ngại vật là ${bellPlan.spokenKeyword} ạ! Em dựa vào các hàng ngang vừa mở ạ!`,
+                  `Dạ, em xin trả lời là ${bellPlan.spokenKeyword} ạ! Em suy luận từ số chữ cái và hình ảnh gợi ý ạ!`,
+                  `Dạ, ${bellPlan.spokenKeyword} ạ! Các dữ kiện vừa mở đều hướng về từ khóa này ạ!`,
                 ];
                 const spokenCnvFull = reasonVariants[Math.floor(Math.random() * reasonVariants.length)];
-                schedule(() => {
-                  const stSpeak = liveStateRef.current;
-                  if (!stSpeak || !stSpeak.vcnv || stSpeak.vcnv.phase === "done" || stSpeak.vcnv.solvedBy != null) return;
-                  speakContestantAnswer(
-                    stSpeak,
-                    bot.seatId,
-                    "vcnv",
-                    "Chuông CNV",
-                    spokenCnvFull,
-                    bellPlan.willBeCorrect,
-                    mentalEval.mental.mood,
-                    false
-                  );
-                }, 1700);
-
                 const shouldAutoGradeBell = autoJudgeRef.current && autoHostRef.current;
+
                 setLatestBotSpeech({
                   id: `${bellKey}-${bot.seatId}-${Date.now()}`,
                   seatId: bot.seatId,
@@ -1091,22 +1196,66 @@ export function useOlympiaSandboxBots(opts: {
                   wrongAction: { type: "vcnv:wrongCNV", payload: { seat: bot.seatId } },
                   timestamp: Date.now(),
                 });
-                // 3. Wait until contestant finishes giving their reasoning (~5.2s total) before MC judges!
-                if (shouldAutoGradeBell) {
-                  schedule(
-                    () => {
-                      const checkV = liveStateRef.current?.vcnv;
-                      if (!checkV || checkV.phase === "done" || checkV.solvedBy != null) return;
-                      sendOlympiaAction(
-                        bellPlan.willBeCorrect ? "vcnv:correctCNV" : "vcnv:wrongCNV",
-                        { seat: bot.seatId }
+
+                scheduleTtsAware(
+                  () => {
+                    const stSpeak = liveStateRef.current;
+                    if (!stSpeak || !stSpeak.vcnv || stSpeak.vcnv.phase === "done" || stSpeak.vcnv.solvedBy != null) return;
+                    const spId = speakContestantAnswer(
+                      stSpeak,
+                      bot.seatId,
+                      "vcnv",
+                      "Chuông CNV",
+                      spokenCnvFull,
+                      bellPlan.willBeCorrect,
+                      mentalEval.mental.mood,
+                      false
+                    );
+
+                    // 3. Strictly WAIT for contestant to finish speaking (`contestant_done`),
+                    // then MC delivers a dramatic VTV3 suspense lead-in before revealing the verdict!
+                    if (shouldAutoGradeBell) {
+                      waitForContestantSpeechDone(
+                        spId,
+                        () => {
+                          const stSuspense = liveStateRef.current;
+                          if (!stSuspense || !stSuspense.vcnv || stSuspense.vcnv.phase === "done" || stSuspense.vcnv.solvedBy != null) return;
+                          const suspenseLines = [
+                            `Một câu trả lời rất quyết đoán từ bạn ${botName}! Liệu ${bellPlan.spokenKeyword} có phải là Chướng ngại vật của chương trình không?`,
+                            `Bạn ${botName} chọn ${bellPlan.spokenKeyword}! Hãy cùng chờ xem đây có phải là đáp án chính xác hay không!`,
+                          ];
+                          const suspenseLine = suspenseLines[Math.floor(Math.random() * suspenseLines.length)];
+                          emitOptionalMcLine(stSuspense, suspenseLine, "vcnv", "ngoc_huy", false);
+
+                          // 4. Wait for MC suspense line to finish + dramatic 900ms pause -> judge CNV!
+                          scheduleTtsAware(
+                            () => {
+                              const checkV = liveStateRef.current?.vcnv;
+                              if (!checkV || checkV.phase === "done" || checkV.solvedBy != null) return;
+                              sendOlympiaAction(
+                                bellPlan.willBeCorrect ? "vcnv:correctCNV" : "vcnv:wrongCNV",
+                                { seat: bot.seatId }
+                              );
+                            },
+                            900,
+                            Boolean(stSuspense.ttsSettings?.enabled),
+                            8000,
+                            450
+                          );
+                        },
+                        350,
+                        6500
                       );
-                    },
-                    5200
-                  );
-                }
+                    }
+                  },
+                  350,
+                  Boolean(latestSt.ttsSettings?.enabled),
+                  8500,
+                  400
+                );
               }, bellPlan.delayMs);
-            }
+              }
+            });
           }
         }
       }
@@ -1153,7 +1302,17 @@ export function useOlympiaSandboxBots(opts: {
             executedKeysRef.current.add(key);
             const domain = classifyQuestionDomain(undefined, ttCur.q);
             const totalMs = tt.timer.totalMs || 30000;
-            const difficultyDelta = tt.qIdx === 3 ? -0.06 : tt.qIdx === 2 ? -0.03 : 0.02;
+            const hasVideoClue = Boolean((ttCur as any).video || (ttCur as any).videoUrl);
+            const hasProgressiveVisual = Boolean(
+              (ttCur.clueImages && ttCur.clueImages.length > 1) || hasVideoClue
+            );
+            const ttDiff = estimateQuestionDifficulty({
+              questionText: ttCur.q,
+              correctAnswer: ttCur.answer,
+              round: "tangToc",
+              qIdx: tt.qIdx,
+              hasVideo: hasVideoClue,
+            });
 
             for (const bot of activeProfiles) {
               if (tt.submissions?.[bot.seatId]?.answer) continue;
@@ -1165,16 +1324,27 @@ export function useOlympiaSandboxBots(opts: {
                 correctAnswer: ttCur.answer,
                 domain,
                 timerMs: totalMs,
-                difficultyDelta,
+                questionText: ttCur.q,
+                difficulty: ttDiff,
                 pool,
               });
               if (!plan.shouldSubmit) continue;
+
+              // For progressive image/video clues, Bots wait until sufficient visual frames have revealed
+              const knowledgeNorm = bot.knowledge / 100;
+              const minVisualRevealMs = hasProgressiveVisual
+                ? Math.round(totalMs * (0.42 - knowledgeNorm * 0.2))
+                : 0;
+              const initialSubmitMs = Math.min(
+                Math.max(1200, totalMs - 1100),
+                Math.max(plan.initialDelayMs, minVisualRevealMs)
+              );
 
               schedule(() => {
                 const latestTt = liveStateRef.current?.tangToc;
                 if (!latestTt || latestTt.phase !== "question" || latestTt.qIdx !== tt.qIdx) return;
                 emitBot({ kind: "answer", seatId: bot.seatId, text: plan.initialText });
-              }, plan.initialDelayMs);
+              }, initialSubmitMs);
 
               if (plan.revisedText && plan.revisedDelayMs) {
                 schedule(() => {
@@ -1291,13 +1461,18 @@ export function useOlympiaSandboxBots(opts: {
             const mentalEval = evalMental(ownerBot, { isHopeStar: vd.hopeStarActive });
             const domain = classifyQuestionDomain(vd.current.q.subject, vd.current.q.q);
             const pts = vd.current.points;
-            // Balanced difficulty calibration so 30đ/40đ questions are genuinely challenging
-            const diffDelta = pts <= 10 ? 0.06 : pts === 20 ? -0.04 : pts === 30 ? -0.14 : -0.18;
+            // Automatic 5-tier difficulty analysis combined with 10/20/30/40đ point value
+            const vdDiff = estimateQuestionDifficulty({
+              questionText: vd.current.q.q,
+              correctAnswer: vd.current.q.a,
+              round: "veDich",
+              points: pts,
+            });
             const prob = computeCorrectProbability({
               profile: ownerBot,
               mentalEval,
               domain,
-              difficultyDelta: diffDelta,
+              difficulty: vdDiff,
             });
             const isCorrect = Math.random() < prob;
             const vdAnswer = vd.current.q.a;
@@ -1321,7 +1496,7 @@ export function useOlympiaSandboxBots(opts: {
               : "";
             const spoken =
               didReviseAloud && firstGuess && !/^em xin bỏ qua/i.test(firstGuess) && !/^em xin bỏ qua/i.test(rawFinal)
-                ? `Uhm... ${firstGuess}... à không, em xin đổi sang đáp án cuối cùng là ${rawFinal} ạ!`
+                ? `Uhm... ${firstGuess}... à không, ${rawFinal} ạ!`
                 : formatNaturalSpokenAnswer({
                     rawAnswer: rawFinal,
                     isCorrect,
@@ -1346,7 +1521,7 @@ export function useOlympiaSandboxBots(opts: {
                   vd.hopeStarActive ? " ⭐NSHV" : ""
                 }: "${spoken}" ${isCorrect ? "✅" : "❌"}`
               );
-              speakContestantAnswer(
+              const spId = speakContestantAnswer(
                 latestState,
                 ownerSeat,
                 "veDich",
@@ -1370,15 +1545,15 @@ export function useOlympiaSandboxBots(opts: {
                 timestamp: Date.now(),
               });
               if (autoJudgeRef.current) {
-                scheduleTtsAware(
+                waitForContestantSpeechDone(
+                  spId,
                   () => {
                     const checkVd = liveStateRef.current?.veDich;
                     if (!checkVd || checkVd.phase !== "thinking" || checkVd.qIdx !== vd.qIdx) return;
                     sendOlympiaAction(isCorrect ? "vd:correct" : "vd:wrong");
                   },
-                  1250,
-                  Boolean(latestState.ttsSettings?.enabled),
-                  4500
+                  260,
+                  5500
                 );
               }
             }, Math.max(1600, delayMs));

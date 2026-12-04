@@ -419,23 +419,153 @@ export function updateMentalAfterResult(
   };
 }
 
+export type QuestionDifficultyTier = "trivial" | "easy" | "medium" | "hard" | "extreme";
+
+export interface QuestionDifficultyEstimate {
+  tier: QuestionDifficultyTier;
+  /** Accuracy modifier applied on top of Bot knowledge */
+  accuracyDelta: number;
+  /** Minimum accuracy floor for trivial questions (so almost every Bot gets '15+25' or '11 cầu thủ' right!) */
+  minAccuracyFloor: number;
+  /** Reaction/typing speed multiplier (< 1 = faster on easy Qs, > 1 = slower on hard Qs) */
+  speedMultiplier: number;
+  /** Extra blank/guess probability on hard/extreme questions */
+  blankChanceDelta: number;
+}
+
+/**
+ * Automatically inspects a question's text, answer shape, round context, point value,
+ * and media type (0ms, deterministic) to classify its difficulty into 5 tiers:
+ * - `trivial`: basic arithmetic/ratios/elementary facts -> ~92-99% accuracy & 0.65x faster
+ * - `easy`: short direct 1-fact recall / 10đ / TT Q1 -> +14% & 0.82x faster
+ * - `medium`: standard Olympia question -> 0% & 1.0x
+ * - `hard`: multi-clause/academic/30đ/TT Q3 -> -16% & 1.22x slower
+ * - `extreme`: dense multi-condition/40đ/TT Q4 video -> -28% & 1.36x slower + higher blank/miss rate
+ */
+export function estimateQuestionDifficulty(opts: {
+  questionText?: string | null;
+  correctAnswer?: string | null;
+  round?: OlympiaState["currentRound"];
+  points?: number;
+  qIdx?: number;
+  hasVideo?: boolean;
+}): QuestionDifficultyEstimate {
+  const qRaw = String(opts.questionText ?? "").trim();
+  const aRaw = String(opts.correctAnswer ?? "").trim();
+  const qNorm = stripAccentsLower(qRaw);
+  const qLen = qRaw.length;
+  const aWords = aRaw.split(/\s+/).filter(Boolean).length;
+
+  // Score starts at 0 (medium). Negative = easier, positive = harder.
+  let score = 0;
+
+  // 1. Trivial elementary math / ratios / universal school facts
+  const isSimpleArithmetic =
+    /\b\d{1,3}\s*[+\-x*÷:]\s*\d{1,3}\b/.test(qRaw) && qLen < 95;
+  const isElementaryFact =
+    /\b(so nguyen to chan duy nhat|tong ba goc|thu do cua viet nam|bao nhieu cau thu|past tense|ky hieu hoa hoc cua nuoc|cong thuc hoa hoc cua nuoc|mat troi moc|bao nhieu ngay|bao nhieu thang|bao nhieu phut|bao nhieu giay|nhiet do soi cua nuoc|mau co viet nam|hinh vuong co may canh|tam giac co may canh|ti le phan tram|tong ti le)\b/.test(
+      qNorm
+    );
+  if (isSimpleArithmetic || isElementaryFact) {
+    score -= 3.2;
+  }
+
+  // 2. Question length & clause complexity
+  if (qLen > 0 && qLen <= 52 && aWords <= 2) score -= 1.4;
+  else if (qLen > 0 && qLen <= 80 && aWords <= 3) score -= 0.5;
+  else if (qLen >= 195) score += 2.1;
+  else if (qLen >= 135) score += 1.2;
+
+  // 3. Academic / dense multi-step indicators
+  if (
+    /\b(phuong trinh|tich phan|dao ham|xac suat|nhiet dong luc|dinh luat|hiep dinh|chien luoc|hoc thuyet|mo hinh|co che|phan tich|suy luan|quy luat|so sanh|dong thoi|ket hop)\b/.test(
+      qNorm
+    )
+  ) {
+    score += 1.0;
+  }
+  if (aWords >= 5) score += 0.8;
+
+  // 4. Round & point-value signals
+  if (opts.round === "veDich" && typeof opts.points === "number") {
+    if (opts.points <= 10) score -= 0.8;
+    else if (opts.points === 30) score += 1.5;
+    else if (opts.points >= 40) score += 2.4;
+  }
+  if (opts.round === "tangToc") {
+    if (opts.qIdx === 0) score -= 0.7;
+    else if (opts.qIdx === 2) score += 1.0;
+    else if (opts.qIdx === 3 || opts.hasVideo) score += 1.9;
+  }
+  if (opts.round === "cauHoiPhu") {
+    score += 0.9;
+  }
+
+  if (score <= -2.2) {
+    return {
+      tier: "trivial",
+      accuracyDelta: 0.3,
+      minAccuracyFloor: 0.93,
+      speedMultiplier: 0.65,
+      blankChanceDelta: -0.25,
+    };
+  }
+  if (score <= -0.8) {
+    return {
+      tier: "easy",
+      accuracyDelta: 0.14,
+      minAccuracyFloor: 0.72,
+      speedMultiplier: 0.82,
+      blankChanceDelta: -0.1,
+    };
+  }
+  if (score >= 2.5) {
+    return {
+      tier: "extreme",
+      accuracyDelta: -0.28,
+      minAccuracyFloor: 0.05,
+      speedMultiplier: 1.36,
+      blankChanceDelta: 0.24,
+    };
+  }
+  if (score >= 1.2) {
+    return {
+      tier: "hard",
+      accuracyDelta: -0.16,
+      minAccuracyFloor: 0.05,
+      speedMultiplier: 1.22,
+      blankChanceDelta: 0.14,
+    };
+  }
+  return {
+    tier: "medium",
+    accuracyDelta: 0,
+    minAccuracyFloor: 0.05,
+    speedMultiplier: 1.0,
+    blankChanceDelta: 0,
+  };
+}
+
 export interface AccuracyInput {
   profile: OlympiaBotProfile;
   mentalEval: MentalEvaluation;
   domain: BotSubjectDomain;
-  /** Optional question difficulty modifier (-0.2 .. +0.15) */
+  /** Optional question difficulty modifier (-0.3 .. +0.3) */
   difficultyDelta?: number;
+  /** Optional full difficulty estimate (auto-detected from question & round) */
+  difficulty?: QuestionDifficultyEstimate;
 }
 
 /**
- * Computes final probability (0.05..0.97) that the Bot knows the correct answer.
- * Applies Strong ("Tủ" +18%) and Weak ("Lệch tủ" -22%) domain modifiers + stage psychology.
+ * Computes final probability (0.05..0.99) that the Bot knows the correct answer.
+ * Applies Strong ("Tủ" +18%), Weak ("Lệch tủ" -22%), stage psychology, and automatic question difficulty.
  */
 export function computeCorrectProbability({
   profile,
   mentalEval,
   domain,
   difficultyDelta = 0,
+  difficulty,
 }: AccuracyInput): number {
   let p = clamp(profile.knowledge / 100, 0.05, 0.98);
 
@@ -445,10 +575,11 @@ export function computeCorrectProbability({
     p -= 0.22;
   }
 
-  p += difficultyDelta;
+  p += difficulty ? difficulty.accuracyDelta : difficultyDelta;
   p += mentalEval.accuracyDelta;
 
-  return clamp(p, 0.05, 0.97);
+  const floor = difficulty?.minAccuracyFloor ?? 0.05;
+  return clamp(Math.max(p, floor), 0.05, 0.99);
 }
 
 /**
@@ -494,13 +625,17 @@ const FALLBACK_DOMAIN_DISTRACTORS: Record<BotSubjectDomain, string[]> = {
   hieu_biet_chung: ["Bóng đá", "Olympic", "Hà Nội", "Việt Nam", "Mặt Trời", "Trái Đất", "Cà phê", "Lúa nước"],
 };
 
-const VCNV_FALLBACK_WORDS = [
-  "SÔNG", "NÚI", "BIỂN", "TRỜI", "ĐẤT", "HOA", "CÂY", "LỬA", "GIÓ", "MƯA",
-  "VÀNG", "BẠC", "ĐỒNG", "SẮT", "THAN", "NƯỚC", "ÁNH SÁNG", "MẶT TRỜI",
-  "TRÁI ĐẤT", "VIỆT NAM", "HÀ NỘI", "SÀI GÒN", "HOÀ BÌNH", "ĐỘC LẬP",
-  "TỰ DO", "HẠNH PHÚC", "TRI THỨC", "KHOA HỌC", "LỊCH SỬ", "VĂN HOÁ",
-  "CÔNG NGHỆ", "SÁNG TẠO", "NĂNG LƯỢNG", "THIÊN NHIÊN", "ĐẠI DƯƠNG",
-  "KHÍ QUYỂN", "MÔI TRƯỜNG", "DI SẢN", "TRUYỀN THỐNG", "KHÁT VỌNG",
+const MANAGEMENT_VCNV_DISTRACTORS = [
+  "QUẢN LÝ", "QUẢN TRỊ", "TỔ CHỨC", "NHÂN SỰ", "MỤC TIÊU", "ĐỘNG LỰC",
+  "CƠ CẤU", "BỘ MÁY", "PHÂN CÔNG", "PHÂN QUYỀN", "ĐIỀU HÀNH", "KIỂM SOÁT",
+  "HOẠCH ĐỊNH", "CHIẾN LƯỢC", "LÃNH ĐẠO", "DOANH NGHIỆP", "THỊ TRƯỜNG", "KHÁCH HÀNG",
+];
+
+const VCNV_WITTY_CANDID = [
+  "EM CHỊU Ạ",
+  "BÓ TAY RỒI",
+  "NHƯỜNG BẠN",
+  "QUÊN MẤT Ạ",
 ];
 
 const WITTY_CANDID_MISSES_TT = [
@@ -534,19 +669,18 @@ export function formatNaturalSpokenAnswer(opts: {
     return rng() < 0.5 ? "Uhm... em xin bỏ qua câu này ạ!" : "Dạ câu này em xin bỏ qua ạ!";
   }
   if (opts.rapidFire) {
-    // O13-O21 & O22 timed Khởi Động: mostly crisp, occasionally natural slight hesitation when unsure
+    // O13-O21 & O22 timed Khởi Động: crisp & clear, never verbose
     if (opts.hesitant) {
       return rng() < 0.5 ? `Uhm... ${clean}!` : `À... ${clean} ạ!`;
     }
-    return rng() < 0.25 ? `${clean} ạ!` : clean;
+    return rng() < 0.35 ? `${clean} ạ!` : clean;
   }
 
   if (opts.mood === "nervous") {
     const nervousTemplates = [
-      `Uhm... à... ${clean} ạ!`,
-      `À... hình như là ${clean} ạ...`,
-      `Dạ... ờ... ${clean} ạ!`,
-      `Uhm... em đoán là ${clean} ạ!`,
+      `Uhm... ${clean} ạ!`,
+      `À... ${clean} ạ!`,
+      `Dạ... ${clean} ạ!`,
     ];
     return nervousTemplates[Math.floor(rng() * nervousTemplates.length)];
   }
@@ -554,19 +688,17 @@ export function formatNaturalSpokenAnswer(opts: {
   if (opts.mood === "hyped" || opts.mood === "clutch") {
     const confidentTemplates = [
       `Dạ, ${clean} ạ!`,
-      `Em xin trả lời là ${clean}!`,
       `${clean} ạ!`,
-      `Chắc chắn là ${clean} ạ!`,
+      `${clean}!`,
     ];
     return confidentTemplates[Math.floor(rng() * confidentTemplates.length)];
   }
 
   const calmTemplates = [
-    `Dạ thưa MC, câu trả lời của em là ${clean} ạ!`,
     `Dạ, ${clean} ạ!`,
-    `Uhm... ${clean} ạ!`,
-    `Em xin trả lời là ${clean} ạ!`,
+    `${clean} ạ!`,
     `À, ${clean} ạ!`,
+    `Uhm... ${clean} ạ!`,
   ];
   return calmTemplates[Math.floor(rng() * calmTemplates.length)];
 }
@@ -690,34 +822,34 @@ export function generatePlausibleWrongAnswer(opts: {
     }
   }
 
-  // 3. VCNV: prefer real Vietnamese words from the SAME domain first, then exact (or ±1) clean letter count
+  // 3. VCNV: ONLY pick contextually relevant words (same-puzzle pool or topic-matched list).
+  // Never dump unrelated generic words like "BÓNG ĐÁ" for a management question — leave blank ("") or rare candid note instead!
   if (opts.mode === "vcnv") {
     const targetLen = cleanVcnvWord(correct).length;
-    const sameDomainCandidates = [
-      ...(opts.pool ?? []).filter((p) => p.domain === opts.domain).map((p) => p.text),
-      ...FALLBACK_DOMAIN_DISTRACTORS[opts.domain],
+    const isManagementQ = /\b(quan ly|quan tri|lanh dao|doanh nghiep|chuc nang|co cau|bo may|phan cong|phan quyen|nhan su|muc tieu|dong luc|kiem soat|hoach dinh|kinh te|thi truong|khach hang)\b/.test(
+      qNorm
+    );
+    const contextualCandidates = [
+      ...(opts.pool ?? []).map((p) => p.text),
+      ...(isManagementQ ? MANAGEMENT_VCNV_DISTRACTORS : []),
+      ...(!isManagementQ && opts.domain !== "hieu_biet_chung" ? FALLBACK_DOMAIN_DISTRACTORS[opts.domain] : []),
     ].filter((w) => normalizeAnswer(w) !== correctNorm);
 
-    const exactDomainLen = sameDomainCandidates.filter((w) => cleanVcnvWord(w).length === targetLen);
-    if (exactDomainLen.length > 0) {
-      return exactDomainLen[Math.floor(rng() * exactDomainLen.length)].toUpperCase();
-    }
-
-    const allCandidates = [
-      ...sameDomainCandidates,
-      ...VCNV_FALLBACK_WORDS,
-    ].filter((w) => normalizeAnswer(w) !== correctNorm);
-
-    const exactLen = allCandidates.filter((w) => cleanVcnvWord(w).length === targetLen);
+    const exactLen = contextualCandidates.filter((w) => cleanVcnvWord(w).length === targetLen);
     if (exactLen.length > 0) {
       return exactLen[Math.floor(rng() * exactLen.length)].toUpperCase();
     }
-    const nearLen = allCandidates.filter(
+    const nearLen = contextualCandidates.filter(
       (w) => Math.abs(cleanVcnvWord(w).length - targetLen) <= 1
     );
     if (nearLen.length > 0) {
       return nearLen[Math.floor(rng() * nearLen.length)].toUpperCase();
     }
+    // No context-matched distractor exists: rarely (~8%) a candid student note, otherwise leave blank ("")!
+    if (rng() < 0.08) {
+      return VCNV_WITTY_CANDID[Math.floor(rng() * VCNV_WITTY_CANDID.length)];
+    }
+    return "";
   }
 
   // 4. Strictly same-domain distractor from pool or curated domain list (never wildly off-context!)
@@ -731,7 +863,7 @@ export function generatePlausibleWrongAnswer(opts: {
       return "Em xin bỏ qua câu này ạ!";
     }
     const picked = domainPool[Math.floor(rng() * domainPool.length)];
-    return opts.mode === "vcnv" ? picked.toUpperCase() : picked;
+    return picked;
   }
 
   return opts.mode === "oral" ? "Em xin bỏ qua câu này ạ!" : "Không rõ";
@@ -757,37 +889,51 @@ export function planBotTypedAnswer(opts: {
   correctAnswer: string;
   domain: BotSubjectDomain;
   timerMs: number;
+  questionText?: string;
   difficultyDelta?: number;
+  difficulty?: QuestionDifficultyEstimate;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   rng?: () => number;
 }): TypedAnswerPlan {
   const rng = opts.rng ?? Math.random;
+  const diff =
+    opts.difficulty ??
+    (opts.questionText
+      ? estimateQuestionDifficulty({
+          questionText: opts.questionText,
+          correctAnswer: opts.correctAnswer,
+          round: opts.mode === "tangToc" ? "tangToc" : "vcnv",
+        })
+      : undefined);
   const prob = computeCorrectProbability({
     profile: opts.profile,
     mentalEval: opts.mentalEval,
     domain: opts.domain,
     difficultyDelta: opts.difficultyDelta,
+    difficulty: diff,
   });
 
   const knowsAnswer = rng() < prob;
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
   const maxUsableMs = Math.max(2500, opts.timerMs - 1100);
 
-  // Base delay: fast bots submit early (2.2s..6.5s), slower bots take 5.5s..13s+
-  const minRatio = opts.mode === "vcnv" ? 0.18 : 0.14;
+  // Base delay: scales with Bot speed, psychology, AND question difficulty (easy = faster, hard = slower)
+  const minRatio = opts.mode === "vcnv" ? 0.16 : 0.12;
   const maxRatio = opts.mode === "vcnv" ? 0.78 : 0.82;
   const speedRatio = maxRatio - speedNorm * (maxRatio - minRatio);
   const jitter = (rng() - 0.5) * 0.24;
+  const diffSpeed = diff?.speedMultiplier ?? 1.0;
   const rawDelay =
-    opts.timerMs * clamp(speedRatio + jitter, 0.12, 0.9) * opts.mentalEval.delayMultiplier;
-  const initialDelayMs = Math.round(clamp(rawDelay, 1400, maxUsableMs));
+    opts.timerMs * clamp(speedRatio + jitter, 0.10, 0.9) * opts.mentalEval.delayMultiplier * diffSpeed;
+  const initialDelayMs = Math.round(clamp(rawDelay, 1200, maxUsableMs));
 
   if (!knowsAnswer) {
-    // Realistic human blank probability (higher on weak domain or low boldness/knowledge)
-    const blankChance =
+    // Realistic human blank probability (rises sharply on hard/extreme questions or weak domain)
+    const baseBlank =
       opts.profile.weakDomain === opts.domain
         ? 0.42
         : 0.22 + (1 - opts.profile.boldness / 100) * 0.18;
+    const blankChance = clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.05, 0.78);
     if (rng() < blankChance) {
       return {
         shouldSubmit: false,
@@ -801,9 +947,18 @@ export function planBotTypedAnswer(opts: {
       correctAnswer: opts.correctAnswer,
       domain: opts.domain,
       mode: opts.mode,
+      questionText: opts.questionText,
       pool: opts.pool,
       rng,
     });
+    if (!wrongText.trim()) {
+      return {
+        shouldSubmit: false,
+        initialText: "",
+        initialDelayMs,
+        willBeCorrect: false,
+      };
+    }
 
     // Under high nerves, small chance Bot submits correct first then second-guesses into wrong!
     if (
@@ -845,17 +1000,20 @@ export function planBotTypedAnswer(opts: {
       correctAnswer: opts.correctAnswer,
       domain: opts.domain,
       mode: opts.mode,
+      questionText: opts.questionText,
       pool: opts.pool,
       rng,
     });
-    return {
-      shouldSubmit: true,
-      initialText: draftWrong,
-      initialDelayMs,
-      revisedText: finalCorrect,
-      revisedDelayMs: Math.min(maxUsableMs, initialDelayMs + Math.round(1600 + rng() * 2200)),
-      willBeCorrect: true,
-    };
+    if (draftWrong.trim()) {
+      return {
+        shouldSubmit: true,
+        initialText: draftWrong,
+        initialDelayMs,
+        revisedText: finalCorrect,
+        revisedDelayMs: Math.min(maxUsableMs, initialDelayMs + Math.round(1600 + rng() * 2200)),
+        willBeCorrect: true,
+      };
+    }
   }
 
   return {
@@ -967,6 +1125,7 @@ export function planBotBuzzDecision(opts: {
   correctAnswer: string;
   domain: BotSubjectDomain;
   difficultyDelta?: number;
+  difficulty?: QuestionDifficultyEstimate;
   maxWindowMs: number;
   isSteal?: boolean;
   /** True if another contestant has a dominant lead (>= 50 pts) -> probabilistic blocking buzz (20-45%) */
@@ -980,6 +1139,7 @@ export function planBotBuzzDecision(opts: {
     mentalEval: opts.mentalEval,
     domain: opts.domain,
     difficultyDelta: opts.difficultyDelta,
+    difficulty: opts.difficulty,
   });
 
   const knows = rng() < prob;
@@ -1040,9 +1200,141 @@ export function planBotBuzzDecision(opts: {
   };
 }
 
+export interface VisualClueAnalysis {
+  /** Normalized 0..1 visual + textual evidence score */
+  evidenceScore: number;
+  /** Fraction of visual puzzle patches weighted by focal importance (center = 0.40, corners = 0.15 each) */
+  patchWeight: number;
+  /** True when the central focal patch (piece 4) is revealed */
+  hasCenterFocus: boolean;
+}
+
 /**
- * Decides if a Bot should press the CNV Bell during VCNV based on opened rows,
- * revealed picture pieces, knowledge, and boldness.
+ * Analyzes actual revealed visual puzzle patches (4 corners + central focal piece),
+ * opened horizontal row clues, semantic overlap with the mystery keyword, and optional
+ * real canvas pixel-patch clarity (edge/luminance variance inside revealed patches).
+ */
+export function analyzeVisualClueState(opts: {
+  piecesRevealed?: boolean[];
+  openedRowsCount: number;
+  openedRowTexts?: string[];
+  keyword?: string;
+  /** Optional 0..1 real pixel-entropy clarity measured from the revealed image patches */
+  patchClarity?: number;
+}): VisualClueAnalysis {
+  const pieces = opts.piecesRevealed ?? [];
+  const cornerCount = [0, 1, 2, 3].filter((i) => Boolean(pieces[i])).length;
+  const hasCenterFocus = Boolean(pieces[4]);
+  // Center patch reveals the main subject (40% weight); each corner contributes 15%
+  const patchWeight = clamp(cornerCount * 0.15 + (hasCenterFocus ? 0.4 : 0), 0, 1);
+
+  const rowCoverage = clamp(opts.openedRowsCount / 4, 0, 1);
+
+  // Semantic token/character overlap between opened row words and mystery keyword
+  let semanticBoost = 0;
+  if (opts.keyword && opts.openedRowTexts && opts.openedRowTexts.length > 0) {
+    const kwNorm = stripAccentsLower(opts.keyword);
+    const kwChars = new Set(kwNorm.replace(/\s+/g, "").split(""));
+    let matchedChars = 0;
+    const joinedRows = stripAccentsLower(opts.openedRowTexts.join(" "));
+    kwChars.forEach((c) => {
+      if (joinedRows.includes(c)) matchedChars += 1;
+    });
+    semanticBoost = kwChars.size > 0 ? clamp((matchedChars / kwChars.size) * 0.18, 0, 0.18) : 0;
+  }
+
+  // Real pixel-patch clarity adjusts how informative the revealed image patches actually are
+  const clarityFactor =
+    typeof opts.patchClarity === "number" && Number.isFinite(opts.patchClarity)
+      ? 0.65 + clamp(opts.patchClarity, 0, 1) * 0.55
+      : 1.0;
+
+  const evidenceScore = clamp(
+    patchWeight * 0.55 * clarityFactor + rowCoverage * 0.38 + semanticBoost,
+    0,
+    1
+  );
+
+  return { evidenceScore, patchWeight, hasCenterFocus };
+}
+
+/**
+ * Browser-side visual patch analyzer: draws the mystery image onto a tiny offscreen canvas
+ * and computes normalized luminance contrast & edge density strictly inside the REVEALED patches
+ * (4 quadrants + center focal box). Returns 0..1 visual clarity, or 0.65 fallback if CORS/offline.
+ */
+export async function sampleImagePatchClarity(
+  imageUrl?: string | null,
+  piecesRevealed?: boolean[]
+): Promise<number> {
+  if (typeof window === "undefined" || typeof document === "undefined" || !imageUrl) {
+    return 0.65;
+  }
+  const pieces = piecesRevealed ?? [];
+  if (!pieces.some(Boolean)) return 0;
+
+  try {
+    const img = await new Promise<HTMLImageElement | null>((resolve) => {
+      const el = new Image();
+      el.crossOrigin = "anonymous";
+      const timer = setTimeout(() => resolve(null), 1500);
+      el.onload = () => { clearTimeout(timer); resolve(el); };
+      el.onerror = () => { clearTimeout(timer); resolve(null); };
+      el.src = imageUrl;
+    });
+    if (!img || !img.width || !img.height) return 0.65;
+
+    const W = 96;
+    const H = 64;
+    const canvas = document.createElement("canvas");
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return 0.65;
+    ctx.drawImage(img, 0, 0, W, H);
+    const data = ctx.getImageData(0, 0, W, H).data;
+
+    // 5 patch bounding boxes: 0=TL, 1=TR, 2=BL, 3=BR, 4=Center
+    const boxes: Array<[number, number, number, number]> = [
+      [0, 0, W / 2, H / 2],
+      [W / 2, 0, W, H / 2],
+      [0, H / 2, W / 2, H],
+      [W / 2, H / 2, W, H],
+      [W * 0.25, H * 0.25, W * 0.75, H * 0.75],
+    ];
+
+    let totalEdge = 0;
+    let totalSamples = 0;
+    boxes.forEach(([x0, y0, x1, y1], idx) => {
+      if (!pieces[idx]) return;
+      const sx0 = Math.floor(x0);
+      const sy0 = Math.floor(y0);
+      const sx1 = Math.floor(x1) - 1;
+      const sy1 = Math.floor(y1) - 1;
+      for (let y = sy0; y < sy1; y += 2) {
+        for (let x = sx0; x < sx1; x += 2) {
+          const i = (y * W + x) * 4;
+          const iR = (y * W + (x + 1)) * 4;
+          const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          const lumR = 0.299 * data[iR] + 0.587 * data[iR + 1] + 0.114 * data[iR + 2];
+          totalEdge += Math.abs(lum - lumR);
+          totalSamples += 1;
+        }
+      }
+    });
+
+    if (totalSamples === 0) return 0.65;
+    // Mean gradient ~ 18..40 on rich subjects, < 6 on flat background sky
+    const meanEdge = totalEdge / totalSamples;
+    return clamp((meanEdge - 4) / 28, 0.15, 1.0);
+  } catch {
+    return 0.65;
+  }
+}
+
+/**
+ * Decides if a Bot should press the CNV Bell during VCNV based on real visual patch analysis,
+ * opened horizontal rows, knowledge, and boldness (not a blind random coin flip!).
  */
 export function planBotCnvBell(opts: {
   profile: OlympiaBotProfile;
@@ -1050,35 +1342,55 @@ export function planBotCnvBell(opts: {
   keyword: string;
   openedRowsCount: number;
   piecesRevealedCount: number;
+  piecesRevealed?: boolean[];
+  openedRowTexts?: string[];
+  patchClarity?: number;
   rng?: () => number;
 }): { shouldRing: boolean; delayMs: number; willBeCorrect: boolean; spokenKeyword: string } {
   const rng = opts.rng ?? Math.random;
-  const clues = opts.openedRowsCount + opts.piecesRevealedCount * 0.6;
+  const pieces =
+    opts.piecesRevealed ??
+    Array.from({ length: 5 }, (_, i) => i < opts.piecesRevealedCount);
+  const visual = analyzeVisualClueState({
+    piecesRevealed: pieces,
+    openedRowsCount: opts.openedRowsCount,
+    openedRowTexts: opts.openedRowTexts,
+    keyword: opts.keyword,
+    patchClarity: opts.patchClarity,
+  });
+
   const knowledgeNorm = clamp(opts.profile.knowledge / 100, 0, 1);
   const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
 
-  // Require at least 1 clue for bold high-tier bots, or 2+ clues for average bots
-  if (clues < 1) {
+  // Require real visual/textual clue evidence before attempting CNV
+  if (visual.evidenceScore < 0.12) {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
   }
 
-  // Solve probability scales strongly with clues & knowledge
+  // Solve probability driven strongly by actual visual patch coverage + knowledge
   const solveProb = clamp(
-    (clues / 5.2) * (0.45 + knowledgeNorm * 0.6) + opts.mentalEval.accuracyDelta,
-    0.04,
-    0.94
+    visual.evidenceScore * (0.58 + knowledgeNorm * 0.55) +
+      (visual.hasCenterFocus ? 0.14 : 0) +
+      opts.mentalEval.accuracyDelta,
+    0.05,
+    0.96
   );
 
-  // Willingness to ring early scales with boldness
-  const ringThreshold = clues >= 3.5 ? 0.65 : clues >= 2 ? 0.35 + boldnessNorm * 0.35 : boldnessNorm * 0.22;
-  const shouldRing = rng() < solveProb * ringThreshold;
+  // Higher-tier / bolder Bots can deduce from smaller patches; average Bots wait for higher visual evidence
+  const minEvidenceToRing = clamp(0.42 - boldnessNorm * 0.22 - knowledgeNorm * 0.12, 0.14, 0.45);
+  if (visual.evidenceScore < minEvidenceToRing) {
+    return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
+  }
+
+  const ringProb = clamp(solveProb * (0.45 + visual.evidenceScore * 0.55), 0.08, 0.92);
+  const shouldRing = rng() < ringProb;
 
   if (!shouldRing) {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
   }
 
-  const willBeCorrect = rng() < clamp(solveProb + 0.15, 0.25, 0.96);
-  const delayMs = Math.round(clamp((1800 + rng() * 3500) * opts.mentalEval.delayMultiplier, 1200, 7500));
+  const willBeCorrect = rng() < clamp(solveProb + 0.14, 0.25, 0.97);
+  const delayMs = Math.round(clamp((1800 + rng() * 3200) * opts.mentalEval.delayMultiplier, 1200, 7200));
   const spokenKeyword = willBeCorrect
     ? opts.keyword.toUpperCase()
     : generatePlausibleWrongAnswer({
@@ -1086,7 +1398,7 @@ export function planBotCnvBell(opts: {
         domain: "hieu_biet_chung",
         mode: "vcnv",
         rng,
-      });
+      }) || opts.keyword.toUpperCase();
 
   return { shouldRing: true, delayMs, willBeCorrect, spokenKeyword };
 }

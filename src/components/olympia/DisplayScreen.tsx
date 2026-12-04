@@ -706,8 +706,12 @@ export default function DisplayScreen({ code }: { code: string }) {
     ch.onmessage = (e: MessageEvent) => {
       const d = e.data;
       if (!d || typeof d.text !== "string" || !d.text.trim()) return;
+      const isContestant = d.kind !== "explanation";
+      if (isContestant && typeof d.seatId === "number") {
+        (window as any).__olympiaSpeakingSeat = d.seatId;
+      }
       setLiveSpeechSubtitle({
-        kind: d.kind === "explanation" ? "explanation" : "contestant",
+        kind: isContestant ? "contestant" : "explanation",
         seatName: d.seatName,
         roundLabel: d.roundLabel || "",
         text: d.text,
@@ -717,10 +721,12 @@ export default function DisplayScreen({ code }: { code: string }) {
       if (liveSpeechTimerRef.current) clearTimeout(liveSpeechTimerRef.current);
       liveSpeechTimerRef.current = setTimeout(() => {
         setLiveSpeechSubtitle(null);
-      }, d.kind === "explanation" ? 5200 : 3800);
+        (window as any).__olympiaSpeakingSeat = null;
+      }, !isContestant ? 5200 : 3400);
     };
     return () => {
       if (liveSpeechTimerRef.current) clearTimeout(liveSpeechTimerRef.current);
+      (window as any).__olympiaSpeakingSeat = null;
       ch.close();
     };
   }, []);
@@ -3723,7 +3729,7 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
 
   const showQuestionFrame =
     isEarlyLowerThird ||
-    Boolean(cur && (vd.phase === "thinking" || vd.phase === "stealing"));
+    Boolean(cur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result"));
   const vdTimerKey = `vd-${owner}-${vd.qIdx}-${vd.phase}-${
     vd.phase === "stealing" ? (vd.steal?.timer?.startedAt ?? 0) : (vd.timer?.startedAt ?? 0)
   }`;

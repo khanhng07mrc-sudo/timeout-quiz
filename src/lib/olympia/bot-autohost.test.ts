@@ -8,6 +8,7 @@ import {
   createBotProfile,
   createInitialMentalState,
   evaluateBotMentalState,
+  formatNaturalSpokenAnswer,
 } from "./bot-engine";
 
 function makeActiveRoundGame(rulesetId: "O26" | "O14" = "O26", round: "khoiDong" | "vcnv" | "tangToc" | "veDich" = "khoiDong") {
@@ -264,4 +265,58 @@ test("Auto-Host drives Về Đích O14 Bot turn (onStage -> showPackage -> Bot p
 
   assert.equal(g.hostAction({ type: "vd:wrong" }, now + 2000).ok, true);
   assert.equal(planNextAutoHostAction(g.state, botSeats, now + 2500).step?.actionType, "vd:openSteal");
+});
+
+test("VCNV strictly blocks CNV bell after round ends or keyword is solved", () => {
+  const { g, now } = makeActiveRoundGame("O26", "vcnv");
+  g.state.vcnv!.solvedBy = 0;
+  const resSolved = g.playerBuzz(1, now + 100);
+  assert.equal(resSolved.ok, false);
+
+  g.state.vcnv!.solvedBy = null;
+  g.state.vcnv!.phase = "done";
+  const resDone = g.playerBuzz(2, now + 200);
+  assert.equal(resDone.ok, false);
+});
+
+test("Tăng Tốc Auto-Host strictly waits until timer expires before tt:reveal (never reveals early even if all bots submitted)", () => {
+  const { g, now: t0 } = makeActiveRoundGame("O26", "tangToc");
+  let now = t0;
+  const botSeats = new Set([0, 1, 2, 3]);
+
+  assert.equal(g.hostAction({ type: "tt:next" }, now).ok, true);
+  assert.equal(g.hostAction({ type: "tt:show" }, now + 100).ok, true);
+  assert.equal(g.hostAction({ type: "tt:timer" }, now + 200).ok, true);
+  now += 200;
+
+  // All 4 bots submit within 3s of a 20s/30s timer
+  for (let i = 0; i < 4; i++) {
+    g.playerAnswer(i, "Đáp án", now + 1000 + i * 200);
+  }
+  // At +4s, timer is still running -> MUST NOT call tt:reveal yet!
+  const midEval = planNextAutoHostAction(g.state, botSeats, now + 4000);
+  assert.equal(midEval.step, null);
+
+  // After timer expires -> calls tt:reveal!
+  const endEval = planNextAutoHostAction(g.state, botSeats, now + 31000);
+  assert.equal(endEval.step?.actionType, "tt:reveal");
+});
+
+test("Khởi Động last segment segmentDone triggers round:finish -> summary:start automatically & natural spoken phrasing works", () => {
+  const { g, now } = makeActiveRoundGame("O26", "khoiDong");
+  const botSeats = new Set([0, 1, 2, 3]);
+  g.state.khoiDong!.segIdx = g.state.khoiDong!.segments.length - 1;
+  g.state.khoiDong!.phase = "segmentDone";
+
+  const eFinish = planNextAutoHostAction(g.state, botSeats, now);
+  assert.equal(eFinish.step?.actionType, "round:finish");
+  assert.equal(g.hostAction({ type: "round:finish" }, now).ok, true);
+
+  const eSummary = planNextAutoHostAction(g.state, botSeats, now + 500);
+  assert.equal(eSummary.step?.actionType, "summary:start");
+
+  const rapid = formatNaturalSpokenAnswer({ rawAnswer: "1975", isCorrect: true, mood: "calm", rapidFire: true });
+  assert.equal(rapid, "1975");
+  const nervous = formatNaturalSpokenAnswer({ rawAnswer: "Oxy", isCorrect: true, mood: "nervous", rapidFire: false, rng: () => 0.1 });
+  assert.ok(nervous.includes("Oxy") && nervous.length > 5);
 });

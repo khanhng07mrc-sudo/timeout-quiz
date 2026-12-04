@@ -158,10 +158,10 @@ export function planNextAutoHostAction(
           key: `ah:ceremony:beginRound:${firstRound}`,
           actionType: "round:force",
           payload: { round: firstRound },
-          delayMs: 2600,
+          delayMs: ttsEnabled ? 4200 : 2400,
           statusText: "Chạy Intro vòng thi đầu tiên",
         },
-        statusLabel: "Hoàn tất chào sân — Chuẩn bị chạy Intro vòng 1...",
+        statusLabel: "Đợi MC giới thiệu xong hẳn trước khi chạy Intro vòng 1...",
         waitingForHuman: false,
       };
     }
@@ -336,6 +336,37 @@ export function planNextAutoHostAction(
       return planEndOfRoundTransition("Khởi Động");
     }
 
+    // Always evaluate segmentDone BEFORE !kd.started so finished segments advance or trigger round:finish
+    if (kd.phase === "segmentDone") {
+      if (kd.segIdx + 1 < kd.segments.length) {
+        return {
+          step: {
+            key: `ah:kd:nextSeg:${kd.segIdx}`,
+            actionType: "kd:selectSegment",
+            payload: { segIdx: kd.segIdx + 1 },
+            delayMs: ttsEnabled ? 2800 : 1800,
+            statusText: `Chuyển sang ${kd.segments[kd.segIdx + 1].label}`,
+          },
+          statusLabel: "MC dẫn chuyển lượt Khởi Động kế tiếp...",
+          waitingForHuman: false,
+        };
+      }
+      // Mark khoiDong round done first so canStartScoreSummary unlocks automatically!
+      if (state.roundStatus?.khoiDong !== "done") {
+        return {
+          step: {
+            key: "ah:kd:finishRound",
+            actionType: "round:finish",
+            delayMs: 1800,
+            statusText: "Chốt vòng Khởi Động để Tổng kết điểm",
+          },
+          statusLabel: "Hoàn tất Khởi Động — Chuẩn bị Tổng kết điểm...",
+          waitingForHuman: false,
+        };
+      }
+      return planEndOfRoundTransition("Khởi Động");
+    }
+
     if (!kd.started || kd.phase === "intro" || kd.phase === "idle") {
       if (!kd.started) {
         return {
@@ -479,33 +510,18 @@ export function planNextAutoHostAction(
     }
 
     if (kd.phase === "result") {
+      // O13-O22 timed Khởi Động: brisk but natural breathing room (jittered ±25% at runtime)
+      const isRapidTimed = Boolean(kd.globalTimer);
       return {
         step: {
           key: `ah:kd:nextAfterResult:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs: ttsEnabled ? 1700 : 1200,
+          delayMs: isRapidTimed ? 680 : ttsEnabled ? 1700 : 1200,
           statusText: "Chuyển câu Khởi Động tiếp theo",
         },
-        statusLabel: "Nghỉ nhịp trước câu tiếp theo...",
+        statusLabel: isRapidTimed ? "Chuyển câu tiếp theo..." : "Nghỉ nhịp trước câu tiếp theo...",
         waitingForHuman: false,
       };
-    }
-
-    if (kd.phase === "segmentDone") {
-      if (kd.segIdx + 1 < kd.segments.length) {
-        return {
-          step: {
-            key: `ah:kd:nextSeg:${kd.segIdx}`,
-            actionType: "kd:selectSegment",
-            payload: { segIdx: kd.segIdx + 1 },
-            delayMs: ttsEnabled ? 2800 : 1800,
-            statusText: `Chuyển sang ${kd.segments[kd.segIdx + 1].label}`,
-          },
-          statusLabel: "MC dẫn chuyển lượt Khởi Động kế tiếp...",
-          waitingForHuman: false,
-        };
-      }
-      return planEndOfRoundTransition("Khởi Động");
     }
   }
 
@@ -646,22 +662,17 @@ export function planNextAutoHostAction(
         };
       }
 
-      const eligibleSeats = activeSeatIds.filter((id) => !v.eliminatedSeats.includes(id));
-      const allAreBots = eligibleSeats.every((id) => botSeatIds.has(id));
-      const allAnswered =
-        eligibleSeats.length > 0 &&
-        eligibleSeats.every((id) => Boolean(v.answers?.[id]?.text?.trim()));
+      // Strictly wait until the 15s clock finishes before revealing answers!
       const expired = isTimerExpired(v.timer, now);
-
-      if (expired || (allAreBots && allAnswered)) {
+      if (expired) {
         return {
           step: {
             key: `ah:vcnv:reveal:${row}:${v.timer.startedAt ?? 0}`,
             actionType: "vcnv:reveal",
-            delayMs: expired ? 1000 : 1800,
-            statusText: "Hiện đáp án thí sinh VCNV",
+            delayMs: 1000,
+            statusText: "Hết 15s — Hiện đáp án thí sinh VCNV",
           },
-          statusLabel: "Đang mở đáp án hàng ngang...",
+          statusLabel: "Hết giờ — Đang mở đáp án hàng ngang...",
           waitingForHuman: false,
         };
       }
@@ -743,21 +754,17 @@ export function planNextAutoHostAction(
         };
       }
 
-      const allAreBots = activeSeatIds.every((id) => botSeatIds.has(id));
-      const allSubmitted =
-        activeSeatIds.length > 0 &&
-        activeSeatIds.every((id) => Boolean(tt.submissions?.[id]?.answer?.trim()));
+      // Strictly wait until the 20s/30s clock finishes before revealing Tăng Tốc answers!
       const expired = isTimerExpired(tt.timer, now);
-
-      if (expired || (allAreBots && allSubmitted)) {
+      if (expired) {
         return {
           step: {
             key: `ah:tt:reveal:${tt.qIdx}:${tt.timer.startedAt ?? 0}`,
             actionType: "tt:reveal",
-            delayMs: expired ? 1000 : 1800,
-            statusText: "Hiện đáp án & thời gian Tăng Tốc",
+            delayMs: 1000,
+            statusText: "Hết giờ — Hiện đáp án & thời gian Tăng Tốc",
           },
-          statusLabel: "Mở bảng đáp án Tăng Tốc...",
+          statusLabel: "Hết giờ — Mở bảng đáp án Tăng Tốc...",
           waitingForHuman: false,
         };
       }

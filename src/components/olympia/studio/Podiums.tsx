@@ -1101,6 +1101,7 @@ export function AnatomicalMouth3D({
   smile = 0.08,
   openSmile = true,
   role,
+  seatId,
   isSpeaking: manualIsSpeaking,
 }: {
   position?: [number, number, number];
@@ -1110,6 +1111,7 @@ export function AnatomicalMouth3D({
   smile?: number;
   openSmile?: boolean;
   role?: "khanh_vy" | "ngoc_huy";
+  seatId?: number;
   isSpeaking?: boolean;
 }) {
   const jawRef = useRef<THREE.Group>(null);
@@ -1126,6 +1128,8 @@ export function AnatomicalMouth3D({
         ? manualIsSpeaking
         : typeof window !== "undefined" && role
         ? (window as any).__olympiaTtsSpeaker === role
+        : typeof window !== "undefined" && seatId !== undefined
+        ? (window as any).__olympiaSpeakingSeat === seatId
         : false;
 
     const t = clock.getElapsedTime();
@@ -2399,6 +2403,7 @@ export function ContestantFigure({
           lipColor={isFemale ? "#c24b60" : "#aa5e50"}
           smile={isFemale ? 0.08 : 0.07}
           openSmile={true}
+          seatId={seatId}
         />
 
         {/* Optional Chic Wireframe Eyeglasses */}

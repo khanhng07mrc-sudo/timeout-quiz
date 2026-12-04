@@ -165,6 +165,24 @@ export function OlympiaBroadcastVideo({
     onEnded?.();
   }, [onEnded]);
 
+  // Broadcast video readiness/loading status strictly to Host Console (Display stays clean!)
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof BroadcastChannel === "undefined" || !resolvedSrc) return;
+    try {
+      const ch = new BroadcastChannel("quizorra_olympia_video_status");
+      ch.postMessage({
+        src: resolvedSrc,
+        ready: isBufferedReady,
+        progress: loadProgress,
+        playing: hasStartedPlaying && !isFinished,
+        ts: Date.now(),
+      });
+      ch.close();
+    } catch {
+      // ignore
+    }
+  }, [resolvedSrc, isBufferedReady, loadProgress, hasStartedPlaying, isFinished]);
+
   if (!resolvedSrc) return null;
 
   const activeSrc = lockedSrc || blobUrl || resolvedSrc;
@@ -172,58 +190,9 @@ export function OlympiaBroadcastVideo({
 
   return (
     <div className="relative w-full h-full flex items-center justify-center overflow-hidden bg-slate-950">
-      {/* ── Standby / Buffering Portal Screen ── */}
+      {/* ── Clean Dark Standby Frame (zero loading text on Display; status reported to Host Console only) ── */}
       {!showVideo && (
-        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-gradient-to-br from-[#040e24] via-[#020712] to-[#01040a] p-6 text-center select-none animate-fade-in">
-          <div className="relative flex flex-col items-center gap-3.5 max-w-md w-full">
-            <div
-              className={`w-14 h-14 sm:w-16 sm:h-16 rounded-2xl border-2 flex items-center justify-center transition-all ${
-                isBufferedReady
-                  ? "border-emerald-400/50 bg-emerald-500/15 shadow-[0_0_30px_rgba(16,185,129,0.3)]"
-                  : "border-cyan-400/40 bg-cyan-500/15 shadow-[0_0_25px_rgba(6,182,212,0.25)] animate-pulse"
-              }`}
-            >
-              <span className="text-2xl sm:text-3xl">{isBufferedReady ? "🎬" : "⏳"}</span>
-            </div>
-
-            <div className="w-full">
-              <p className="text-cyan-300 font-black tracking-widest text-xs sm:text-sm uppercase drop-shadow">
-                CÂU HỎI VIDEO
-              </p>
-
-              {isBufferedReady ? (
-                <div className="mt-2 flex flex-col items-center gap-1">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 font-bold text-xs shadow-sm">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                    ĐÃ NẠP SẴN SÀNG PHÁT MƯỢT
-                  </span>
-                  <p className="text-slate-400 font-medium text-[11px] sm:text-xs mt-1">
-                    Video sẽ tự động phát ngay khi MC bấm Bắt đầu tính giờ
-                  </p>
-                </div>
-              ) : (
-                <div className="mt-2 flex flex-col items-center gap-2 w-full">
-                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 font-bold text-xs">
-                    <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                    ĐANG NẠP VIDEO VÀO BỘ NHỚ ({loadProgress}%)
-                  </span>
-                  <div className="w-full max-w-xs h-2 bg-slate-900 rounded-full overflow-hidden border border-cyan-400/30 p-0.5">
-                    <div
-                      className="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 rounded-full transition-all duration-150 ease-out shadow-[0_0_10px_rgba(6,182,212,0.6)]"
-                      style={{ width: `${Math.max(5, loadProgress)}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-
-              {isTiming && !isBufferedReady && (
-                <div className="mt-3 px-3 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/50 text-rose-300 text-xs font-bold animate-pulse">
-                  ⚠️ Đang hoàn tất nạp bộ đệm, video sẽ tự phát ngay lập tức khi xong...
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
+        <div className="absolute inset-0 z-10 bg-gradient-to-br from-[#040e24] via-[#020712] to-[#01040a] pointer-events-none" />
       )}
 
       {/* ── Native HTML5 Video Element (src latched so mid-play fetch never resets playback) ── */}

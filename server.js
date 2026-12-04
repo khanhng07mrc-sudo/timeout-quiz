@@ -111423,7 +111423,9 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "vcnv": {
         const v = st.vcnv;
-        if (!v || v.phase === "done") return fail("Kh\xF4ng th\u1EC3 b\u1EA5m chu\xF4ng");
+        if (!v || v.phase === "done" || v.solvedBy != null || st.roundStatus?.vcnv === "done" || st.summaryState?.active) {
+          return fail("Ph\u1EA7n thi V\u01B0\u1EE3t Ch\u01B0\u1EDBng Ng\u1EA1i V\u1EADt \u0111\xE3 k\u1EBFt th\xFAc");
+        }
         if (v.eliminatedSeats.includes(seatId)) return fail("B\u1EA1n \u0111\xE3 b\u1ECB lo\u1EA1i kh\u1ECFi l\u01B0\u1EE3t \u0111o\xE1n CNV");
         if (v.bells.some((b) => b.seat === seatId)) return fail("B\u1EA1n \u0111\xE3 b\u1EA5m chu\xF4ng");
         v.bells.push({ seat: seatId, before: !v.answersRevealed, atMs: now, at: now });

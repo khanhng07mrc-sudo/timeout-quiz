@@ -4315,10 +4315,27 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
   const tt = state.tangToc!;
   const seats = activeSeats(state);
   const [extraCorrectSeats, setExtraCorrectSeats] = useState<Record<number, boolean>>({});
+  const [videoStatus, setVideoStatus] = useState<{ ready: boolean; progress: number; playing?: boolean } | null>(null);
 
   useEffect(() => {
     setExtraCorrectSeats({});
+    setVideoStatus(null);
   }, [tt.qIdx]);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
+    const ch = new BroadcastChannel("quizorra_olympia_video_status");
+    ch.onmessage = (e: MessageEvent) => {
+      const d = e.data;
+      if (!d) return;
+      setVideoStatus({
+        ready: Boolean(d.ready),
+        progress: Number(d.progress ?? 0),
+        playing: Boolean(d.playing),
+      });
+    };
+    return () => ch.close();
+  }, []);
 
   const isExactMatch = (ans: string | undefined): boolean => {
     if (!ans || !tt.correctAnswer) return false;
@@ -4346,14 +4363,31 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
     <div className="space-y-2.5">
       {/* LIVE CONTESTANT SUBMISSIONS MONITOR */}
       <div className="rounded-xl bg-black/45 border border-cyan-500/30 p-2 space-y-1.5">
-        <div className="flex items-center justify-between text-[11px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
           <span className="font-black text-cyan-300 uppercase tracking-wider flex items-center gap-1.5">
             <span>⚡</span>
             <span>ĐÁP ÁN & THỜI GIAN TĂNG TỐC TRỰC TIẾP CỦA THÍ SINH</span>
           </span>
-          <span className="text-slate-400 text-[10px]">
-            Đã gửi: {Object.keys(tt.submissions || {}).length}/{seats.length} thí sinh
-          </span>
+          <div className="flex items-center gap-2">
+            {videoStatus && (
+              <span
+                className={`px-2 py-0.5 rounded-full border text-[10px] font-black whitespace-nowrap ${
+                  videoStatus.ready
+                    ? "bg-emerald-500/20 border-emerald-400/50 text-emerald-300"
+                    : "bg-amber-500/20 border-amber-400/50 text-amber-300 animate-pulse"
+                }`}
+              >
+                {videoStatus.ready
+                  ? videoStatus.playing
+                    ? "🎬 Video: Đang phát"
+                    : "🎬 Video: ✓ Sẵn sàng"
+                  : `🎬 Video: Đang tải ${videoStatus.progress}%`}
+              </span>
+            )}
+            <span className="text-slate-400 text-[10px]">
+              Đã gửi: {Object.keys(tt.submissions || {}).length}/{seats.length} thí sinh
+            </span>
+          </div>
         </div>
         <div className="flex flex-col gap-1.5">
           {seats.map((s) => {

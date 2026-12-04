@@ -5020,7 +5020,15 @@ export class OlympiaGame {
       }
       case "vcnv": {
         const v = st.vcnv;
-        if (!v || v.phase === "done") return fail("Không thể bấm chuông");
+        if (
+          !v ||
+          v.phase === "done" ||
+          v.solvedBy != null ||
+          st.roundStatus?.vcnv === "done" ||
+          st.summaryState?.active
+        ) {
+          return fail("Phần thi Vượt Chướng Ngại Vật đã kết thúc");
+        }
         if (v.eliminatedSeats.includes(seatId)) return fail("Bạn đã bị loại khỏi lượt đoán CNV");
         if (v.bells.some((b) => b.seat === seatId)) return fail("Bạn đã bấm chuông");
         v.bells.push({ seat: seatId, before: !v.answersRevealed, atMs: now, at: now } as any);

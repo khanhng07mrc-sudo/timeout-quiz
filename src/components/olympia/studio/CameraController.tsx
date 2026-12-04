@@ -414,17 +414,17 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
   30: {
     id: 30,
     label: "Toàn Cảnh Bục Vinh Quang & 2 MC",
-    pos: [0.00, 2.25, 5.55],
-    target: [0.00, 1.25, -0.60],
-    fov: 46,
+    pos: [0.00, 2.45, 6.25],
+    target: [0.00, 1.38, -0.55],
+    fov: 48,
   },
   31: {
     id: 31,
     label: "Cận Cảnh Bục Vinh Quang",
-    // Close portrait shot tightly framing the Tier-1 Champion's award board, face & golden laurel wreath
-    pos: [0.12, 2.02, 1.35],
-    target: [0.00, 1.92, -0.65],
-    fov: 30,
+    // Balanced portrait framing the Champion's award board, face & full golden laurel wreath with clean headroom
+    pos: [0.15, 2.08, 2.25],
+    target: [0.00, 1.82, -0.60],
+    fov: 36,
   },
 };
 

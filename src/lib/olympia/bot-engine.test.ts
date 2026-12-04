@@ -13,6 +13,7 @@ import {
   planBotBuzzDecision,
   planBotCnvBell,
   planBotTypedAnswer,
+  planRapidKhoiDongTiming,
   shouldBotUseHopeStar,
   updateMentalAfterResult,
 } from "./bot-engine";
@@ -212,7 +213,7 @@ test("Typed answer, buzzer, CNV bell, and Hope Star planners behave within valid
     maxWindowMs: 4500,
     rng: () => 0.1,
   });
-  assert.ok(buzz.delayMs >= 180 && buzz.delayMs <= 4200);
+  assert.ok(buzz.delayMs >= 100 && buzz.delayMs <= 4200);
 
   const noClueBell = planBotCnvBell({
     profile: bot,
@@ -235,4 +236,72 @@ test("Typed answer, buzzer, CNV bell, and Hope Star planners behave within valid
     leaderScore: 120,
   });
   assert.equal(starAlreadyUsed, false);
+});
+
+test("Rapid Khởi Động & Buzzer use organic 3-tier timing distributions (fast, medium, slow/hesitant)", () => {
+  const bot = createBotProfile(0, "quy", true);
+  const mental = evaluateBotMentalState(bot, createInitialMentalState(), {
+    round: "khoiDong",
+    seatScore: 40,
+    leaderScore: 60,
+  });
+
+  // Fast tier (low roll, correct, strong domain)
+  const fast = planRapidKhoiDongTiming({
+    profile: bot,
+    mentalEval: mental,
+    domain: bot.strongDomains[0],
+    isCorrect: true,
+    questionLength: 40,
+    remainingClockMs: 45000,
+    rng: () => 0.05,
+  });
+  assert.equal(fast.waitForMc, false);
+  assert.ok(fast.delayMs >= 600 && fast.delayMs <= 1450);
+
+  // Medium tier (mid roll)
+  const medium = planRapidKhoiDongTiming({
+    profile: bot,
+    mentalEval: mental,
+    domain: "hieu_biet_chung",
+    isCorrect: true,
+    questionLength: 85,
+    remainingClockMs: 45000,
+    rng: () => 0.55,
+  });
+  assert.ok(medium.delayMs >= 1050 && medium.delayMs <= 2600);
+
+  // Slow/hesitant tier (high roll, weak domain, wrong)
+  const slow = planRapidKhoiDongTiming({
+    profile: bot,
+    mentalEval: mental,
+    domain: bot.weakDomain ?? "van_su",
+    isCorrect: false,
+    questionLength: 90,
+    remainingClockMs: 45000,
+    rng: () => 0.96,
+  });
+  assert.equal(slow.waitForMc, true);
+  assert.ok(slow.delayMs >= 1100 && slow.delayMs <= 3900);
+
+  // Buzzer 3-tier: fast vs late
+  const fastBuzz = planBotBuzzDecision({
+    profile: bot,
+    mentalEval: mental,
+    correctAnswer: "Oxy",
+    domain: bot.strongDomains[0],
+    maxWindowMs: 3000,
+    rng: () => 0.05,
+  });
+  const lateBuzz = planBotBuzzDecision({
+    profile: bot,
+    mentalEval: mental,
+    correctAnswer: "Oxy",
+    domain: bot.weakDomain ?? "van_su",
+    maxWindowMs: 3000,
+    isOpponentDominating: true,
+    rng: () => 0.96,
+  });
+  assert.ok(fastBuzz.delayMs < 450, `Expected fast buzz < 450ms, got ${fastBuzz.delayMs}`);
+  assert.ok(lateBuzz.delayMs >= 1200, `Expected late buzz >= 1200ms, got ${lateBuzz.delayMs}`);
 });

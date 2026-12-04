@@ -15,10 +15,12 @@ import {
   createBotProfile,
   createInitialMentalState,
   evaluateBotMentalState,
+  formatNaturalSpokenAnswer,
   generatePlausibleWrongAnswer,
   planBotBuzzDecision,
   planBotCnvBell,
   planBotTypedAnswer,
+  planRapidKhoiDongTiming,
   shouldBotUseHopeStar,
   updateMentalAfterResult,
   type BotMentalState,
@@ -173,17 +175,29 @@ export function useOlympiaSandboxBots(opts: {
   profilesRef.current = profiles;
   const liveStateRef = useRef<OlympiaState | null>(olympiaState);
 
-  // Track live MC TTS speaking state across iframe & main window
+  // Track live MC TTS speaking state + continuous silence timestamp across iframe & main window
   const isMcSpeakingRef = useRef<boolean>(false);
+  const mcQuietSinceRef = useRef<number>(Date.now());
   useEffect(() => {
     if (typeof window === "undefined") return;
+    const applySpeaker = (speaker: unknown) => {
+      const speaking = Boolean(speaker);
+      if (speaking) {
+        isMcSpeakingRef.current = true;
+        mcQuietSinceRef.current = 0;
+      } else {
+        if (isMcSpeakingRef.current || mcQuietSinceRef.current === 0) {
+          mcQuietSinceRef.current = Date.now();
+        }
+        isMcSpeakingRef.current = false;
+      }
+    };
     const onSpeakerEvt = (e: Event) => {
-      const speaker = (e as CustomEvent).detail?.speaker ?? null;
-      isMcSpeakingRef.current = Boolean(speaker);
+      applySpeaker((e as CustomEvent).detail?.speaker ?? null);
     };
     const onWinMsg = (e: MessageEvent) => {
       if (e.data?.type === "OLYMPIA_TTS_SPEAKER") {
-        isMcSpeakingRef.current = Boolean(e.data.speaker);
+        applySpeaker(e.data.speaker ?? null);
       }
     };
     window.addEventListener("olympia:tts-speaker", onSpeakerEvt);
@@ -268,6 +282,7 @@ export function useOlympiaSandboxBots(opts: {
   const broadcastSubtitle = useCallback(
     (payload: {
       kind: "contestant" | "explanation";
+      seatId?: number;
       seatName?: string;
       roundLabel: string;
       text: string;
@@ -302,6 +317,7 @@ export function useOlympiaSandboxBots(opts: {
       const ttsEnabled = Boolean(state.ttsSettings?.enabled);
       broadcastSubtitle({
         kind: "contestant",
+        seatId,
         seatName,
         roundLabel,
         text: spokenAnswer,
@@ -430,27 +446,37 @@ export function useOlympiaSandboxBots(opts: {
   }, []);
 
   /**
-   * TTS-aware scheduler: when MC TTS is enabled, waits for MC to finish speaking
-   * (+ natural breather) before executing, with a generous maxWaitMs cap (24s default)
-   * so long dual-MC scripts never get cut off mid-sentence.
+   * TTS-aware scheduler with continuous-silence debounce:
+   * When MC TTS is enabled, requires MC to remain continuously silent for `minQuietMs`
+   * (preventing premature cutoffs during brief inter-sentence pauses between 2 MCs).
    */
   const scheduleTtsAware = useCallback(
-    (fn: () => void, baseDelayMs: number, ttsEnabled: boolean, maxWaitMs = 24000) => {
+    (
+      fn: () => void,
+      baseDelayMs: number,
+      ttsEnabled: boolean,
+      maxWaitMs = 26000,
+      minQuietMs = 950
+    ) => {
       if (!ttsEnabled) {
         schedule(fn, baseDelayMs);
         return;
       }
       const startEpoch = Date.now();
-      const extraInitial = 900;
+      const extraInitial = 950;
       const checkAndRun = () => {
         if (!activeRef.current || !botsMasterEnabledRef.current) return;
-        const elapsed = Date.now() - startEpoch;
-        if (isMcSpeakingRef.current && elapsed < maxWaitMs) {
-          schedule(checkAndRun, 280);
+        const now = Date.now();
+        const elapsed = now - startEpoch;
+        const quietDuration =
+          !isMcSpeakingRef.current && mcQuietSinceRef.current > 0
+            ? now - mcQuietSinceRef.current
+            : 0;
+        if ((isMcSpeakingRef.current || quietDuration < minQuietMs) && elapsed < maxWaitMs) {
+          schedule(checkAndRun, 260);
           return;
         }
-        // Natural post-sentence breather so MC voice never clips
-        schedule(fn, isMcSpeakingRef.current ? 150 : 650);
+        fn();
       };
       schedule(checkAndRun, baseDelayMs + extraInitial);
     },
@@ -531,7 +557,8 @@ export function useOlympiaSandboxBots(opts: {
               addLog(`🎬 Auto-Host: ${step.statusText}`);
               sendOlympiaAction(step.actionType, step.payload);
             },
-            step.delayMs,
+            // Organic ±22% pacing variation so broadcast rhythm feels human, never robotic
+            Math.max(350, Math.round(step.delayMs * (0.78 + Math.random() * 0.44))),
             ttsEnabled
           );
         }
@@ -586,24 +613,51 @@ export function useOlympiaSandboxBots(opts: {
               const mentalEval = evalMental(bot);
               const prob = computeCorrectProbability({ profile: bot, mentalEval, domain });
               const isCorrect = Math.random() < prob;
+              const isRapidTimed = Boolean(kd.globalTimer); // O13-O21 60s personal clock
               // O24+ solo (5s per question): ~30% of misses stay silent to hit the real 5s timeout rule!
-              const staySilentTimeout = !isCorrect && !kd.globalTimer && Math.random() < 0.3;
+              const staySilentTimeout = !isCorrect && !isRapidTimed && Math.random() < 0.3;
               if (!staySilentTimeout) {
-                const spoken = isCorrect
+                const remainingClockMs =
+                  kd.globalTimer?.startedAt != null
+                    ? Math.max(0, kd.globalTimer.remainingMs - (Date.now() - kd.globalTimer.startedAt))
+                    : kd.globalTimer?.remainingMs;
+                const rapidPlan = isRapidTimed
+                  ? planRapidKhoiDongTiming({
+                      profile: bot,
+                      mentalEval,
+                      domain,
+                      isCorrect,
+                      questionLength: cur.q?.length ?? 60,
+                      remainingClockMs,
+                    })
+                  : null;
+                const rawSpoken = isCorrect
                   ? cur.a
+                  : rapidPlan?.quickSkip
+                  ? "Bỏ qua ạ!"
                   : generatePlausibleWrongAnswer({
                       correctAnswer: cur.a,
                       domain,
                       mode: "oral",
                       pool,
                     });
+                const spoken = formatNaturalSpokenAnswer({
+                  rawAnswer: rawSpoken,
+                  isCorrect,
+                  mood: mentalEval.mental.mood,
+                  rapidFire: isRapidTimed,
+                  hesitant: rapidPlan?.hesitant,
+                });
                 const speedNorm = bot.speed / 100;
-                const delayMs = Math.round(
-                  Math.min(
-                    kd.globalTimer ? 3600 : 4100,
-                    (2400 - speedNorm * 1300 + Math.random() * 500) * mentalEval.delayMultiplier
-                  )
-                );
+                const delayMs = rapidPlan
+                  ? rapidPlan.delayMs
+                  : Math.round(
+                      Math.min(
+                        4100,
+                        (2400 - speedNorm * 1300 + Math.random() * 650) * mentalEval.delayMultiplier
+                      )
+                    );
+                const shouldWaitMc = rapidPlan ? (rapidPlan.waitForMc && ttsEnabled) : ttsEnabled;
 
                 scheduleTtsAware(
                   () => {
@@ -640,21 +694,26 @@ export function useOlympiaSandboxBots(opts: {
                       timestamp: Date.now(),
                     });
                     if (autoJudgeRef.current) {
+                      const gradeDelayMs = isRapidTimed
+                        ? Math.round(520 + Math.random() * 360)
+                        : Math.round(800 + Math.random() * 450);
                       scheduleTtsAware(
                         () => {
                           const checkKd = liveStateRef.current?.khoiDong;
                           if (!checkKd || checkKd.phase !== "question" || checkKd.qIdx !== kd.qIdx) return;
                           sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
                         },
-                        950,
-                        Boolean(latestState.ttsSettings?.enabled),
-                        4500
+                        gradeDelayMs,
+                        isRapidTimed ? false : Boolean(latestState.ttsSettings?.enabled),
+                        4500,
+                        450
                       );
                     }
                   },
                   delayMs,
-                  ttsEnabled,
-                  7000
+                  shouldWaitMc,
+                  7000,
+                  500
                 );
               }
             }
@@ -671,18 +730,21 @@ export function useOlympiaSandboxBots(opts: {
                 for (const bot of activeProfiles) {
                   if (kd.lockedSeats?.includes(bot.seatId)) continue;
                   const mentalEval = evalMental(bot);
+                  const isOpponentDominating = leaderScore - getSeatScore(bot.seatId) >= 50;
                   const decision = planBotBuzzDecision({
                     profile: bot,
                     mentalEval,
                     correctAnswer: cur.a,
                     domain,
-                    maxWindowMs: 3800,
+                    maxWindowMs: 2800,
+                    isOpponentDominating,
                     pool,
                   });
                   if (!decision.shouldBuzz) continue;
 
-                  // In Khởi Động shared, fast bots buzz right after buzzUnlockAt (even near end of MC sentence)
-                  const ttsBump = ttsEnabled ? Math.round((1 - bot.speed / 100) * 900) : 0;
+                  // Instant reflex right at buzzUnlockAt (especially rapid in O22!)
+                  const isO22Rapid = Boolean(kd.globalTimer);
+                  const ttsBump = !isO22Rapid && ttsEnabled ? Math.round((1 - bot.speed / 100) * 450) : 0;
                   schedule(() => {
                     const latestKd = liveStateRef.current?.khoiDong;
                     if (
@@ -705,7 +767,8 @@ export function useOlympiaSandboxBots(opts: {
                 const mentalEval = evalMental(bot);
                 const prob = computeCorrectProbability({ profile: bot, mentalEval, domain });
                 const isCorrect = Math.random() < prob;
-                const spoken = isCorrect
+                const isO22Rapid = Boolean(kd.globalTimer);
+                const rawSpoken = isCorrect
                   ? cur.a
                   : generatePlausibleWrongAnswer({
                       correctAnswer: cur.a,
@@ -713,6 +776,16 @@ export function useOlympiaSandboxBots(opts: {
                       mode: "oral",
                       pool,
                     });
+                const spoken = formatNaturalSpokenAnswer({
+                  rawAnswer: rawSpoken,
+                  isCorrect,
+                  mood: mentalEval.mental.mood,
+                  rapidFire: isO22Rapid,
+                  hesitant: !isCorrect && Math.random() < 0.4,
+                });
+                const answerDelayMs = isO22Rapid
+                  ? Math.round(480 + Math.random() * 440)
+                  : Math.round(680 + Math.random() * 520);
 
                 scheduleTtsAware(
                   () => {
@@ -749,21 +822,26 @@ export function useOlympiaSandboxBots(opts: {
                       timestamp: Date.now(),
                     });
                     if (autoJudgeRef.current) {
+                      const gradeDelayMs = isO22Rapid
+                        ? Math.round(480 + Math.random() * 340)
+                        : Math.round(900 + Math.random() * 450);
                       scheduleTtsAware(
                         () => {
                           const checkKd = liveStateRef.current?.khoiDong;
                           if (!checkKd || checkKd.buzzedSeat !== bot.seatId || checkKd.qIdx !== kd.qIdx) return;
                           sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
                         },
-                        1150,
-                        Boolean(latestState.ttsSettings?.enabled),
-                        4500
+                        gradeDelayMs,
+                        isO22Rapid ? false : Boolean(latestState.ttsSettings?.enabled),
+                        4500,
+                        450
                       );
                     }
                   },
-                  750,
-                  ttsEnabled,
-                  5500
+                  answerDelayMs,
+                  isO22Rapid ? false : ttsEnabled,
+                  5500,
+                  450
                 );
               }
             }
@@ -1044,18 +1122,17 @@ export function useOlympiaSandboxBots(opts: {
           }
         }
 
-        // Bot Hope Star before timer starts
+        // Bot Hope Star STRICTLY BEFORE next question is shown (packageReady or result — NEVER during thinking!)
         if (
-          (vd.phase === "thinking" || vd.phase === "packageReady") &&
+          (vd.phase === "packageReady" || vd.phase === "result") &&
           ownerBot &&
           (autoJudge || autoHost) &&
           !vd.hopeStarActive &&
-          !vd.hopeStarUsed?.includes(ownerSeat) &&
-          vd.timer?.startedAt == null
+          !vd.hopeStarUsed?.includes(ownerSeat)
         ) {
-          const nextQ =
-            vd.current ?? vd.packages?.[ownerSeat]?.[Math.max(0, vd.qIdx + 1)];
-          const starKey = `vd-star:${vd.turnIdx}:${vd.qIdx}:${vd.phase}`;
+          const nextIdx = vd.phase === "packageReady" ? 0 : vd.qIdx + 1;
+          const nextQ = vd.packages?.[ownerSeat]?.[nextIdx];
+          const starKey = `vd-star:${vd.turnIdx}:${nextIdx}:${vd.phase}`;
           if (nextQ && !executedKeysRef.current.has(starKey)) {
             executedKeysRef.current.add(starKey);
             const mentalEval = evalMental(ownerBot, { isHopeStar: true });
@@ -1064,7 +1141,7 @@ export function useOlympiaSandboxBots(opts: {
             const wantStar = shouldBotUseHopeStar({
               profile: ownerBot,
               mentalEval,
-              qIdx: Math.max(0, vd.qIdx),
+              qIdx: nextIdx,
               totalQuestions: totalQs,
               questionPoints: nextQ.points,
               domain,
@@ -1076,24 +1153,30 @@ export function useOlympiaSandboxBots(opts: {
               scheduleTtsAware(
                 () => {
                   const latestVd = liveStateRef.current?.veDich;
-                  if (!latestVd || latestVd.hopeStarActive || latestVd.timer?.startedAt != null) return;
-                  addLog(`⭐🤖 ${getSeatName(ownerSeat)} quyết định đặt NGÔI SAO HY VỌNG!`);
+                  if (
+                    !latestVd ||
+                    latestVd.hopeStarActive ||
+                    (latestVd.phase !== "packageReady" && latestVd.phase !== "result")
+                  ) {
+                    return;
+                  }
+                  addLog(`⭐🤖 ${getSeatName(ownerSeat)} quyết định đặt NGÔI SAO HY VỌNG trước câu ${nextIdx + 1}!`);
                   emitOptionalMcLine(
                     liveStateRef.current!,
-                    `Bạn ${getSeatName(ownerSeat)} quyết định lựa chọn Ngôi sao hy vọng cho câu hỏi này!`,
+                    `Bạn ${getSeatName(ownerSeat)} quyết định lựa chọn Ngôi sao hy vọng cho câu hỏi tiếp theo!`,
                     "veDich",
                     "khanh_vy"
                   );
                   sendOlympiaAction("vd:hopeStar");
                 },
-                750,
+                700,
                 ttsEnabled
               );
             }
           }
         }
 
-        // Owner Bot answering during thinking timer
+        // Owner Bot answering during thinking timer (final answer in thinking window counts!)
         if (vd.phase === "thinking" && vd.current && vd.timer?.startedAt && ownerBot) {
           const key = `vd-ans:${vd.turnIdx}:${vd.qIdx}:${vd.timer.startedAt}`;
           if (!executedKeysRef.current.has(key)) {
@@ -1101,7 +1184,8 @@ export function useOlympiaSandboxBots(opts: {
             const mentalEval = evalMental(ownerBot, { isHopeStar: vd.hopeStarActive });
             const domain = classifyQuestionDomain(vd.current.q.subject, vd.current.q.q);
             const pts = vd.current.points;
-            const diffDelta = pts <= 10 ? 0.08 : pts === 20 ? 0 : pts === 30 ? -0.1 : -0.15;
+            // Balanced difficulty calibration so 30đ/40đ questions are genuinely challenging
+            const diffDelta = pts <= 10 ? 0.06 : pts === 20 ? -0.04 : pts === 30 ? -0.14 : -0.18;
             const prob = computeCorrectProbability({
               profile: ownerBot,
               mentalEval,
@@ -1110,7 +1194,7 @@ export function useOlympiaSandboxBots(opts: {
             });
             const isCorrect = Math.random() < prob;
             const vdAnswer = vd.current.q.a;
-            const spoken = isCorrect
+            const rawFinal = isCorrect
               ? vdAnswer
               : generatePlausibleWrongAnswer({
                   correctAnswer: vdAnswer,
@@ -1118,6 +1202,24 @@ export function useOlympiaSandboxBots(opts: {
                   mode: "oral",
                   pool,
                 });
+            // ~20% of the time in Về Đích, owner Bot thinks aloud & revises to final answer (final answer counts!)
+            const didReviseAloud = Math.random() < 0.2;
+            const firstGuess = didReviseAloud
+              ? generatePlausibleWrongAnswer({
+                  correctAnswer: rawFinal,
+                  domain,
+                  mode: "oral",
+                  pool,
+                })
+              : "";
+            const spoken =
+              didReviseAloud && firstGuess && !/^em xin bỏ qua/i.test(firstGuess) && !/^em xin bỏ qua/i.test(rawFinal)
+                ? `Uhm... ${firstGuess}... à không, em xin đổi sang đáp án cuối cùng là ${rawFinal} ạ!`
+                : formatNaturalSpokenAnswer({
+                    rawAnswer: rawFinal,
+                    isCorrect,
+                    mood: mentalEval.mental.mood,
+                  });
             const totalMs = vd.timer.totalMs || 15000;
             const speedNorm = ownerBot.speed / 100;
             const delayMs = Math.round(
@@ -1190,6 +1292,7 @@ export function useOlympiaSandboxBots(opts: {
               for (const bot of activeProfiles) {
                 if (bot.seatId === ownerSeat) continue;
                 const mentalEval = evalMental(bot, { isStealAttempt: true });
+                const isOpponentDominating = leaderScore - getSeatScore(bot.seatId) >= 50;
                 const decision = planBotBuzzDecision({
                   profile: bot,
                   mentalEval,
@@ -1198,6 +1301,7 @@ export function useOlympiaSandboxBots(opts: {
                   difficultyDelta: diffDelta,
                   maxWindowMs: 4500,
                   isSteal: true,
+                  isOpponentDominating,
                   pool,
                 });
                 if (!decision.shouldBuzz) continue;

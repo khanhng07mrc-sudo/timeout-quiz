@@ -486,11 +486,79 @@ const VCNV_FALLBACK_WORDS = [
   "KHÍ QUYỂN", "MÔI TRƯỜNG", "DI SẢN", "TRUYỀN THỐNG", "KHÁT VỌNG",
 ];
 
+const WITTY_CANDID_MISSES_TT = [
+  "EM BÓ TAY Ạ",
+  "NHƯỜNG CÁC BẠN",
+  "CHỊU THUA RỒI",
+  "QUÊN MẤT RỒI Ạ",
+  "ĐOÁN ĐẠI THÔI",
+  "KHÔNG BIẾT Ạ",
+];
+
+/**
+ * Formats a Bot's spoken answer with natural Vietnamese Olympia speech patterns
+ * ("uhm...", "à...", "dạ...", "em xin trả lời là...") or ultra-snappy rapid-fire
+ * phrasing for O13-O22 timed Khởi Động.
+ */
+export function formatNaturalSpokenAnswer(opts: {
+  rawAnswer: string;
+  isCorrect: boolean;
+  mood: BotMood;
+  rapidFire?: boolean;
+  hesitant?: boolean;
+  rng?: () => number;
+}): string {
+  const rng = opts.rng ?? Math.random;
+  const clean = String(opts.rawAnswer ?? "").trim();
+  if (!clean || /^em xin bỏ qua/i.test(clean) || /^bỏ qua/i.test(clean)) {
+    if (opts.rapidFire) {
+      return rng() < 0.65 ? "Bỏ qua ạ!" : "Bỏ qua!";
+    }
+    return rng() < 0.5 ? "Uhm... em xin bỏ qua câu này ạ!" : "Dạ câu này em xin bỏ qua ạ!";
+  }
+  if (opts.rapidFire) {
+    // O13-O21 & O22 timed Khởi Động: mostly crisp, occasionally natural slight hesitation when unsure
+    if (opts.hesitant) {
+      return rng() < 0.5 ? `Uhm... ${clean}!` : `À... ${clean} ạ!`;
+    }
+    return rng() < 0.25 ? `${clean} ạ!` : clean;
+  }
+
+  if (opts.mood === "nervous") {
+    const nervousTemplates = [
+      `Uhm... à... ${clean} ạ!`,
+      `À... hình như là ${clean} ạ...`,
+      `Dạ... ờ... ${clean} ạ!`,
+      `Uhm... em đoán là ${clean} ạ!`,
+    ];
+    return nervousTemplates[Math.floor(rng() * nervousTemplates.length)];
+  }
+
+  if (opts.mood === "hyped" || opts.mood === "clutch") {
+    const confidentTemplates = [
+      `Dạ, ${clean} ạ!`,
+      `Em xin trả lời là ${clean}!`,
+      `${clean} ạ!`,
+      `Chắc chắn là ${clean} ạ!`,
+    ];
+    return confidentTemplates[Math.floor(rng() * confidentTemplates.length)];
+  }
+
+  const calmTemplates = [
+    `Dạ thưa MC, câu trả lời của em là ${clean} ạ!`,
+    `Dạ, ${clean} ạ!`,
+    `Uhm... ${clean} ạ!`,
+    `Em xin trả lời là ${clean} ạ!`,
+    `À, ${clean} ạ!`,
+  ];
+  return calmTemplates[Math.floor(rng() * calmTemplates.length)];
+}
+
 /**
  * Generates a realistic wrong answer (0ms, zero gibberish) tailored to the round:
  * - VCNV: matches exact (or ±1) letter count when possible.
- * - Tăng Tốc: numeric offset, sequence swap (A-C-B-D), or domain distractor.
- * - Oral: domain distractor or realistic "Em xin bỏ qua câu này ạ!".
+ * - Tăng Tốc: numeric offset, sequence swap (A-C-B-D), rare (~10%) witty candid student answer, or same-domain distractor.
+ * - Oral: same-domain distractor or realistic "Em xin bỏ qua câu này ạ!".
  */
 export function generatePlausibleWrongAnswer(opts: {
   correctAnswer: string;
@@ -502,6 +570,11 @@ export function generatePlausibleWrongAnswer(opts: {
   const rng = opts.rng ?? Math.random;
   const correct = String(opts.correctAnswer ?? "").trim();
   const correctNorm = normalizeAnswer(correct);
+
+  // 0. Rare (~10%) witty / candid student answer in Tăng Tốc when Bot truly doesn't know
+  if (opts.mode === "tangToc" && rng() < 0.1) {
+    return WITTY_CANDID_MISSES_TT[Math.floor(rng() * WITTY_CANDID_MISSES_TT.length)];
+  }
 
   // 1. Numeric / Year answers (e.g. "1975", "42", "3.14", "180 độ")
   const numMatch = /^(-?\d+(?:[.,]\d+)?)(.*)$/.exec(correct);
@@ -538,12 +611,21 @@ export function generatePlausibleWrongAnswer(opts: {
     }
   }
 
-  // 3. VCNV: prefer real Vietnamese words with exact (or ±1) clean letter count
+  // 3. VCNV: prefer real Vietnamese words from the SAME domain first, then exact (or ±1) clean letter count
   if (opts.mode === "vcnv") {
     const targetLen = cleanVcnvWord(correct).length;
-    const allCandidates = [
-      ...(opts.pool ?? []).map((p) => p.text),
+    const sameDomainCandidates = [
+      ...(opts.pool ?? []).filter((p) => p.domain === opts.domain).map((p) => p.text),
       ...FALLBACK_DOMAIN_DISTRACTORS[opts.domain],
+    ].filter((w) => normalizeAnswer(w) !== correctNorm);
+
+    const exactDomainLen = sameDomainCandidates.filter((w) => cleanVcnvWord(w).length === targetLen);
+    if (exactDomainLen.length > 0) {
+      return exactDomainLen[Math.floor(rng() * exactDomainLen.length)].toUpperCase();
+    }
+
+    const allCandidates = [
+      ...sameDomainCandidates,
       ...VCNV_FALLBACK_WORDS,
     ].filter((w) => normalizeAnswer(w) !== correctNorm);
 
@@ -559,7 +641,7 @@ export function generatePlausibleWrongAnswer(opts: {
     }
   }
 
-  // 4. Same-domain distractor from pool or curated domain list
+  // 4. Strictly same-domain distractor from pool or curated domain list (never wildly off-context!)
   const domainPool = [
     ...(opts.pool ?? []).filter((p) => p.domain === opts.domain).map((p) => p.text),
     ...FALLBACK_DOMAIN_DISTRACTORS[opts.domain],
@@ -712,8 +794,93 @@ export interface BuzzDecision {
   spokenAnswer: string;
 }
 
+export interface RapidKhoiDongTiming {
+  delayMs: number;
+  /** Whether to let MC finish reading (or near-finish) before speaking */
+  waitForMc: boolean;
+  /** Whether the contestant pauses/hesitates ("Uhm... à...") */
+  hesitant: boolean;
+  /** Whether the contestant calls "Bỏ qua ạ!" to save global clock */
+  quickSkip: boolean;
+}
+
+/**
+ * Plans an organic, 3-tier probabilistic thinking rhythm for timed Khởi Động (O13-O21 60s solo & O22 shared):
+ * - ~35% (familiar / strong domain / short question / hyped): snappy 700-1300ms (may cut in lightly while MC reads)
+ * - ~45% (normal question): balanced 1300-2400ms (listens near-end of question, then replies)
+ * - ~20% (tricky / weak domain / nervous): hesitant 2500-3800ms ("Uhm... à...") or calls "Bỏ qua ạ!"
+ * When global clock drops under 15s, gently tightens rhythm & increases quick-skip on misses without becoming robotic.
+ */
+export function planRapidKhoiDongTiming(opts: {
+  profile: OlympiaBotProfile;
+  mentalEval: MentalEvaluation;
+  domain: BotSubjectDomain;
+  isCorrect: boolean;
+  questionLength?: number;
+  remainingClockMs?: number;
+  rng?: () => number;
+}): RapidKhoiDongTiming {
+  const rng = opts.rng ?? Math.random;
+  const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
+  const isStrong = opts.profile.strongDomains.includes(opts.domain);
+  const isWeak = opts.profile.weakDomain === opts.domain;
+  const isShortQ = (opts.questionLength ?? 60) < 65;
+  const lowClock = opts.remainingClockMs != null && opts.remainingClockMs > 0 && opts.remainingClockMs < 15000;
+
+  // Dynamic relative tier weights (shift gently by specialty, mood, and speed — never absolute)
+  let fastWeight = 0.32 + speedNorm * 0.08 + (isStrong ? 0.14 : 0) + (isShortQ ? 0.06 : 0) + (opts.mentalEval.mental.mood === "hyped" ? 0.08 : 0) - (isWeak ? 0.14 : 0);
+  let slowWeight = 0.20 + (isWeak ? 0.15 : 0) + (!opts.isCorrect ? 0.12 : 0) + (opts.mentalEval.mental.mood === "nervous" ? 0.10 : 0) - (isStrong ? 0.08 : 0);
+  if (lowClock) {
+    fastWeight += 0.12;
+    slowWeight -= 0.08;
+  }
+  fastWeight = clamp(fastWeight, 0.12, 0.62);
+  slowWeight = clamp(slowWeight, 0.08, 0.45);
+
+  const roll = rng();
+  const clockFactor = lowClock ? 0.78 + rng() * 0.12 : 1.0;
+
+  if (roll < fastWeight && opts.isCorrect) {
+    // Tier 1: Snappy, confident (700-1300ms), may cut in lightly before MC finishes
+    const base = 700 + rng() * 600 - speedNorm * 120;
+    return {
+      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 600, 1450)),
+      waitForMc: false,
+      hesitant: false,
+      quickSkip: false,
+    };
+  }
+
+  if (roll > 1 - slowWeight) {
+    // Tier 3: Hesitant / thinking hard (2500-3800ms) or calls "Bỏ qua ạ!"
+    const skipChance = !opts.isCorrect ? (lowClock ? 0.62 : 0.44) : 0;
+    const quickSkip = rng() < skipChance;
+    const base = quickSkip ? 1450 + rng() * 900 : 2500 + rng() * 1300;
+    return {
+      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1100, 3900)),
+      waitForMc: true,
+      hesitant: !quickSkip,
+      quickSkip,
+    };
+  }
+
+  // Tier 2: Balanced natural thinking (1300-2400ms)
+  const base = 1300 + rng() * 1100 - speedNorm * 180;
+  return {
+    delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1050, 2600)),
+    waitForMc: rng() < 0.72,
+    hesitant: !opts.isCorrect && rng() < 0.35,
+    quickSkip: !opts.isCorrect && lowClock && rng() < 0.3,
+  };
+}
+
 /**
  * Plans a Bot's buzzer reaction for Khởi Động shared, Về Đích steal, or Câu Hỏi Phụ.
+ * Uses a natural 3-tier reflex distribution:
+ * - Tier 1 (~35% when confident/fast/hyped): lightning 100-350ms
+ * - Tier 2 (~45% normal): attentive 450-1200ms
+ * - Tier 3 (~20% hesitant/gamble/nervous): late 1300-2300ms
+ * Tactical blocking buzzes trigger probabilistically (~20-45%) when an opponent dominates.
  */
 export function planBotBuzzDecision(opts: {
   profile: OlympiaBotProfile;
@@ -723,6 +890,8 @@ export function planBotBuzzDecision(opts: {
   difficultyDelta?: number;
   maxWindowMs: number;
   isSteal?: boolean;
+  /** True if another contestant has a dominant lead (>= 50 pts) -> probabilistic blocking buzz (20-45%) */
+  isOpponentDominating?: boolean;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   rng?: () => number;
 }): BuzzDecision {
@@ -737,16 +906,41 @@ export function planBotBuzzDecision(opts: {
   const knows = rng() < prob;
   const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
+  const isStrong = opts.profile.strongDomains.includes(opts.domain);
 
-  // If Bot doesn't know, only buzz on a bold gamble (lower for steals since wrong steal loses half points)
-  const gambleChance = opts.isSteal ? boldnessNorm * 0.14 : boldnessNorm * 0.24;
+  // Probabilistic tactical blocking buzz (~20-45% total when opponent is dominating, never 100%)
+  const blockingBonus = opts.isOpponentDominating ? 0.14 + boldnessNorm * 0.16 : 0;
+  const baseGamble = opts.isSteal ? 0.06 + boldnessNorm * 0.12 : 0.08 + boldnessNorm * 0.16;
+  const gambleChance = clamp(baseGamble + blockingBonus, 0.05, 0.45);
   const shouldBuzz = knows || rng() < gambleChance;
 
-  // Reaction time: CKN (speed 92) ~ 180-520ms, Tập sự (speed 32) ~ 1100-2300ms
-  const baseMs = 1950 - speedNorm * 1650;
-  const jitterMs = (rng() - 0.3) * 550;
+  // Natural 3-tier buzzer reflex distribution
+  const fastTierChance = clamp(
+    (knows ? 0.32 : 0.10) + speedNorm * 0.18 + (isStrong ? 0.12 : 0) + (opts.mentalEval.mental.mood === "hyped" ? 0.10 : 0),
+    0.08,
+    0.65
+  );
+  const lateTierChance = clamp(
+    (knows ? 0.14 : 0.38) + (opts.mentalEval.mental.mood === "nervous" ? 0.12 : 0) - speedNorm * 0.10,
+    0.08,
+    0.55
+  );
+
+  const tierRoll = rng();
+  let rawDelayMs: number;
+  if (tierRoll < fastTierChance) {
+    // Tier 1: Lightning reflex (100-350ms)
+    rawDelayMs = 100 + rng() * 250;
+  } else if (tierRoll > 1 - lateTierChance) {
+    // Tier 3: Late / hesitant gamble (1300-2300ms)
+    rawDelayMs = 1300 + rng() * 1000;
+  } else {
+    // Tier 2: Attentive normal buzz (450-1200ms)
+    rawDelayMs = 450 + rng() * 750;
+  }
+
   const delayMs = Math.round(
-    clamp((baseMs + jitterMs) * opts.mentalEval.delayMultiplier, 180, Math.max(450, opts.maxWindowMs - 300))
+    clamp(rawDelayMs * opts.mentalEval.delayMultiplier, 100, Math.max(350, opts.maxWindowMs - 220))
   );
 
   const spokenAnswer = knows

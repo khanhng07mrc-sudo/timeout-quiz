@@ -1434,9 +1434,25 @@ export function useOlympiaAudio(
 
     window.addEventListener("olympia_audio_channel_change", handleChannelChange);
     window.addEventListener("storage", handleStorage);
+    let bc: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        bc = new BroadcastChannel("quizorra_olympia_audio_ctrl");
+        bc.onmessage = (ev) => {
+          const d = ev.data;
+          if (!d) return;
+          if (d.type === "SET_CHANNEL" && (d.channel === "both" || d.channel === "left" || d.channel === "right")) {
+            window.dispatchEvent(new CustomEvent("olympia_audio_channel_change", { detail: { channel: d.channel } }));
+          } else if (d.type === "STOP_ALL") {
+            killAllBgmAudio();
+          }
+        };
+      }
+    } catch {}
     return () => {
       window.removeEventListener("olympia_audio_channel_change", handleChannelChange);
       window.removeEventListener("storage", handleStorage);
+      try { bc?.close(); } catch {}
     };
   }, [connectPanner]);
 

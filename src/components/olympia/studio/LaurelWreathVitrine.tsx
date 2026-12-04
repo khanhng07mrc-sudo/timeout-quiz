@@ -12,6 +12,8 @@ interface LaurelWreathVitrineProps {
   introStartedAt?: number | null;
   isIdle?: boolean;
   serverNow?: () => number;
+  /** True once VIP presenter has picked up the Laurel Wreath during Awards ceremony */
+  wreathPickedUp?: boolean;
 }
 
 /**
@@ -208,6 +210,7 @@ export function LaurelWreathVitrine({
   introStartedAt = null,
   isIdle = false,
   serverNow,
+  wreathPickedUp = false,
 }: LaurelWreathVitrineProps) {
   const groupRef = useRef<THREE.Group>(null);
   const spotLightRef = useRef<THREE.SpotLight>(null);
@@ -318,10 +321,12 @@ export function LaurelWreathVitrine({
         </mesh>
       </group>
 
-      {/* ── 3. ROTATING GOLDEN LAUREL WREATH ── */}
-      <group position={[0, 0.62, 0]}>
-        <LaurelWreathMesh />
-      </group>
+      {/* ── 3. ROTATING GOLDEN LAUREL WREATH (hidden once picked up by VIP Presenter to crown Champion) ── */}
+      {!wreathPickedUp && (
+        <group position={[0, 0.62, 0]}>
+          <LaurelWreathMesh />
+        </group>
+      )}
 
       {/* ── 4. CRYSTAL CLOCHE (GLASS DISPLAY DOME - Optimized Real-Time Standard Material) ── */}
       <group position={[0, 0.54, 0]}>

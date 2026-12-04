@@ -384,9 +384,9 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
   16: getContestantScreenCameraPreset(0, 4),
   17: {
     id: 17,
-    label: "Về Đích - Cận Trung Trực Diện Thí Sinh (VTV3)",
-    // Direct front VTV3 hero medium-close framing contestant face & chest cleanly above 1/3 lower-third
-    pos: [0.35, 1.62, 1.95],
+    label: "Về Đích - Cận Trung Trực Diện Mặt Thí Sinh (VTV3)",
+    // Aligned 0° straight along VEDICH_SCREEN_FACE_ROT_Y gaze vector toward [-0.20, 1.38, -0.25]
+    pos: [1.97, 1.54, -0.84],
     target: [-0.20, 1.38, -0.25],
     fov: 34,
   },

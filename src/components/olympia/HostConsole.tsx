@@ -352,7 +352,12 @@ export const HostConsole = React.memo(function HostConsole({
         }
         else if (state?.currentRound === "vcnv") call("vcnv:correct");
         else if (state?.currentRound === "tangToc") call("tt:grade");
-        else if (state?.currentRound === "veDich") call("vd:correct");
+        else if (state?.currentRound === "veDich") {
+          const vd = state.veDich;
+          const timerStarted = Boolean(vd?.timer && (vd.timer.startedAt != null || vd.timer.remainingMs < vd.timer.totalMs || vd.practiceTimerActive));
+          if (!timerStarted) return;
+          call("vd:correct", { requireTimer: true });
+        }
         else if (state?.currentRound === "cauHoiPhu") call("chp:correct");
       } else if (e.key === "Backspace") {
         e.preventDefault();
@@ -368,7 +373,12 @@ export const HostConsole = React.memo(function HostConsole({
           call("kd:wrong");
         }
         else if (state?.currentRound === "vcnv") call("vcnv:wrong");
-        else if (state?.currentRound === "veDich") call("vd:openSteal");
+        else if (state?.currentRound === "veDich") {
+          const vd = state.veDich;
+          const timerStarted = Boolean(vd?.timer && (vd.timer.startedAt != null || vd.timer.remainingMs < vd.timer.totalMs || vd.practiceTimerActive));
+          if (vd?.phase === "thinking" && !timerStarted) return;
+          call("vd:openSteal", { requireTimer: true });
+        }
         else if (state?.currentRound === "cauHoiPhu") call("chp:wrong");
       } else if (e.key === "w" || e.key === "W") {
         e.preventDefault();
@@ -552,7 +562,7 @@ export const HostConsole = React.memo(function HostConsole({
         </div>
 
         {/* Right: Theme Switcher, Buzzer Test, Audio Manager, Mute, Toggle Sidebar, Connection, PIN & QR */}
-        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-wrap shrink-0 justify-end">
+        <div className="flex items-center gap-1 sm:gap-1.5 min-w-0 flex-1 flex-wrap justify-end">
           {/* Smart TTS Toggle & Test Button (Always Visible) */}
           <button
             type="button"
@@ -1541,19 +1551,34 @@ export const HostConsole = React.memo(function HostConsole({
                   <span className="truncate">{state.overlayMode === "FULLSCREEN" ? "Toàn Màn" : "1/3 Dưới"}</span>
                 </button>
               )}
-              <button
-                type="button"
-                onClick={() => call("display:toggleOverlay")}
-                className={`py-1.5 px-2.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1 transition cursor-pointer ${
-                  state.manualHideOverlay
-                    ? "bg-amber-600/35 text-amber-200 border-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.35)]"
-                    : "bg-slate-800/70 text-slate-200 border-white/15 hover:bg-slate-700/70"
-                }`}
-                title="Bật/Tắt đồ hoạ 2D thủ công bất kỳ lúc nào ở mọi phần thi (Phím H)"
-              >
-                <span>{state.manualHideOverlay ? "👁️‍🗨️" : "🎨"}</span>
-                <span className="truncate">{state.manualHideOverlay ? "Đồ hoạ: TẮT (H)" : "Đồ hoạ: BẬT (H)"}</span>
-              </button>
+              {(() => {
+                const isGraphicsOnAir =
+                  state.graphicsOnAir !== undefined
+                    ? Boolean(state.graphicsOnAir)
+                    : !Boolean(state.manualHideOverlay);
+                const sourceTag = state.graphicsSource === "manual" ? "Thủ công" : "Tự động";
+                return (
+                  <button
+                    type="button"
+                    onClick={() => call("display:toggleOverlay")}
+                    className={`py-1.5 px-2.5 rounded-lg border text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                      isGraphicsOnAir
+                        ? "bg-emerald-600/35 text-emerald-100 border-emerald-400 shadow-[0_0_12px_rgba(16,185,129,0.4)] hover:bg-emerald-600/45"
+                        : "bg-rose-600/35 text-rose-100 border-rose-400 shadow-[0_0_12px_rgba(244,63,94,0.35)] hover:bg-rose-600/45"
+                    }`}
+                    title={`Bộ phát sóng Đồ hoạ Hợp nhất (Phím H) — Trạng thái: ${isGraphicsOnAir ? "ĐANG PHÁT" : "ĐANG TẮT"} (${sourceTag}). Tự động đổi màu theo hệ thống & cho phép gạt thủ công không restart animation.`}
+                  >
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        isGraphicsOnAir ? "bg-emerald-400 animate-pulse" : "bg-rose-400"
+                      }`}
+                    />
+                    <span className="truncate">
+                      {isGraphicsOnAir ? `Đồ hoạ: BẬT · ${sourceTag} (H)` : `Đồ hoạ: TẮT · ${sourceTag} (H)`}
+                    </span>
+                  </button>
+                );
+              })()}
             </div>
 
             {/* Summary Controls Toolbar when Summary is active */}
@@ -4921,25 +4946,65 @@ function VeDichDeck({
             </button>
           </div>
 
-          <div className="w-full grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => call("vd:correct")}
-              className="py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow cursor-pointer uppercase tracking-wider flex items-center justify-center gap-1"
-            >
-              <span>✔</span>
-              <span>ĐÚNG (Enter)</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => call("vd:openSteal")}
-              className="py-2 rounded-xl bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white text-xs font-black shadow cursor-pointer uppercase tracking-wider flex items-center justify-center gap-1"
-              title="Trả lời sai & Mở quyền cướp điểm 5s cho các thí sinh còn lại (cho phép nhấn nhiều lần phòng ngừa lỗi)"
-            >
-              <span>✘</span>
-              <span>SAI & MỞ CƯỚP 5S (Bksp)</span>
-            </button>
-          </div>
+          {(() => {
+            const vdTimerStarted = Boolean(
+              vd.timer && (vd.timer.startedAt != null || vd.timer.remainingMs < vd.timer.totalMs || vd.practiceTimerActive)
+            );
+            const canGradeNow = vd.phase === "thinking" && vdTimerStarted;
+            const canOpenStealNow =
+              (vd.phase === "thinking" && vdTimerStarted) ||
+              vd.phase === "stealing" ||
+              (vd.phase === "result" && vd.lastVerdict === "wrong");
+            return (
+              <div className="w-full space-y-1.5">
+                <div className="w-full grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={!canGradeNow}
+                    onClick={() => call("vd:correct", { requireTimer: true })}
+                    className={`py-2 rounded-xl text-white text-xs font-black shadow uppercase tracking-wider flex items-center justify-center gap-1 transition ${
+                      canGradeNow
+                        ? "bg-emerald-600 hover:bg-emerald-500 cursor-pointer"
+                        : "bg-slate-800/70 text-slate-400 border border-white/10 cursor-not-allowed opacity-60"
+                    }`}
+                    title={canGradeNow ? "Chấm Đúng (Enter)" : "Vui lòng bấm Tính Giờ trước khi chấm Đúng/Sai"}
+                  >
+                    <span>✔</span>
+                    <span>ĐÚNG (Enter)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canOpenStealNow}
+                    onClick={() => call("vd:openSteal", { requireTimer: true })}
+                    className={`py-2 rounded-xl text-white text-xs font-black shadow uppercase tracking-wider flex items-center justify-center gap-1 transition ${
+                      canOpenStealNow
+                        ? "bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 cursor-pointer"
+                        : "bg-slate-800/70 text-slate-400 border border-white/10 cursor-not-allowed opacity-60"
+                    }`}
+                    title={
+                      canOpenStealNow
+                        ? "Trả lời sai & Mở quyền cướp điểm 5s cho các thí sinh còn lại"
+                        : "Vui lòng bấm Tính Giờ trước khi chấm Sai & Mở cướp 5s"
+                    }
+                  >
+                    <span>✘</span>
+                    <span>SAI & MỞ CƯỚP 5S (Bksp)</span>
+                  </button>
+                </div>
+                {vd.lastGradeUndo && (vd.phase === "result" || vd.phase === "stealing") && (
+                  <button
+                    type="button"
+                    onClick={() => call("vd:undoGrade")}
+                    className="w-full py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/60 text-amber-200 text-xs font-black uppercase tracking-wider cursor-pointer flex items-center justify-center gap-1.5 transition"
+                    title="Hoàn tác thao tác chấm Đúng/Sai vừa rồi và quay lại trạng thái đang thi câu này"
+                  >
+                    <span>↩</span>
+                    <span>Quay lại / Hoàn tác chấm câu này</span>
+                  </button>
+                )}
+              </div>
+            );
+          })()}
 
           {/* Bảng Thoại MC Về Đích Linh Hoạt */}
           <div className="w-full rounded-xl bg-violet-950/35 border border-fuchsia-400/30 p-2 space-y-1.5">

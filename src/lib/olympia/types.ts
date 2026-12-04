@@ -538,6 +538,14 @@ export interface VeDichState {
   /** Keys of VeDich questions already drawn in this match */
   usedKeys?: string[];
   lastVerdict: "correct" | "wrong" | "stealCorrect" | "stealWrong" | "noSteal" | null;
+  lastGradeUndo?: {
+    seatId: number;
+    scoreDelta: number;
+    prevHopeStar: boolean;
+    prevDeductedOnSteal: boolean;
+    prevVerdict: "correct" | "wrong" | "stealCorrect" | "stealWrong" | "noSteal" | null;
+    transcriptLenBefore: number;
+  } | null;
 }
 
 export interface CauHoiPhuState {
@@ -648,8 +656,12 @@ export interface OlympiaState {
   o22Quarter?: O22Quarter;
   /** Tăng Tốc video playback on contestant devices: false (default/Sandbox) = Display-only, true = synced alongside Display */
   tangTocVideoOnPlayer?: boolean;
-  /** Host manual global overlay hide toggle (works in any round/context regardless of phase) */
+  /** Host manual global overlay hide toggle (legacy alias synced with graphicsOnAir) */
   manualHideOverlay?: boolean;
+  /** Unified Broadcast Graphics Master Bus state (DSK): true = ON AIR, false = OFF AIR */
+  graphicsOnAir?: boolean;
+  /** Whether the latest graphicsOnAir change came from automatic broadcast cue or Host manual switch */
+  graphicsSource?: "auto" | "manual";
   /** Season-independent Câu hỏi phụ question limit: 3 (max 3 questions) or "unlimited" */
   chpQuestionLimit?: ChpQuestionLimit;
   rounds: RoundId[]; // selected rounds in canonical order (excl. CHP)

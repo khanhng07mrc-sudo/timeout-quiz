@@ -8,6 +8,7 @@ import { isSeatBuzzedIn3D, computeTargetLightingMode } from "./useOlympiaLightin
 import { getContestantArcParams } from "./CameraController";
 import {
   getVictoryPodiumSlotWorldPos,
+  getVictoryPodiumApproachWorldPos,
   getVictoryPodiumSlotRotationY,
   OlympiaAwardPlaqueBoard,
 } from "./VictoryPodium3D";
@@ -6763,32 +6764,53 @@ export function PersistentContestantEntity({
       const walkStart = aw.seatWalkStartedAt?.[seatId];
       const isCalled = walkStart != null && now >= walkStart;
       const slotPos = getVictoryPodiumSlotWorldPos(seatId, aw, totalSeats);
+      const approachPos = getVictoryPodiumApproachWorldPos(seatId, aw);
       const slotRotY = getVictoryPodiumSlotRotationY(seatId, aw, totalSeats);
 
       if (isCalled) {
         setPostureSafe("standing");
         const elapsed = Math.max(0, (now - walkStart) / 1000);
-        const WALK_DUR = 3.2;
+        const WALK_DUR = 3.4;
         if (elapsed < WALK_DUR) {
           const rawT = elapsed / WALK_DUR;
-          const u = rawT * rawT * (3 - 2 * rawT);
-          const bounce = Math.abs(Math.sin(u * Math.PI * 14)) * 0.024;
-          const midX = THREE.MathUtils.lerp(deskWorldX, slotPos[0], 0.44);
-          const midZ = Math.max(deskWorldZ, slotPos[2]) + 1.05;
-          const oneMinusU = 1 - u;
-          const curX = oneMinusU * oneMinusU * deskWorldX + 2 * oneMinusU * u * midX + u * u * slotPos[0];
-          const curY = THREE.MathUtils.lerp(deskWorldY, slotPos[1], u) + bounce;
-          const curZ = oneMinusU * oneMinusU * deskWorldZ + 2 * oneMinusU * u * midZ + u * u * slotPos[2];
-          const dx = 2 * oneMinusU * (midX - deskWorldX) + 2 * u * (slotPos[0] - midX);
-          const dz = 2 * oneMinusU * (midZ - deskWorldZ) + 2 * u * (slotPos[2] - midZ);
+          const bounce = Math.abs(Math.sin(rawT * Math.PI * 16)) * 0.022;
+          let curX = deskWorldX;
+          let curY = deskWorldY;
+          let curZ = deskWorldZ;
+          let dx = 0;
+          let dz = 1;
+
+          if (rawT < 0.72) {
+            // Phase A (0.0 -> 0.72): Walk at floor level Y=0.22 around the clear front aisle to approachPos (never clips podium!)
+            const s = rawT / 0.72;
+            const u = s * s * (3 - 2 * s);
+            const aisleMidX = THREE.MathUtils.lerp(deskWorldX, approachPos[0], 0.5);
+            const aisleMidZ = Math.max(deskWorldZ, approachPos[2]) + 1.25;
+            const inv = 1 - u;
+            curX = inv * inv * deskWorldX + 2 * inv * u * aisleMidX + u * u * approachPos[0];
+            curY = 0.22 + bounce;
+            curZ = inv * inv * deskWorldZ + 2 * inv * u * aisleMidZ + u * u * approachPos[2];
+            dx = 2 * inv * (aisleMidX - deskWorldX) + 2 * u * (approachPos[0] - aisleMidX);
+            dz = 2 * inv * (aisleMidZ - deskWorldZ) + 2 * u * (approachPos[2] - aisleMidZ);
+          } else {
+            // Phase B (0.72 -> 1.0): Step cleanly UP onto the podium step from front edge to slotPos
+            const s = (rawT - 0.72) / 0.28;
+            const u = s * s * (3 - 2 * s);
+            curX = THREE.MathUtils.lerp(approachPos[0], slotPos[0], u);
+            curY = THREE.MathUtils.lerp(0.22, slotPos[1], u) + bounce * 0.6;
+            curZ = THREE.MathUtils.lerp(approachPos[2], slotPos[2], u);
+            dx = slotPos[0] - approachPos[0];
+            dz = slotPos[2] - approachPos[2];
+          }
+
           const walkAngle = Math.atan2(dx, dz);
           root.position.set(curX, curY, curZ);
-          root.rotation.y = u > 0.78 ? THREE.MathUtils.lerp(walkAngle, slotRotY, (u - 0.78) / 0.22) : walkAngle;
+          root.rotation.y = rawT > 0.84 ? THREE.MathUtils.lerp(walkAngle, slotRotY, (rawT - 0.84) / 0.16) : walkAngle;
           if (!lastWalkingRef.current) {
             lastWalkingRef.current = true;
             setIsWalking(true);
           }
-          walkPhaseRef.current = u * Math.PI * 14;
+          walkPhaseRef.current = rawT * Math.PI * 16;
         } else {
           // Standing on curved arc podium step
           root.position.set(slotPos[0], slotPos[1], slotPos[2]);
@@ -7040,10 +7062,45 @@ export function PersistentContestantEntity({
           scale={0.95}
         />
       )}
-      {/* Golden Olympia Laurel Wreath crowned on the Champion's head */}
-      {showChampionLaurel && (
-        <ContestantHeadLaurelWreath position={[0, 1.635, 0.015]} />
-      )}
+      {/* Smoothly descending Golden Olympia Laurel Wreath crowned on the Champion's head */}
+      <ChampionCrowningLaurel active={showChampionLaurel} />
+    </group>
+  );
+}
+
+function ChampionCrowningLaurel({ active }: { active: boolean }) {
+  const crownRef = useRef<THREE.Group>(null);
+  const progressRef = useRef(0);
+  const delayRef = useRef(0);
+
+  useFrame((_, delta) => {
+    if (!crownRef.current) return;
+    const safeDelta = Math.min(typeof delta === "number" && delta > 0 ? delta : 0.016, 0.05);
+    if (!active) {
+      progressRef.current = 0;
+      delayRef.current = 0;
+      crownRef.current.visible = false;
+      return;
+    }
+    // Wait ~1.1s after Champion arrives on Tier 1 so VIP Presenter arrives with the wreath from pedestal,
+    // then gently lower the Golden Laurel Wreath onto the Champion's head over 1.25s
+    if (delayRef.current < 1.1) {
+      delayRef.current += safeDelta;
+      crownRef.current.visible = false;
+      return;
+    }
+    crownRef.current.visible = true;
+    progressRef.current = Math.min(1, progressRef.current + safeDelta / 1.25);
+    const p = progressRef.current;
+    const eased = 1 - Math.pow(1 - p, 3);
+    crownRef.current.position.set(0, THREE.MathUtils.lerp(2.08, 1.635, eased), 0.015);
+    const sc = THREE.MathUtils.lerp(0.68, 1.0, eased);
+    crownRef.current.scale.setScalar(sc);
+  });
+
+  return (
+    <group ref={crownRef} position={[0, 2.08, 0.015]} visible={false}>
+      <ContestantHeadLaurelWreath position={[0, 0, 0]} />
     </group>
   );
 }

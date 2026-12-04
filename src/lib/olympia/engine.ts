@@ -968,6 +968,19 @@ export class OlympiaGame {
     return top.length >= 2 ? top : [];
   }
 
+  /**
+   * Unified Broadcast Graphics Master Bus (DSK) controller.
+   * Synchronizes graphicsOnAir, graphicsSource, legacy manualHideOverlay, and tangToc.hideOverlay
+   * so Host Console master switch always reflects exact live ON/OFF state (auto or manual).
+   */
+  private setGraphicsOnAir(onAir: boolean, source: "auto" | "manual"): void {
+    const st = this.state;
+    st.graphicsOnAir = onAir;
+    st.graphicsSource = source;
+    st.manualHideOverlay = !onAir;
+    if (st.tangToc) st.tangToc.hideOverlay = !onAir;
+  }
+
   private beginRound(round: RoundId, now: number, forced = false): ActionResult {
     const st = this.state;
     const qs = this.config.questionSet;
@@ -986,6 +999,13 @@ export class OlympiaGame {
     st.studioCamera = undefined;
     st.currentRound = round;
     st.roundStatus[round] = "active";
+    // Automatic broadcast graphics bus cue on round start:
+    // VCNV starts in pure 3D studio until Host clicks "Mở Các Hàng Ngang"; Về Đích starts in pure 3D studio until package selection
+    if (round === "vcnv" || round === "veDich") {
+      this.setGraphicsOnAir(false, "auto");
+    } else {
+      this.setGraphicsOnAir(true, "auto");
+    }
     if (round !== "cauHoiPhu") {
       st.banner = ROUND_LABELS[round];
       st.bannerSeq = (st.bannerSeq ?? 0) + 1;
@@ -1575,9 +1595,10 @@ export class OlympiaGame {
         return OK;
       }
       case "display:toggleOverlay": {
-        const nextHidden = a.hidden != null ? Boolean(a.hidden) : !Boolean(st.manualHideOverlay);
-        st.manualHideOverlay = nextHidden;
-        if (st.tangToc) st.tangToc.hideOverlay = nextHidden;
+        const currentOnAir =
+          st.graphicsOnAir !== undefined ? Boolean(st.graphicsOnAir) : !Boolean(st.manualHideOverlay);
+        const nextOnAir = a.hidden != null ? !Boolean(a.hidden) : !currentOnAir;
+        this.setGraphicsOnAir(nextOnAir, "manual");
         return OK;
       }
       case "media:open": {
@@ -2180,6 +2201,7 @@ export class OlympiaGame {
         }
         return OK;
       case "summary:start": {
+        this.setGraphicsOnAir(true, "auto");
         if (!canStartScoreSummary(st)) {
           return fail("Chỉ có thể mở Tổng kết điểm sau khi phần thi hiện tại đã kết thúc hoàn toàn!");
         }
@@ -2403,6 +2425,7 @@ export class OlympiaGame {
         return OK;
       }
       case "summary:stop": {
+        this.setGraphicsOnAir(false, "auto");
         if (st.summaryState) {
           st.summaryState.active = false;
         }
@@ -2412,6 +2435,7 @@ export class OlympiaGame {
         return OK;
       }
       case "awards:start": {
+        this.setGraphicsOnAir(true, "auto");
         if (!isPostMatchSummaryContext(st) && !canStartScoreSummary(st)) {
           return fail("Chỉ có thể mở Trao Giải Thưởng sau khi kết thúc cuộc thi!");
         }
@@ -2985,7 +3009,8 @@ export class OlympiaGame {
         if (kd.started && kd.phase !== "segmentDone" && kd.phase !== "intro" && kd.qIdx < seg.questions - 1) {
           return fail("Lượt thi đang diễn ra, không thể nhấn Bắt đầu lại!");
         }
-        // Auto-hide đồ hoạ sân khấu khi bắt đầu lượt thi
+        // Auto-hide đồ hoạ sân khấu & bật bộ phát sóng đồ hoạ câu hỏi
+        this.setGraphicsOnAir(true, "auto");
         st.introTimer = null;
         st.introStandby = false;
         st.entranceCompleted = true;
@@ -3371,6 +3396,7 @@ export class OlympiaGame {
         v.phase = "grid";
         v.gridRevealed = true;
         v.gridRevealCount = (v.gridRevealCount ?? 0) + 1;
+        this.setGraphicsOnAir(true, "auto");
         this.rotateVcnvSelectorSeat(v, false);
         this.cue("2_VuotChuongNgaiVat/show_row");
         return OK;
@@ -3889,14 +3915,15 @@ export class OlympiaGame {
         return OK;
       }
       case "tt:toggleHideOverlay": {
-        // Tạm ẩn đồ hoạ câu hỏi/đáp án 2D: hiển thị toàn cảnh trường quay 3D thực tế mà KHÔNG ảnh hưởng timer hay đáp án
-        tt.hideOverlay = !tt.hideOverlay;
-        st.manualHideOverlay = tt.hideOverlay;
+        // Tạm ẩn đồ hoạ câu hỏi/đáp án 2D qua Bộ Phát Sóng Hợp Nhất
+        const curOnAir = st.graphicsOnAir !== undefined ? Boolean(st.graphicsOnAir) : !Boolean(tt.hideOverlay);
+        this.setGraphicsOnAir(!curOnAir, "manual");
         return OK;
       }
       case "tt:viewQuestion": {
         // Quay lại xem câu hỏi bất kỳ lúc nào mà không làm mất đáp án hay thứ tự đã xếp
         tt.viewMode = "question";
+        this.setGraphicsOnAir(true, "auto");
         return OK;
       }
       case "tt:revealAndGrade": {
@@ -3908,9 +3935,11 @@ export class OlympiaGame {
         tt.qIdx += 1;
         if (tt.qIdx >= tt.questions.length) {
           tt.phase = "idle";
+          this.setGraphicsOnAir(false, "auto");
           this.finishRound(now);
           return OK;
         }
+        this.setGraphicsOnAir(true, "auto");
         tt.phase = "idle";
         tt.viewMode = "question";
         tt.showAnswerImage = false;
@@ -4287,11 +4316,13 @@ export class OlympiaGame {
     switch (type) {
       case "vd:showPackageGraphic": {
         vd.phase = "choosing";
+        this.setGraphicsOnAir(true, "auto");
         st.studioCameraManual = false;
         this.cue("4_VeDich/choose_package");
         return OK;
       }
       case "vd:confirmPackage": {
+        this.setGraphicsOnAir(true, "auto");
         const pts = ((a.points as number[]) ?? []).map(Number);
         return this.setPackage(pts, now);
       }
@@ -4384,6 +4415,7 @@ export class OlympiaGame {
       case "vd:choosePackage":
         return this.setPackage(((a.points as number[]) ?? []).map(Number), now);
       case "vd:startQuestion": {
+        this.setGraphicsOnAir(true, "auto");
         st.manualMediaState = undefined;
         const pkg = vd.packages[owner];
         if (!pkg) return fail("Thí sinh chưa chọn gói");
@@ -4452,9 +4484,21 @@ export class OlympiaGame {
       }
       case "vd:correct": {
         if (!cur || vd.phase !== "thinking") return fail("Không có câu hỏi đang chờ");
+        if (a.requireTimer && vd.timer.startedAt == null && vd.timer.remainingMs >= vd.timer.totalMs && !vd.practiceTimerActive) {
+          return fail("Vui lòng bấm Bắt đầu tính giờ trước khi chấm Đúng/Sai!");
+        }
         pauseTimer(vd.timer, now);
         const delta = cur.points * (vd.hopeStarActive ? 2 : 1);
         const usedStar = vd.hopeStarActive;
+        const transcriptLenBefore = st.transcript?.length ?? 0;
+        vd.lastGradeUndo = {
+          seatId: owner,
+          scoreDelta: delta,
+          prevHopeStar: usedStar,
+          prevDeductedOnSteal: vd.deductedOnSteal,
+          prevVerdict: vd.lastVerdict,
+          transcriptLenBefore,
+        };
         this.addScore(owner, delta);
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         this.pushTranscript({
@@ -4488,7 +4532,18 @@ export class OlympiaGame {
       }
       case "vd:wrong": {
         if (!cur || vd.phase !== "thinking") return fail("Không có câu hỏi đang chờ");
+        if (a.requireTimer && vd.timer.startedAt == null && vd.timer.remainingMs >= vd.timer.totalMs && !vd.practiceTimerActive) {
+          return fail("Vui lòng bấm Bắt đầu tính giờ trước khi chấm Đúng/Sai!");
+        }
         pauseTimer(vd.timer, now);
+        vd.lastGradeUndo = {
+          seatId: owner,
+          scoreDelta: 0,
+          prevHopeStar: vd.hopeStarActive,
+          prevDeductedOnSteal: vd.deductedOnSteal,
+          prevVerdict: vd.lastVerdict,
+          transcriptLenBefore: st.transcript?.length ?? 0,
+        };
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         this.pushTranscript({
           at: now,
@@ -4520,6 +4575,9 @@ export class OlympiaGame {
       }
       case "vd:openSteal": {
         if (!cur) return fail("Không có câu hỏi");
+        if (a.requireTimer && vd.phase === "thinking" && vd.timer.startedAt == null && vd.timer.remainingMs >= vd.timer.totalMs && !vd.practiceTimerActive) {
+          return fail("Vui lòng bấm Bắt đầu tính giờ trước khi chấm Sai & Mở cướp điểm!");
+        }
         const okPhase =
           vd.phase === "thinking" ||
           vd.phase === "stealing" ||
@@ -4527,7 +4585,20 @@ export class OlympiaGame {
         if (!okPhase) return fail("Chỉ mở cướp điểm sau khi thí sinh trả lời sai/hết giờ");
         pauseTimer(vd.timer, now);
         vd.practiceTimerActive = false;
-        if (vd.hopeStarActive && !vd.deductedOnSteal) {
+        const deductedNow = vd.hopeStarActive && !vd.deductedOnSteal;
+        if (vd.phase === "thinking") {
+          vd.lastGradeUndo = {
+            seatId: owner,
+            scoreDelta: deductedNow ? -cur.points : 0,
+            prevHopeStar: vd.hopeStarActive,
+            prevDeductedOnSteal: vd.deductedOnSteal,
+            prevVerdict: vd.lastVerdict,
+            transcriptLenBefore: st.transcript?.length ?? 0,
+          };
+        } else if (deductedNow && vd.lastGradeUndo) {
+          vd.lastGradeUndo.scoreDelta -= cur.points;
+        }
+        if (deductedNow) {
           this.addScore(owner, -cur.points);
           vd.deductedOnSteal = true;
         }
@@ -4538,6 +4609,25 @@ export class OlympiaGame {
         vd.lastVerdict = null;
         st.studioCameraManual = false;
         this.cue("4_VeDich/5s_steal", "bgm");
+        return OK;
+      }
+      case "vd:undoGrade": {
+        const undo = vd.lastGradeUndo;
+        if (!undo || !cur) return fail("Không có thao tác chấm Về Đích nào để hoàn tác");
+        if (undo.scoreDelta !== 0) {
+          this.addScore(undo.seatId, -undo.scoreDelta);
+        }
+        if (st.transcript && st.transcript.length > undo.transcriptLenBefore) {
+          st.transcript.length = undo.transcriptLenBefore;
+        }
+        vd.hopeStarActive = undo.prevHopeStar;
+        vd.deductedOnSteal = undo.prevDeductedOnSteal;
+        vd.steal = null;
+        vd.phase = "thinking";
+        vd.lastVerdict = null;
+        vd.lastGradeUndo = null;
+        this.setGraphicsOnAir(true, "auto");
+        this.cue("", "stop");
         return OK;
       }
       case "vd:closeSteal": {
@@ -4944,6 +5034,7 @@ export class OlympiaGame {
         if (vd.steal.buzzedSeat != null) return fail("Đã có người cướp");
         vd.steal.buzzedSeat = seatId;
         vd.steal.open = false;
+        this.setGraphicsOnAir(false, "auto");
         pauseTimer(vd.steal.timer, now);
         this.cue("4_VeDich/bell_ring");
         break;

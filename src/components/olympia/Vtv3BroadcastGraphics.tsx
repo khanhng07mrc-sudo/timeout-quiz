@@ -5450,43 +5450,37 @@ export function EconovaLowerThirdV3({
           .v3-anim-swap   { animation: v3-eco-text-swap 0.35s ease-out both; }
           .v3a-buzz       { animation: buzz-pulse-v3a 0.35s infinite alternate; }
 
-          /* Direct Expand from Center (Continuous transition from package grid collapse) */
+          /* Direct Expand from Center (Continuous 1-beat transition from package grid collapse — polygon() synchronized with arrows) */
           @keyframes v3-eco-fc-l {
-            0%   { transform: translateX(var(--dc)) scale(1.05); opacity: 1; }
-            15%  { transform: translateX(var(--dc)) scale(1.02); opacity: 1; }
-            80%  { transform: translateX(0) scale(1.0); opacity: 1; }
+            0%   { transform: translateX(var(--dc)) scale(1.02); opacity: 1; }
             100% { transform: translateX(0) scale(1.0); opacity: 1; }
           }
           @keyframes v3-eco-fc-r {
-            0%   { transform: translateX(calc(var(--dc) * -1)) scale(1.05); opacity: 1; }
-            15%  { transform: translateX(calc(var(--dc) * -1)) scale(1.02); opacity: 1; }
-            80%  { transform: translateX(0) scale(1.0); opacity: 1; }
+            0%   { transform: translateX(calc(var(--dc) * -1)) scale(1.02); opacity: 1; }
             100% { transform: translateX(0) scale(1.0); opacity: 1; }
           }
           @keyframes v3-eco-fc-body {
-            0%   { clip-path: ${closedClip}; opacity: 1; }
-            15%  { clip-path: ${closedClip}; opacity: 1; }
-            80%  { clip-path: ${openClip}; opacity: 1; }
-            100% { clip-path: ${openClip}; opacity: 1; }
+            0%   { clip-path: polygon(${closedClip}); opacity: 1; }
+            100% { clip-path: polygon(${openClip}); opacity: 1; }
           }
 
           .v3-fc .v3-anim-l-g1,
           .v3-fc .v3-anim-l-g2,
           .v3-fc .v3-anim-l-l3,
           .v3-fc .v3-anim-l-navy {
-            animation: v3-eco-fc-l 0.85s both cubic-bezier(0.2, 0.8, 0.2, 1);
+            animation: v3-eco-fc-l 0.62s both cubic-bezier(0.22, 1, 0.36, 1);
           }
           .v3-fc .v3-anim-r-g1,
           .v3-fc .v3-anim-r-g2,
           .v3-fc .v3-anim-r-l3,
           .v3-fc .v3-anim-r-navy {
-            animation: v3-eco-fc-r 0.85s both cubic-bezier(0.2, 0.8, 0.2, 1);
+            animation: v3-eco-fc-r 0.62s both cubic-bezier(0.22, 1, 0.36, 1);
           }
           .v3-fc .v3-anim-body {
-            animation: v3-eco-fc-body 0.85s both cubic-bezier(0.2, 0.8, 0.2, 1);
+            animation: v3-eco-fc-body 0.62s both cubic-bezier(0.22, 1, 0.36, 1);
           }
           .v3-fc .v3-anim-content {
-            animation: v3-eco-content-fade 0.85s ease-out both;
+            animation: v3-eco-content-fade 0.62s ease-out both;
           }
         `}</style>
         <V3ScaledStage designW={shell.canvasW} designH={H}>

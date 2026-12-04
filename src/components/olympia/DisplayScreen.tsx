@@ -2834,10 +2834,14 @@ export default function DisplayScreen({ code }: { code: string }) {
     state.overlayMode === "FULLSCREEN";
 
   const isLowerThird = !showFullscreen;
-  const isOverlayHidden =
-    state.manualHideOverlay !== undefined
-      ? Boolean(state.manualHideOverlay)
-      : (state.currentRound === "tangToc" && Boolean(state.tangToc?.hideOverlay)) || cameraState.isOverlayHidden;
+  // Unified Broadcast Graphics Master Bus (DSK): single authoritative ON/OFF state across all 2D overlays
+  const effectiveGraphicsOnAir =
+    state.graphicsOnAir !== undefined
+      ? Boolean(state.graphicsOnAir)
+      : state.manualHideOverlay !== undefined
+      ? !Boolean(state.manualHideOverlay)
+      : !((state.currentRound === "tangToc" && Boolean(state.tangToc?.hideOverlay)) || cameraState.isOverlayHidden);
+  const isOverlayHidden = !effectiveGraphicsOnAir;
   const activeRoundContent = hasActiveRoundContent(state);
   const isVcnvUnrevealedStudio =
     state.currentRound === "vcnv" &&
@@ -3156,14 +3160,24 @@ export default function DisplayScreen({ code }: { code: string }) {
           </div>
         )}
 
-        {/* In-Game Round Overlays (Kept mounted & toggled via CSS visibility so manual H hide/show NEVER restarts animations) */}
+        {/* ── UNIFIED BROADCAST GRAPHICS MASTER BUS (DSK) ──
+            All 2D overlays (lower-third, fullscreen, questions, answers, scores, summary, awards)
+            live inside ONE master switch controlled purely via CSS visibility/opacity so toggling
+            ON/OFF (auto or manual H) NEVER unmounts children and NEVER restarts animations. */}
+        <div
+          data-testid="broadcast-graphics-master-bus"
+          aria-hidden={isOverlayHidden}
+          className={`flex-1 min-h-0 flex flex-col justify-end transition-opacity duration-150 ${
+            isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible"
+          }`}
+        >
+        {/* In-Game Round Overlays */}
         {state.stage === "playing" && !state.banner && !state.summaryState?.active && !state.awardsState?.active && activeRoundContent && !(state.currentRound === "vcnv" && isVcnvPureStudio) && (
           isLowerThird ? (
             /* ── LOWER-THIRD BROADCAST OVERLAY (20 - 25% BOTTOM) ── */
             <div
-              aria-hidden={isOverlayHidden}
-              className={`w-full px-2 sm:px-6 pb-3.5 sm:pb-5 pt-1 flex flex-col justify-end z-20 transition-opacity duration-150 ${
-                isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible pointer-events-auto"
+              className={`w-full px-2 sm:px-6 pb-3.5 sm:pb-5 pt-1 flex flex-col justify-end z-20 ${
+                isOverlayHidden ? "pointer-events-none" : "pointer-events-auto"
               } ${state.themeMode === "o26_classic" ? "font-classic-arial" : "font-v3-avo"}`}
             >
               <div className="w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto flex flex-col justify-end">
@@ -3177,9 +3191,8 @@ export default function DisplayScreen({ code }: { code: string }) {
           ) : (
             /* ── FULLSCREEN BROADCAST OVERLAY (AUTHENTIC VTV3 GRAPHICS) ── */
             <div
-              aria-hidden={isOverlayHidden}
-              className={`absolute inset-0 z-30 flex items-center justify-center overflow-hidden bg-[#070b14] transition-opacity duration-150 ${
-                isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible pointer-events-auto"
+              className={`absolute inset-0 z-30 flex items-center justify-center overflow-hidden bg-[#070b14] ${
+                isOverlayHidden ? "pointer-events-none" : "pointer-events-auto"
               } ${state.themeMode === "o26_classic" ? "font-classic-arial" : "font-v3-avo"}`}
             >
               {/* Opaque Broadcast Backdrop: Chalkboard with formulas for Classic, or Olympia22 for V3 */}
@@ -3201,27 +3214,18 @@ export default function DisplayScreen({ code }: { code: string }) {
 
         {/* ── 6. SUMMARY LOWER-THIRD / FULLSCREEN GRAPHIC (Suppressed in cinematic_o27 mode) ── */}
         {state.summaryState?.active && state.summaryState.mode !== "cinematic_o27" && state.summaryMode !== "cinematic_o27" && (
-          <div
-            aria-hidden={isOverlayHidden}
-            className={`transition-opacity duration-150 ${isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible"}`}
-          >
-            {state.themeMode === "o26_classic" ? (
-              <Vtv3ClassicSummaryGraphic state={state} />
-            ) : (
-              <SummaryLowerThirdGraphic state={state} />
-            )}
-          </div>
+          state.themeMode === "o26_classic" ? (
+            <Vtv3ClassicSummaryGraphic state={state} />
+          ) : (
+            <SummaryLowerThirdGraphic state={state} />
+          )
         )}
 
         {/* ── 7. AWARDS LOWER-THIRD GRAPHIC (LỄ TRAO GIẢI THƯỞNG) ── */}
         {state.awardsState?.active && (
-          <div
-            aria-hidden={isOverlayHidden}
-            className={`transition-opacity duration-150 ${isOverlayHidden ? "opacity-0 invisible pointer-events-none" : "opacity-100 visible"}`}
-          >
-            <AwardsCeremonyLowerThird state={state} />
-          </div>
+          <AwardsCeremonyLowerThird state={state} />
         )}
+        </div>
       </div>
     </div>
   );

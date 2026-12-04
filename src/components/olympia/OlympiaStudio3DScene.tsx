@@ -591,11 +591,13 @@ export function OlympiaStudio3DScene({
 
         <VictoryPodium3D
           awardsState={state?.awardsState}
+          seats={state?.seats}
           totalSeats={state?.seats?.length ?? 4}
         />
 
         <LaurelWreathVitrine
           position={[1.8, 0.18, 2.6]}
+          wreathPickedUp={Boolean(state?.awardsState?.active && state?.awardsState?.laurelCrowned)}
           quality={quality}
           screenFadeProgress={screenFadeProgress}
           liveFactor={liveFactor}

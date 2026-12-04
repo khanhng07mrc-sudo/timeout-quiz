@@ -343,6 +343,11 @@ export default function OlympiaAudioManagerDrawer({
     if (typeof window !== "undefined") {
       localStorage.setItem("olympia_audio_channel", ch);
       window.dispatchEvent(new CustomEvent("olympia_audio_channel_change", { detail: { channel: ch } }));
+      try {
+        const bc = new BroadcastChannel("quizorra_olympia_audio_ctrl");
+        bc.postMessage({ type: "SET_CHANNEL", channel: ch });
+        bc.close();
+      } catch {}
     }
     // Dynamically re-route all active sounds to the new channel without interrupting playback
     activeAudiosRef.current.forEach((audio) => {
@@ -465,13 +470,23 @@ export default function OlympiaAudioManagerDrawer({
     cancelTTS();
     activeAudiosRef.current.forEach((audio) => {
       try {
+        audio.onerror = null;
+        audio.onended = null;
         audio.pause();
         audio.currentTime = 0;
-        audio.src = "";
+        audio.removeAttribute("src");
+        audio.load();
       } catch {}
     });
     activeAudiosRef.current.clear();
     setPlayingId(null);
+    if (typeof window !== "undefined") {
+      try {
+        const bc = new BroadcastChannel("quizorra_olympia_audio_ctrl");
+        bc.postMessage({ type: "STOP_ALL" });
+        bc.close();
+      } catch {}
+    }
     if (!autoAudioMode) {
       onStopAudio?.();
     }

@@ -4,6 +4,8 @@ import {
   BOT_TIER_ORDER,
   BOT_TIER_PRESETS,
   analyzeVisualClueState,
+  buildRealisticCnvReasoning,
+  buildVeDichPackageSpeech,
   chooseBotVeDichPackage,
   classifyQuestionDomain,
   computeCorrectProbability,
@@ -413,4 +415,17 @@ test("Ordering sequence TTS reads ABCD as 'A, Bê, Xê, Đê' & 1234 as 'Một, 
     focalCenter.evidenceScore > flatCorner.evidenceScore + 0.35,
     `Expected focal center evidence (${focalCenter.evidenceScore}) >> flat corner (${flatCorner.evidenceScore})`
   );
+
+  const reason = buildRealisticCnvReasoning({
+    spokenKeyword: "QUẢN TRỊ",
+    openedRowAnswers: ["HOẠCH ĐỊNH", "TỔ CHỨC"],
+    keywordLength: 7,
+    piecesRevealedCount: 2,
+    willBeCorrect: true,
+    rng: () => 0.1,
+  });
+  assert.ok(reason.includes("HOẠCH ĐỊNH") && reason.includes("TỔ CHỨC") && reason.includes("7 chữ cái"));
+
+  assert.equal(buildVeDichPackageSpeech([20, 20, 20]), "Dạ, em xin chọn gói ba câu 20 điểm ạ!");
+  assert.equal(buildVeDichPackageSpeech([20, 30, 20]), "Dạ, em xin chọn gói 20, 30, 20 điểm ạ!");
 });

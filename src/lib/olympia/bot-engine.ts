@@ -652,6 +652,74 @@ const WITTY_CANDID_MISSES_TT = [
  * ("uhm...", "à...", "dạ...", "em xin trả lời là...") or ultra-snappy rapid-fire
  * phrasing for O13-O22 timed Khởi Động.
  */
+/**
+ * Builds an authentic, grounded Vietnamese Olympia contestant explanation for a CNV bell press,
+ * quoting the ACTUAL opened horizontal row words and exact letter count — never empty generic filler!
+ */
+export function buildRealisticCnvReasoning(opts: {
+  spokenKeyword: string;
+  openedRowAnswers: string[];
+  keywordLength: number;
+  piecesRevealedCount: number;
+  willBeCorrect: boolean;
+  rng?: () => number;
+}): string {
+  const rng = opts.rng ?? Math.random;
+  const kw = String(opts.spokenKeyword || "").trim().toUpperCase();
+  const rows = opts.openedRowAnswers
+    .map((r) => String(r || "").trim())
+    .filter(Boolean);
+  const lenText = opts.keywordLength > 0 ? `${opts.keywordLength} chữ cái` : "số chữ cái gợi ý";
+
+  if (!opts.willBeCorrect) {
+    if (rows.length >= 2) {
+      return `Dạ, em thấy có hai từ ${rows[0]} và ${rows[1]}, em liên tưởng ngay đến ${kw} dù cũng hơi mạo hiểm một chút ạ!`;
+    }
+    if (rows.length === 1) {
+      return `Dạ, từ khóa ${rows[0]} cộng với góc ảnh vừa mở làm em nghĩ tới ${kw}, em quyết định đánh liều bấm chuông luôn ạ!`;
+    }
+    return `Dạ, em nhìn chi tiết trên mảnh ghép đầu tiên và đếm ${lenText} nên em đoán mạnh dạn là ${kw} ạ!`;
+  }
+
+  if (rows.length >= 3) {
+    const templates = [
+      `Dạ, khi ba từ ${rows[0]}, ${rows[1]} và ${rows[2]} cùng mở ra thì chủ đề chung đã rất rõ rồi, ghép với ${lenText} chắc chắn là ${kw} ạ!`,
+      `Dạ, các từ khóa ${rows[0]}, ${rows[1]} và ${rows[2]} đều xoay quanh khái niệm ${kw}, lại khớp đúng ${lenText} nữa ạ!`,
+    ];
+    return templates[Math.floor(rng() * templates.length)];
+  }
+  if (rows.length === 2) {
+    const templates = [
+      `Dạ, khi thấy hai từ ${rows[0]} và ${rows[1]} cùng xuất hiện, em xâu chuỗi ngay ra chủ đề chung là ${kw}, hơn nữa khớp vừa tròn ${lenText} ạ!`,
+      `Dạ, ${rows[0]} và ${rows[1]} là hai mảnh ghép rất đặc trưng của ${kw}, cộng thêm phần hình ảnh vừa lật mở nên em tự tin bấm chuông ạ!`,
+    ];
+    return templates[Math.floor(rng() * templates.length)];
+  }
+  if (rows.length === 1) {
+    const templates = [
+      `Dạ, vừa thấy từ ${rows[0]} hiện lên kết hợp với chi tiết trên góc ảnh gợi ý, em nảy ngay ra ${kw} và đếm lại thấy đúng ${lenText} nên bấm chuông sớm luôn ạ!`,
+      `Dạ, tuy mới mở một hàng ngang là ${rows[0]}, nhưng từ này gắn rất chặt với ${kw} và khớp đúng ${lenText} nên em quyết định mạo hiểm ạ!`,
+    ];
+    return templates[Math.floor(rng() * templates.length)];
+  }
+  return `Dạ, em nhận ra chi tiết đặc trưng ngay trên mảnh ghép hình ảnh vừa mở, khớp với ${lenText} nên em đoán là ${kw} ạ!`;
+}
+
+/**
+ * Formats a contestant's natural spoken Về Đích package selection.
+ */
+export function buildVeDichPackageSpeech(points: number[]): string {
+  if (!points.length) return "Dạ, em xin chọn gói câu hỏi này ạ!";
+  const allSame = points.every((p) => p === points[0]);
+  if (allSame && points.length === 3) {
+    return `Dạ, em xin chọn gói ba câu ${points[0]} điểm ạ!`;
+  }
+  if (allSame && points.length === 2) {
+    return `Dạ, em xin chọn gói hai câu ${points[0]} điểm ạ!`;
+  }
+  return `Dạ, em xin chọn gói ${points.join(", ")} điểm ạ!`;
+}
+
 export function formatNaturalSpokenAnswer(opts: {
   rawAnswer: string;
   isCorrect: boolean;

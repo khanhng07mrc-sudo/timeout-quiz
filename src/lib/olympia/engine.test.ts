@@ -5000,16 +5000,17 @@ test("VCNV O24+: CNV points step down strictly when row question appears (select
 // Import Smart TTS test suite
 import "./tts.test";
 
-test("Post-buzz holds graphicsOnAir ON for 2-3s then switches graphicsOnAir OFF automatically on tick(), and wrong answers emit zero wrong SFX cues", () => {
+test("Post-buzz holds graphicsOnAir ON for 2-3s then switches graphicsOnAir OFF automatically on tick(), kd:wrong emits 1_KhoiDong/wrong & Về Đích keeps wrong SFX muted", () => {
   const g = game("O26", ["khoiDong", "veDich"], 4);
   act(g, "game:start");
 
-  // Wrong answer in Khởi Động solo emits no wrong cue
+  // Wrong answer in Khởi Động solo plays 1_KhoiDong/wrong
   act(g, "kd:next", {}, 1000);
   act(g, "kd:wrong", {}, 2000);
-  assert.ok(
-    !g.state.cue?.sound?.includes("wrong"),
-    `Expected no wrong cue on kd:wrong, got ${g.state.cue?.sound}`
+  assert.equal(
+    g.state.cue?.sound,
+    "1_KhoiDong/wrong",
+    `Expected 1_KhoiDong/wrong on kd:wrong, got ${g.state.cue?.sound}`
   );
 
   // Move to Về Đích & open steal

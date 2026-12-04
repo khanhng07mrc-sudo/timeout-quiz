@@ -3323,6 +3323,7 @@ export class OlympiaGame {
             verdict: "wrong",
             scoreChanges: { [target]: 0 },
           });
+          this.cue("1_KhoiDong/wrong");
           this.setGraphicsOnAir(true, "auto");
           return OK;
         }
@@ -3341,6 +3342,7 @@ export class OlympiaGame {
           this.setGraphicsOnAir(true, "auto");
           kd.phase = "result";
           kd.lastVerdict = "wrong";
+          this.cue("1_KhoiDong/wrong");
           this.pushTranscript({
             at: now,
             round: "khoiDong",
@@ -3412,6 +3414,7 @@ export class OlympiaGame {
           verdict: "wrong",
           scoreChanges: changes,
         });
+        this.cue("1_KhoiDong/wrong");
         return OK;
       }
       case "kd:skip": {

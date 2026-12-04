@@ -109793,6 +109793,7 @@ var OlympiaGame = class _OlympiaGame {
             verdict: "wrong",
             scoreChanges: { [target]: 0 }
           });
+          this.cue("1_KhoiDong/wrong");
           this.setGraphicsOnAir(true, "auto");
           return OK;
         }
@@ -109811,6 +109812,7 @@ var OlympiaGame = class _OlympiaGame {
           this.setGraphicsOnAir(true, "auto");
           kd.phase = "result";
           kd.lastVerdict = "wrong";
+          this.cue("1_KhoiDong/wrong");
           this.pushTranscript({
             at: now,
             round: "khoiDong",
@@ -109882,6 +109884,7 @@ var OlympiaGame = class _OlympiaGame {
           verdict: "wrong",
           scoreChanges: changes
         });
+        this.cue("1_KhoiDong/wrong");
         return OK;
       }
       case "kd:skip": {

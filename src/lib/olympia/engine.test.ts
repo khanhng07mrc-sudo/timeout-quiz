@@ -2064,9 +2064,9 @@ test("VCNV immediate self-lock on bell press, manual per-seat unlock, letterCoun
   act(g, "vcnv:timer", {}, 2500);
   assert.equal(g.playerAnswer(1, "ABC", 3000).ok, false, "Seat with bell cannot submit row answers");
 
-  // 4. Wrong CNV plays wrong sound, keeps bell in v.bells with judgedWrong flag
+  // 4. Wrong CNV mutes wrong SFX, keeps bell in v.bells with judgedWrong flag
   act(g, "vcnv:wrongCNV", {}, 3500);
-  assert.equal(g.state.cue?.sound, "2_VuotChuongNgaiVat/cnv_wrong");
+  assert.ok(!g.state.cue?.sound?.includes("wrong"));
   assert.equal(g.state.vcnv!.bells.length, 1);
   assert.equal((g.state.vcnv!.bells[0] as any).judgedWrong, true);
   assert.deepEqual(g.state.vcnv!.eliminatedSeats, [1], "Chấm sai CNV khóa tất cả thí sinh có chuông nhưng giữ tín hiệu chuông");
@@ -3245,12 +3245,12 @@ test("Câu Hỏi Phụ: beginRound suppresses opening fanfare audio and chp:wron
   assert.equal(g.state.cauHoiPhu?.timer.startedAt, null);
   assert.equal((g.state.cue as any)?.sound, "5_CauHoiPhu/bell_ring");
 
-  // Host grades WRONG -> 15s_tick must be re-cued on bgm channel
+  // Host grades WRONG -> mutes wrong SFX and re-cues 15s_tick directly on bgm channel
   act(g, "chp:wrong", {}, 5000);
   assert.equal(g.state.cauHoiPhu?.buzzedSeat, null);
   assert.equal(g.state.cauHoiPhu?.timer.startedAt, 5000);
-  assert.equal((g.state.cue as any)?.sound, "5_CauHoiPhu/wrong");
-  assert.equal((g.state.cue as any)?.bgmSound, "5_CauHoiPhu/15s_tick");
+  assert.equal((g.state.cue as any)?.sound, "5_CauHoiPhu/15s_tick");
+  assert.equal((g.state.cue as any)?.kind, "bgm");
 
   // Contestant 1 buzzes
   const buzzRes2 = g.playerBuzz(1, 5500);
@@ -4999,6 +4999,52 @@ test("VCNV O24+: CNV points step down strictly when row question appears (select
 
 // Import Smart TTS test suite
 import "./tts.test";
+
+test("Post-buzz holds graphicsOnAir ON for 2-3s then switches graphicsOnAir OFF automatically on tick(), and wrong answers emit zero wrong SFX cues", () => {
+  const g = game("O26", ["khoiDong", "veDich"], 4);
+  act(g, "game:start");
+
+  // Wrong answer in Khởi Động solo emits no wrong cue
+  act(g, "kd:next", {}, 1000);
+  act(g, "kd:wrong", {}, 2000);
+  assert.ok(
+    !g.state.cue?.sound?.includes("wrong"),
+    `Expected no wrong cue on kd:wrong, got ${g.state.cue?.sound}`
+  );
+
+  // Move to Về Đích & open steal
+  act(g, "round:force", { round: "veDich" }, 3000);
+  act(g, "vd:showPackageGraphic", {}, 3100);
+  act(g, "vd:confirmPackage", { points: [20, 20, 20] }, 3200);
+  act(g, "vd:startQuestion", {}, 3300);
+  act(g, "vd:timer", {}, 3400);
+  act(g, "vd:wrong", {}, 5000);
+  assert.ok(!g.state.cue?.sound?.includes("wrong"), "vd:wrong must not emit wrong SFX");
+
+  act(g, "vd:openSteal", {}, 5200);
+  const buzzRes = g.playerBuzz(1, 5500);
+  assert.equal(buzzRes.ok, true);
+  const holdUntil = g.state.veDich?.steal?.buzzHoldUntil ?? 0;
+  assert.ok(
+    holdUntil >= 5500 + 2000 && holdUntil <= 5500 + 3000,
+    `Expected buzzHoldUntil within 2000..3000ms of buzz, got delta=${holdUntil - 5500}`
+  );
+  // During hold: graphics remain ON
+  assert.equal(g.state.graphicsOnAir, true);
+  g.tick(holdUntil - 10);
+  assert.equal(g.state.graphicsOnAir, true);
+
+  // At expiry: tick clears hold & turns graphicsOnAir OFF simultaneously (source="auto")
+  g.tick(holdUntil + 10);
+  assert.equal(g.state.graphicsOnAir, false);
+  assert.equal(g.state.graphicsSource, "auto");
+  assert.equal(g.state.veDich?.steal?.buzzHoldUntil, undefined);
+
+  // Grading wrong steal restores graphicsOnAir = true & emits NO wrong SFX
+  act(g, "vd:wrongSteal", {}, holdUntil + 100);
+  assert.equal(g.state.graphicsOnAir, true);
+  assert.ok(!g.state.cue?.sound?.includes("wrong"), "vd:wrongSteal must not emit wrong SFX");
+});
 
 
 

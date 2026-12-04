@@ -374,6 +374,7 @@ export interface KhoiDongState {
   buzzedSeat: number | null;
   buzzOpen: boolean;
   buzzUnlockAt?: number;
+  buzzHoldUntil?: number;
   lockedSeats: number[]; // locked out for next question (O22 lockout) or this question after wrong
   nextLockedSeats: number[];
   poolCursor: number;
@@ -530,7 +531,7 @@ export interface VeDichState {
   current: { points: number; q: VeDichQuestion } | null;
   timer: TimerState;
   practiceTimerActive?: boolean;
-  steal: { timer: TimerState; open: boolean; buzzedSeat: number | null } | null;
+  steal: { timer: TimerState; open: boolean; buzzedSeat: number | null; buzzHoldUntil?: number } | null;
   hopeStarUsed: number[];
   hopeStarActive: boolean;
   deductedOnSteal: boolean;
@@ -555,6 +556,7 @@ export interface CauHoiPhuState {
   timer: TimerState;
   buzzOpen: boolean;
   buzzedSeat: number | null;
+  buzzHoldUntil?: number;
   buzzedThisQuestion: number[];
   winner: number | null;
   questions: QA[];

@@ -429,3 +429,149 @@ test("Ordering sequence TTS reads ABCD as 'A, Bê, Xê, Đê' & 1234 as 'Một, 
   assert.equal(buildVeDichPackageSpeech([20, 20, 20]), "Dạ, em xin chọn gói ba câu 20 điểm ạ!");
   assert.equal(buildVeDichPackageSpeech([20, 30, 20]), "Dạ, em xin chọn gói 20, 30, 20 điểm ạ!");
 });
+
+test("Safe leader package protection, Top-1/Top-2 selective blocking without no-answer bluffing, no buzzer skip, & NSHV strategy", () => {
+  const boldBot = createBotProfile(0, BOT_TIER_ORDER[4], true); // Chung Kết Năm (bold, knowledgeable)
+  const mental = evaluateBotMentalState(boldBot, createInitialMentalState(), {
+    round: "veDich",
+    seatScore: 220,
+    leaderScore: 220,
+  });
+
+  // 1. Safe leader (>= 45 lead over runner-up) picks low/defensive questions
+  const leaderPkg = chooseBotVeDichPackage({
+    profile: boldBot,
+    mentalEval: mental,
+    rulesetId: "O26",
+    seatScore: 220,
+    leaderScore: 220,
+    runnerUpScore: 165,
+    rng: () => 0.5,
+  });
+  assert.deepEqual(leaderPkg, [20, 20, 20]);
+
+  // Deep trailer (>= 65 behind leader) picks high points
+  const trailerPkg = chooseBotVeDichPackage({
+    profile: boldBot,
+    mentalEval: mental,
+    rulesetId: "O26",
+    seatScore: 100,
+    leaderScore: 200,
+    runnerUpScore: 200,
+    rng: () => 0.5,
+  });
+  assert.deepEqual(trailerPkg, [30, 30, 30]);
+
+  // 2. Steal wrong answer with allowSkip: false NEVER returns skip phrase
+  for (let i = 0; i < 8; i++) {
+    const ans = generatePlausibleWrongAnswer({
+      correctAnswer: "Quang hợp",
+      domain: "sinh_dia",
+      mode: "oral",
+      questionText: "Mô hình nào giải thích nguyên tắc chiến lược tổ chức?",
+      allowSkip: false,
+      rng: () => (i * 0.11) % 0.99,
+    });
+    assert.ok(!/^em xin bỏ qua/i.test(ans), `Expected no skip phrase, got: ${ans}`);
+  }
+
+  // 3. Tactical blocking (use deterministic 2-step RNG: knows-roll=0.95 [never knows], block-roll=0.05 [triggers iff blockingChance > 0.05])
+  const makeTwoStepRng = (vals: number[]) => {
+    let idx = 0;
+    return () => vals[Math.min(idx++, vals.length - 1)];
+  };
+
+  // Top-3-only race should NOT trigger blocking buzz even when block-roll=0.05
+  const top3Race = planBotBuzzDecision({
+    profile: boldBot,
+    mentalEval: mental,
+    correctAnswer: "Không rõ",
+    domain: boldBot.weakDomain ?? "anh_nghe_thuat",
+    maxWindowMs: 4500,
+    isSteal: true,
+    questionPoints: 20,
+    seatScore: 110,
+    opponents: [
+      { seatId: 1, score: 240, strongDomains: ["toan_tin"], weakDomain: null, eligibleToAnswer: true }, // Sole leader far ahead (+40 > 1.5*20)
+      { seatId: 2, score: 200, strongDomains: ["van_su"], weakDomain: null, eligibleToAnswer: false }, // Turn owner (cannot steal)
+      { seatId: 3, score: 120, strongDomains: ["anh_nghe_thuat"], weakDomain: null, eligibleToAnswer: true }, // +20 => 140 < Top 2 (200) -> pure Top-3 race
+    ],
+    rng: makeTwoStepRng([0.95, 0.05, 0.5]),
+  });
+  assert.equal(top3Race.shouldBuzz, false);
+
+  // "No one expected to know" -> strictly refuses to bluff-buzz even when seat could reach Top 1 & block-roll=0.05
+  const extremeUnknowable = estimateQuestionDifficulty({
+    questionText:
+      "Trong phân tích chiến lược quản trị tài chính đa quốc gia mô hình cơ chế điều tiết CAPM mở rộng tính theo công thức nào?",
+    correctAnswer: "Chiết khấu dòng tiền tự do điều chỉnh rủi ro",
+    round: "veDich",
+    points: 40,
+  });
+  const nobodyKnows = planBotBuzzDecision({
+    profile: boldBot,
+    mentalEval: mental,
+    correctAnswer: "Chiết khấu",
+    domain: "hieu_biet_chung",
+    difficulty: extremeUnknowable,
+    maxWindowMs: 4500,
+    isSteal: true,
+    questionPoints: 30,
+    seatScore: 190,
+    opponents: [
+      { seatId: 1, score: 200, strongDomains: ["toan_tin"], weakDomain: "hieu_biet_chung", eligibleToAnswer: true },
+    ],
+    rng: makeTwoStepRng([0.95, 0.05, 0.5]),
+  });
+  assert.equal(nobodyKnows.shouldBuzz, false);
+
+  // Genuine Top-1 threat with strong domain opponent -> tactical blocking buzz activates
+  const top1ThreatBlock = planBotBuzzDecision({
+    profile: boldBot,
+    mentalEval: mental,
+    correctAnswer: "Phương trình Maxwell",
+    domain: "ly_hoa",
+    maxWindowMs: 4500,
+    isSteal: true,
+    questionPoints: 30,
+    seatScore: 205,
+    opponents: [
+      { seatId: 1, score: 190, strongDomains: ["ly_hoa"], weakDomain: null, eligibleToAnswer: true }, // 190+30=220 overtakes Top 1!
+    ],
+    rng: makeTwoStepRng([0.95, 0.05, 0.5]),
+  });
+  assert.equal(top1ThreatBlock.shouldBuzz, true);
+
+  // 4. Hope Star restraint for comfortable leader vs activation for trailing anchor
+  const leaderStar = shouldBotUseHopeStar({
+    profile: boldBot,
+    mentalEval: mental,
+    qIdx: 0,
+    totalQuestions: 3,
+    questionPoints: 30,
+    domain: "hieu_biet_chung", // non-strong
+    alreadyUsed: false,
+    seatScore: 220,
+    leaderScore: 220,
+    runnerUpScore: 170,
+    rng: () => 0.05,
+  });
+  assert.equal(leaderStar, false);
+
+  const trailingAnchorStar = shouldBotUseHopeStar({
+    profile: boldBot,
+    mentalEval: mental,
+    qIdx: 2,
+    totalQuestions: 3,
+    questionPoints: 30,
+    domain: boldBot.strongDomains[0],
+    alreadyUsed: false,
+    seatScore: 170,
+    leaderScore: 215,
+    runnerUpScore: 215,
+    remainingTurnsAfterMe: 0,
+    passedDomains: ["van_su", "anh_nghe_thuat"],
+    rng: () => 0.1,
+  });
+  assert.equal(trailingAnchorStar, true);
+});

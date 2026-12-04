@@ -909,14 +909,17 @@ export function CameraController({
 
       // True Optical Zoom: Narrow/widen field of view (focal length change)
       const opticalFov = calculatedFov / Math.max(0.25, effZoom);
-      // Optical zoom: For CAM 18 (Score Summary), zoom from 0.75x (wide) to 1.25x (close); CAM 31 starts at 1.0x -> 1.25x
+      // Optical zoom: For CAM 18 (Score Summary), zoom from 0.75x (wide) to 1.25x (close);
+      // CAM 30 supports Awards zoom-out from 1.42x -> 1.0x; CAM 31 starts at 1.0x -> 1.25x
       const activePush = Math.max(0, Math.min(1.0, smoothPushRef.current));
       const zoomFactor =
         camAngle === 18
           ? 0.75 + activePush * 0.50
-          : camAngle === 31
-            ? 1.0 + activePush * 0.25
-            : 1.0 + activePush * 0.12;
+          : camAngle === 30
+            ? 1.0 + activePush * 0.42
+            : camAngle === 31
+              ? 1.0 + activePush * 0.25
+              : 1.0 + activePush * 0.12;
       const pushFov = opticalFov / zoomFactor;
       if (transitionMode === "CUT" && (isCamChanged || isNewQuestion || (pushInProgress === 0 && smoothPushRef.current === 0))) {
         camera.fov = Math.min(85, Math.max(12, pushFov));
@@ -1099,33 +1102,7 @@ export function CameraController({
           return;
         }
       }
-      if (camAngle === 15) {
-        const drift = Math.sin(nowVd * 0.00055);
-        _effectivePos.copy(targetPos);
-        _effectivePos.x += drift * 0.14;
-        _effectivePos.z += drift * 0.22;
-        _effectivePos.y += Math.cos(nowVd * 0.0004) * 0.05;
-        currentPos.current.copy(_effectivePos);
-        currentTarget.current.copy(targetLookAt);
-        camera.position.copy(_effectivePos);
-        camera.lookAt(targetLookAt);
-        prevCamAngleRef.current = camAngle;
-        prevActiveSeatRef.current = activeSeat;
-        return;
-      }
-      if (camAngle === 17) {
-        const orbitTheta = Math.sin(nowVd * 0.00042) * 0.04;
-        _offset.copy(targetPos).sub(targetLookAt);
-        _offset.applyAxisAngle(_axisY, orbitTheta);
-        _effectivePos.copy(targetLookAt).add(_offset);
-        currentPos.current.copy(_effectivePos);
-        currentTarget.current.copy(targetLookAt);
-        camera.position.copy(_effectivePos);
-        camera.lookAt(targetLookAt);
-        prevCamAngleRef.current = camAngle;
-        prevActiveSeatRef.current = activeSeat;
-        return;
-      }
+      // Rock-steady framing during Về Đích (no sinusoidal drift/wobble on CAM 15 or CAM 17 — falls through to clean optical push/zoom)
     }
 
     // 1. Anti-Double-Zoom Guardrails: Keep camera position at target preset (no horizontal forward dolly translation)

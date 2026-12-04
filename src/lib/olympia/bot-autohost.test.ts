@@ -103,7 +103,14 @@ test("End-of-round Summary -> Next Round -> Post-match Awards Ceremony runs auto
   g.state.seats[2].score = 60;
   g.state.seats[3].score = 40;
 
-  // 1. Triggers summary:start after Tăng Tốc finishes
+  // 1a. After Q4 is graded, Auto-Host calls `tt:next` first to exit Q4 answer-reveal cleanly back to 3D studio
+  const sExit = planNextAutoHostAction(g.state, botSeats, now, completedSummaries);
+  assert.equal(sExit.step?.actionType, "tt:next");
+  assert.equal(g.hostAction({ type: "tt:next" }, now).ok, true);
+  assert.equal(g.state.roundStatus.tangToc, "done");
+
+  // 1b. Then triggers summary:start after Tăng Tốc finishes
+  now += 2000;
   const s1 = planNextAutoHostAction(g.state, botSeats, now, completedSummaries);
   assert.equal(s1.step?.actionType, "summary:start");
   assert.equal(g.hostAction({ type: "summary:start" }, now).ok, true);

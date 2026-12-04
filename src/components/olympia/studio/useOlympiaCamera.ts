@@ -183,8 +183,10 @@ export function evaluateVeDichCameraState(
           lastVdBuzzedSeatRef.current = vd.steal.buzzedSeat;
           vdBuzzedAtRef.current = now;
         }
-        const elapsedSinceBuzz = (now - vdBuzzedAtRef.current) / 1000;
-        if (elapsedSinceBuzz < 0.25) {
+        const holdActive = vd.steal.buzzHoldUntil
+          ? now < vd.steal.buzzHoldUntil
+          : (now - vdBuzzedAtRef.current) / 1000 < 2.2;
+        if (holdActive) {
           return {
             camAngle: 10,
             transitionMode: "CUT",
@@ -196,8 +198,8 @@ export function evaluateVeDichCameraState(
       return {
         camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),
         transitionMode: "CUT",
-        isOverlayHidden: true,
-        pushInProgress: 0.12,
+        isOverlayHidden: false,
+        pushInProgress: 0.16,
       };
     }
     if (lastVdBuzzedSeatRef) lastVdBuzzedSeatRef.current = null;
@@ -302,25 +304,14 @@ export function evaluateVeDichCameraState(
       push = 0.12;
     }
 
-    // Authentic VTV3 Broadcast Choreography during Về Đích:
-    // - 0.0s -> 3.5s: Medium 3/4 shot showing contestant + 16:9 LED screen (CAM 15)
-    // - 3.5s -> 9.0s: Direct front medium-close on contestant thinking/answering (CAM 17)
-    // - 9.0s -> 12.0s (for >= 14s questions): Wide studio crane shot (CAM 1)
-    // - Remainder / final countdown: Direct front medium-close on contestant (CAM 17)
-    let cam = 15;
-    if (elapsedSec >= 3.5 && elapsedSec < 9.0) {
-      cam = 17;
-    } else if (duration >= 14000 && elapsedSec >= 9.0 && elapsedSec < 12.0) {
-      cam = 1;
-    } else if (elapsedSec >= 9.0) {
-      cam = 17;
-    }
+    // Steady Về Đích camera: hold 3/4 view cleanly when waiting for timer, then steady medium-close zoom (CAM 17) during thinking — never hop erratically mid-question
+    const cam = vd.timer?.startedAt ? 17 : elapsedSec >= 3.0 ? 17 : 15;
 
     return {
       camAngle: cam,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: vd.hopeStarActive ? Math.max(0.15, push) : push,
+      pushInProgress: vd.hopeStarActive ? Math.max(0.18, push * 1.3) : push * 1.2,
     };
   }
 
@@ -429,6 +420,14 @@ export function useOlympiaCameraState(
       vdOnStageEnteredAtRef.current = getNow();
     }
   }, [state?.veDich?.turnIdx, state?.veDich?.phase, state?.veDich?.onStage]);
+
+  const awardsMcEnteredAtRef = useRef<number>(0);
+  const isAwardsMcZoomOut = Boolean(state?.awardsState?.active && state.awardsState.cameraMode === "mc");
+  if (isAwardsMcZoomOut && awardsMcEnteredAtRef.current === 0) {
+    awardsMcEnteredAtRef.current = getNow();
+  } else if (!isAwardsMcZoomOut && awardsMcEnteredAtRef.current !== 0) {
+    awardsMcEnteredAtRef.current = 0;
+  }
 
   // Run 100ms ticker when a time-critical camera transition is active:
   // - Entrance sequence, intro video / post-intro hold
@@ -595,7 +594,17 @@ export function useOlympiaCameraState(
     if (state.awardsState?.active) {
       const aw = state.awardsState;
       if (aw.cameraMode === "mc") {
-        return { camAngle: 3, transitionMode: "CUT", isOverlayHidden: false, pushInProgress: 0 };
+        // Strictly for Awards: instead of cutting to empty rear MC booth (CAM 3),
+        // smoothly zoom OUT from closer Glory Podium framing (1.0) to wide full-podium view (0.0 on CAM 30).
+        const startAt = awardsMcEnteredAtRef.current || aw.startedAt || now;
+        const t = Math.min(1.0, Math.max(0, (now - startAt) / 3200));
+        const easedOut = t * t * (3 - 2 * t);
+        return {
+          camAngle: 30,
+          transitionMode: "CUT",
+          isOverlayHidden: false,
+          pushInProgress: +(1.0 - easedOut).toFixed(4),
+        };
       }
       if (aw.cameraMode === "podium_wide") {
         return { camAngle: 30, transitionMode: "CUT", isOverlayHidden: false, pushInProgress: 0 };
@@ -849,14 +858,16 @@ export function useOlympiaCameraState(
             pushInProgress: push, // 0.0 (1.0x) -> 1.0 (1.25x)
           };
         } else {
-          // Lượt chung / O22 / O23: Khi có thí sinh bấm chuông, giữ CAM 10 toàn cảnh trong 0.8s để khán giả quan sát đèn đỏ bục trước khi CUT sang cận cảnh thí sinh
+          // Lượt chung / O22 / O23: Khi có thí sinh bấm chuông, giữ CAM 10 toàn bộ 4 bục suốt 2-3s (buzzHoldUntil) trước khi CUT sang cam cá nhân + tắt đồ hoạ
           if (kd.buzzedSeat != null) {
             if (lastKdBuzzedSeatRef.current !== kd.buzzedSeat) {
               lastKdBuzzedSeatRef.current = kd.buzzedSeat;
               kdBuzzedAtRef.current = now;
             }
-            const elapsedSinceBuzz = (now - kdBuzzedAtRef.current) / 1000;
-            if (elapsedSinceBuzz < 1.0) {
+            const holdActive = kd.buzzHoldUntil
+              ? now < kd.buzzHoldUntil
+              : (now - kdBuzzedAtRef.current) / 1000 < 2.2;
+            if (holdActive) {
               return {
                 camAngle: 10,
                 transitionMode: "CUT",
@@ -1089,20 +1100,22 @@ export function useOlympiaCameraState(
           lastChpBuzzedSeatRef.current = chp.buzzedSeat;
           chpBuzzedAtRef.current = now;
         }
-        const elapsed = (now - chpBuzzedAtRef.current) / 1000;
-        if (elapsed < 1.0) {
+        const holdActive = chp.buzzHoldUntil
+          ? now < chp.buzzHoldUntil
+          : (now - chpBuzzedAtRef.current) / 1000 < 2.2;
+        if (holdActive) {
           return {
             camAngle: 10,
             transitionMode: "CUT",
             isOverlayHidden: false,
-            pushInProgress: 0.1,
+            pushInProgress: 0.05,
           };
         }
         return {
           camAngle: getCameraForSeat(chp.buzzedSeat, activeCount),
           transitionMode: "CUT",
           isOverlayHidden: false,
-          pushInProgress: 0.3,
+          pushInProgress: 0.25,
         };
       } else {
         lastChpBuzzedSeatRef.current = null;

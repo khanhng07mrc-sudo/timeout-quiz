@@ -1846,7 +1846,7 @@ export const HostConsole = React.memo(function HostConsole({
                           : "bg-slate-800/80 text-slate-300 border-white/20 hover:bg-slate-700"
                       }`}
                     >
-                      🎤 Cam MC
+                      📹 Zoom Out Bục
                     </button>
                     <button
                       type="button"
@@ -5012,17 +5012,41 @@ function VeDichDeck({
 
         {/* Center: Star of hope, Timer, Evaluation, Câu tiếp */}
         <div className="space-y-2 flex flex-col items-center">
+          {/* Hope Star Yes / No Controls (per-question convenience before revealing question) */}
+          <div className="w-full grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => call("vd:hopeStar")}
+              className={`py-2 rounded-xl text-[11px] font-black border shadow flex items-center justify-center gap-1 cursor-pointer uppercase transition ${
+                vd.hopeStarActive
+                  ? "bg-yellow-400 border-yellow-300 text-black shadow-yellow-400/30 animate-pulse"
+                  : "bg-amber-500/10 border-amber-400/30 text-amber-300 hover:bg-amber-500/20"
+              }`}
+              title="Bật/Tắt Ngôi Sao Hy Vọng cho câu tiếp theo (Phím S)"
+            >
+              <span>⭐</span>
+              <span>Chọn NSHV (S)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => call("vd:declineHopeStar")}
+              className="py-2 rounded-xl text-[11px] font-bold border shadow flex items-center justify-center gap-1 cursor-pointer uppercase transition bg-slate-700/70 hover:bg-slate-600 border-white/15 text-slate-200"
+              title="Xác nhận không chọn Ngôi Sao Hy Vọng (không tự nhảy câu)"
+            >
+              <span>🚫</span>
+              <span>Không NSHV</span>
+            </button>
+          </div>
+
+          {/* Return Camera to Main Contestant + Restore Graphics WITHOUT advancing question */}
           <button
             type="button"
-            onClick={() => call("vd:hopeStar")}
-            className={`w-full py-2 rounded-xl text-xs font-black border shadow flex items-center justify-center gap-1.5 cursor-pointer uppercase transition ${
-              vd.hopeStarActive
-                ? "bg-yellow-400 border-yellow-300 text-black shadow-yellow-400/30 animate-pulse"
-                : "bg-amber-500/10 border-amber-400/30 text-amber-300 hover:bg-amber-500/20"
-            }`}
+            onClick={() => call("vd:focusOwnerWithGraphics")}
+            className="w-full py-1.5 rounded-xl bg-sky-600/20 hover:bg-sky-600/35 border border-sky-400/40 text-sky-200 text-[11px] font-bold shadow flex items-center justify-center gap-1.5 cursor-pointer transition"
+            title="Chuyển camera về thí sinh chính & hiện lại đồ họa mà không đổi sang câu hỏi mới"
           >
-            <span>⭐</span>
-            <span>Ngôi Sao Hy Vọng (S)</span>
+            <span>🎥</span>
+            <span>Về TS chính &amp; Hiện đồ hoạ</span>
           </button>
 
           <div className="w-full grid grid-cols-2 gap-1.5">

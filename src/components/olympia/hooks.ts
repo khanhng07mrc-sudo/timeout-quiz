@@ -802,8 +802,16 @@ export function useOlympiaAudio(
   const pendingCueRef = useRef<(() => void) | null>(null);
   const isAudioUnlockedRef = useRef(false);
   const isBgmPausedExplicitlyRef = useRef(false);
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+  const isContestantDuckRef = useRef(false);
+  const isMcDuckRef = useRef(false);
+  const getDuckGain = useCallback(
+    () => (isContestantDuckRef.current || isMcDuckRef.current ? 0.28 : 1.0),
+    []
+  );
 
-  // Smooth crossfade BGM ducking (~220ms fade down to 28%, ~400ms fade back up) while contestant speaks
+  // Smooth crossfade BGM ducking (~220ms fade down to 28%, ~420ms fade back up) while contestant or MC speaks
   useEffect(() => {
     if (typeof window === "undefined") return;
     const rampAudioVolume = (a: HTMLAudioElement, targetVol: number, durationMs: number) => {
@@ -836,32 +844,54 @@ export function useOlympiaAudio(
       (a as any).__duckRafId = requestAnimationFrame(step);
     };
 
-    const onContestantDuck = (e: Event) => {
-      const active = Boolean((e as CustomEvent)?.detail?.active);
+    const applyGlobalDuck = () => {
+      const shouldDuck = isContestantDuckRef.current || isMcDuckRef.current;
+      const factor = shouldDuck ? 0.28 : 1.0;
       const targets = new Set<HTMLAudioElement>();
       if (bgm.current) targets.add(bgm.current);
       activeBgmSet.current.forEach((a) => targets.add(a));
+      activeAudioSet.current.forEach((a) => {
+        if (a.src && (isCountdownTrack(a.src) || isIntroOrMusicTrack(a.src) || (a as any).__isManualBgm)) {
+          targets.add(a);
+        }
+      });
       targets.forEach((a) => {
         try {
-          if (active) {
-            if ((a as any).__preDuckVol == null && a.volume > 0.05) {
-              (a as any).__preDuckVol = a.volume;
-            }
-            const base = typeof (a as any).__preDuckVol === "number" ? (a as any).__preDuckVol : 0.85;
-            rampAudioVolume(a, Math.max(0.05, base * 0.28), 220);
-          } else if (typeof (a as any).__preDuckVol === "number") {
-            const restore = (a as any).__preDuckVol;
-            delete (a as any).__preDuckVol;
-            rampAudioVolume(a, restore, 400);
+          if (typeof (a as any).__baseVol !== "number") {
+            const seed = a.volume > 0.05 ? (shouldDuck && (a as any).__wasDucked ? a.volume / 0.28 : a.volume) : 0.85;
+            (a as any).__baseVol = Math.min(1, Math.max(0.1, seed));
           }
+          (a as any).__wasDucked = shouldDuck;
+          const base = (a as any).__baseVol as number;
+          const nextVol = Math.max(0.04, Math.min(1, base * factor));
+          rampAudioVolume(a, nextVol, shouldDuck ? 220 : 420);
         } catch {
           // ignore
         }
       });
     };
+
+    const onContestantDuck = (e: Event) => {
+      isContestantDuckRef.current = Boolean((e as CustomEvent)?.detail?.active);
+      applyGlobalDuck();
+    };
+    const onTtsSpeaker = (e: Event) => {
+      isMcDuckRef.current = Boolean((e as CustomEvent)?.detail?.speaker);
+      applyGlobalDuck();
+    };
+    const onWinMsg = (e: MessageEvent) => {
+      if (e.data?.type === "OLYMPIA_TTS_SPEAKER") {
+        isMcDuckRef.current = Boolean(e.data.speaker);
+        applyGlobalDuck();
+      }
+    };
     window.addEventListener("olympia:contestant-duck", onContestantDuck);
+    window.addEventListener("olympia:tts-speaker", onTtsSpeaker);
+    window.addEventListener("message", onWinMsg);
     return () => {
       window.removeEventListener("olympia:contestant-duck", onContestantDuck);
+      window.removeEventListener("olympia:tts-speaker", onTtsSpeaker);
+      window.removeEventListener("message", onWinMsg);
     };
   }, []);
 
@@ -1008,6 +1038,8 @@ export function useOlympiaAudio(
       isBgmPausedExplicitlyRef.current = false;
 
       const targetVol = 0.85;
+      (newAudio as any).__baseVol = targetVol;
+      const effectiveTargetVol = () => Math.max(0.04, Math.min(1, targetVol * getDuckGain()));
 
       const isNewContestIntro = Boolean(newAudio.src && (newAudio.src.includes("contest_intro") || newAudio.src.includes("contestant_intro")));
       const isOldShowIntro = Boolean(old && old.src && old.src.includes("show_intro"));
@@ -1036,11 +1068,11 @@ export function useOlympiaAudio(
             }
           });
         }
-        newAudio.volume = targetVol;
+        newAudio.volume = effectiveTargetVol();
         newAudio.play().catch((err) => {
           if (err && err.name === "NotAllowedError") {
             pendingCueRef.current = () => {
-              if (newAudio.volume === 0) newAudio.volume = targetVol;
+              if (newAudio.volume === 0) newAudio.volume = effectiveTargetVol();
               newAudio.play().catch(() => {});
             };
           }
@@ -1048,10 +1080,10 @@ export function useOlympiaAudio(
         return;
       }
 
-      newAudio.volume = fadeOldOnly ? targetVol : 0;
+      newAudio.volume = fadeOldOnly ? effectiveTargetVol() : 0;
       newAudio.play().then(() => {
         if (!fadeOldOnly) {
-          // Fade in new audio (dành riêng cho nhạc nền ambient)
+          // Fade in new audio (dành riêng cho nhạc nền ambient) while respecting active duck gain
           const steps = 20;
           const stepMs = Math.max(15, Math.floor(durationMs / steps));
           const volStep = targetVol / steps;
@@ -1060,7 +1092,8 @@ export function useOlympiaAudio(
             step++;
             const newVol = Math.min(targetVol, volStep * step);
             try {
-              newAudio.volume = newVol;
+              (newAudio as any).__baseVol = targetVol;
+              newAudio.volume = Math.max(0.04, Math.min(1, newVol * getDuckGain()));
             } catch {}
             if (
               step >= steps ||
@@ -1077,7 +1110,7 @@ export function useOlympiaAudio(
       }).catch((err) => {
         if (err && err.name === "NotAllowedError") {
           pendingCueRef.current = () => {
-            if (newAudio.volume === 0) newAudio.volume = targetVol;
+            if (newAudio.volume === 0) newAudio.volume = effectiveTargetVol();
             newAudio.play().catch(() => {});
           };
         }
@@ -1114,7 +1147,7 @@ export function useOlympiaAudio(
         return;
       }
     },
-    []
+    [getDuckGain]
   );
 
   const pauseBgm = useCallback(() => {
@@ -1509,20 +1542,64 @@ export function useOlympiaAudio(
             killAllBgmAudio();
             activeAudioSet.current.forEach((el) => disposeAudioElement(el));
             activeAudioSet.current.clear();
-          } else if (d.type === "PLAY_TRACK" && enabled && d.folder && d.id) {
+          } else if (d.type === "PLAY_TRACK" && enabledRef.current && d.folder && d.id) {
+            // Only the active DisplayScreen audio engine acknowledges & plays once so Audio Manager never plays 2x
+            try {
+              bc?.postMessage({ type: "PLAY_ACK", reqId: d.reqId, id: d.id });
+            } catch {}
             killAllBgmAudio();
-            const manualUrl = withOlympiaAudioVersion(`/olympia-audio/${d.folder}/${d.id}.mp3`);
-            const manualAudio = new Audio(manualUrl);
-            manualAudio.crossOrigin = "anonymous";
-            manualAudio.volume = 0.92;
-            connectPanner(manualAudio, d.channel || getStoredOlympiaAudioChannel() || "both");
-            activeAudioSet.current.add(manualAudio);
-            manualAudio.onended = () => {
-              activeAudioSet.current.delete(manualAudio);
+            activeAudioSet.current.forEach((el) => disposeAudioElement(el));
+            activeAudioSet.current.clear();
+
+            const ctx = getAudioContext();
+            if (ctx && ctx.state === "suspended") {
+              ctx.resume().catch(() => {});
+            }
+
+            const startManualPlay = (folderName: string, allowO26Fallback: boolean) => {
+              const manualUrl = withOlympiaAudioVersion(`/olympia-audio/${folderName}/${d.id}.mp3`);
+              const manualAudio = new Audio(manualUrl);
+              manualAudio.crossOrigin = "anonymous";
+              (manualAudio as any).__baseVol = 0.92;
+              (manualAudio as any).__isManualBgm = Boolean(d.isBgm);
+              manualAudio.volume = Math.max(0.04, Math.min(1, 0.92 * (d.isBgm ? getDuckGain() : 1)));
+              connectPanner(manualAudio, d.channel || getStoredOlympiaAudioChannel() || "both");
+              activeAudioSet.current.add(manualAudio);
+              if (d.isBgm) {
+                activeBgmSet.current.add(manualAudio);
+                bgm.current = manualAudio;
+              }
+              const notifyDone = () => {
+                activeAudioSet.current.delete(manualAudio);
+                activeBgmSet.current.delete(manualAudio);
+                if (bgm.current === manualAudio) bgm.current = null;
+                try {
+                  bc?.postMessage({ type: "PLAY_ENDED", reqId: d.reqId, id: d.id });
+                } catch {}
+              };
+              manualAudio.onended = notifyDone;
+              manualAudio.onerror = () => {
+                if (!manualAudio.getAttribute("src")) return;
+                activeAudioSet.current.delete(manualAudio);
+                activeBgmSet.current.delete(manualAudio);
+                if (bgm.current === manualAudio) bgm.current = null;
+                disposeAudioElement(manualAudio);
+                if (allowO26Fallback && folderName !== "O26") {
+                  startManualPlay("O26", false);
+                } else {
+                  notifyDone();
+                }
+              };
+              manualAudio.play().catch(() => {
+                if (allowO26Fallback && folderName !== "O26") {
+                  disposeAudioElement(manualAudio);
+                  startManualPlay("O26", false);
+                } else {
+                  notifyDone();
+                }
+              });
             };
-            manualAudio.play().catch(() => {
-              activeAudioSet.current.delete(manualAudio);
-            });
+            startManualPlay(String(d.folder), true);
           }
         };
       }
@@ -1532,7 +1609,7 @@ export function useOlympiaAudio(
       window.removeEventListener("storage", handleStorage);
       try { bc?.close(); } catch {}
     };
-  }, [connectPanner]);
+  }, [connectPanner, getAudioContext, getDuckGain, killAllBgmAudio]);
 
   // Tự động khôi phục BGM mượt mà khi quay lại tab / focus cửa sổ, không khởi động lại bài hát
   useEffect(() => {
@@ -1921,7 +1998,10 @@ export function useOlympiaAudio(
           setupIntroSeamlessLoop(a, forceLoopContestantIntro, maxLoops);
         }
       } else {
-        a.volume = defaultSfxVol;
+        (a as any).__baseVol = defaultSfxVol;
+        a.volume = isCountdownTrack(cue.sound)
+          ? Math.max(0.04, Math.min(1, defaultSfxVol * getDuckGain()))
+          : defaultSfxVol;
         a.play().catch((err) => {
           if (err && err.name === "NotAllowedError") {
             pendingCueRef.current = () => {

@@ -5235,6 +5235,7 @@ export function EconovaLowerThirdV3({
   timerKey,
   timerBadge,
   runAnim = true,
+  overlayVisible = true,
   arrowFromCenter = false,
   expandFromCenter = false,
   children,
@@ -5259,14 +5260,21 @@ export function EconovaLowerThirdV3({
   timerKey?: string;
   timerBadge?: TimerState | null;
   runAnim?: boolean;
+  overlayVisible?: boolean;
   arrowFromCenter?: boolean;
   expandFromCenter?: boolean;
   children?: React.ReactNode;
 }) {
-  // Latch initial runAnim state across Q0 -> Q1 transition so the fixed arrow graphic
-  // never snaps, resets CSS classes, or shifts before/after the first question opens.
+  // Latch initial runAnim state across Q0 -> Q1 transition, and settle permanently once interrupted
+  // (overlay hidden, scene cut, or runAnim disabled) so chevron animations never keep running invisibly.
   const latchedRunAnimRef = useRef(runAnim);
-  const effectiveRunAnim = latchedRunAnimRef.current;
+  const animCancelledRef = useRef(!runAnim || !overlayVisible);
+  if (!runAnim || !overlayVisible) {
+    animCancelledRef.current = true;
+  }
+  const effectiveRunAnim = Boolean(
+    latchedRunAnimRef.current && runAnim && overlayVisible && !animCancelledRef.current
+  );
   const fromCenter = Boolean(arrowFromCenter || expandFromCenter);
   const isFs = overlayMode === "FULLSCREEN";
   const isVeDich = state.currentRound === "veDich";
@@ -6077,6 +6085,7 @@ export function VeDichSlantedGridGraphic({
   pointOptions,
   animate = false,
   closing = false,
+  overlayVisible = true,
 }: {
   state: OlympiaState;
   ownerSeatId?: number;
@@ -6084,6 +6093,7 @@ export function VeDichSlantedGridGraphic({
   pointOptions?: number[];
   animate?: boolean;
   closing?: boolean;
+  overlayVisible?: boolean;
 }) {
   const vd = state.veDich;
   const resolvedOwnerId = ownerSeatId ?? (vd ? vd.order[vd.turnIdx] : 0);
@@ -6154,8 +6164,12 @@ export function VeDichSlantedGridGraphic({
 
   const dc = shell.W / 2;
   const travelDist = Math.max(shell.canvasW, 1400);
-  const latchedRunRef = useRef(animate);
-  const runEnt = latchedRunRef.current;
+  const animCancelledRef = useRef(!animate || !overlayVisible);
+  if (!animate || !overlayVisible) {
+    animCancelledRef.current = true;
+  }
+  const runEnt = Boolean(animate && overlayVisible && !animCancelledRef.current);
+  const effectiveClosing = Boolean(closing && overlayVisible);
   const { closedClip, openClip } = getHexClipPoints(shell);
   const gridHexCss = buildHexClipKeyframes(shell, {
     name: "v3-vdgrid-hex-body",
@@ -6232,17 +6246,17 @@ export function VeDichSlantedGridGraphic({
                 <stop offset="100%" stopColor="#2ee6ff" />
               </linearGradient>
             </defs>
-            <g className={closing ? "vdg-l vdg-close-l" : runEnt ? "vdg-l vdg-anim-l" : "vdg-l"}>
+            <g className={effectiveClosing ? "vdg-l vdg-close-l" : runEnt ? "vdg-l vdg-anim-l" : "vdg-l"}>
               <path d={toSvgPath(shell.alcPts)} fill="url(#vdGridCyanWing)" />
             </g>
-            <g className={closing ? "vdg-r vdg-close-r" : runEnt ? "vdg-r vdg-anim-r" : "vdg-r"}>
+            <g className={effectiveClosing ? "vdg-r vdg-close-r" : runEnt ? "vdg-r vdg-anim-r" : "vdg-r"}>
               <path d={toSvgPath(shell.arcPts)} fill="url(#vdGridCyanWing)" />
             </g>
           </svg>
 
           {/* Tier 2: Hexagonal Body with Full-Height Package Grid (216px = exact innermost arrow height, no contestant name bar yet) */}
           <div
-            className={closing ? "vdg-close-body absolute inset-0" : runEnt ? "vdg-anim-body absolute inset-0" : "absolute inset-0"}
+            className={effectiveClosing ? "vdg-close-body absolute inset-0" : runEnt ? "vdg-anim-body absolute inset-0" : "absolute inset-0"}
             style={{ zIndex: 10, clipPath: `polygon(${toPoly(shell.bgPts)})` }}
           >
             <svg

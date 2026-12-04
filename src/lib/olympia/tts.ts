@@ -7064,10 +7064,12 @@ export function buildVeDichHopeStarPrompt(options: {
   const cleanName = getContestantSpokenName(options.ownerName || "") || "bạn";
   const pts = Math.max(10, Math.round(options.points || 20));
   const role = options.role ?? "khanh_vy";
-  const prefix = options.qIdx === 0 ? `Câu ${pts} điểm đầu tiên:` : `Câu ${pts} điểm tiếp theo:`;
   return {
     role,
-    text: `${prefix} bạn ${cleanName} có chọn Ngôi sao hy vọng không?`,
+    text:
+      options.qIdx === 0
+        ? `Câu ${pts} điểm đầu tiên: bạn ${cleanName} có chọn Ngôi sao hy vọng không?`
+        : `Câu ${pts} điểm: bạn ${cleanName} có chọn Ngôi sao hy vọng không?`,
   };
 }
 

@@ -730,6 +730,9 @@ export function formatNaturalSpokenAnswer(opts: {
 }): string {
   const rng = opts.rng ?? Math.random;
   const clean = String(opts.rawAnswer ?? "").trim();
+  if (/nhường các bạn/i.test(clean)) {
+    return clean;
+  }
   if (!clean || /^em xin bỏ qua/i.test(clean) || /^bỏ qua/i.test(clean)) {
     if (opts.rapidFire) {
       return rng() < 0.65 ? "Bỏ qua ạ!" : "Bỏ qua!";
@@ -801,9 +804,18 @@ export function generatePlausibleWrongAnswer(opts: {
   mode: "vcnv" | "tangToc" | "oral";
   questionText?: string;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
+  allowSkip?: boolean;
+  veDichOwnerMode?: boolean;
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
+  const allowSkip = opts.allowSkip !== false;
+  const skipPhrase = () =>
+    opts.veDichOwnerMode
+      ? rng() < 0.5
+        ? "Thôi câu này em nhường các bạn ạ!"
+        : "Câu này em xin nhường các bạn còn lại ạ!"
+      : "Em xin bỏ qua câu này ạ!";
   const correct = String(opts.correctAnswer ?? "").trim();
   const correctNorm = normalizeAnswer(correct);
   const qNorm = stripAccentsLower(opts.questionText ?? "");
@@ -819,8 +831,8 @@ export function generatePlausibleWrongAnswer(opts: {
       const styleCandidates = LEADERSHIP_STYLE_DISTRACTORS.filter(
         (s) => normalizeAnswer(s) !== correctNorm
       );
-      if (opts.mode === "oral" && rng() < 0.35) {
-        return "Em xin bỏ qua câu này ạ!";
+      if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.06 : 0.25)) {
+        return skipPhrase();
       }
       if (styleCandidates.length > 0) {
         return styleCandidates[Math.floor(rng() * styleCandidates.length)];
@@ -834,7 +846,9 @@ export function generatePlausibleWrongAnswer(opts: {
         qNorm
       )
     ) {
-      return "Em xin bỏ qua câu này ạ!";
+      if (allowSkip && (!opts.veDichOwnerMode || rng() < 0.08)) {
+        return skipPhrase();
+      }
     }
 
     // Person questions ("ai là...", "tác giả nào...", "nhà văn/thơ/khoa học nào...") -> only pick person names!
@@ -849,7 +863,9 @@ export function generatePlausibleWrongAnswer(opts: {
         []
       ).filter((p) => normalizeAnswer(p) !== correctNorm);
       if (people.length > 0) {
-        if (opts.mode === "oral" && rng() < 0.3) return "Em xin bỏ qua câu này ạ!";
+        if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.05 : 0.2)) {
+          return skipPhrase();
+        }
         return people[Math.floor(rng() * people.length)];
       }
     }
@@ -927,14 +943,14 @@ export function generatePlausibleWrongAnswer(opts: {
   ].filter((w) => normalizeAnswer(w) !== correctNorm);
 
   if (domainPool.length > 0) {
-    if (opts.mode === "oral" && rng() < 0.55) {
-      return "Em xin bỏ qua câu này ạ!";
+    if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.06 : 0.45)) {
+      return skipPhrase();
     }
     const picked = domainPool[Math.floor(rng() * domainPool.length)];
     return picked;
   }
 
-  return opts.mode === "oral" ? "Em xin bỏ qua câu này ạ!" : "Không rõ";
+  return opts.mode === "oral" ? (allowSkip ? skipPhrase() : "Không nhớ rõ") : "Không rõ";
 }
 
 export interface TypedAnswerPlan {
@@ -1179,13 +1195,21 @@ export function planRapidKhoiDongTiming(opts: {
   };
 }
 
+export interface OpponentThreatSnapshot {
+  seatId: number;
+  score: number;
+  strongDomains: BotSubjectDomain[];
+  weakDomain: BotSubjectDomain | null;
+  eligibleToAnswer: boolean;
+}
+
 /**
  * Plans a Bot's buzzer reaction for Khởi Động shared, Về Đích steal, or Câu Hỏi Phụ.
- * Uses a natural 3-tier reflex distribution:
- * - Tier 1 (~35% when confident/fast/hyped): lightning 100-350ms
- * - Tier 2 (~45% normal): attentive 450-1200ms
- * - Tier 3 (~20% hesitant/gamble/nervous): late 1300-2300ms
- * Tactical blocking buzzes trigger probabilistically (~20-45%) when an opponent dominates.
+ * Uses a natural 3-tier reflex distribution plus tactical Top-1 / Top-2 blocking analysis:
+ * - Only considers blocking without knowing the answer when an eligible opponent can reach
+ *   Top 1 (priority) or Top 2 (occasional) AND has realistic probability to know the answer.
+ * - Never bluff-buzzes when projected answer probability across contestants is too low
+ *   or when the contest only affects Top 3 and below.
  */
 export function planBotBuzzDecision(opts: {
   profile: OlympiaBotProfile;
@@ -1196,7 +1220,11 @@ export function planBotBuzzDecision(opts: {
   difficulty?: QuestionDifficultyEstimate;
   maxWindowMs: number;
   isSteal?: boolean;
-  /** True if another contestant has a dominant lead (>= 50 pts) -> probabilistic blocking buzz (20-45%) */
+  questionPoints?: number;
+  seatScore?: number;
+  opponents?: OpponentThreatSnapshot[];
+  passedDomains?: BotSubjectDomain[];
+  /** Legacy fallback flag if opponents snapshot is omitted */
   isOpponentDominating?: boolean;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   rng?: () => number;
@@ -1215,11 +1243,76 @@ export function planBotBuzzDecision(opts: {
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
   const isStrong = opts.profile.strongDomains.includes(opts.domain);
 
-  // Probabilistic tactical blocking buzz (~20-45% total when opponent is dominating, never 100%)
-  const blockingBonus = opts.isOpponentDominating ? 0.14 + boldnessNorm * 0.16 : 0;
-  const baseGamble = opts.isSteal ? 0.06 + boldnessNorm * 0.12 : 0.08 + boldnessNorm * 0.16;
-  const gambleChance = clamp(baseGamble + blockingBonus, 0.05, 0.45);
-  const shouldBuzz = knows || rng() < gambleChance;
+  const qPts = opts.questionPoints ?? (opts.isSteal ? 20 : 10);
+  const myScore = opts.seatScore ?? 0;
+  const diffPenalty = opts.difficulty ? opts.difficulty.accuracyDelta : (opts.difficultyDelta ?? 0);
+
+  let blockingChance = 0;
+  let nobodyExpectedToKnow = false;
+
+  if (opts.opponents && opts.opponents.length > 0) {
+    const allScores = [myScore, ...opts.opponents.map((o) => o.score)].sort((a, b) => b - a);
+    const top1Score = allScores[0] ?? myScore;
+    const top2Score = allScores[1] ?? top1Score;
+
+    let threatensTop1 = false;
+    let threatensTop2 = false;
+    let bestThreatKnowProb = 0;
+    let maxOpponentKnowProb = 0;
+
+    // Slight domain history clue: if this domain has barely appeared yet, strong specialists are primed
+    const domainAlreadySeenCount = (opts.passedDomains ?? []).filter((d) => d === opts.domain).length;
+    const freshDomainBonus = domainAlreadySeenCount === 0 ? 0.04 : 0;
+
+    for (const opp of opts.opponents) {
+      if (!opp.eligibleToAnswer) continue;
+      const oppStrong = opp.strongDomains.includes(opts.domain);
+      const oppWeak = opp.weakDomain === opts.domain;
+      const estOppKnow = clamp(
+        (oppStrong ? 0.68 : oppWeak ? 0.22 : 0.44) + diffPenalty + freshDomainBonus,
+        0.08,
+        0.92
+      );
+      if (estOppKnow > maxOpponentKnowProb) maxOpponentKnowProb = estOppKnow;
+
+      const postScore = opp.score + qPts;
+      // Only block for Top 1 (challenger reaching/overtaking Top 1, or close leader breaking away from Top 2)
+      // or Top 2 (overtaking into Top 2 and passing us); ignore fights strictly for Top 3 and below.
+      const isCurrentlySoleLeader = opp.score === top1Score && opp.score > top2Score;
+      const hitsTop1 = isCurrentlySoleLeader
+        ? (top1Score - top2Score <= qPts * 1.5) && (myScore >= top2Score - qPts || top1Score - myScore <= qPts * 2)
+        : postScore >= top1Score && (postScore > myScore || myScore >= top1Score - qPts);
+      const hitsTop2 = !hitsTop1 && !isCurrentlySoleLeader && postScore >= top2Score && postScore > myScore && (top2Score > 0 || postScore >= 20);
+
+      if (hitsTop1 && estOppKnow >= 0.38) {
+        threatensTop1 = true;
+        bestThreatKnowProb = Math.max(bestThreatKnowProb, estOppKnow);
+      } else if (hitsTop2 && estOppKnow >= 0.44) {
+        threatensTop2 = true;
+        bestThreatKnowProb = Math.max(bestThreatKnowProb, estOppKnow);
+      }
+    }
+
+    // If neither we nor any eligible opponent can plausibly solve this hard/out-of-domain question -> DO NOT buzz!
+    if (Math.max(prob, maxOpponentKnowProb) < 0.36) {
+      nobodyExpectedToKnow = true;
+    }
+
+    if (!nobodyExpectedToKnow) {
+      if (threatensTop1) {
+        blockingChance = clamp(0.14 + boldnessNorm * 0.16 + (bestThreatKnowProb - 0.38) * 0.2, 0.14, 0.36);
+      } else if (threatensTop2) {
+        blockingChance = clamp(0.05 + boldnessNorm * 0.09, 0.04, 0.16);
+      }
+    }
+  } else {
+    // Legacy fallback when no opponents snapshot was supplied
+    const blockingBonus = opts.isOpponentDominating ? 0.14 + boldnessNorm * 0.16 : 0;
+    const baseGamble = opts.isSteal ? 0.04 + boldnessNorm * 0.1 : 0.06 + boldnessNorm * 0.12;
+    blockingChance = clamp(baseGamble + blockingBonus, 0.03, 0.4);
+  }
+
+  const shouldBuzz = knows || (!nobodyExpectedToKnow && blockingChance > 0 && rng() < blockingChance);
 
   // Natural 3-tier buzzer reflex distribution
   const fastTierChance = clamp(
@@ -1257,6 +1350,7 @@ export function planBotBuzzDecision(opts: {
         domain: opts.domain,
         mode: "oral",
         pool: opts.pool,
+        allowSkip: false,
         rng,
       });
 
@@ -1482,24 +1576,49 @@ export function chooseBotVeDichPackage(opts: {
   o22Quarter?: O22Quarter;
   seatScore: number;
   leaderScore: number;
+  runnerUpScore?: number;
   rng?: () => number;
 }): number[] {
   const rng = opts.rng ?? Math.random;
   const rs = resolveEffectiveVeDichRules(opts.rulesetId, opts.o22Quarter ?? 1);
   const scoreGap = Math.max(0, opts.leaderScore - opts.seatScore);
+  const leadOverRunnerUp =
+    opts.runnerUpScore !== undefined && opts.seatScore >= opts.leaderScore
+      ? Math.max(0, opts.seatScore - opts.runnerUpScore)
+      : 0;
+
+  // Leaders with a healthy cushion play defensively ("giữ mạng") with lower-point questions;
+  // Trailing contestants scale up: moderately behind -> balanced/mid, far behind -> highest points.
+  let positionBias = 0;
+  if (leadOverRunnerUp >= 45) {
+    positionBias = -0.52;
+  } else if (leadOverRunnerUp >= 25) {
+    positionBias = -0.28;
+  } else if (scoreGap >= 65) {
+    positionBias = 0.48;
+  } else if (scoreGap >= 30) {
+    positionBias = 0.22;
+  }
+
   const aggression =
-    (opts.profile.boldness / 100) * 0.55 +
-    (opts.profile.knowledge / 100) * 0.3 +
-    (scoreGap >= 30 ? 0.25 : 0) +
-    (opts.mentalEval.mental.mood === "clutch" ? 0.15 : 0) -
-    (opts.mentalEval.mental.mood === "nervous" ? 0.15 : 0);
+    (opts.profile.boldness / 100) * 0.45 +
+    (opts.profile.knowledge / 100) * 0.25 +
+    positionBias +
+    (opts.mentalEval.mental.mood === "clutch" ? 0.12 : 0) -
+    (opts.mentalEval.mental.mood === "nervous" ? 0.14 : 0);
 
   if (rs.selectionMode === "presetPackages" && rs.presetPackages) {
     const keys = Object.keys(rs.presetPackages).sort((a, b) => Number(a) - Number(b));
-    if (aggression >= 0.72 && rs.presetPackages[keys[keys.length - 1]]) {
+    if (leadOverRunnerUp >= 45 && rs.presetPackages[keys[0]]) {
+      return [...rs.presetPackages[keys[0]]];
+    }
+    if (scoreGap >= 65 && rs.presetPackages[keys[keys.length - 1]]) {
       return [...rs.presetPackages[keys[keys.length - 1]]];
     }
-    if (aggression >= 0.42 && rs.presetPackages[keys[Math.min(1, keys.length - 1)]]) {
+    if (aggression >= 0.68 && rs.presetPackages[keys[keys.length - 1]]) {
+      return [...rs.presetPackages[keys[keys.length - 1]]];
+    }
+    if (aggression >= 0.36 && rs.presetPackages[keys[Math.min(1, keys.length - 1)]]) {
       return [...rs.presetPackages[keys[Math.min(1, keys.length - 1)]]];
     }
     return [...(rs.presetPackages[keys[0]] ?? [10, 10, 20])];
@@ -1512,11 +1631,18 @@ export function chooseBotVeDichPackage(opts: {
   const high = sortedOpts[sortedOpts.length - 1] ?? 30;
   const count = rs.questionsPerSeat;
 
+  if (scoreGap >= 65) {
+    return Array.from({ length: count }, () => high);
+  }
+  if (leadOverRunnerUp >= 45) {
+    return Array.from({ length: count }, () => low);
+  }
+
   const picked: number[] = [];
   for (let i = 0; i < count; i++) {
-    const roll = aggression + (rng() - 0.5) * 0.28;
-    if (roll >= 0.68) picked.push(high);
-    else if (roll >= 0.38) picked.push(mid);
+    const roll = aggression + (rng() - 0.5) * 0.24;
+    if (roll >= 0.66) picked.push(high);
+    else if (roll >= 0.36) picked.push(mid);
     else picked.push(low);
   }
   return picked;
@@ -1524,6 +1650,8 @@ export function chooseBotVeDichPackage(opts: {
 
 /**
  * Decides whether the Bot activates Ngôi Sao Hy Vọng on the current Về Đích question.
+ * Evaluates rank, lead cushion vs chasing deficit, remaining turns/questions, point tier,
+ * subject domain strength, and passed domains in the package/match.
  */
 export function shouldBotUseHopeStar(opts: {
   profile: OlympiaBotProfile;
@@ -1535,23 +1663,61 @@ export function shouldBotUseHopeStar(opts: {
   alreadyUsed: boolean;
   seatScore: number;
   leaderScore: number;
+  runnerUpScore?: number;
+  remainingTurnsAfterMe?: number;
+  passedDomains?: BotSubjectDomain[];
+  difficulty?: QuestionDifficultyEstimate;
   rng?: () => number;
 }): boolean {
   if (opts.alreadyUsed) return false;
   const rng = opts.rng ?? Math.random;
   const isLastQ = opts.qIdx >= opts.totalQuestions - 1;
-  const scoreGap = Math.max(0, opts.leaderScore - opts.seatScore);
+  const remainingQs = Math.max(1, opts.totalQuestions - opts.qIdx);
+  const gapToLeader = Math.max(0, opts.leaderScore - opts.seatScore);
+  const leadOverRunnerUp =
+    opts.runnerUpScore !== undefined && opts.seatScore >= opts.leaderScore
+      ? Math.max(0, opts.seatScore - opts.runnerUpScore)
+      : 0;
   const isStrong = opts.profile.strongDomains.includes(opts.domain);
   const isWeak = opts.profile.weakDomain === opts.domain;
+  const diffTier = opts.difficulty?.tier;
 
+  // Hard restraint: never risk Hope Star on a weak domain before the last question
   if (isWeak && !isLastQ) return false;
 
-  let chance = 0.15 + (opts.profile.boldness / 100) * 0.35;
-  if (isStrong) chance += 0.35;
-  if (opts.questionPoints >= 30) chance += 0.18;
-  if (scoreGap >= 30) chance += 0.22;
-  if (isLastQ) chance += 0.25;
+  // Comfortable Leader ("giữ mạng"): protect lead, skip NSHV on risky/high-tier or non-strong questions
+  if (leadOverRunnerUp >= 35) {
+    if (!isStrong || diffTier === "hard" || diffTier === "extreme") return false;
+    return rng() < (isLastQ ? 0.16 : 0.10);
+  }
+
+  let chance = 0.12 + (opts.profile.boldness / 100) * 0.28;
+  if (isStrong) chance += 0.34;
+  if (diffTier === "trivial" || diffTier === "easy") chance += 0.14;
+  if (diffTier === "extreme") chance -= 0.20;
+
+  if (opts.questionPoints >= 30) chance += 0.16;
+  else if (opts.questionPoints >= 20 && remainingQs <= 2) chance += 0.08;
+
+  // Positional urgency: larger chasing deficit or playing the anchor turn where no turn remains to recover
+  if (gapToLeader >= 55) chance += 0.28;
+  else if (gapToLeader >= 25) chance += 0.18;
+
+  if ((opts.remainingTurnsAfterMe ?? 1) === 0 && gapToLeader > 0) {
+    // Last contestant of the match: doubling points directly decides whether the gap can be closed
+    if (opts.questionPoints * 2 >= gapToLeader || isLastQ) {
+      chance += 0.22;
+    }
+  }
+
+  // Passed domain analysis: if earlier questions used other domains and now a strong domain shows up, seize it
+  const passed = opts.passedDomains ?? [];
+  if (isStrong && passed.length > 0 && !passed.includes(opts.domain)) {
+    chance += 0.12;
+  }
+
+  if (isLastQ && gapToLeader > 10) chance += 0.24;
   if (opts.mentalEval.mental.mood === "nervous") chance -= 0.15;
 
-  return rng() < clamp(chance, 0.05, 0.92);
+  return rng() < clamp(chance, 0.03, 0.92);
 }

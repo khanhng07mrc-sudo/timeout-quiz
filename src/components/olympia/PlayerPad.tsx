@@ -121,11 +121,12 @@ const PlayerPad = memo(function PlayerPad({
     }
   }, [initialName, initialSeat]);
 
+  const effectiveName = initialName !== undefined ? initialName : (name ?? "");
   const [inputName, setInputName] = useState("");
   const { state, join, connected, emit, serverNow, kickedMessage } = useOlympiaSocket({
     code,
     role: "player",
-    name: name ?? "",
+    name: effectiveName,
     token,
     seatId: initialSeat !== undefined ? initialSeat : selectedSeat,
     school,

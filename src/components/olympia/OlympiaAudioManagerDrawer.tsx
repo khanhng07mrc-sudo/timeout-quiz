@@ -357,6 +357,37 @@ export default function OlympiaAudioManagerDrawer({
     });
   };
 
+  const pendingAckTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const activeReqIdRef = useRef<string | null>(null);
+
+  // Sync PLAY_ENDED notifications from DisplayScreen when Display handles Audio Manager playback
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
+    let bc: BroadcastChannel | null = null;
+    try {
+      bc = new BroadcastChannel("quizorra_olympia_audio_ctrl");
+      bc.onmessage = (ev) => {
+        const d = ev.data;
+        if (!d) return;
+        if (d.type === "PLAY_ACK" && d.reqId && d.reqId === activeReqIdRef.current) {
+          if (pendingAckTimerRef.current) {
+            clearTimeout(pendingAckTimerRef.current);
+            pendingAckTimerRef.current = null;
+          }
+        } else if (d.type === "PLAY_ENDED" && (!d.reqId || d.reqId === activeReqIdRef.current)) {
+          setPlayingId((curr) => (curr === d.id ? null : curr));
+        }
+      };
+    } catch {}
+    return () => {
+      if (pendingAckTimerRef.current) {
+        clearTimeout(pendingAckTimerRef.current);
+        pendingAckTimerRef.current = null;
+      }
+      try { bc?.close(); } catch {}
+    };
+  }, []);
+
   // Cleanup on unmount
   useEffect(() => {
     return () => {
@@ -410,51 +441,69 @@ export default function OlympiaAudioManagerDrawer({
 
     const folder = activeTab;
     const isBgm = id.includes("tick") || id.includes("start_round") || id.includes("intro") || id.includes("practice") || id.includes("bgm") || id.includes("on_stage");
+    const reqId = `mgr-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    activeReqIdRef.current = reqId;
+    setPlayingId(id);
+
     if (!autoAudioMode) {
       onPlayAudio?.({ folder, id, channel, isBgm });
     }
-    // Always broadcast manual play to any open Display tab (including Fullscreen Sandbox /olympia/display/[code])
-    if (typeof window !== "undefined") {
+
+    const startLocalFallback = (targetFolder: string, allowO26Fallback: boolean) => {
+      if (activeReqIdRef.current !== reqId) return;
+      const url = withOlympiaAudioVersion(`/olympia-audio/${targetFolder}/${id}.mp3`);
+      const ctx = getAudioContext();
+      if (ctx && ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      const audio = new Audio();
+      audio.crossOrigin = "anonymous";
+      audio.src = url;
+      connectPanner(audio, channel);
+      activeAudiosRef.current.set(id, audio);
+
+      audio.onended = () => {
+        activeAudiosRef.current.delete(id);
+        setPlayingId((curr) => (curr === id ? null : curr));
+      };
+      audio.onerror = () => {
+        activeAudiosRef.current.delete(id);
+        if (allowO26Fallback && targetFolder !== "O26") {
+          startLocalFallback("O26", false);
+          return;
+        }
+        setPlayingId((curr) => (curr === id ? null : curr));
+      };
+      audio.play().catch(() => {
+        activeAudiosRef.current.delete(id);
+        if (allowO26Fallback && targetFolder !== "O26") {
+          startLocalFallback("O26", false);
+          return;
+        }
+        setPlayingId((curr) => (curr === id ? null : curr));
+      });
+    };
+
+    // Delegate strictly once to any active DisplayScreen via BroadcastChannel;
+    // only play locally after 90ms if no live Display acknowledged ownership (prevents 2x double playback).
+    let broadcasted = false;
+    if (typeof window !== "undefined" && typeof BroadcastChannel !== "undefined") {
       try {
         const bc = new BroadcastChannel("quizorra_olympia_audio_ctrl");
-        bc.postMessage({ type: "PLAY_TRACK", folder, id, channel, isBgm });
+        bc.postMessage({ type: "PLAY_TRACK", reqId, folder, id, channel, isBgm });
         bc.close();
+        broadcasted = true;
       } catch {}
     }
-    // Always load the base stereo file. Dual-mono channel routing (left/right/both)
-    // is performed dynamically in real time via connectPanner (WebAudio ChannelSplitter/Merger),
-    // ensuring switching channels mid-playback seamlessly re-routes without reloading or restarting.
-    const url = withOlympiaAudioVersion(`/olympia-audio/${folder}/${id}.mp3`);
-
-    const ctx = getAudioContext();
-    if (ctx && ctx.state === "suspended") {
-      ctx.resume().catch(() => {});
+    if (broadcasted) {
+      if (pendingAckTimerRef.current) clearTimeout(pendingAckTimerRef.current);
+      pendingAckTimerRef.current = setTimeout(() => {
+        pendingAckTimerRef.current = null;
+        startLocalFallback(folder, true);
+      }, 90);
+    } else {
+      startLocalFallback(folder, true);
     }
-
-    const audio = new Audio();
-    audio.crossOrigin = "anonymous";
-    audio.src = url;
-
-    // Connect channel panner (Left, Right, or Both)
-    connectPanner(audio, channel);
-
-    activeAudiosRef.current.set(id, audio);
-    setPlayingId(id);
-
-    audio.onended = () => {
-      activeAudiosRef.current.delete(id);
-      setPlayingId((curr) => (curr === id ? null : curr));
-    };
-
-    audio.onerror = () => {
-      activeAudiosRef.current.delete(id);
-      setPlayingId((curr) => (curr === id ? null : curr));
-    };
-
-    audio.play().catch(() => {
-      activeAudiosRef.current.delete(id);
-      setPlayingId((curr) => (curr === id ? null : curr));
-    });
   };
 
   const stopSound = (id: string) => {

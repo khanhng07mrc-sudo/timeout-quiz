@@ -6776,31 +6776,84 @@ export function PersistentContestantEntity({
       if (isCalled) {
         setPostureSafe("standing");
         const elapsed = Math.max(0, (now - walkStart) / 1000);
-        const WALK_DUR = 3.4;
+        const WALK_DUR = 4.0;
         if (elapsed < WALK_DUR) {
           const rawT = elapsed / WALK_DUR;
-          const bounce = Math.abs(Math.sin(rawT * Math.PI * 16)) * 0.022;
+          const bounce = Math.abs(Math.sin(rawT * Math.PI * 18)) * 0.022;
+
+          // Build collision-free corridor waypoints strictly clearing all contestant booths (R=6.65m),
+          // CenterMcDesk ([1.73, -5.85]), and the 3-tier VictoryPodium3D body (x in [-2.6, +2.6], z in [-1.2, +0.65]).
+          const { radius: deskArcR, startPhi, endPhi } = getContestantArcParams(totalSeats);
+          const frac = totalSeats <= 1 ? 0.5 : seatId / (totalSeats - 1);
+          const seatPhi = startPhi + frac * (endPhi - startPhi);
+          // Tangent angle offset toward an open inter-booth gap (between neighboring booths, or outer wing)
+          const gapDir = seatId < Math.floor(totalSeats / 2) ? -1 : 1;
+          const sidestepAng = totalSeats <= 1 ? 0.28 : Math.min(0.24, Math.abs(endPhi - startPhi) / Math.max(2, totalSeats - 1) * 0.48);
+          const clearGapPhi = seatPhi + gapDir * sidestepAng;
+
+          // 1. Sidestep beside own booth at rear/stand radius (never clipping own desk)
+          const p1x = - (deskArcR + 0.42) * Math.cos(clearGapPhi) + 0.22;
+          const p1z = -0.5 - (deskArcR + 0.42) * Math.sin(clearGapPhi);
+          // 2. Enter open floor ring well clear inside booth arc (r = 4.85m along gap angle)
+          const p2x = -4.85 * Math.cos(clearGapPhi);
+          const p2z = -0.5 - 4.85 * Math.sin(clearGapPhi);
+          // 3. Travel around Left (x=-3.55) or Right (x=+3.55) outer corridor completely outside VictoryPodium3D
+          const corridorSide = p2x < 0 ? -1 : 1;
+          const corridorX = corridorSide * 3.55;
+          const p3x = corridorX;
+          const p3z = Math.min(-0.6, p2z * 0.45);
+          // 4. Advance cleanly to the wide front staging aisle (z = +1.55m, completely in front of VictoryPodium3D)
+          const p4x = corridorX;
+          const p4z = 1.55;
+          // 5. Align in front of contestant's own Victory Podium approach vector
+          const p5x = approachPos[0];
+          const p5z = 1.45;
+
+          const floorPts: Array<[number, number]> = [
+            [deskWorldX, deskWorldZ],
+            [p1x, p1z],
+            [p2x, p2z],
+            [p3x, p3z],
+            [p4x, p4z],
+            [p5x, p5z],
+            [approachPos[0], approachPos[2]],
+          ];
+
           let curX = deskWorldX;
           let curY = deskWorldY;
           let curZ = deskWorldZ;
           let dx = 0;
           let dz = 1;
 
-          if (rawT < 0.72) {
-            // Phase A (0.0 -> 0.72): Walk at floor level Y=0.22 around the clear front aisle to approachPos (never clips podium!)
-            const s = rawT / 0.72;
-            const u = s * s * (3 - 2 * s);
-            const aisleMidX = THREE.MathUtils.lerp(deskWorldX, approachPos[0], 0.5);
-            const aisleMidZ = Math.max(deskWorldZ, approachPos[2]) + 1.25;
-            const inv = 1 - u;
-            curX = inv * inv * deskWorldX + 2 * inv * u * aisleMidX + u * u * approachPos[0];
+          if (rawT < 0.78) {
+            // Phase A (0.0 -> 0.78): Walk along collision-free corridor segments at Y = 0.22m
+            const u = rawT / 0.78;
+            const segLens: number[] = [];
+            let totalLen = 0;
+            for (let k = 0; k < floorPts.length - 1; k++) {
+              const l = Math.hypot(floorPts[k + 1][0] - floorPts[k][0], floorPts[k + 1][1] - floorPts[k][1]);
+              segLens.push(l);
+              totalLen += l;
+            }
+            const targetDist = u * totalLen;
+            let acc = 0;
+            let segIdx = 0;
+            while (segIdx < segLens.length - 1 && acc + segLens[segIdx] < targetDist) {
+              acc += segLens[segIdx];
+              segIdx++;
+            }
+            const segL = Math.max(0.001, segLens[segIdx]);
+            const localT = THREE.MathUtils.clamp((targetDist - acc) / segL, 0, 1);
+            const [ax, az] = floorPts[segIdx];
+            const [bx, bz] = floorPts[segIdx + 1];
+            curX = THREE.MathUtils.lerp(ax, bx, localT);
             curY = 0.22 + bounce;
-            curZ = inv * inv * deskWorldZ + 2 * inv * u * aisleMidZ + u * u * approachPos[2];
-            dx = 2 * inv * (aisleMidX - deskWorldX) + 2 * u * (approachPos[0] - aisleMidX);
-            dz = 2 * inv * (aisleMidZ - deskWorldZ) + 2 * u * (approachPos[2] - aisleMidZ);
+            curZ = THREE.MathUtils.lerp(az, bz, localT);
+            dx = bx - ax;
+            dz = bz - az;
           } else {
-            // Phase B (0.72 -> 1.0): Step cleanly UP onto the podium step from front edge to slotPos
-            const s = (rawT - 0.72) / 0.28;
+            // Phase B (0.78 -> 1.0): Step cleanly UP onto assigned Victory Podium tier from approachPos -> slotPos
+            const s = (rawT - 0.78) / 0.22;
             const u = s * s * (3 - 2 * s);
             curX = THREE.MathUtils.lerp(approachPos[0], slotPos[0], u);
             curY = THREE.MathUtils.lerp(0.22, slotPos[1], u) + bounce * 0.6;
@@ -6809,14 +6862,14 @@ export function PersistentContestantEntity({
             dz = slotPos[2] - approachPos[2];
           }
 
-          const walkAngle = Math.atan2(dx, dz);
+          const walkAngle = Math.hypot(dx, dz) > 0.001 ? Math.atan2(dx, dz) : slotRotY;
           root.position.set(curX, curY, curZ);
-          root.rotation.y = rawT > 0.84 ? THREE.MathUtils.lerp(walkAngle, slotRotY, (rawT - 0.84) / 0.16) : walkAngle;
+          root.rotation.y = rawT > 0.86 ? THREE.MathUtils.lerp(walkAngle, slotRotY, (rawT - 0.86) / 0.14) : walkAngle;
           if (!lastWalkingRef.current) {
             lastWalkingRef.current = true;
             setIsWalking(true);
           }
-          walkPhaseRef.current = rawT * Math.PI * 16;
+          walkPhaseRef.current = rawT * Math.PI * 18;
         } else {
           // Standing on curved arc podium step
           root.position.set(slotPos[0], slotPos[1], slotPos[2]);

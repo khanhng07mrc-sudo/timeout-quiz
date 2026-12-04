@@ -601,10 +601,10 @@ export function useOlympiaSandboxBots(opts: {
             step.actionType === "awards:start" ||
             step.actionType === "entrance:start";
 
-          // Tăng Tốc Q4 (final question): dramatic VTV3 spoken buffer before grading,
-          // adapting tone if >=3 contestants got it right vs <=2 right!
-          const isTangTocFinalGrade =
-            step.actionType === "tt:grade" &&
+          // Tăng Tốc Q4 (final question): dramatic VTV3 spoken buffer RIGHT AFTER timer expires
+          // and BEFORE revealing contestant answers (`tt:reveal`)!
+          const isTangTocFinalLeadIn =
+            step.actionType === "tt:reveal" &&
             s.tangToc != null &&
             s.tangToc.questions.length > 0 &&
             s.tangToc.qIdx >= s.tangToc.questions.length - 1;
@@ -620,7 +620,7 @@ export function useOlympiaSandboxBots(opts: {
             effectiveDelayMs = Math.max(effectiveDelayMs, 2200);
           }
 
-          if (isTangTocFinalGrade && s.tangToc) {
+          if (isTangTocFinalLeadIn && s.tangToc) {
             const ttCurQ = s.tangToc.questions[s.tangToc.qIdx];
             const spokenAns = formatFullOlympiaAnswer(ttCurQ?.answer || "") || (ttCurQ?.answer || "");
             const targetNorm = normalizeAnswer(ttCurQ?.answer || "");
@@ -632,14 +632,14 @@ export function useOlympiaSandboxBots(opts: {
 
             let q4LeadIn = "";
             if (correctCount >= 3) {
-              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc! Chúng ta đã biết đáp án là ${spokenAns}. Vấn đề bây giờ là ai là người trả lời nhanh nhất và chính xác nhất! Sau đây là kết quả... Người giành được tối đa 40 điểm là!`;
+              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc! Chúng ta đã biết đáp án là ${spokenAns}. Vấn đề bây giờ là thời gian — ai là người trả lời nhanh nhất và chính xác nhất! Sau đây là kết quả!`;
             } else if (correctCount >= 1) {
-              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc. Đáp án chính xác là ${spokenAns}. Ở câu hỏi khá thử thách này, chỉ có ${correctCount} bạn đưa ra câu trả lời chính xác. Hãy cùng xem số điểm thuộc về ai!`;
+              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc. Chúng ta đã biết đáp án là ${spokenAns}. Ở câu hỏi khá thử thách này, chỉ có ${correctCount} bạn đưa ra câu trả lời chính xác. Hãy cùng xem kết quả!`;
             } else {
               q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc. Đáp án chính xác là ${spokenAns}. Rất tiếc là chưa có thí sinh nào trả lời chính xác ở câu hỏi cuối cùng này.`;
             }
             emitOptionalMcLine(s, q4LeadIn, "tangToc", "ngoc_huy", true);
-            effectiveDelayMs = ttsEnabled ? Math.max(effectiveDelayMs, 3800) : 2200;
+            effectiveDelayMs = ttsEnabled ? Math.max(effectiveDelayMs, 4200) : 2200;
           }
 
           scheduleTtsAware(
@@ -668,7 +668,7 @@ export function useOlympiaSandboxBots(opts: {
             },
             effectiveDelayMs,
             allowKdOverlap ? false : ttsEnabled,
-            isMajorTransition ? 28000 : isTangTocFinalGrade ? 24000 : 18000,
+            isMajorTransition ? 28000 : isTangTocFinalLeadIn ? 24000 : 18000,
             isMajorTransition ? 1350 : isTimerStartStep ? 900 : 650
           );
         }
@@ -722,6 +722,27 @@ export function useOlympiaSandboxBots(opts: {
       };
 
       const round = s.currentRound;
+      const passedDomains = (s.transcript ?? [])
+        .filter((e) => e.entryKind === "question" && (e.questionText || e.subject))
+        .map((e) => classifyQuestionDomain(e.subject, e.questionText || ""))
+        .slice(-16);
+
+      const buildOpponentsFor = (
+        mySeatId: number,
+        isEligible: (seatId: number) => boolean
+      ) =>
+        Array.from({ length: s.seatCount || 4 }, (_, seatId) => seatId)
+          .filter((seatId) => seatId !== mySeatId)
+          .map((seatId) => {
+            const prof = bySeat.get(seatId);
+            return {
+              seatId,
+              score: getSeatScore(seatId),
+              strongDomains: prof?.strongDomains ?? [],
+              weakDomain: prof?.weakDomain ?? null,
+              eligibleToAnswer: isEligible(seatId),
+            };
+          });
 
       // ── 3A. KHỞI ĐỘNG ─────────────────────────────────────────────────────
       if (round === "khoiDong" && s.khoiDong) {
@@ -863,6 +884,11 @@ export function useOlympiaSandboxBots(opts: {
                   ? Math.max(0, kd.buzzUnlockAt - Date.now())
                   : 0;
 
+                const kdSharedBuzzDiff = estimateQuestionDifficulty({
+                  questionText: cur.q,
+                  correctAnswer: cur.a,
+                  round: "khoiDong",
+                });
                 for (const bot of activeProfiles) {
                   if (kd.lockedSeats?.includes(bot.seatId)) continue;
                   const mentalEval = evalMental(bot);
@@ -872,7 +898,15 @@ export function useOlympiaSandboxBots(opts: {
                     mentalEval,
                     correctAnswer: cur.a,
                     domain,
+                    difficulty: kdSharedBuzzDiff,
                     maxWindowMs: 2800,
+                    questionPoints: 10,
+                    seatScore: getSeatScore(bot.seatId),
+                    opponents: buildOpponentsFor(
+                      bot.seatId,
+                      (sid) => !kd.lockedSeats?.includes(sid)
+                    ),
+                    passedDomains,
                     isOpponentDominating,
                     pool,
                   });
@@ -922,6 +956,7 @@ export function useOlympiaSandboxBots(opts: {
                       mode: "oral",
                       questionText: cur.q,
                       pool,
+                      allowSkip: false,
                     });
                 const spoken = formatNaturalSpokenAnswer({
                   rawAnswer: rawSpoken,
@@ -930,9 +965,13 @@ export function useOlympiaSandboxBots(opts: {
                   rapidFire: isO22Rapid,
                   hesitant: !isCorrect && Math.random() < 0.4,
                 });
-                const answerDelayMs = isO22Rapid
+                const baseKdDelayMs = isO22Rapid
                   ? Math.round(480 + Math.random() * 440)
                   : Math.round(680 + Math.random() * 520);
+                const kdHoldRemMs = kd.buzzHoldUntil
+                  ? Math.max(0, kd.buzzHoldUntil - Date.now())
+                  : 0;
+                const answerDelayMs = Math.max(baseKdDelayMs, kdHoldRemMs > 0 ? kdHoldRemMs + 850 : 0);
 
                 scheduleTtsAware(
                   () => {
@@ -1397,6 +1436,11 @@ export function useOlympiaSandboxBots(opts: {
           if (!executedKeysRef.current.has(key)) {
             executedKeysRef.current.add(key);
             const mentalEval = evalMental(ownerBot);
+            const otherScores = Array.from({ length: s.seatCount || 4 }, (_, idx) => idx)
+              .filter((idx) => idx !== ownerSeat)
+              .map((idx) => getSeatScore(idx));
+            const runnerUpScore =
+              otherScores.length > 0 ? Math.max(...otherScores) : getSeatScore(ownerSeat);
             const pts = chooseBotVeDichPackage({
               profile: ownerBot,
               mentalEval,
@@ -1404,6 +1448,7 @@ export function useOlympiaSandboxBots(opts: {
               o22Quarter: (s.o22Quarter ?? 1) as O22Quarter,
               seatScore: getSeatScore(ownerSeat),
               leaderScore,
+              runnerUpScore,
             });
             scheduleTtsAware(
               () => {
@@ -1456,6 +1501,18 @@ export function useOlympiaSandboxBots(opts: {
             const mentalEval = evalMental(ownerBot, { isHopeStar: true });
             const domain = classifyQuestionDomain(nextQ.q.subject, nextQ.q.q);
             const totalQs = vd.packages?.[ownerSeat]?.length ?? 3;
+            const otherScoresStar = Array.from({ length: s.seatCount || 4 }, (_, idx) => idx)
+              .filter((idx) => idx !== ownerSeat)
+              .map((idx) => getSeatScore(idx));
+            const runnerUpScoreStar =
+              otherScoresStar.length > 0 ? Math.max(...otherScoresStar) : getSeatScore(ownerSeat);
+            const remainingTurnsAfterMe = Math.max(0, (vd.order?.length ?? 4) - 1 - vd.turnIdx);
+            const starDiff = estimateQuestionDifficulty({
+              questionText: nextQ.q.q,
+              correctAnswer: nextQ.q.a,
+              round: "veDich",
+              points: nextQ.points,
+            });
             const wantStar = shouldBotUseHopeStar({
               profile: ownerBot,
               mentalEval,
@@ -1466,6 +1523,10 @@ export function useOlympiaSandboxBots(opts: {
               alreadyUsed: Boolean(vd.hopeStarUsed?.includes(ownerSeat)),
               seatScore: getSeatScore(ownerSeat),
               leaderScore,
+              runnerUpScore: runnerUpScoreStar,
+              remainingTurnsAfterMe,
+              passedDomains,
+              difficulty: starDiff,
             });
             if (wantStar) {
               scheduleTtsAware(
@@ -1545,7 +1606,9 @@ export function useOlympiaSandboxBots(opts: {
                   correctAnswer: vdAnswer,
                   domain,
                   mode: "oral",
+                  questionText: vd.current.q.q,
                   pool,
+                  veDichOwnerMode: true,
                 });
             // ~20% of the time in Về Đích, owner Bot thinks aloud & revises to final answer (final answer counts!)
             const didReviseAloud = Math.random() < 0.2;
@@ -1554,7 +1617,9 @@ export function useOlympiaSandboxBots(opts: {
                   correctAnswer: rawFinal,
                   domain,
                   mode: "oral",
+                  questionText: vd.current.q.q,
                   pool,
+                  allowSkip: false,
                 })
               : "";
             const totalMs = vd.timer.totalMs || 15000;
@@ -1564,7 +1629,8 @@ export function useOlympiaSandboxBots(opts: {
               totalMs >= 12000 &&
               Boolean(firstGuess) &&
               !/^em xin bỏ qua/i.test(firstGuess) &&
-              !/^em xin bỏ qua/i.test(rawFinal);
+              !/^em xin bỏ qua/i.test(rawFinal) &&
+              !/nhường các bạn/i.test(rawFinal);
 
             // Helper to schedule final grading strictly AFTER thinking timer fully expires
             const scheduleFinalVdGrade = (spId: string) => {
@@ -1592,86 +1658,92 @@ export function useOlympiaSandboxBots(opts: {
 
             if (canTwoStepRevise) {
               // Two SEPARATE utterances at distinct timestamps during the thinking clock!
-              // Only the FINAL answer spoken before timeout counts!
+              // Only the FINAL answer spoken before timeout counts — crisp, zero filler prefix!
               const firstAtMs = Math.round(Math.min(totalMs * 0.35, 3200 + Math.random() * 2000));
               const secondAtMs = Math.round(
                 Math.min(totalMs - 1800, firstAtMs + 3400 + Math.random() * 2200)
               );
-              const firstSpoken = formatNaturalSpokenAnswer({
-                rawAnswer: firstGuess,
-                isCorrect: false,
-                mood: mentalEval.mental.mood,
-              });
-              const secondSpoken = `À không, em đổi thành ${rawFinal} ạ!`;
+              const firstSpoken = `${firstGuess.replace(/[.!?]+$/, "")} ạ!`;
+              const secondSpoken = `${rawFinal.replace(/[.!?]+$/, "")} ạ!`;
 
-              schedule(() => {
-                const st1 = liveStateRef.current;
-                const vd1 = st1?.veDich;
-                if (!st1 || !vd1 || vd1.phase !== "thinking" || vd1.qIdx !== vd.qIdx) return;
-                const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-                addLog(
-                  `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] nêu đáp án lần 1: "${firstSpoken}"`
-                );
-                speakContestantAnswer(
-                  st1,
-                  ownerSeat,
-                  "veDich",
-                  `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
-                  firstSpoken,
-                  false,
-                  mentalEval.mental.mood
-                );
-                setLatestBotSpeech({
-                  id: `${key}-1-${Date.now()}`,
-                  seatId: ownerSeat,
-                  seatName: getSeatName(ownerSeat),
-                  roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
-                  spokenAnswer: firstSpoken,
-                  correctAnswer: vdAnswer,
-                  isCorrect: false,
-                  mood: mentalEval.mental.mood,
-                  autoGraded: autoJudgeRef.current,
-                  correctAction: { type: "vd:correct" },
-                  wrongAction: { type: "vd:wrong" },
-                  timestamp: Date.now(),
-                });
-              }, Math.max(1600, firstAtMs));
+              scheduleTtsAware(
+                () => {
+                  const st1 = liveStateRef.current;
+                  const vd1 = st1?.veDich;
+                  if (!st1 || !vd1 || vd1.phase !== "thinking" || vd1.qIdx !== vd.qIdx) return;
+                  const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                  addLog(
+                    `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] nêu đáp án lần 1: "${firstSpoken}"`
+                  );
+                  speakContestantAnswer(
+                    st1,
+                    ownerSeat,
+                    "veDich",
+                    `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                    firstSpoken,
+                    false,
+                    mentalEval.mental.mood
+                  );
+                  setLatestBotSpeech({
+                    id: `${key}-1-${Date.now()}`,
+                    seatId: ownerSeat,
+                    seatName: getSeatName(ownerSeat),
+                    roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                    spokenAnswer: firstSpoken,
+                    correctAnswer: vdAnswer,
+                    isCorrect: false,
+                    mood: mentalEval.mental.mood,
+                    autoGraded: autoJudgeRef.current,
+                    correctAction: { type: "vd:correct" },
+                    wrongAction: { type: "vd:wrong" },
+                    timestamp: Date.now(),
+                  });
+                },
+                Math.max(1600, firstAtMs),
+                ttsEnabled,
+                6500
+              );
 
-              schedule(() => {
-                const st2 = liveStateRef.current;
-                const vd2 = st2?.veDich;
-                if (!st2 || !vd2 || vd2.phase !== "thinking" || vd2.qIdx !== vd.qIdx) return;
-                const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-                addLog(
-                  `🔄🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] đổi sang đáp án cuối: "${secondSpoken}" ${
-                    isCorrect ? "✅" : "❌"
-                  }`
-                );
-                const spId2 = speakContestantAnswer(
-                  st2,
-                  ownerSeat,
-                  "veDich",
-                  `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
-                  secondSpoken,
-                  isCorrect,
-                  mentalEval.mental.mood
-                );
-                setLatestBotSpeech({
-                  id: `${key}-2-${Date.now()}`,
-                  seatId: ownerSeat,
-                  seatName: getSeatName(ownerSeat),
-                  roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
-                  spokenAnswer: secondSpoken,
-                  correctAnswer: vdAnswer,
-                  isCorrect,
-                  mood: mentalEval.mental.mood,
-                  autoGraded: autoJudgeRef.current,
-                  correctAction: { type: "vd:correct" },
-                  wrongAction: { type: "vd:wrong" },
-                  timestamp: Date.now(),
-                });
-                scheduleFinalVdGrade(spId2);
-              }, Math.max(firstAtMs + 2800, secondAtMs));
+              scheduleTtsAware(
+                () => {
+                  const st2 = liveStateRef.current;
+                  const vd2 = st2?.veDich;
+                  if (!st2 || !vd2 || vd2.phase !== "thinking" || vd2.qIdx !== vd.qIdx) return;
+                  const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                  addLog(
+                    `🔄🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] đổi sang đáp án cuối: "${secondSpoken}" ${
+                      isCorrect ? "✅" : "❌"
+                    }`
+                  );
+                  const spId2 = speakContestantAnswer(
+                    st2,
+                    ownerSeat,
+                    "veDich",
+                    `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                    secondSpoken,
+                    isCorrect,
+                    mentalEval.mental.mood
+                  );
+                  setLatestBotSpeech({
+                    id: `${key}-2-${Date.now()}`,
+                    seatId: ownerSeat,
+                    seatName: getSeatName(ownerSeat),
+                    roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                    spokenAnswer: secondSpoken,
+                    correctAnswer: vdAnswer,
+                    isCorrect,
+                    mood: mentalEval.mental.mood,
+                    autoGraded: autoJudgeRef.current,
+                    correctAction: { type: "vd:correct" },
+                    wrongAction: { type: "vd:wrong" },
+                    timestamp: Date.now(),
+                  });
+                  scheduleFinalVdGrade(spId2);
+                },
+                Math.max(firstAtMs + 2800, secondAtMs),
+                ttsEnabled,
+                6500
+              );
             } else {
               const spoken = formatNaturalSpokenAnswer({
                 rawAnswer: rawFinal,
@@ -1685,41 +1757,46 @@ export function useOlympiaSandboxBots(opts: {
                 )
               );
 
-              schedule(() => {
-                const latestState = liveStateRef.current;
-                const latestVd = latestState?.veDich;
-                if (!latestState || !latestVd || latestVd.phase !== "thinking" || latestVd.qIdx !== vd.qIdx) return;
-                const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-                addLog(
-                  `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] trả lời câu ${pts}đ${
-                    vd.hopeStarActive ? " ⭐NSHV" : ""
-                  }: "${spoken}" ${isCorrect ? "✅" : "❌"}`
-                );
-                const spId = speakContestantAnswer(
-                  latestState,
-                  ownerSeat,
-                  "veDich",
-                  `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
-                  spoken,
-                  isCorrect,
-                  mentalEval.mental.mood
-                );
-                setLatestBotSpeech({
-                  id: `${key}-${Date.now()}`,
-                  seatId: ownerSeat,
-                  seatName: getSeatName(ownerSeat),
-                  roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
-                  spokenAnswer: spoken,
-                  correctAnswer: vdAnswer,
-                  isCorrect,
-                  mood: mentalEval.mental.mood,
-                  autoGraded: autoJudgeRef.current,
-                  correctAction: { type: "vd:correct" },
-                  wrongAction: { type: "vd:wrong" },
-                  timestamp: Date.now(),
-                });
-                scheduleFinalVdGrade(spId);
-              }, Math.max(1600, delayMs));
+              scheduleTtsAware(
+                () => {
+                  const latestState = liveStateRef.current;
+                  const latestVd = latestState?.veDich;
+                  if (!latestState || !latestVd || latestVd.phase !== "thinking" || latestVd.qIdx !== vd.qIdx) return;
+                  const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                  addLog(
+                    `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] trả lời câu ${pts}đ${
+                      vd.hopeStarActive ? " ⭐NSHV" : ""
+                    }: "${spoken}" ${isCorrect ? "✅" : "❌"}`
+                  );
+                  const spId = speakContestantAnswer(
+                    latestState,
+                    ownerSeat,
+                    "veDich",
+                    `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                    spoken,
+                    isCorrect,
+                    mentalEval.mental.mood
+                  );
+                  setLatestBotSpeech({
+                    id: `${key}-${Date.now()}`,
+                    seatId: ownerSeat,
+                    seatName: getSeatName(ownerSeat),
+                    roundLabel: `Về Đích ${pts}đ${vd.hopeStarActive ? " ⭐" : ""}`,
+                    spokenAnswer: spoken,
+                    correctAnswer: vdAnswer,
+                    isCorrect,
+                    mood: mentalEval.mental.mood,
+                    autoGraded: autoJudgeRef.current,
+                    correctAction: { type: "vd:correct" },
+                    wrongAction: { type: "vd:wrong" },
+                    timestamp: Date.now(),
+                  });
+                  scheduleFinalVdGrade(spId);
+                },
+                Math.max(1600, delayMs),
+                ttsEnabled,
+                6500
+              );
             }
           }
         }
@@ -1735,6 +1812,12 @@ export function useOlympiaSandboxBots(opts: {
             const key = `vd-steal-buzz:${vd.turnIdx}:${vd.qIdx}`;
             if (!executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
+              const vdStealDiff = estimateQuestionDifficulty({
+                questionText: vd.current.q.q,
+                correctAnswer: vdAnswer,
+                round: "veDich",
+                points: pts,
+              });
               for (const bot of activeProfiles) {
                 if (bot.seatId === ownerSeat) continue;
                 const mentalEval = evalMental(bot, { isStealAttempt: true });
@@ -1745,8 +1828,16 @@ export function useOlympiaSandboxBots(opts: {
                   correctAnswer: vdAnswer,
                   domain,
                   difficultyDelta: diffDelta,
+                  difficulty: vdStealDiff,
                   maxWindowMs: 4500,
                   isSteal: true,
+                  questionPoints: pts,
+                  seatScore: getSeatScore(bot.seatId),
+                  opponents: buildOpponentsFor(
+                    bot.seatId,
+                    (sid) => sid !== ownerSeat
+                  ),
+                  passedDomains,
                   isOpponentDominating,
                   pool,
                 });
@@ -1783,59 +1874,64 @@ export function useOlympiaSandboxBots(opts: {
                     correctAnswer: vdAnswer,
                     domain,
                     mode: "oral",
+                    questionText: vd.current.q.q,
                     pool,
+                    allowSkip: false,
                   });
-                scheduleTtsAware(
-                  () => {
-                    const latestState = liveStateRef.current;
-                    const latestVd = latestState?.veDich;
-                    if (!latestState || !latestVd || latestVd.steal?.buzzedSeat !== stealerBot.seatId) return;
-                    const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-                    addLog(
-                      `⚡🤖 ${getSeatName(stealerBot.seatId)} [${moodMeta.icon} ${moodMeta.label}] CƯỚP ĐIỂM trả lời: "${spoken}" ${
-                        isCorrect ? "✅" : "❌"
-                      }`
+              const holdRemMs = vd.steal.buzzHoldUntil
+                ? Math.max(0, vd.steal.buzzHoldUntil - Date.now())
+                : 2400;
+              scheduleTtsAware(
+                () => {
+                  const latestState = liveStateRef.current;
+                  const latestVd = latestState?.veDich;
+                  if (!latestState || !latestVd || latestVd.steal?.buzzedSeat !== stealerBot.seatId) return;
+                  const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                  addLog(
+                    `⚡🤖 ${getSeatName(stealerBot.seatId)} [${moodMeta.icon} ${moodMeta.label}] CƯỚP ĐIỂM trả lời: "${spoken}" ${
+                      isCorrect ? "✅" : "❌"
+                    }`
+                  );
+                  const spId = speakContestantAnswer(
+                    latestState,
+                    stealerBot.seatId,
+                    "veDich",
+                    `Cướp điểm ${pts}đ`,
+                    spoken,
+                    isCorrect,
+                    mentalEval.mental.mood
+                  );
+                  setLatestBotSpeech({
+                    id: `${key}-${Date.now()}`,
+                    seatId: stealerBot.seatId,
+                    seatName: getSeatName(stealerBot.seatId),
+                    roundLabel: `Cướp điểm ${pts}đ`,
+                    spokenAnswer: spoken,
+                    correctAnswer: vdAnswer,
+                    isCorrect,
+                    mood: mentalEval.mental.mood,
+                    autoGraded: autoJudgeRef.current,
+                    correctAction: { type: "vd:correctSteal" },
+                    wrongAction: { type: "vd:wrongSteal" },
+                    timestamp: Date.now(),
+                  });
+                  if (autoJudgeRef.current) {
+                    waitForContestantSpeechDone(
+                      spId,
+                      () => {
+                        const checkVd = liveStateRef.current?.veDich;
+                        if (!checkVd || checkVd.steal?.buzzedSeat !== stealerBot.seatId) return;
+                        sendOlympiaAction(isCorrect ? "vd:correctSteal" : "vd:wrongSteal");
+                      },
+                      350,
+                      4800
                     );
-                    speakContestantAnswer(
-                      latestState,
-                      stealerBot.seatId,
-                      "veDich",
-                      `Cướp điểm ${pts}đ`,
-                      spoken,
-                      isCorrect,
-                      mentalEval.mental.mood
-                    );
-                    setLatestBotSpeech({
-                      id: `${key}-${Date.now()}`,
-                      seatId: stealerBot.seatId,
-                      seatName: getSeatName(stealerBot.seatId),
-                      roundLabel: `Cướp điểm ${pts}đ`,
-                      spokenAnswer: spoken,
-                      correctAnswer: vdAnswer,
-                      isCorrect,
-                      mood: mentalEval.mental.mood,
-                      autoGraded: autoJudgeRef.current,
-                      correctAction: { type: "vd:correctSteal" },
-                      wrongAction: { type: "vd:wrongSteal" },
-                      timestamp: Date.now(),
-                    });
-                    if (autoJudgeRef.current) {
-                      scheduleTtsAware(
-                        () => {
-                          const checkVd = liveStateRef.current?.veDich;
-                          if (!checkVd || checkVd.steal?.buzzedSeat !== stealerBot.seatId) return;
-                          sendOlympiaAction(isCorrect ? "vd:correctSteal" : "vd:wrongSteal");
-                        },
-                        1300,
-                        Boolean(latestState.ttsSettings?.enabled),
-                        4500
-                      );
-                    }
-                  },
-                  900,
-                  ttsEnabled,
-                  5500
-                );
+                  }
+                },
+                Math.max(950, holdRemMs + 950),
+                ttsEnabled,
+                7500
+              );
             }
           }
         }
@@ -1888,12 +1984,25 @@ export function useOlympiaSandboxBots(opts: {
                 if (!chp.tied?.includes(bot.seatId)) continue;
                 if (chp.buzzedThisQuestion?.includes(bot.seatId)) continue;
                 const mentalEval = evalMental(bot, { isCauHoiPhu: true });
+                const chpDiff = estimateQuestionDifficulty({
+                  questionText: chpCur.q,
+                  correctAnswer: chpCur.a,
+                  round: "cauHoiPhu",
+                });
                 const decision = planBotBuzzDecision({
                   profile: bot,
                   mentalEval,
                   correctAnswer: chpCur.a,
                   domain,
+                  difficulty: chpDiff,
                   maxWindowMs: 5000,
+                  questionPoints: 10,
+                  seatScore: getSeatScore(bot.seatId),
+                  opponents: buildOpponentsFor(
+                    bot.seatId,
+                    (sid) => Boolean(chp.tied?.includes(sid)) && !chp.buzzedThisQuestion?.includes(sid)
+                  ),
+                  passedDomains,
                   pool,
                 });
                 if (!decision.shouldBuzz) continue;
@@ -1918,8 +2027,13 @@ export function useOlympiaSandboxBots(opts: {
                     correctAnswer: chpCur.a,
                     domain,
                     mode: "oral",
+                    questionText: chpCur.q,
                     pool,
+                    allowSkip: false,
                   });
+              const chpHoldRemMs = chp.buzzHoldUntil
+                ? Math.max(0, chp.buzzHoldUntil - Date.now())
+                : 2400;
               scheduleTtsAware(
                 () => {
                   const latestChp = liveStateRef.current?.cauHoiPhu;
@@ -1929,6 +2043,15 @@ export function useOlympiaSandboxBots(opts: {
                     `🏆🤖 ${getSeatName(chpBot.seatId)} [${moodMeta.icon} ${moodMeta.label}] CHP trả lời: "${spoken}" ${
                       isCorrect ? "✅" : "❌"
                     }`
+                  );
+                  const spId = speakContestantAnswer(
+                    liveStateRef.current!,
+                    chpBot.seatId,
+                    "cauHoiPhu",
+                    "Câu Hỏi Phụ",
+                    spoken,
+                    isCorrect,
+                    mentalEval.mental.mood
                   );
                   setLatestBotSpeech({
                     id: `${key}-${Date.now()}`,
@@ -1945,16 +2068,21 @@ export function useOlympiaSandboxBots(opts: {
                     timestamp: Date.now(),
                   });
                   if (autoJudgeRef.current) {
-                    schedule(() => {
-                      const checkChp = liveStateRef.current?.cauHoiPhu;
-                      if (!checkChp || checkChp.buzzedSeat !== chpBot.seatId) return;
-                      sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
-                    }, 1300);
+                    waitForContestantSpeechDone(
+                      spId,
+                      () => {
+                        const checkChp = liveStateRef.current?.cauHoiPhu;
+                        if (!checkChp || checkChp.buzzedSeat !== chpBot.seatId) return;
+                        sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
+                      },
+                      350,
+                      4800
+                    );
                   }
                 },
-                900,
+                Math.max(900, chpHoldRemMs + 950),
                 ttsEnabled,
-                5500
+                7500
               );
             }
           }

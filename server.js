@@ -107576,6 +107576,11 @@ var OlympiaGame = class _OlympiaGame {
     }
     if (st.khoiDong) {
       const kd = st.khoiDong;
+      if (kd.buzzedSeat != null && kd.buzzHoldUntil && now >= kd.buzzHoldUntil) {
+        kd.buzzHoldUntil = void 0;
+        this.setGraphicsOnAir(false, "auto");
+        changed = true;
+      }
       if (kd.buzzUnlockAt && now >= kd.buzzUnlockAt) {
         if (!kd.buzzOpen && kd.phase === "question" && kd.buzzedSeat == null) {
           kd.buzzOpen = true;
@@ -107600,18 +107605,32 @@ var OlympiaGame = class _OlympiaGame {
     if (st.veDich) {
       const vd = st.veDich;
       if (expired(vd.timer)) fin(vd.timer);
-      if (vd.steal && expired(vd.steal.timer)) {
-        fin(vd.steal.timer);
-        vd.steal.open = false;
-        if (vd.steal.buzzedSeat == null) {
-          vd.phase = "result";
-          vd.lastVerdict = "noSteal";
+      if (vd.steal) {
+        if (vd.phase === "stealing" && vd.steal.buzzedSeat != null && vd.steal.buzzHoldUntil && now >= vd.steal.buzzHoldUntil) {
+          vd.steal.buzzHoldUntil = void 0;
+          this.setGraphicsOnAir(false, "auto");
+          changed = true;
+        }
+        if (expired(vd.steal.timer)) {
+          fin(vd.steal.timer);
+          vd.steal.open = false;
+          if (vd.steal.buzzedSeat == null) {
+            vd.phase = "result";
+            vd.lastVerdict = "noSteal";
+          }
         }
       }
     }
-    if (st.cauHoiPhu && expired(st.cauHoiPhu.timer)) {
-      fin(st.cauHoiPhu.timer);
-      st.cauHoiPhu.buzzOpen = false;
+    if (st.cauHoiPhu) {
+      if (st.cauHoiPhu.buzzedSeat != null && st.cauHoiPhu.buzzHoldUntil && now >= st.cauHoiPhu.buzzHoldUntil) {
+        st.cauHoiPhu.buzzHoldUntil = void 0;
+        this.setGraphicsOnAir(false, "auto");
+        changed = true;
+      }
+      if (expired(st.cauHoiPhu.timer)) {
+        fin(st.cauHoiPhu.timer);
+        st.cauHoiPhu.buzzOpen = false;
+      }
     }
     if (changed) this.touch(now);
     return changed;
@@ -109438,6 +109457,8 @@ var OlympiaGame = class _OlympiaGame {
           kd.questionRevealed = true;
         }
         kd.buzzedSeat = null;
+        kd.buzzHoldUntil = void 0;
+        this.setGraphicsOnAir(true, "auto");
         kd.lockedSeats = [...kd.nextLockedSeats];
         kd.nextLockedSeats = [];
         kd.lastVerdict = null;
@@ -109546,7 +109567,9 @@ var OlympiaGame = class _OlympiaGame {
         kd.current = null;
         kd.buzzOpen = false;
         kd.buzzUnlockAt = void 0;
+        kd.buzzHoldUntil = void 0;
         kd.noBuzzWrongUnlockAt = void 0;
+        this.setGraphicsOnAir(true, "auto");
         kd.currentBgmTrack = void 0;
         kd.bgm3UsedInTurn = false;
         st.kdIntroTimer = mkTimer(3500);
@@ -109671,7 +109694,9 @@ var OlympiaGame = class _OlympiaGame {
         kd.buzzedSeat = null;
         kd.buzzOpen = false;
         kd.buzzUnlockAt = void 0;
+        kd.buzzHoldUntil = void 0;
         kd.noBuzzWrongUnlockAt = void 0;
+        this.setGraphicsOnAir(true, "auto");
         kd.lockedSeats = [];
         kd.nextLockedSeats = [];
         kd.lastVerdict = null;
@@ -109707,7 +109732,9 @@ var OlympiaGame = class _OlympiaGame {
         }
         kd.buzzOpen = false;
         kd.buzzUnlockAt = void 0;
+        kd.buzzHoldUntil = void 0;
         kd.noBuzzWrongUnlockAt = void 0;
+        this.setGraphicsOnAir(true, "auto");
         const buzzers = [];
         if (!isSolo) {
           kd.lockedSeats.forEach((sId, idx) => {
@@ -109767,7 +109794,7 @@ var OlympiaGame = class _OlympiaGame {
             verdict: "wrong",
             scoreChanges: { [target]: 0 }
           });
-          this.cue("1_KhoiDong/wrong");
+          this.setGraphicsOnAir(true, "auto");
           return OK;
         }
         const who = kd.buzzedSeat;
@@ -109780,10 +109807,11 @@ var OlympiaGame = class _OlympiaGame {
           kd.buzzedSeat = null;
           kd.buzzOpen = false;
           kd.buzzUnlockAt = void 0;
+          kd.buzzHoldUntil = void 0;
           kd.noBuzzWrongUnlockAt = void 0;
+          this.setGraphicsOnAir(true, "auto");
           kd.phase = "result";
           kd.lastVerdict = "wrong";
-          this.cue("1_KhoiDong/wrong");
           this.pushTranscript({
             at: now,
             round: "khoiDong",
@@ -109821,10 +109849,11 @@ var OlympiaGame = class _OlympiaGame {
         kd.buzzedSeat = null;
         kd.buzzOpen = false;
         kd.buzzUnlockAt = void 0;
+        kd.buzzHoldUntil = void 0;
         kd.noBuzzWrongUnlockAt = void 0;
+        this.setGraphicsOnAir(true, "auto");
         kd.phase = "result";
         kd.lastVerdict = "wrong";
-        this.cue("1_KhoiDong/wrong");
         const buzzers = kd.lockedSeats.map((sId, idx) => ({
           order: idx + 1,
           seat: sId,
@@ -109862,7 +109891,9 @@ var OlympiaGame = class _OlympiaGame {
         pauseTimer(kd.timer, now);
         kd.buzzOpen = false;
         kd.buzzUnlockAt = void 0;
+        kd.buzzHoldUntil = void 0;
         kd.noBuzzWrongUnlockAt = void 0;
+        this.setGraphicsOnAir(true, "auto");
         kd.phase = "result";
         kd.lastVerdict = null;
         this.pushTranscript({
@@ -110174,7 +110205,6 @@ var OlympiaGame = class _OlympiaGame {
         v.phase = "grid";
         v.answersRevealed = false;
         pauseTimer(v.timer, now);
-        this.cue("2_VuotChuongNgaiVat/wrong");
         return OK;
       }
       case "vcnv:revealTile": {
@@ -110272,7 +110302,6 @@ var OlympiaGame = class _OlympiaGame {
           verdict: "wrong",
           note: `${allNames} tr\u1EA3 l\u1EDDi sai CNV (m\u1EA5t quy\u1EC1n ch\u01A1i VCNV).`
         });
-        this.cue("2_VuotChuongNgaiVat/cnv_wrong");
         if (st.ttsSettings?.enabled !== false) {
           const seq = this.nextTtsSeq();
           const currentQuestionPrompt = v.currentRow === 4 ? v.centerQuestion?.q ?? "" : v.currentRow >= 0 && v.currentRow < 4 ? v.rows[v.currentRow]?.hint ?? "" : "";
@@ -110604,7 +110633,7 @@ var OlympiaGame = class _OlympiaGame {
           scoreChanges
         });
         tt.phase = "graded";
-        this.cue(valid.length ? "3_TangToc/correct" : "3_TangToc/wrong");
+        if (valid.length > 0) this.cue("3_TangToc/correct");
         return OK;
       }
       case "tt:end":
@@ -110948,6 +110977,18 @@ var OlympiaGame = class _OlympiaGame {
         this.cue("4_VeDich/star_of_hope");
         return OK;
       }
+      case "vd:declineHopeStar": {
+        vd.hopeStarActive = false;
+        this.logMsg(`\u{1F6AB} ${this.seatName(owner)} kh\xF4ng ch\u1ECDn Ng\xF4i sao hy v\u1ECDng`);
+        return OK;
+      }
+      case "vd:focusOwnerWithGraphics": {
+        st.studioCamera = seatToStudioCamera(owner);
+        st.studioCameraManual = false;
+        this.setGraphicsOnAir(true, "auto");
+        this.logMsg(`\u{1F3A5} \u0110\xE3 chuy\u1EC3n camera v\u1EC1 ${this.seatName(owner)} & hi\u1EC7n l\u1EA1i \u0111\u1ED3 h\u1ECDa (gi\u1EEF nguy\xEAn c\xE2u h\u1ECFi)`);
+        return OK;
+      }
       case "vd:correct": {
         if (!cur || vd.phase !== "thinking") return fail("Kh\xF4ng c\xF3 c\xE2u h\u1ECFi \u0111ang ch\u1EDD");
         if (a.requireTimer && vd.timer.startedAt == null && vd.timer.remainingMs >= vd.timer.totalMs && !vd.practiceTimerActive) {
@@ -111036,7 +111077,7 @@ var OlympiaGame = class _OlympiaGame {
         vd.practiceTimerActive = false;
         vd.phase = "result";
         vd.lastVerdict = "wrong";
-        this.cue("4_VeDich/wrong");
+        this.setGraphicsOnAir(true, "auto");
         return OK;
       }
       case "vd:openSteal": {
@@ -111071,6 +111112,7 @@ var OlympiaGame = class _OlympiaGame {
         vd.phase = "stealing";
         vd.lastVerdict = null;
         st.studioCameraManual = false;
+        this.setGraphicsOnAir(true, "auto");
         this.cue("4_VeDich/5s_steal", "bgm");
         return OK;
       }
@@ -111100,12 +111142,13 @@ var OlympiaGame = class _OlympiaGame {
           vd.steal.timer.remainingMs = 0;
           vd.steal.open = false;
           vd.steal.buzzedSeat = null;
+          vd.steal.buzzHoldUntil = void 0;
         }
         vd.practiceTimerActive = false;
         vd.phase = "result";
         vd.lastVerdict = "noSteal";
         vd.hopeStarActive = false;
-        this.cue("4_VeDich/wrong");
+        this.setGraphicsOnAir(true, "auto");
         return OK;
       }
       case "vd:correctSteal": {
@@ -111145,9 +111188,11 @@ var OlympiaGame = class _OlympiaGame {
         });
         vd.hopeStarActive = false;
         vd.steal.open = false;
+        vd.steal.buzzHoldUntil = void 0;
         pauseTimer(vd.steal.timer, now);
         vd.phase = "result";
         vd.lastVerdict = "stealCorrect";
+        this.setGraphicsOnAir(true, "auto");
         this.cue("4_VeDich/correct");
         return OK;
       }
@@ -111186,10 +111231,11 @@ var OlympiaGame = class _OlympiaGame {
         });
         vd.hopeStarActive = false;
         vd.steal.open = false;
+        vd.steal.buzzHoldUntil = void 0;
         pauseTimer(vd.steal.timer, now);
         vd.phase = "result";
         vd.lastVerdict = "stealWrong";
-        this.cue("4_VeDich/wrong");
+        this.setGraphicsOnAir(true, "auto");
         return OK;
       }
       case "vd:nextSeat": {
@@ -111271,12 +111317,16 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "chp:blank": {
         cp.buzzedSeat = null;
+        cp.buzzHoldUntil = void 0;
+        this.setGraphicsOnAir(true, "auto");
         this.cue("6_NhacKhac/blank_space");
         return OK;
       }
       case "chp:buzzer": {
         cp.buzzOpen = !cp.buzzOpen;
         cp.buzzedSeat = null;
+        cp.buzzHoldUntil = void 0;
+        this.setGraphicsOnAir(true, "auto");
         if (cp.buzzOpen) this.cue("5_CauHoiPhu/bell_ring");
         return OK;
       }
@@ -111308,13 +111358,16 @@ var OlympiaGame = class _OlympiaGame {
         resetTimer(cp.timer);
         cp.buzzOpen = false;
         cp.buzzedSeat = null;
+        cp.buzzHoldUntil = void 0;
         cp.buzzedThisQuestion = [];
         cp.winner = null;
+        this.setGraphicsOnAir(true, "auto");
         return OK;
       }
       case "chp:show": {
         if (cp.qIdx < 0) return fail("H\xE3y b\u1EA5m C\xE2u ti\u1EBFp theo tr\u01B0\u1EDBc");
         cp.phase = "question";
+        this.setGraphicsOnAir(true, "auto");
         const curQ = cp.questions[cp.qIdx];
         if (curQ) {
           curQ.used = true;
@@ -111340,6 +111393,8 @@ var OlympiaGame = class _OlympiaGame {
         const winnerSeat = cp.buzzedSeat;
         const curQ = cp.questions[cp.qIdx];
         cp.winner = winnerSeat;
+        cp.buzzHoldUntil = void 0;
+        this.setGraphicsOnAir(true, "auto");
         cp.phase = "result";
         cp.buzzOpen = false;
         pauseTimer(cp.timer, now);
@@ -111376,6 +111431,8 @@ var OlympiaGame = class _OlympiaGame {
         const wrongSeat = cp.buzzedSeat;
         const curQ = cp.questions[cp.qIdx];
         cp.buzzedSeat = null;
+        cp.buzzHoldUntil = void 0;
+        this.setGraphicsOnAir(true, "auto");
         this.pushTranscript({
           at: now,
           round: "cauHoiPhu",
@@ -111404,11 +111461,10 @@ var OlympiaGame = class _OlympiaGame {
         if (remaining.length === 0) {
           cp.buzzOpen = false;
           cp.phase = "result";
-          this.cue("5_CauHoiPhu/wrong");
         } else {
           cp.buzzOpen = true;
           startTimer(cp.timer, now);
-          this.cue("5_CauHoiPhu/wrong", "sound", void 0, "5_CauHoiPhu/15s_tick");
+          this.cue("5_CauHoiPhu/15s_tick", "bgm");
         }
         return OK;
       }
@@ -111462,8 +111518,10 @@ var OlympiaGame = class _OlympiaGame {
         }
         if (!kd.buzzOpen) return fail("Chu\xF4ng ch\u01B0a m\u1EDF");
         kd.buzzedSeat = seatId;
+        kd.buzzHoldUntil = now + 2e3 + Math.floor(Math.random() * 1001);
         kd.noBuzzWrongUnlockAt = void 0;
         kd.buzzOpen = false;
+        this.setGraphicsOnAir(true, "auto");
         pauseTimer(kd.timer, now);
         this.cue("1_KhoiDong/bell_ring");
         break;
@@ -111491,7 +111549,9 @@ var OlympiaGame = class _OlympiaGame {
         if (seatId === this.vdSeat(vd)) return fail("B\u1EA1n l\xE0 ng\u01B0\u1EDDi \u0111ang thi");
         if (vd.steal.buzzedSeat != null) return fail("\u0110\xE3 c\xF3 ng\u01B0\u1EDDi c\u01B0\u1EDBp");
         vd.steal.buzzedSeat = seatId;
+        vd.steal.buzzHoldUntil = now + 2e3 + Math.floor(Math.random() * 1001);
         vd.steal.open = false;
+        this.setGraphicsOnAir(true, "auto");
         pauseTimer(vd.steal.timer, now);
         this.cue("4_VeDich/bell_ring");
         break;
@@ -111503,8 +111563,10 @@ var OlympiaGame = class _OlympiaGame {
         if (cp.buzzedThisQuestion.includes(seatId)) return fail("B\u1EA1n \u0111\xE3 b\u1EA5m c\xE2u n\xE0y");
         if (cp.buzzedSeat != null) return fail("\u0110\xE3 c\xF3 ng\u01B0\u1EDDi b\u1EA5m");
         cp.buzzedSeat = seatId;
+        cp.buzzHoldUntil = now + 2e3 + Math.floor(Math.random() * 1001);
         cp.buzzedThisQuestion.push(seatId);
         cp.buzzOpen = false;
+        this.setGraphicsOnAir(true, "auto");
         pauseTimer(cp.timer, now);
         this.cue("5_CauHoiPhu/bell_ring");
         break;

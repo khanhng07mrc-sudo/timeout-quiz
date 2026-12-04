@@ -747,6 +747,12 @@ export function planNextAutoHostAction(
   // ── 3. TĂNG TỐC ───────────────────────────────────────────────────────────
   if (round === "tangToc" && state.tangToc) {
     const tt = state.tangToc;
+    // Once Q4 has exited via `tt:next` (`roundStatus.tangToc === "done"` or `qIdx >= length`),
+    // wait for closing TTS then open Score Summary — never jump back to Q4 answer reveal!
+    if (state.roundStatus?.tangToc === "done" || tt.qIdx >= tt.questions.length) {
+      return planEndOfRoundTransition("Tăng Tốc");
+    }
+
     if (tt.phase === "idle") {
       if (tt.qIdx < 0) {
         return {
@@ -838,7 +844,20 @@ export function planNextAutoHostAction(
           waitingForHuman: false,
         };
       }
-      return planEndOfRoundTransition("Tăng Tốc");
+      // After Q4 is graded: call `tt:next` ("Câu tiếp") FIRST to exit out of Q4 answer-reveal graphic
+      // back to the 3D studio & trigger closing Tăng Tốc TTS before Score Summary!
+      return {
+        step: {
+          key: `ah:tt:exitQ4:${tt.qIdx}`,
+          actionType: "tt:next",
+          delayMs: expDelay,
+          statusText: "Hoàn tất Tăng Tốc câu 4 — Thoát về trường quay",
+        },
+        statusLabel: expText
+          ? "MC giải thích đáp án câu 4 trước khi kết thúc vòng..."
+          : "Thoát câu Tăng Tốc 4 để chuẩn bị tổng kết...",
+        waitingForHuman: false,
+      };
     }
   }
 

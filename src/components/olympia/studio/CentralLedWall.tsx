@@ -1117,11 +1117,19 @@ function renderAudienceLowerThirdMirrorToCanvas(
     if (isBuzzed) {
       ctx.fillStyle = "#b91c1c";
     } else if (isTurn && isVeDich) {
-      const vdTabGrad = ctx.createLinearGradient(tx, shelfY, tx + tabW, shelfY);
-      vdTabGrad.addColorStop(0, "#0a2e7a");
-      vdTabGrad.addColorStop(0.55, "#1d4ed8");
-      vdTabGrad.addColorStop(1, "#38bdf8");
-      ctx.fillStyle = vdTabGrad;
+      if (isClassic) {
+        const vdClassicGrad = ctx.createLinearGradient(tx, shelfY, tx + tabW, shelfY);
+        vdClassicGrad.addColorStop(0, "#78350f");
+        vdClassicGrad.addColorStop(0.55, "#b45309");
+        vdClassicGrad.addColorStop(1, "#d97706");
+        ctx.fillStyle = vdClassicGrad;
+      } else {
+        const vdTabGrad = ctx.createLinearGradient(tx, shelfY, tx + tabW, shelfY);
+        vdTabGrad.addColorStop(0, "#0a2e7a");
+        vdTabGrad.addColorStop(0.55, "#1d4ed8");
+        vdTabGrad.addColorStop(1, "#38bdf8");
+        ctx.fillStyle = vdTabGrad;
+      }
     } else if (isTurn) {
       ctx.fillStyle = isClassic ? "#92400e" : "#dc2626";
     } else if (isLocked) {
@@ -1132,7 +1140,9 @@ function renderAudienceLowerThirdMirrorToCanvas(
     ctx.strokeStyle = isBuzzed
       ? "#f87171"
       : isTurn
-      ? isVeDich
+      ? isClassic
+        ? "#fde047"
+        : isVeDich
         ? "#7dd3fc"
         : "#fde047"
       : isClassic
@@ -1186,7 +1196,13 @@ function renderAudienceLowerThirdMirrorToCanvas(
       pkg.forEach((p, pIdx) => {
         const px = cX + 4 + pIdx * (pw + pGap);
         const isCurQ = vd?.qIdx === pIdx;
-        ctx.fillStyle = isCurQ ? (isClassic ? "#b45309" : "#0284c7") : "rgba(5, 20, 51, 0.92)";
+        ctx.fillStyle = isCurQ
+          ? isClassic
+            ? "#b45309"
+            : "#0284c7"
+          : isClassic
+          ? "rgba(24, 28, 36, 0.94)"
+          : "rgba(5, 20, 51, 0.92)";
         ctx.strokeStyle = "rgba(255,255,255,0.45)";
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -1629,12 +1645,27 @@ function renderRoundGraphicsToCanvas(
     return;
   }
 
-  // 6. VỀ ĐÍCH -> Package Grid Mirror (choosing) OR Lower-Third Mirror (question/stealing/result)
+  // 6. VỀ ĐÍCH -> Package Grid Mirror (choosing/packageReady <3s) OR Lower-Third Mirror (early Q1/question/stealing/result)
   if (round === "veDich" && state.veDich) {
     const vd = state.veDich;
     const owner = vd.order?.[vd.turnIdx] ?? 0;
     if (vd.phase === "choosing" || (vd.phase === "idle" && vd.onStage)) {
       renderVeDichPackageGridMirrorToCanvas(ctx, width, height, state);
+      return;
+    }
+    if (vd.phase === "packageReady") {
+      const readyAge = Date.now() - (vd.packageReadyAt || Date.now());
+      if (readyAge < 3050) {
+        renderVeDichPackageGridMirrorToCanvas(ctx, width, height, state);
+        return;
+      }
+      renderAudienceLowerThirdMirrorToCanvas(ctx, width, height, state, {
+        round: "veDich",
+        questionText: "",
+        activeSeatId: owner,
+        hopeStarActive: Boolean(vd.hopeStarActive),
+        veDichOwner: owner,
+      });
       return;
     }
     if (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result") {
@@ -2191,6 +2222,9 @@ export function resolveRightScreenDisplayMode(
   }
   if (state?.currentRound && state.roundStatus?.[state.currentRound] === "done") {
     return "scoreboard";
+  }
+  if (state?.graphicsOnAir === false) {
+    return "roundTitle";
   }
   if (state?.currentRound) {
     if (state.currentRound === "khoiDong") {

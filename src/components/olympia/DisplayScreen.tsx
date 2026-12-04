@@ -767,22 +767,6 @@ export default function DisplayScreen({ code }: { code: string }) {
     };
   }, []);
 
-  // Keep Về Đích lower-third graphic visible on steal buzz until camera finishes cutting to the buzzing seat (~700ms)
-  const vdStealBuzzedSeat =
-    state?.currentRound === "veDich" && state?.veDich?.phase === "stealing"
-      ? state.veDich.steal?.buzzedSeat ?? null
-      : null;
-  const [vdStealCamArrived, setVdStealCamArrived] = useState(false);
-  useEffect(() => {
-    if (vdStealBuzzedSeat == null) {
-      setVdStealCamArrived(false);
-      return;
-    }
-    setVdStealCamArrived(false);
-    const t = setTimeout(() => setVdStealCamArrived(true), 700);
-    return () => clearTimeout(t);
-  }, [vdStealBuzzedSeat]);
-
   useEffect(() => {
     (window as any).__OLYMPIA_CALL__ = (actionType: string, payload?: any) => {
       emit("action", { type: actionType, ...(payload || {}) });
@@ -1931,18 +1915,9 @@ export default function DisplayScreen({ code }: { code: string }) {
 
     if (currentQ && currentQ !== lastQuestionRef.current) {
       lastQuestionRef.current = currentQ;
-      let spokenQuestionText = currentQ;
-      if (state.currentRound === "veDich" && state.veDich && questionSeatId != null) {
-        const vd = state.veDich;
-        const ownerName = state.seats[questionSeatId]?.name || `Thí sinh ${questionSeatId + 1}`;
-        const curPts = vd.current?.points ?? 20;
-        if (vd.hopeStarActive) {
-          spokenQuestionText = `Câu hỏi ${curPts} điểm với Ngôi sao hy vọng dành cho bạn ${ownerName}: ${currentQ}`;
-        } else if (!vd.hopeStarUsed?.includes(questionSeatId)) {
-          spokenQuestionText = `${buildVeDichNoHopeStarPreQuestion({ ownerName, points: curPts })} ${currentQ}`;
-        }
-      }
-      speakSmartQuestion(spokenQuestionText, {
+      // Once the question is already displayed on screen, read it DIRECTLY across ALL rounds
+      // (zero verbose Hope Star / point preambles after the question has appeared!)
+      speakSmartQuestion(currentQ, {
         season: effectiveTtsSeason,
         round: state.currentRound || undefined,
         seatId: questionSeatId,
@@ -2435,11 +2410,14 @@ export default function DisplayScreen({ code }: { code: string }) {
       if (ttsActive && buzzerSeat != null) {
         const contestantName = state.seats[buzzerSeat]?.name || `Thí sinh ${buzzerSeat + 1}`;
         if (state.currentRound === "veDich") {
-          // 2.0s - 3.0s dramatic delay before host calls name
+          // Wait for the server's random 2.0-3.0s wide-podium hold before host calls name
           smoothStopOlympiaTTS(30);
+          const holdDelayMs = state.veDich?.steal?.buzzHoldUntil
+            ? Math.max(500, state.veDich.steal.buzzHoldUntil - serverNow())
+            : 2500;
           scheduleDramaticStealCall(contestantName, {
             season: effectiveAudioSeason,
-            dramaticDelayMs: 2500,
+            dramaticDelayMs: holdDelayMs,
           });
         } else {
           let readingHost: "khanh_vy" | "ngoc_huy" = "khanh_vy";
@@ -2823,16 +2801,18 @@ export default function DisplayScreen({ code }: { code: string }) {
         });
 
         const nextQIdx = vd.qIdx + 1;
+        const nextPts = pkg[nextQIdx]?.points ?? 20;
         const askNextStarKey = `vd-ask-star-${vd.turnIdx}-${ownerSeat}-${nextQIdx}`;
+        // Prompt Hope Star between questions only for high-value (>=30) or final question so MC isn't repetitive
         const canPromptNextStar =
           vd.lastVerdict !== "wrong" &&
           hasMore &&
           !vd.hopeStarUsed?.includes(ownerSeat) &&
+          (nextQIdx >= pkg.length - 1 || nextPts >= 30) &&
           !spokenBridgeKeysRef.current.has(askNextStarKey);
 
         if (canPromptNextStar) {
           spokenBridgeKeysRef.current.add(askNextStarKey);
-          const nextPts = pkg[nextQIdx]?.points ?? 20;
           const starPrompt = buildVeDichHopeStarPrompt({
             ownerName,
             points: nextPts,
@@ -2935,7 +2915,7 @@ export default function DisplayScreen({ code }: { code: string }) {
       : state.manualHideOverlay !== undefined
       ? !Boolean(state.manualHideOverlay)
       : !((state.currentRound === "tangToc" && Boolean(state.tangToc?.hideOverlay)) || cameraState.isOverlayHidden);
-  const isOverlayHidden = !effectiveGraphicsOnAir || vdStealCamArrived;
+  const isOverlayHidden = !effectiveGraphicsOnAir;
   const activeRoundContent = hasActiveRoundContent(state);
   const isVcnvUnrevealedStudio =
     state.currentRound === "vcnv" &&
@@ -3309,7 +3289,7 @@ export default function DisplayScreen({ code }: { code: string }) {
                 {state.currentRound === "khoiDong" && <KhoiDong state={state} serverNow={serverNow} />}
                 {state.currentRound === "vcnv" && <Vcnv state={state} serverNow={serverNow} isLowerThird={true} />}
                 {state.currentRound === "tangToc" && <TangToc state={state} serverNow={serverNow} />}
-                {state.currentRound === "veDich" && <VeDich state={state} serverNow={serverNow} />}
+                {state.currentRound === "veDich" && <VeDich state={state} serverNow={serverNow} overlayVisible={!isOverlayHidden} />}
                 {state.currentRound === "cauHoiPhu" && <Chp state={state} serverNow={serverNow} />}
               </div>
             </div>
@@ -3367,7 +3347,7 @@ function highlightSeats(s: OlympiaState): (number | null)[] {
   return [];
 }
 
-type P = { state: OlympiaState; serverNow: () => number; isLowerThird?: boolean; isFullscreen?: boolean };
+type P = { state: OlympiaState; serverNow: () => number; isLowerThird?: boolean; isFullscreen?: boolean; overlayVisible?: boolean };
 
 function Lobby({ state, code, origin }: { state: OlympiaState; code: string; origin: string }) {
   const seats = state.seats;
@@ -3696,7 +3676,7 @@ function getVeDichSubject(state: OlympiaState): string | null {
   return q?.subject ? q.subject.toUpperCase() : null;
 }
 
-function VeDich({ state, serverNow, isFullscreen }: P) {
+function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
   const vd = state.veDich!;
   const owner = vd.order[vd.turnIdx];
   const cur = vd.current;
@@ -3708,13 +3688,22 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
 
   // Track if package grid was visible this turn so switching into the question frame reuses the exact single arrow pair without firing a second fly-in
   const hadPackageGridThisTurnRef = useRef(false);
+  const arrowSettledTurnRef = useRef(false);
   const lastTurnRef = useRef(`${vd.turnIdx}-${owner}`);
   if (lastTurnRef.current !== `${vd.turnIdx}-${owner}`) {
     lastTurnRef.current = `${vd.turnIdx}-${owner}`;
     hadPackageGridThisTurnRef.current = false;
+    arrowSettledTurnRef.current = false;
   }
-  if (isChoosing) {
+  if (isChoosing && overlayVisible) {
     hadPackageGridThisTurnRef.current = true;
+  }
+  // If overlay hides or we jump straight to stealing/result mid-flight, settle chevron animations for this turn
+  if (!overlayVisible && (isChoosing || isPackageReady || cur)) {
+    arrowSettledTurnRef.current = true;
+  }
+  if (vd.phase === "stealing" || vd.phase === "result") {
+    arrowSettledTurnRef.current = true;
   }
 
   // Hiển thị gói điểm đã chọn trong 3 giây sau khi chốt, sau đó chuyển mượt trong cùng cặp mũi tên V3 sang khung sẵn sàng Câu 1
@@ -3794,8 +3783,9 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
         <VeDichSlantedGridGraphic
           key={`pkg-grid-${owner}-${vd.turnIdx}`}
           state={state}
-          animate={isChoosing}
-          closing={closing}
+          animate={isChoosing && overlayVisible && !arrowSettledTurnRef.current}
+          closing={closing && overlayVisible && !arrowSettledTurnRef.current}
+          overlayVisible={overlayVisible}
         />
       )}
 
@@ -3862,7 +3852,8 @@ function VeDich({ state, serverNow, isFullscreen }: P) {
             timerKey={vdTimerKey}
             hopeStarActive={vd.hopeStarActive}
             showScoreTab={true}
-            runAnim={true}
+            runAnim={overlayVisible && !arrowSettledTurnRef.current}
+            overlayVisible={overlayVisible}
             arrowFromCenter={hadPackageGridThisTurnRef.current}
             expandFromCenter={hadPackageGridThisTurnRef.current}
           />

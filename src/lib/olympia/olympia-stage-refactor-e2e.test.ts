@@ -1185,7 +1185,7 @@ export function runOlympiaStageRefactorE2ESuite(): StageRefactorTestResults {
     assert.ok(camSrc.includes("[1.13, 1.52, -3.17]") && camSrc.includes("[1.75, 1.36, -5.95]"), "R3: CAM 3 must be coaxial frontal MC desk preset");
     assert.ok(camSrc.includes("effectiveTotalSeats"), "R7: CameraController must pass effectiveTotalSeats for CAM 25..28");
     assert.ok(lightSrc.includes("isGrandstandFullLit") && lightSrc.includes("TargetedSpotLight"), "R4: StudioLighting must illuminate grandstand via TargetedSpotLight");
-    assert.ok(gfxSrc.includes("w-[68%] max-w-[1300px]") && gfxSrc.includes("w-[88%] max-w-[1640px]"), "R8 & R9: Vtv3BroadcastGraphics must size SummaryLowerThird (68%) and VCNV/TT reveals (88%) accurately");
+    assert.ok(gfxSrc.includes("w-[68%] max-w-[1300px]") && gfxSrc.includes("w-[93%] max-w-[1780px]"), "R8 & R9: Vtv3BroadcastGraphics must size SummaryLowerThird (68%) and enlarged VCNV/TT reveals (93%) accurately");
     assert.ok(hostSrc.includes("canStartScoreSummary") && hostSrc.includes("flex flex-col gap-1.5"), "R7 & R10: HostConsole must guard Score Summary and stack VCNV/TT live monitors 1 row per contestant");
   });
 

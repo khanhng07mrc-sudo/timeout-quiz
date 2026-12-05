@@ -750,28 +750,9 @@ export function useOlympiaCameraState(
         : (kd.buzzedSeat != null ? getCameraForSeat(kd.buzzedSeat, activeCount) : 10);
 
       // 3.1. Khi nhấn Đúng / Sai:
-      // In regular paced Khởi Động (!globalTimer) or on final/turn-end question, cut straight to MC Desk (CAM 3) for answer readout.
-      // During 60s/90s rapid-timed streak (globalTimer active before turn-end), stay steady on the contestant/podiums
-      // so fast Auto-Host progression (~0.5s per question) never strobes violently between contestant cam and CAM 3.
+      // Always cut straight to MC Desk (CAM 3) for answer readout across ALL Khởi Động seasons (including O13-O22),
+      // then cut back to contestant cam / CAM 10 when advancing to the next question.
       if (kd.phase !== "segmentDone" && (kd.phase === "result" || kd.lastVerdict != null)) {
-        const gt = kd.globalTimer;
-        const globalExpired = Boolean(
-          gt &&
-            (gt.remainingMs <= 0 ||
-              (gt.startedAt != null && now - gt.startedAt >= gt.remainingMs))
-        );
-        const isRapidActiveStreak =
-          Boolean(gt) &&
-          !globalExpired &&
-          kd.qIdx < ((seg?.questions || 6) - 1);
-        if (isRapidActiveStreak) {
-          return {
-            camAngle: isSolo ? targetContestantCam : 10,
-            transitionMode: "CUT",
-            isOverlayHidden: false,
-            pushInProgress: 0,
-          };
-        }
         return {
           camAngle: 3, // Góc quay thẳng bục MC
           transitionMode: "CUT",

@@ -436,19 +436,29 @@ export function planNextAutoHostAction(
     }
 
     // Global 60s timer expired (O13-O22):
-    // - O13-O21 solo: do NOT finishTurn immediately! Default unanswered/late question to kd:wrong so MC reads the answer, then finishTurn in result phase.
-    // - O22 shared: finish turn after any buzzed contestant is graded.
+    // - O13-O21 solo: NEVER mark Human contestant wrong automatically on 60s expiry;
+    //   for Bots, give breathing room for any final word before defaulting unanswered/late question to kd:wrong.
+    // - O22 shared: finish turn smoothly after any buzzed contestant is graded & gong finishes.
     if (kd.phase === "question" && kd.globalTimer && isTimerExpired(kd.globalTimer, now)) {
       const isO13Solo = seg.kind === "solo" && /^O(1[3-9]|2[01])$/.test(state.rulesetId);
       if (isO13Solo) {
+        const segSeatIsBot = typeof seg.seat === "number" && botSeatIds.has(seg.seat);
+        if (!segSeatIsBot) {
+          return {
+            step: null,
+            statusLabel: `Hết 60s — Chờ Host chốt câu cuối của ${seatName(seg.seat ?? 0)} / Kết thúc lượt`,
+            waitingForHuman: true,
+          };
+        }
         return {
           step: {
             key: `ah:kd:globalTimeoutWrong:${kd.segIdx}:${kd.qIdx}`,
             actionType: "kd:wrong",
-            delayMs: 2600,
-            statusText: "Hết 60s — Gán sai mặc định nếu chưa/muộn trả lời",
+            delayMs: 3600,
+            minDelayMs: 3200,
+            statusText: "Hết 60s — Đợi dứt câu rồi tính sai mặc định",
           },
-          statusLabel: "Hết 60s — Đợi thí sinh nói xong hoặc tính sai...",
+          statusLabel: "Hết 60s — Đợi thí sinh nói xong trước khi chốt...",
           waitingForHuman: false,
         };
       }
@@ -458,7 +468,8 @@ export function planNextAutoHostAction(
             step: {
               key: `ah:kd:buzzTimeout:${kd.segIdx}:${kd.qIdx}:${kd.buzzedSeat}`,
               actionType: "kd:wrong",
-              delayMs: 500,
+              delayMs: 800,
+              minDelayMs: 650,
               statusText: "Hết giờ trả lời sau chuông — Tính sai",
             },
             statusLabel: "Hết giờ trả lời sau khi bấm chuông...",
@@ -475,26 +486,28 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:kd:finishGlobal:${kd.segIdx}`,
           actionType: "kd:finishTurn",
-          delayMs: 1400,
-          statusText: isO13Solo
-            ? "Hết 60s — Kết thúc lượt (không ghi nhận câu sau giờ)"
-            : "Hết 60s — Kết thúc lượt",
+          delayMs: ttsEnabled ? 3400 : 2600,
+          minDelayMs: 2500,
+          statusText: "Hết giờ 60s — Kết thúc lượt",
         },
-        statusLabel: "Hết giờ 60s, kết thúc lượt...",
+        statusLabel: "Hết giờ — Đợi dứt tiếng chiêng & lời dẫn kết thúc lượt...",
         waitingForHuman: false,
       };
     }
 
     if (kd.phase === "question" && kd.questionRevealed) {
       if (seg.kind === "solo" && typeof seg.seat === "number") {
-        // O24-O27 solo: 5s after MC finishes reading (or questionRevealedAt when TTS off)
+        // O24-O27 solo: 5s after 5s timer actually runs (or generous TTS safety fallback so MC isn't cut short)
         const soloLimitMs = seg.perQuestionMs || 5000;
         const readBudgetMs = ttsEnabled ? estimateReadingMs(kd.current?.q, true) : 0;
+        const soloTimerStartedExpired = Boolean(kd.timer?.startedAt != null && isTimerExpired(kd.timer, now));
+        const soloFallbackBufferMs = kd.timer?.startedAt == null && ttsEnabled ? 5500 : 0;
         const soloTimedOut =
           !kd.globalTimer &&
-          (isTimerExpired(kd.timer, now) ||
-            (kd.questionRevealedAt != null &&
-              now - kd.questionRevealedAt >= soloLimitMs + readBudgetMs));
+          (soloTimerStartedExpired ||
+            (kd.timer?.startedAt == null &&
+              kd.questionRevealedAt != null &&
+              now - kd.questionRevealedAt >= soloLimitMs + readBudgetMs + soloFallbackBufferMs));
         if (soloTimedOut) {
           return {
             step: {
@@ -581,27 +594,31 @@ export function planNextAutoHostAction(
       const isTurnEnd =
         (kd.globalTimer && isTimerExpired(kd.globalTimer, now)) ||
         kd.qIdx >= (seg.questions || 6) - 1;
-      const totalDelayMs =
-        isTurnEnd && ttsEnabled
-          ? 2400
-          : isRapidTimed && kd.lastVerdict === "wrong"
-          ? ttsEnabled
-            ? 850
-            : 550
-          : isRapidTimed
-          ? ttsEnabled
-            ? 580
-            : 450
-          : ttsEnabled
-          ? 2800
-          : 2400;
+      // When turn ends (60s expired or final question of turn): wait generously across BOTH TTS & silent modes
+      // so MC completes the final answer + inter-turn score readout instead of chopping off `segmentDone` early.
+      // Mid-turn O13-O22 stays brisk with slight dual-MC overlap while still letting CAM 3 MC reaction register.
+      const totalDelayMs = isTurnEnd
+        ? ttsEnabled
+          ? 4200
+          : 3200
+        : isRapidTimed && kd.lastVerdict === "wrong"
+        ? ttsEnabled
+          ? 950
+          : 650
+        : isRapidTimed
+        ? ttsEnabled
+          ? 750
+          : 600
+        : ttsEnabled
+        ? 2800
+        : 2400;
       return {
         step: {
           key: `ah:kd:nextAfterResult:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
           delayMs: totalDelayMs,
-          minDelayMs: !isRapidTimed ? 2200 : undefined,
-          statusText: isTurnEnd ? "Đợi MC công bố xong — Kết thúc lượt" : "Chuyển câu Khởi Động tiếp theo",
+          minDelayMs: isTurnEnd ? (ttsEnabled ? 3600 : 3000) : !isRapidTimed ? 2200 : undefined,
+          statusText: isTurnEnd ? "Đợi MC công bố xong đáp án & điểm lượt — Kết thúc lượt" : "Chuyển câu Khởi Động tiếp theo",
         },
         statusLabel: isTurnEnd
           ? "Đợi MC công bố đáp án..."

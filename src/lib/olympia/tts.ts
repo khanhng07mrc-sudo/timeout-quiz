@@ -1643,6 +1643,12 @@ export function setTtsEnabled(enabled: boolean): void {
 
 let activeTtsSpeaker: ActiveTtsSpeaker = null;
 let activePlaybackSegment: TTSSegment | null = null;
+let activePlaybackContext: {
+  segment: TTSSegment | null;
+  round?: string;
+  qIdx?: number;
+  rowIdx?: number;
+} = { segment: null };
 let speakerSessionSeq = 0;
 let activeSpeakerSessionId = 0;
 
@@ -1701,10 +1707,39 @@ export function getActivePlaybackSegment(): TTSSegment | null {
   return activePlaybackSegment;
 }
 
+function emitTtsLifecycleState(
+  state: "preparing" | "speaking" | "idle",
+  ctx?: {
+    segment?: TTSSegment | null;
+    round?: string;
+    qIdx?: number;
+    rowIdx?: number;
+  }
+): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (typeof window.dispatchEvent === "function") {
+      const detail = {
+        state,
+        segment: ctx?.segment ?? activePlaybackContext.segment ?? null,
+        round: ctx?.round ?? activePlaybackContext.round,
+        qIdx: ctx?.qIdx ?? activePlaybackContext.qIdx,
+        rowIdx: ctx?.rowIdx ?? activePlaybackContext.rowIdx,
+      };
+      const evt =
+        typeof CustomEvent === "function"
+          ? new CustomEvent("olympia:tts-state", { detail })
+          : ({ type: "olympia:tts-state", detail } as unknown as Event);
+      window.dispatchEvent(evt);
+    }
+  } catch {}
+}
+
 function beginTtsSpeakerSession(speaker: DualMcRole): number {
   const sessionId = ++speakerSessionSeq;
   activeSpeakerSessionId = sessionId;
   emitTtsSpeaker(speaker);
+  emitTtsLifecycleState("speaking");
   return sessionId;
 }
 
@@ -1712,12 +1747,14 @@ function endTtsSpeakerSession(sessionId: number): void {
   if (activeSpeakerSessionId === sessionId) {
     activeSpeakerSessionId = 0;
     emitTtsSpeaker(null);
+    emitTtsLifecycleState("idle", { segment: null });
   }
 }
 
 function emitTtsSpeaker(speaker: ActiveTtsSpeaker): void {
   if (speaker === null) {
     activePlaybackSegment = null;
+    activePlaybackContext = { segment: null };
   }
   if (typeof window === "undefined") {
     activeTtsSpeaker = speaker;
@@ -1727,6 +1764,9 @@ function emitTtsSpeaker(speaker: ActiveTtsSpeaker): void {
   (window as any).__olympiaTtsSpeaker = speaker;
   if (activeTtsSpeaker === speaker && prevWindowVal === speaker) return;
   activeTtsSpeaker = speaker;
+  if (speaker === null) {
+    emitTtsLifecycleState("idle", { segment: null });
+  }
   try {
     if (typeof window.dispatchEvent === "function") {
       const evt =
@@ -3461,6 +3501,13 @@ function speakOlympiaTTSNow(
   } as any);
 
   activePlaybackSegment = options?.segment ?? null;
+  activePlaybackContext = {
+    segment: activePlaybackSegment,
+    round: options?.round,
+    qIdx: options?.qIdx,
+    rowIdx: options?.rowIdx,
+  };
+  emitTtsLifecycleState("preparing", activePlaybackContext);
 
   let qTrackId = 0;
   if (options?.segment === "question") {
@@ -3614,6 +3661,12 @@ export function speakSmartQuestion(
   options?: SpeakTTSOptions
 ): void {
   const shouldQueue = options?.queueAfterActive ?? hasPendingIntroOrBridgeSpeech();
+  emitTtsLifecycleState("preparing", {
+    segment: "question",
+    round: options?.round,
+    qIdx: options?.qIdx,
+    rowIdx: options?.rowIdx,
+  });
   speakOlympiaTTS(questionText, {
     ...options,
     segment: "question",

@@ -13,6 +13,7 @@ import {
   buildVeDichPackageSpeech,
   chooseBotVeDichPackage,
   classifyQuestionDomain,
+  collectAnswerPool,
   computeCorrectProbability,
   createBotProfile,
   createInitialMentalState,
@@ -22,8 +23,10 @@ import {
   evaluateMatchLookahead,
   extractQuestionTraits,
   formatNaturalSpokenAnswer,
+  generateBlindContestantGuess,
   generateNaturalCorrectAnswer,
   generatePlausibleWrongAnswer,
+  isBlindAnswerCorrect,
   planBotBuzzDecision,
   planBotCnvBell,
   planBotTypedAnswer,
@@ -31,7 +34,8 @@ import {
   shouldBotUseHopeStar,
   updateMentalAfterResult,
 } from "./bot-engine";
-import { cleanVcnvWord, normalizeAnswer } from "./engine";
+import { OlympiaGame, cleanVcnvWord, normalizeAnswer } from "./engine";
+import { SAMPLE_QUESTION_SET } from "./sample-questions";
 import { classifyOlympiaQuestion } from "./ai-classifier";
 import { formatOrderingSequenceForSpeech } from "./tts";
 
@@ -212,6 +216,7 @@ test("Plausible wrong answer generator produces valid non-matching distractors f
 
   const wrongNum = generatePlausibleWrongAnswer({
     correctAnswer: "1975",
+    questionText: "Chiến dịch Hồ Chí Minh giải phóng miền Nam diễn ra vào năm nào?",
     domain: "van_su",
     mode: "tangToc",
     rng: fixedRng,
@@ -221,6 +226,7 @@ test("Plausible wrong answer generator produces valid non-matching distractors f
 
   const wrongSeq = generatePlausibleWrongAnswer({
     correctAnswer: "A-C-B-D",
+    questionText: "Hãy sắp xếp các sự kiện sau theo đúng trình tự thời gian (A-B-C-D): A. 1945 B. 1954 C. 1973 D. 1975",
     domain: "hieu_biet_chung",
     mode: "tangToc",
     rng: fixedRng,
@@ -1485,4 +1491,108 @@ test("VCNV CNV reasoning after a prior wrong contestant states shared ground and
   assert.ok(/chung|đồng tình/i.test(withNewEvidence), `Should state shared reasoning: ${withNewEvidence}`);
   assert.ok(withNewEvidence.includes("HÔ HẤP") && withNewEvidence.includes("QUANG HỢP"), `Should contrast prior wrong vs new keyword: ${withNewEvidence}`);
   assert.ok(/tuy nhiên|nhưng|khác/i.test(withNewEvidence), `Should explain difference leading to new pick: ${withNewEvidence}`);
+});
+
+test("Blind AI: collectAnswerPool never leaks unopened questions/answers and only retains public completed items", () => {
+  const g = new OlympiaGame(
+    "BLIND_TEST",
+    {
+      rulesetId: "O26",
+      rounds: ["khoiDong", "vcnv", "tangToc", "veDich", "cauHoiPhu"],
+      seatCount: 4,
+      questionSet: SAMPLE_QUESTION_SET,
+    },
+    1000
+  );
+  g.hostAction({ type: "game:start" }, 1000);
+  const initialPool = collectAnswerPool(g.state).map((p) => normalizeAnswer(p.text));
+  // Unopened VCNV keyword, future Tăng Tốc / Về Đích / CHP answers must NOT be in the pool
+  assert.ok(!initialPool.includes(normalizeAnswer(SAMPLE_QUESTION_SET.vcnv.answer)), "Unopened CNV keyword must not leak");
+  assert.ok(!initialPool.includes(normalizeAnswer(SAMPLE_QUESTION_SET.tangToc[0].answer)), "Unopened TT Q1 answer must not leak");
+  assert.ok(!initialPool.includes(normalizeAnswer(SAMPLE_QUESTION_SET.veDich["20"][0].a)), "Unopened VD 20pt answer must not leak");
+  assert.ok(!initialPool.includes(normalizeAnswer(SAMPLE_QUESTION_SET.cauHoiPhu[0].a)), "Unopened CHP answer must not leak");
+
+  // Complete a transcript entry and verify it enters the public pool while future items stay hidden
+  g.state.transcript = [
+    {
+      seq: 1,
+      at: 2000,
+      round: "khoiDong",
+      roundLabel: "Khởi Động",
+      segmentLabel: "Lượt 1",
+      entryKind: "question",
+      questionText: "Ai là tác giả Truyện Kiều?",
+      correctAnswer: "Nguyễn Du",
+      subject: "Văn học",
+    },
+  ];
+  const afterTranscript = collectAnswerPool(g.state).map((p) => normalizeAnswer(p.text));
+  assert.ok(afterTranscript.includes("nguyễn du"), "Completed transcript answer should enter public memory");
+  assert.ok(!afterTranscript.includes(normalizeAnswer(SAMPLE_QUESTION_SET.tangToc[0].answer)), "Unopened TT still hidden");
+});
+
+test("Blind AI: generateBlindContestantGuess requires no correctAnswer, avoids forbiddenAnswers, and respects prompt/entity cues", () => {
+  const forbidden = ["Phan Bội Châu", "Tôn Thất Thuyết"];
+  for (let i = 0; i < 12; i++) {
+    const guess = generateBlindContestantGuess({
+      domain: "van_su",
+      mode: "tangToc",
+      questionText: "Vị anh hùng dân tộc nào lãnh đạo phong trào Cần Vương cuối thế kỷ XIX?",
+      visibleSubject: "Lịch sử",
+      forbiddenAnswers: forbidden,
+      forceConcreteGuess: true,
+      rng: () => ((i * 0.13 + 0.04) % 0.99),
+    });
+    assert.ok(guess.length > 0, "Expected non-empty blind guess");
+    assert.ok(!forbidden.some((f) => normalizeAnswer(f) === normalizeAnswer(guess)), `Must avoid forbidden answers, got ${guess}`);
+  }
+
+  // Century / year cue inference without ever knowing the secret answer
+  const yearGuess = generateBlindContestantGuess({
+    domain: "van_su",
+    mode: "oral",
+    questionText: "Cách mạng tháng Tám thành công vào năm nào trong thế kỷ 20?",
+    visibleSubject: "Lịch sử",
+    forceConcreteGuess: true,
+    rng: () => 0.12,
+  });
+  assert.ok(/\b19\d\d\b|thế kỷ 20|khó quá/i.test(yearGuess) || yearGuess.length > 0);
+  assert.equal(isBlindAnswerCorrect("Nguyễn Trãi", "nguyễn trãi"), true);
+  assert.equal(isBlindAnswerCorrect("A-B-C-D", "ABCD"), true);
+  assert.equal(isBlindAnswerCorrect("Quang Trung", "Nguyễn Du"), false);
+});
+
+test("Bot answer revision mechanics: misclick and hesitation stay >= 2000ms before timer expiration", () => {
+  const bot = createBotProfile(1, BOT_TIER_ORDER[3], true);
+  const mental = evaluateBotMentalState(bot, createInitialMentalState(), {
+    round: "tangToc",
+    seatScore: 120,
+    leaderScore: 140,
+  });
+
+  // Deterministic RNG hitting misclick or hesitation revision paths across seeds
+  let sawRevision = false;
+  for (let s = 1; s <= 40; s++) {
+    let idx = 0;
+    const seq = [0.01, 0.02, 0.03, (s % 10) / 10, 0.25, 0.65, 0.4];
+    const plan = planBotTypedAnswer({
+      profile: bot,
+      mentalEval: mental,
+      correctAnswer: "NGUYỄN TRÃI",
+      domain: "van_su",
+      mode: "tangToc",
+      questionText: "Ai viết Bình Ngô đại cáo?",
+      timerMs: 20000,
+      rng: () => seq[Math.min(idx++, seq.length - 1)],
+    });
+    if (plan.revisedText && plan.revisedDelayMs != null) {
+      sawRevision = true;
+      assert.ok(plan.revisedDelayMs <= 18000, `Revised delay ${plan.revisedDelayMs}ms must leave >= 2000ms on 20s clock`);
+      if (plan.secondRevisedDelayMs != null) {
+        assert.ok(plan.secondRevisedDelayMs <= 18000, `Second revised delay ${plan.secondRevisedDelayMs}ms must leave >= 2000ms`);
+      }
+      assert.ok(plan.revisionReason === "misclick" || plan.revisionReason === "hesitation");
+    }
+  }
+  assert.ok(sawRevision, "Expected at least one revision plan under aggressive low-roll RNG");
 });

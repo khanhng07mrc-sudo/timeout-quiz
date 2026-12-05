@@ -102,6 +102,79 @@ export function BoundedText({
 }
 
 /**
+ * Adaptive auto-shrinking question text container:
+ * Guarantees ZERO vertical scrollbars across all broadcast boxes by measuring rendered overflow
+ * synchronously in `useLayoutEffect` and stepping font-size down only if text exceeds container height.
+ */
+export function AutoFitQuestionText({
+  text,
+  className = "",
+  minFontPx = 14,
+  stepPx = 1.5,
+  style = {},
+}: {
+  text: string;
+  className?: string;
+  minFontPx?: number;
+  stepPx?: number;
+  style?: React.CSSProperties;
+}) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef<HTMLDivElement>(null);
+  const [fittedPx, setFittedPx] = useState<number | null>(null);
+
+  useLayoutEffect(() => {
+    const box = containerRef.current;
+    const el = textRef.current;
+    if (!box || !el) return;
+
+    const fit = () => {
+      el.style.fontSize = "";
+      const maxH = box.clientHeight;
+      if (maxH <= 8) {
+        setFittedPx(null);
+        return;
+      }
+      if (el.scrollHeight <= maxH + 1) {
+        setFittedPx(null);
+        return;
+      }
+      const computed = parseFloat(window.getComputedStyle(el).fontSize);
+      let cur = Number.isFinite(computed) && computed > minFontPx ? computed : 24;
+      while (cur > minFontPx && el.scrollHeight > maxH + 1) {
+        cur = Math.max(minFontPx, cur - stepPx);
+        el.style.fontSize = `${cur}px`;
+      }
+      setFittedPx(cur);
+    };
+
+    fit();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(fit) : null;
+    ro?.observe(box);
+    window.addEventListener("resize", fit);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener("resize", fit);
+    };
+  }, [text, className, minFontPx, stepPx]);
+
+  return (
+    <div ref={containerRef} className="w-full flex-1 min-h-0 overflow-hidden">
+      <div
+        ref={textRef}
+        className={className}
+        style={{
+          ...style,
+          ...(fittedPx != null ? { fontSize: `${fittedPx}px` } : {}),
+        }}
+      >
+        {text}
+      </div>
+    </div>
+  );
+}
+
+/**
  * ─────────────────────────────────────────────────────────────────────────────
  * AUTHENTIC VTV3 CHALKBOARD BACKGROUND WITH SCIENCE & MATH DOODLES
  * ─────────────────────────────────────────────────────────────────────────────
@@ -650,6 +723,29 @@ export function clampQuestionFont(text: string) {
  * - Fixed height: ~180-210px, fixed width: max-w-5xl/6xl.
  * ─────────────────────────────────────────────────────────────────────────────
  */
+/**
+ * Resolves monotonic zero-lag timer progress using initial client->server RTT skew compensation
+ * so both progress bars and leading dots render at 0ms when timer.startedAt starts.
+ */
+export function computeZeroLagElapsedMs(
+  serverNowMs: number,
+  startedAt: number,
+  remainingMs: number,
+  totalMs: number,
+  skewRef: { current: { runKey: string; skewMs: number } },
+  runKey: string
+): { elapsedMs: number; remMs: number; pct: number } {
+  const rawDelta = serverNowMs - startedAt;
+  if (skewRef.current.runKey !== runKey) {
+    skewRef.current = { runKey, skewMs: rawDelta < 0 ? -rawDelta : 0 };
+  }
+  const elapsedMs = Math.max(0, rawDelta + skewRef.current.skewMs);
+  const remMs = Math.max(0, remainingMs - elapsedMs);
+  const elapsedTotal = Math.max(0, totalMs - remMs);
+  const pct = Math.max(0, Math.min(100, (elapsedTotal / Math.max(1, totalMs)) * 100));
+  return { elapsedMs, remMs, pct };
+}
+
 function Vtv3BottomEdgeTimerBar({
   timer,
   serverNow,
@@ -662,10 +758,11 @@ function Vtv3BottomEdgeTimerBar({
   const lastPctRef = useRef<number>(0);
   const lastRunKeyRef = useRef<string>("");
   const finishedRunKeyRef = useRef<string>("");
+  const skewRef = useRef<{ runKey: string; skewMs: number }>({ runKey: "", skewMs: 0 });
   const serverNowRef = useRef(serverNow);
   serverNowRef.current = serverNow;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!timer) {
       lastRunKeyRef.current = "";
       finishedRunKeyRef.current = "";
@@ -732,16 +829,21 @@ function Vtv3BottomEdgeTimerBar({
 
     const tick = () => {
       if (!active) return;
-      const elapsedSinceStart = Math.max(0, serverNowRef.current() - (timer.startedAt ?? 0));
-      const remMs = Math.max(0, (timer.remainingMs ?? total) - elapsedSinceStart);
+      const { remMs, pct: rawPct } = computeZeroLagElapsedMs(
+        serverNowRef.current(),
+        timer.startedAt ?? 0,
+        timer.remainingMs ?? total,
+        total,
+        skewRef,
+        runKey
+      );
       const remSec = Math.ceil(remMs / 1000);
-      const totalElapsed = Math.max(0, total - remMs);
-      const rawPct = Math.max(0, Math.min(100, (totalElapsed / total) * 100));
       const safePct = Math.max(lastPctRef.current, rawPct);
       lastPctRef.current = safePct;
+      const displayPct = safePct < 100 && remMs > 0 ? Math.max(0.4, safePct) : safePct;
 
       if (fillRef.current) {
-        fillRef.current.style.width = `${safePct}%`;
+        fillRef.current.style.width = `${displayPct}%`;
         fillRef.current.style.background =
           remSec <= 5
             ? "linear-gradient(90deg, #ef4444, #f43f5e)"
@@ -749,9 +851,9 @@ function Vtv3BottomEdgeTimerBar({
         fillRef.current.style.boxShadow = remSec <= 5 ? "0 0 12px #ef4444" : "0 0 8px #f59e0b";
       }
       if (pearlRef.current) {
-        if (safePct > 0 && safePct < 100 && remMs > 0 && finishedRunKeyRef.current !== runKey) {
+        if (safePct >= 0 && safePct < 100 && remMs > 0 && finishedRunKeyRef.current !== runKey) {
           pearlRef.current.style.display = "block";
-          pearlRef.current.style.left = `${safePct}%`;
+          pearlRef.current.style.left = `${displayPct}%`;
         } else {
           if (remMs <= 0 || safePct >= 100) finishedRunKeyRef.current = runKey;
           pearlRef.current.style.display = "none";
@@ -860,12 +962,13 @@ export function EconovaSpecializedTimerBar({
   const lastRunKeyRef = useRef<string>("");
   const lastPctRef = useRef<number>(0);
   const finishedRunKeyRef = useRef<string>("");
+  const skewRef = useRef<{ runKey: string; skewMs: number }>({ runKey: "", skewMs: 0 });
   const serverNowRef = useRef(serverNow);
   serverNowRef.current = serverNow;
   const clockRefPtr = useRef(clockRef);
   clockRefPtr.current = clockRef;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const formatClock = (remMs: number) => {
       if (clockFormat === "sec") {
         const s = Math.max(0, Math.ceil(remMs / 1000));
@@ -916,17 +1019,23 @@ export function EconovaSpecializedTimerBar({
 
     const tick = () => {
       if (!active) return;
-      const elapsed = Math.max(0, serverNowRef.current() - (timer.startedAt ?? 0));
-      const rem = Math.max(0, timer.remainingMs - elapsed);
-      const rawPct = Math.max(0, Math.min(100, ((total - rem) / total) * 100));
+      const { remMs: rem, pct: rawPct } = computeZeroLagElapsedMs(
+        serverNowRef.current(),
+        timer.startedAt ?? 0,
+        timer.remainingMs,
+        total,
+        skewRef,
+        runKey
+      );
       const pct = Math.max(lastPctRef.current, rawPct);
       lastPctRef.current = pct;
+      const displayPct = pct < 100 && rem > 0 ? Math.max(0.4, pct) : pct;
 
       if (fillRef.current) {
-        fillRef.current.style.width = `${pct}%`;
+        fillRef.current.style.width = `${displayPct}%`;
       }
       if (handleRef.current) {
-        if (pct > 0 && pct < 100 && rem > 0 && finishedRunKeyRef.current !== runKey) {
+        if (pct >= 0 && pct < 100 && rem > 0 && finishedRunKeyRef.current !== runKey) {
           handleRef.current.style.display = "block";
         } else {
           if (rem <= 0 || pct >= 100) finishedRunKeyRef.current = runKey;
@@ -1148,7 +1257,7 @@ export function Vtv3ChalkboardQuestionFrame({
   children?: React.ReactNode;
 }) {
   return (
-    <div className="relative w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto flex items-center justify-center pointer-events-auto">
+    <div className="relative w-full max-w-[95vw] 2xl:max-w-[1720px] mx-auto flex items-center justify-center pointer-events-auto">
       {/* ── 1. Horizontal Brass Rod (Passing behind) ── */}
       <HorizontalBrassRod />
 
@@ -1159,8 +1268,8 @@ export function Vtv3ChalkboardQuestionFrame({
       <div
         className="relative w-full z-10 rounded-2xl flex flex-col justify-between overflow-visible shadow-2xl"
         style={{
-          minHeight: "clamp(120px, 19vh, 200px)",
-          maxHeight: "clamp(160px, 30vh, 260px)",
+          minHeight: "clamp(155px, 23vh, 250px)",
+          maxHeight: "clamp(200px, 34vh, 320px)",
           height: "auto",
           background: "linear-gradient(175deg, #101c2e 0%, #0b1320 60%, #070d16 100%)",
           border: "3.5px solid #d4af37",
@@ -1188,20 +1297,19 @@ export function Vtv3ChalkboardQuestionFrame({
           </div>
         )}
 
-        {/* Center: Question Prompt Text (Top-Left Aligned Broadcast Standard, Instant Swap) */}
-        <div className="relative z-10 flex-1 px-4 sm:px-6 md:px-7 py-2 sm:py-2.5 flex flex-col items-start justify-start text-left font-classic-arial">
+        {/* Center: Question Prompt Text (Top-Left Aligned Broadcast Standard, Zero Scrollbars) */}
+        <div className="relative z-10 flex-1 min-h-0 px-5 sm:px-7 md:px-9 py-3 sm:py-4 flex flex-col items-start justify-start text-left font-classic-arial overflow-hidden">
           {questionText ? (
-            <div
-              className={`text-white font-bold leading-normal pt-1 pb-1 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] w-full max-w-[1440px] text-left select-text font-classic-arial ${clampQuestionFont(
+            <AutoFitQuestionText
+              text={questionText}
+              className={`text-white font-bold leading-snug pt-1 pb-1 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] w-full text-left select-text font-classic-arial ${clampQuestionFont(
                 questionText
               )}`}
-            >
-              {questionText}
-            </div>
+            />
           ) : (
             children
           )}
-          {mediaElement && <div className="mt-1">{mediaElement}</div>}
+          {mediaElement && <div className="mt-1 shrink-0">{mediaElement}</div>}
         </div>
 
         {/* Top-Right Seconds Badge (O23-O26 Khởi Động) */}
@@ -1830,6 +1938,14 @@ export function ClassicUnifiedLowerThird({
       ? allSeats.find((s) => s.id === activeSeatId) ?? allSeats[0]
       : allSeats[0];
   const showClassicVdScoreBox = round === "veDich" && Boolean(activeSeatObj);
+  const vdObj = state.veDich;
+  const vdPkg = activeSeatObj && vdObj?.packages ? vdObj.packages[activeSeatObj.id] : undefined;
+  const fallbackPkgCount = state.rulesetId === "O13" || state.rulesetId === "O14" ? 4 : 3;
+  const classicVdPackItems: number[] =
+    vdPkg && vdPkg.length > 0
+      ? vdPkg.map((p) => p.points)
+      : Array.from({ length: fallbackPkgCount }, () => vdObj?.current?.points ?? 20);
+  const activeVdQIdx = vdObj?.qIdx ?? 0;
 
   return (
     <motion.div
@@ -1837,7 +1953,7 @@ export function ClassicUnifiedLowerThird({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.25 }}
-      className="relative w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto flex items-center justify-center pointer-events-auto select-none py-1 overflow-visible font-classic-arial"
+      className="relative w-full max-w-[95vw] 2xl:max-w-[1720px] mx-auto flex items-center justify-center pointer-events-auto select-none py-1 overflow-visible font-classic-arial"
       style={{ perspective: 1600, fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif" }}
     >
       {/* ── 1. Horizontal Continuous Mounting Beam (Edge-to-Edge) ── */}
@@ -1954,9 +2070,9 @@ export function ClassicUnifiedLowerThird({
           }}
         />
 
-        {/* ── 3D PRISM FRONT FACE (Z = +12px) — Fixed Broadcast Height (Never Resizes Between Questions) ── */}
+        {/* ── 3D PRISM FRONT FACE (Z = +12px) — Expanded Broadcast Scale Parity with V3 ── */}
         <div
-          className="relative w-full h-[215px] sm:h-[245px] min-h-[215px] sm:min-h-[245px] max-h-[245px] z-10 rounded-2xl flex flex-col justify-between overflow-hidden shadow-2xl"
+          className="relative w-full h-[245px] sm:h-[285px] md:h-[305px] min-h-[245px] sm:min-h-[285px] max-h-[310px] z-10 rounded-2xl flex flex-col justify-between overflow-hidden shadow-2xl"
           style={{
             transform: "translateZ(12px)",
             transformStyle: "preserve-3d",
@@ -1979,19 +2095,21 @@ export function ClassicUnifiedLowerThird({
         <div className="absolute bottom-2 left-2 z-30 w-2.5 h-2.5 rounded-full classic-rivet-bronze pointer-events-none" />
         <div className="absolute bottom-2 right-2 z-30 w-2.5 h-2.5 rounded-full classic-rivet-bronze pointer-events-none" />
 
-        {/* ── UPPER SHELF: Candidate Score Bar & Status Badges (Larger Name/Score Shelf + Olympic Gold Active) ── */}
-        <div className="relative z-20 w-full h-[60px] sm:h-[68px] min-h-[60px] sm:min-h-[68px] max-h-[68px] bg-black/65 border-b border-amber-500/40 px-2.5 sm:px-3.5 py-1 flex items-center justify-between gap-1.5 sm:gap-2 flex-nowrap">
-          {/* 1. Left Zone: Round / Question Status Badge (Compact Width) */}
-          <div className="w-[100px] sm:w-[115px] shrink-0 flex items-center justify-start gap-1 overflow-hidden">
-            <div className="w-3.5 h-3.5 rounded-full classic-rivet-red shrink-0" />
-            {badgeLabel ? (
-              <div className="px-1.5 sm:px-2 py-0.5 rounded-md bg-amber-950/90 border border-amber-400/80 text-amber-300 font-black text-xs sm:text-sm tracking-wider uppercase drop-shadow shadow-sm max-w-[85px] sm:max-w-[100px] overflow-hidden">
-                <BoundedText text={badgeLabel} align="center" />
-              </div>
-            ) : null}
-          </div>
+        {/* ── UPPER SHELF: Candidate Score Bar & Status Badges (Full-Width Name Space in Về Đích) ── */}
+        <div className="relative z-20 w-full h-[66px] sm:h-[76px] min-h-[66px] sm:min-h-[76px] max-h-[78px] bg-black/65 border-b border-amber-500/40 px-3 sm:px-4 py-1 flex items-center justify-between gap-2 flex-nowrap">
+          {/* 1. Left Zone: Omitted in Về Đích so 4 contestant tabs span full shelf width */}
+          {round !== "veDich" && (
+            <div className="w-[100px] sm:w-[115px] shrink-0 flex items-center justify-start gap-1 overflow-hidden">
+              <div className="w-3.5 h-3.5 rounded-full classic-rivet-red shrink-0" />
+              {badgeLabel ? (
+                <div className="px-1.5 sm:px-2 py-0.5 rounded-md bg-amber-950/90 border border-amber-400/80 text-amber-300 font-black text-xs sm:text-sm tracking-wider uppercase drop-shadow shadow-sm max-w-[85px] sm:max-w-[100px] overflow-hidden">
+                  <BoundedText text={badgeLabel} align="center" />
+                </div>
+              ) : null}
+            </div>
+          )}
 
-          {/* 2. Center Zone: All-Candidate Score Shelf across All Rounds (including Về Đích) */}
+          {/* 2. Center Zone: Contestant Name/Score Tabs with horizontal BoundedText squeeze (preserves full vertical height) */}
           <div
             className="flex-1 min-w-0 h-full grid gap-1.5 sm:gap-2 px-0.5 items-center"
             style={{
@@ -2002,11 +2120,18 @@ export function ClassicUnifiedLowerThird({
               const isTurn = activeSeatId === seat.id;
               const isBuzzed = buzzedSeatId === seat.id;
               const isLocked = lockedSeats?.includes(seat.id);
+              const seatLabel =
+                round === "veDich"
+                  ? isTurn
+                    ? seat.name || `TS ${seat.id + 1}`
+                    : `${seat.name || `TS ${seat.id + 1}`} (${seat.score})`
+                  : seat.name || `TS ${seat.id + 1}`;
+              const isCenteredLabel = (round === "veDich" && isTurn) || round === "cauHoiPhu" || round === "veDich";
 
               return (
                 <div
                   key={seat.id}
-                  className={`h-[48px] sm:h-[56px] flex items-center justify-between gap-1.5 px-2.5 sm:px-3.5 py-1 rounded-md transition-colors duration-200 min-w-0 overflow-hidden ${
+                  className={`h-[52px] sm:h-[62px] flex items-center justify-between gap-2 px-2.5 sm:px-3.5 py-1 rounded-md transition-colors duration-200 min-w-0 overflow-hidden ${
                     isBuzzed
                       ? "ring-2 ring-red-500 bg-red-950/95 border border-red-500 text-white shadow-[0_0_16px_rgba(239,68,68,0.95)] animate-pulse"
                       : isTurn
@@ -2018,16 +2143,16 @@ export function ClassicUnifiedLowerThird({
                       : "bg-[#181c24]/90 border border-amber-500/40 text-slate-100 shadow-inner"
                   }`}
                 >
-                  <span className={`font-black truncate text-base sm:text-lg md:text-xl lg:text-2xl tracking-tight ${(round === "veDich" && isTurn) || round === "cauHoiPhu" ? "mx-auto" : ""}`}>
-                    {round === "veDich"
-                      ? isTurn
-                        ? (seat.name || `TS ${seat.id + 1}`)
-                        : `${seat.name || `TS ${seat.id + 1}`} (${seat.score})`
-                      : (seat.name || `TS ${seat.id + 1}`)}
-                  </span>
+                  <div className="min-w-0 flex-1 h-full flex items-center overflow-hidden">
+                    <BoundedText
+                      text={seatLabel}
+                      align={isCenteredLabel ? "center" : "left"}
+                      className="font-black text-base sm:text-xl md:text-2xl tracking-tight leading-none"
+                    />
+                  </div>
                   {round !== "veDich" && round !== "cauHoiPhu" && (
                     <span
-                      className={`font-black shrink-0 text-base sm:text-lg md:text-xl font-mono ${
+                      className={`font-black shrink-0 text-base sm:text-xl md:text-2xl font-mono ${
                         isBuzzed
                           ? "text-red-200"
                           : isTurn
@@ -2043,18 +2168,20 @@ export function ClassicUnifiedLowerThird({
             })}
           </div>
 
-          {/* 3. Right Zone: Seconds Badge (Compact Width) */}
-          <div className="w-[100px] sm:w-[115px] shrink-0 flex items-center justify-end gap-1">
-            {timerBadge && (
-              <div className="shrink-0">
-                <EconovaSecondsBadge timer={timerBadge} serverNow={serverNow} />
-              </div>
-            )}
-          </div>
+          {/* 3. Right Zone: Seconds Badge (Omitted in Về Đích unless timerBadge is present) */}
+          {(round !== "veDich" || Boolean(timerBadge)) && (
+            <div className="w-[100px] sm:w-[115px] shrink-0 flex items-center justify-end gap-1">
+              {timerBadge && (
+                <div className="shrink-0">
+                  <EconovaSecondsBadge timer={timerBadge} serverNow={serverNow} />
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* ── LOWER CHAMBER: Fixed Broadcast Height, Top-Left Aligned Question or Integrated Shutter Answer Reveal ── */}
-        <div className="relative z-10 w-full flex-1 min-h-0 px-4 sm:px-6 md:px-7 py-2 sm:py-2.5 flex flex-col items-start justify-start text-left overflow-y-auto">
+        {/* ── LOWER CHAMBER: Expanded Broadcast Height, Zero Scrollbars + Auto-Fit Font Scaling ── */}
+        <div className="relative z-10 w-full flex-1 min-h-0 px-5 sm:px-7 md:px-9 py-2.5 sm:py-3 flex flex-col items-start justify-start text-left overflow-hidden">
           {round === "khoiDong" && answerReveal?.show ? (
             <ClassicChamberAnswerView
               answerText={answerReveal.text}
@@ -2064,19 +2191,18 @@ export function ClassicUnifiedLowerThird({
               actorName={answerReveal.actorName}
             />
           ) : questionText ? (
-            <div
-              className={`text-white font-bold leading-snug pt-1 pb-1 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] w-full max-w-[1440px] text-left select-text font-classic-arial ${
+            <AutoFitQuestionText
+              text={questionText}
+              className={`text-white font-bold leading-snug pt-1 pb-1 drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] w-full text-left select-text font-classic-arial ${
                 isFullscreen
-                  ? "text-xl sm:text-2xl md:text-3xl"
+                  ? "text-2xl sm:text-3xl md:text-[34px]"
                   : clampQuestionFont(questionText)
               }`}
-            >
-              {questionText}
-            </div>
+            />
           ) : (
             children
           )}
-          {!answerReveal?.show && mediaElement && <div className="mt-2">{mediaElement}</div>}
+          {!answerReveal?.show && mediaElement && <div className="mt-2 shrink-0">{mediaElement}</div>}
         </div>
 
         {/* ── BOTTOM FLUSH TIMER BAR (Dedicated unclipped container with guaranteed clearance) ── */}
@@ -2088,7 +2214,7 @@ export function ClassicUnifiedLowerThird({
         </div>
       </motion.div>
 
-      {/* ── CLASSIC VỀ ĐÍCH ROUNDED-SQUARE ACTIVE SCORE BOX (Mounted alongside shortened question graphic) ── */}
+      {/* ── CLASSIC VỀ ĐÍCH ROUNDED-SQUARE ACTIVE SCORE BOX (3/4 Question Package Strip Top Header) ── */}
       {showClassicVdScoreBox && activeSeatObj && (
         <motion.div
           initial={hasOpenedRef.current ? false : { rotateX: 90, opacity: 0 }}
@@ -2098,7 +2224,7 @@ export function ClassicUnifiedLowerThird({
             rotateX: { duration: 0.46, ease: [0.16, 1, 0.3, 1] },
             opacity: { duration: 0.22 },
           }}
-          className="relative aspect-square w-[215px] h-[215px] sm:w-[245px] sm:h-[245px] shrink-0 z-10 rounded-2xl flex flex-col items-center justify-between overflow-hidden shadow-2xl"
+          className="relative aspect-square w-[245px] h-[245px] sm:w-[285px] sm:h-[285px] md:w-[305px] md:h-[305px] shrink-0 z-10 rounded-2xl flex flex-col items-center justify-between overflow-hidden shadow-2xl"
           style={{
             transformOrigin: "50% 50%",
             background: "linear-gradient(180deg, #271b11 0%, #161921 55%, #0d0f14 100%)",
@@ -2114,27 +2240,43 @@ export function ClassicUnifiedLowerThird({
           <div className="absolute bottom-2 left-2 z-20 w-2 h-2 rounded-full classic-rivet-bronze pointer-events-none" />
           <div className="absolute bottom-2 right-2 z-20 w-2 h-2 rounded-full classic-rivet-bronze pointer-events-none" />
 
+          {/* Top Header Strip: 3/4 Question Package Point Cells (Theme V3 parity, replaces ĐIỂM · NAME & left badge) */}
           <div
-            className="w-full h-[60px] sm:h-[68px] flex items-center justify-center px-3 border-b border-amber-500/45"
+            className="w-full h-[66px] sm:h-[76px] shrink-0 px-2.5 py-2 border-b border-amber-500/45 grid gap-1.5 items-stretch"
             style={{
-              background: "linear-gradient(90deg, #4b2705 0%, #7d4a08 50%, #4b2705 100%)",
+              background: "linear-gradient(90deg, #3a1d04 0%, #6b3e07 50%, #3a1d04 100%)",
+              gridTemplateColumns: `repeat(${Math.max(1, classicVdPackItems.length)}, minmax(0, 1fr))`,
             }}
           >
-            <span className="font-black text-xs sm:text-sm uppercase tracking-widest text-[#fff3cd] truncate [text-shadow:0_1.5px_3px_rgba(0,0,0,0.9)]">
-              ĐIỂM · {activeSeatObj.name || `TS ${activeSeatObj.id + 1}`}
-            </span>
+            {classicVdPackItems.map((ptsVal, pIdx) => {
+              const isCurQ = pIdx === activeVdQIdx;
+              return (
+                <div
+                  key={`cvd-pack-${pIdx}`}
+                  className={`rounded-lg flex items-center justify-center font-black font-mono leading-none transition-all duration-300 ${
+                    classicVdPackItems.length >= 4 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl"
+                  } ${
+                    isCurQ
+                      ? "bg-gradient-to-b from-amber-300 via-amber-400 to-amber-500 text-slate-950 border-2 border-yellow-100 shadow-[0_0_16px_rgba(251,191,36,0.9)] scale-[1.03]"
+                      : "bg-black/50 text-amber-200/80 border border-amber-500/35"
+                  }`}
+                >
+                  {ptsVal}
+                </div>
+              );
+            })}
           </div>
 
           <div className="relative flex-1 w-full flex flex-col items-center justify-center px-2">
             <div
-              className="font-black font-mono tabular-nums leading-none text-6xl sm:text-7xl tracking-tight text-[#fff4d4]"
+              className="font-black font-mono tabular-nums leading-none text-6xl sm:text-7xl md:text-8xl tracking-tight text-[#fff4d4]"
               style={{
                 textShadow: "0 4px 14px rgba(0,0,0,0.95), 0 0 18px rgba(245,158,11,0.35)",
               }}
             >
               {activeSeatObj.score}
             </div>
-            <span className="mt-1.5 text-[11px] sm:text-xs font-black uppercase tracking-[0.22em] text-amber-300/85">
+            <span className="mt-2 text-[11px] sm:text-xs font-black uppercase tracking-[0.22em] text-amber-300/85">
               ĐIỂM HIỆN TẠI
             </span>
           </div>
@@ -2418,7 +2560,8 @@ export function VcnvCountdownGraphic({
   const pearlRef = useRef<HTMLDivElement>(null);
   const secTextRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
+  const vcnvSkewRef = useRef<{ runKey: string; skewMs: number }>({ runKey: "", skewMs: 0 });
+  useLayoutEffect(() => {
     if (isV3Arrow) return;
     if (!timer || timer.startedAt == null) {
       if (fillRef.current) fillRef.current.style.width = "0%";
@@ -2427,37 +2570,35 @@ export function VcnvCountdownGraphic({
       return;
     }
 
+    const vcnvRunKey = `${timer.totalMs || 15000}:${timer.startedAt}`;
     let rafId: number;
     let active = true;
 
     const tick = () => {
       if (!active) return;
       const total = timer.totalMs || 15000;
-      const elapsed = Math.max(0, serverNow() - (timer.startedAt ?? 0));
-      const remMs = Math.max(0, timer.remainingMs - elapsed);
+      const { remMs, pct: elapsedPct } = computeZeroLagElapsedMs(
+        serverNow(),
+        timer.startedAt ?? 0,
+        timer.remainingMs ?? total,
+        total,
+        vcnvSkewRef,
+        vcnvRunKey
+      );
       const remSec = Math.ceil(remMs / 1000);
-      const elapsedPct = Math.max(0, Math.min(100, (elapsed / total) * 100));
-      const remPct = Math.max(0, Math.min(100, (remMs / total) * 100));
+      const displayPct = elapsedPct < 100 && remMs > 0 ? Math.max(0.4, elapsedPct) : elapsedPct;
 
       if (fillRef.current) {
-        if (isV3Arrow) {
-          fillRef.current.style.width = `${elapsedPct}%`;
-          fillRef.current.style.background =
-            remSec <= 5
-              ? "linear-gradient(90deg, #dc2626, #f59e0b)"
-              : "linear-gradient(90deg, #1fd1ff, #2ee6ff)";
-        } else {
-          fillRef.current.style.width = `${elapsedPct}%`;
-          fillRef.current.style.background =
-            remSec <= 5
-              ? "linear-gradient(90deg, #ef4444, #f43f5e)"
-              : "linear-gradient(90deg, #d97706, #f59e0b, #ef4444)";
-        }
+        fillRef.current.style.width = `${displayPct}%`;
+        fillRef.current.style.background =
+          remSec <= 5
+            ? "linear-gradient(90deg, #ef4444, #f43f5e)"
+            : "linear-gradient(90deg, #d97706, #f59e0b, #ef4444)";
       }
       if (pearlRef.current && !isV3Arrow) {
-        if (elapsedPct > 0 && elapsedPct < 100 && remMs > 0) {
+        if (elapsedPct >= 0 && elapsedPct < 100 && remMs > 0) {
           pearlRef.current.style.display = "block";
-          pearlRef.current.style.left = `${elapsedPct}%`;
+          pearlRef.current.style.left = `${displayPct}%`;
         } else {
           pearlRef.current.style.display = "none";
         }
@@ -2764,7 +2905,8 @@ export function VcnvCountdownGraphic({
                 )}
               </div>
             ) : (
-              <p
+              <AutoFitQuestionText
+                text={questionHint || ""}
                 className={`w-full font-bold text-white select-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.92)] tracking-wide ${
                   (questionHint || "").length > 260
                     ? "text-[16px] sm:text-[18px] md:text-[20px] lg:text-[22px] leading-[1.36]"
@@ -2772,9 +2914,7 @@ export function VcnvCountdownGraphic({
                     ? "text-[18px] sm:text-[21px] md:text-[23px] lg:text-[25px] leading-[1.36]"
                     : "text-[21px] sm:text-[24px] md:text-[27px] lg:text-[30px] xl:text-[33px] leading-[1.38]"
                 }`}
-              >
-                {questionHint || ""}
-              </p>
+              />
             )}
           </div>
 
@@ -2927,16 +3067,16 @@ export function VcnvAnswerRevealGraphic({
 
   if (isV3Arrow) {
     const seatCount = Math.max(1, seats.length);
-    const W = 1420;
-    const H = seatCount <= 4 ? 92 : seatCount === 5 ? 84 : seatCount === 6 ? 76 : 68;
-    const thick = seatCount <= 5 ? 28 : 22;
-    const cThick = seatCount <= 5 ? 22 : 18;
+    const W = 1520;
+    const H = seatCount <= 4 ? 110 : seatCount === 5 ? 96 : seatCount === 6 ? 84 : 74;
+    const thick = seatCount <= 5 ? 30 : 24;
+    const cThick = seatCount <= 5 ? 24 : 18;
     const pad = Math.round(cThick * 1.5);
     const shell = buildArrowShell({ W, H, slantRatio: 0.34, thick, cThick, pad });
-    const cols = buildRowColumns(shell, [44, 56]);
+    const cols = buildRowColumns(shell, [42, 58]);
     const dc = shell.W / 2;
-    const nameFontSize = seatCount <= 4 ? 34 : seatCount === 5 ? 32 : seatCount === 6 ? 28 : 25;
-    const ansFontSize = seatCount <= 4 ? 38 : seatCount === 5 ? 36 : seatCount === 6 ? 31 : 27;
+    const nameFontSize = seatCount <= 4 ? 38 : seatCount === 5 ? 34 : seatCount === 6 ? 30 : 27;
+    const ansFontSize = seatCount <= 4 ? 44 : seatCount === 5 ? 39 : seatCount === 6 ? 34 : 29;
     const textBaselineOffset = Math.round(ansFontSize * 0.34);
     const rowGapClass = seatCount <= 4 ? "gap-5" : seatCount === 5 ? "gap-4" : "gap-2.5";
     const rowClipCss = buildHexClipKeyframes(shell, {
@@ -2949,10 +3089,16 @@ export function VcnvAnswerRevealGraphic({
     const skipAnimation = Boolean(v.revealCount && v.revealCount > 1);
 
     return (
-      <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6 z-20 pointer-events-auto bg-[#040d21] overflow-hidden select-none">
+      <div className="absolute inset-0 flex items-center justify-center p-3 sm:p-5 z-20 pointer-events-auto bg-[#040d21] overflow-hidden select-none">
         <Olympia22BackgroundBackdrop />
         <style>{`
-          /* Phase 1 (0% -> 34%): Arrows fly in from outer edges and collide at center; Phase 2 (36% -> 100%): Split open & settle */
+          /* Full 3D Tumble + 2-Phase VTV3 Reveal: 3D flip rotation + edge fly-in collision + hex expand */
+          @keyframes v3-row-flip3d {
+            0%   { transform: rotateX(-96deg) rotateY(8deg) scale(0.92) translateZ(-48px); opacity: 0.12; }
+            36%  { transform: rotateX(14deg) rotateY(-2deg) scale(1.02) translateZ(16px); opacity: 1; }
+            66%  { transform: rotateX(-5deg) rotateY(0deg) scale(1) translateZ(4px); opacity: 1; }
+            100% { transform: rotateX(0deg) rotateY(0deg) scale(1) translateZ(0px); opacity: 1; }
+          }
           @keyframes v3-row-wing-l-g1 {
             0%   { transform: translateX(-220px); opacity: 0; }
             12%  { opacity: 0.35; }
@@ -3006,6 +3152,7 @@ export function VcnvAnswerRevealGraphic({
             100% { opacity: 1; transform: translateY(0) scale(1); }
           }
           ${skipAnimation ? `
+            .v3-row-flip3d,
             .v3-row-wing-l-g1, .v3-row-wing-l-g2, .v3-row-wing-l-l3,
             .v3-row-wing-r-g1, .v3-row-wing-r-g2, .v3-row-wing-r-l3,
             .v3-row-hex, .v3-row-content {
@@ -3014,6 +3161,11 @@ export function VcnvAnswerRevealGraphic({
               transform: none !important;
             }
           ` : `
+          .v3-row-flip3d {
+            transform-origin: center center;
+            transform-style: preserve-3d;
+            animation: v3-row-flip3d 0.82s cubic-bezier(0.22, 1, 0.36, 1) both;
+          }
           .v3-row-wing-l-g1 {
             animation: v3-row-wing-l-g1 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
@@ -3040,8 +3192,11 @@ export function VcnvAnswerRevealGraphic({
           }
           `}
         `}</style>
-        {/* Only pure graphic bars - Expanded to ~86-88% broadcast viewport width */}
-        <div className={`relative z-10 w-[88%] max-w-[1640px] flex flex-col ${rowGapClass} items-center justify-center py-2`}>
+        {/* Expanded V3 VCNV Answer Bars (~93% broadcast width + true 3D flip stage) */}
+        <div
+          className={`relative z-10 w-[93%] max-w-[1780px] flex flex-col ${rowGapClass} items-center justify-center py-2`}
+          style={{ perspective: "1450px" }}
+        >
           {seats.map((seat, idx) => {
             const answerText = v.answers?.[seat.id]?.text || "";
             const rowDelay = idx * 0.14;
@@ -3063,9 +3218,10 @@ export function VcnvAnswerRevealGraphic({
             return (
               <div
                 key={seat.id}
-                className="w-full flex items-center justify-center transition-all duration-500 ease-in-out"
+                className="v3-row-flip3d w-full flex items-center justify-center transition-all duration-500 ease-in-out"
                 style={{
                   ["--dc" as string]: `${dc}px`,
+                  animationDelay: `${rowDelay}s`,
                   opacity: isDimmed ? 0.35 : 1,
                   filter: isDimmed ? "brightness(0.5) contrast(0.85)" : "none",
                 }}
@@ -3260,14 +3416,14 @@ export function VcnvAnswerRevealGraphic({
     );
   }
 
-  // Classic Chalkboard fallback
+  // Classic Chalkboard fallback (Enlarged Broadcast Parity + Authentic 3D Card Tumble Flip)
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6 z-20 pointer-events-auto overflow-hidden">
+    <div className="absolute inset-0 flex items-center justify-center p-3 sm:p-5 z-20 pointer-events-auto overflow-hidden">
       <Vtv3ChalkboardBackdrop />
       <ClassicWoodenBackingBeam />
       <div
-        className="relative z-10 w-[88%] max-w-[1600px] flex flex-col items-center gap-3 sm:gap-4 py-4"
-        style={{ perspective: "1200px" }}
+        className="relative z-10 w-[93%] max-w-[1780px] flex flex-col items-center gap-4 sm:gap-5 py-4"
+        style={{ perspective: "1450px" }}
       >
         {seats.map((seat, idx) => {
           const answerText = v.answers[seat.id]?.text || "";
@@ -3288,58 +3444,76 @@ export function VcnvAnswerRevealGraphic({
           return (
             <motion.div
               key={seat.id}
-              initial={{ rotateX: -65, opacity: 0, y: -25 }}
+              initial={{ rotateX: -125, rotateY: 8, scale: 0.9, opacity: 0, y: -32 }}
               animate={{
                 rotateX: 0,
+                rotateY: 0,
+                scale: 1,
                 opacity: isDimmed ? 0.35 : 1,
                 y: 0,
               }}
               transition={{
                 type: "spring",
-                stiffness: 260,
-                damping: 22,
-                delay: 0.08 + idx * 0.12,
+                stiffness: 220,
+                damping: 19,
+                delay: 0.08 + idx * 0.13,
               }}
               style={{
-                transformOrigin: "top center",
+                transformOrigin: "center center",
                 transformStyle: "preserve-3d",
                 filter: isDimmed ? "brightness(0.5) contrast(0.85)" : "none",
                 border: isHighlighted
                   ? "2.5px solid #10b981"
-                  : "2px solid rgba(251, 191, 36, 0.8)",
+                  : "2.5px solid rgba(251, 191, 36, 0.85)",
                 boxShadow: isHighlighted
-                  ? "0 0 28px rgba(16, 185, 129, 0.55), 0 12px 35px rgba(0,0,0,0.9)"
-                  : "0 12px 35px rgba(0,0,0,0.9)",
+                  ? "0 0 28px rgba(16, 185, 129, 0.55), 0 14px 38px rgba(0,0,0,0.9)"
+                  : "0 14px 38px rgba(0,0,0,0.9)",
                 background: isHighlighted
                   ? "linear-gradient(180deg, #064e3b 0%, #022c22 100%)"
                   : "linear-gradient(180deg, #1e293b 0%, #0f172a 100%)",
               }}
-              className="relative w-full h-16 sm:h-20 md:h-[82px] flex items-center shadow-2xl rounded-2xl overflow-hidden select-none"
+              className="relative w-full h-20 sm:h-24 md:h-[104px] flex items-center shadow-2xl rounded-2xl overflow-visible select-none"
             >
-              {/* Sheen sweep effect on open */}
-              <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none">
+              {/* True 3D Reverse Face visible during mid-flip rotation */}
+              <div
+                className="absolute inset-0 rounded-2xl pointer-events-none border-2 border-amber-500/70 flex items-center justify-center"
+                style={{
+                  transform: "rotateY(180deg) translateZ(2px)",
+                  backfaceVisibility: "hidden",
+                  background: "linear-gradient(135deg, #2b180e 0%, #4b2710 50%, #1c0f08 100%)",
+                }}
+              >
+                <span className="text-amber-300/65 font-black text-sm tracking-[0.35em] uppercase">
+                  OLYMPIA
+                </span>
+              </div>
+
+              <div className="relative w-full h-full flex items-center rounded-2xl overflow-hidden" style={{ backfaceVisibility: "hidden" }}>
+                {/* Sheen sweep effect on open */}
+                <div className="absolute inset-0 overflow-hidden rounded-2xl pointer-events-none">
+                  <div
+                    className="sheen-sweep-beam"
+                    style={{ animationDelay: `${0.25 + idx * 0.13}s` }}
+                  />
+                </div>
+
+                {/* Name column */}
                 <div
-                  className="sheen-sweep-beam"
-                  style={{ animationDelay: `${0.25 + idx * 0.12}s` }}
-                />
-              </div>
+                  className={`h-full w-60 sm:w-80 md:w-[360px] px-4 sm:px-6 py-1 flex items-center justify-center font-black text-lg sm:text-2xl md:text-3xl uppercase tracking-wider shrink-0 leading-normal overflow-hidden ${
+                    isHighlighted ? "bg-emerald-400 text-slate-950" : "bg-amber-400 text-slate-950"
+                  }`}
+                >
+                  <BoundedText text={seat.name} />
+                </div>
 
-              {/* Name column */}
-              <div
-                className={`h-full w-56 sm:w-72 md:w-80 px-4 sm:px-6 py-1 flex items-center justify-center font-black text-base sm:text-xl md:text-2xl uppercase tracking-wider shrink-0 leading-normal overflow-hidden ${
-                  isHighlighted ? "bg-emerald-400 text-slate-950" : "bg-amber-400 text-slate-950"
-                }`}
-              >
-                <BoundedText text={seat.name} />
-              </div>
-
-              {/* Answer column */}
-              <div
-                className={`flex-1 px-4 sm:px-8 py-1.5 text-center font-black text-xl sm:text-3xl md:text-4xl uppercase tracking-widest leading-normal overflow-hidden ${
-                  isHighlighted ? "text-emerald-300 drop-shadow-[0_0_16px_rgba(52,211,153,0.8)]" : "text-white"
-                }`}
-              >
-                {isWaitingAnswer ? "" : <BoundedText text={answerText || ""} />}
+                {/* Answer column */}
+                <div
+                  className={`flex-1 px-4 sm:px-8 py-1.5 text-center font-black text-2xl sm:text-4xl md:text-[42px] uppercase tracking-widest leading-normal overflow-hidden ${
+                    isHighlighted ? "text-emerald-300 drop-shadow-[0_0_16px_rgba(52,211,153,0.8)]" : "text-white"
+                  }`}
+                >
+                  {isWaitingAnswer ? "" : <BoundedText text={answerText || ""} />}
+                </div>
               </div>
             </motion.div>
           );
@@ -3568,21 +3742,21 @@ export function TangTocQuestionGraphic({
           >
             {/* Full-width rounded rectangle Question Box matching exact width of 16:9 box below */}
             <div
-              className="tt-q-header-anim relative z-10 w-full shrink-0 px-5 sm:px-7 py-2 sm:py-2.5 rounded-2xl border-2 border-cyan-400/75 text-center"
+              className="tt-q-header-anim relative z-10 w-full max-h-[112px] shrink-0 px-5 sm:px-7 py-2 sm:py-2.5 rounded-2xl border-2 border-cyan-400/75 text-center flex flex-col overflow-hidden"
               style={{
                 background: "linear-gradient(180deg, #0b2b59 0%, #061838 65%, #041026 100%)",
                 boxShadow: "0 4px 16px rgba(0,0,0,0.8), inset 0 1px 2px rgba(103,232,249,0.35)",
               }}
             >
-              <div
+              <AutoFitQuestionText
+                text={qText}
+                minFontPx={12}
                 className={`font-black text-white leading-snug drop-shadow ${
                   qText.length > 130
                     ? "text-xs sm:text-[13px] md:text-sm"
                     : "text-xs sm:text-sm md:text-base"
                 }`}
-              >
-                {qText}
-              </div>
+              />
             </div>
 
             {/* Strict 16:9 Media + Flush Bottom Timer Container matching Question Box width */}
@@ -3651,22 +3825,24 @@ export function TangTocQuestionGraphic({
       {/* Classic Chalkboard backdrop */}
       <Vtv3ChalkboardBackdrop />
 
-      {/* Main framed container */}
-      <div className="relative w-full max-w-5xl lg:max-w-6xl z-10 flex flex-col items-center">
+      {/* Main framed container (Expanded V3-parity broadcast scale) */}
+      <div className="relative w-full max-w-6xl xl:max-w-[1520px] z-10 flex flex-col items-center">
         {/* ── 1. Horizontal Brass Rod (Classic only) ── */}
         <HorizontalBrassRod />
 
-        {/* ── 2. Top Header Plaque (Attached directly above frame, responsive sizing) ── */}
+        {/* ── 2. Top Header Plaque (Attached directly above frame, auto-fit zero scrollbar) ── */}
         <div
-          className="tt-classic-header-anim relative z-10 px-6 sm:px-8 py-2.5 sm:py-3 rounded-t-2xl border-2 border-amber-500/80 shadow-lg w-full max-w-4xl text-center"
+          className="tt-classic-header-anim relative z-10 px-6 sm:px-8 py-2.5 sm:py-3 rounded-t-2xl border-2 border-amber-500/80 shadow-lg w-full max-w-5xl xl:max-w-[1360px] max-h-[124px] text-center flex flex-col overflow-hidden"
           style={{
             background: "linear-gradient(180deg, #2a1815 0%, #170d0b 60%, #0a0504 100%)",
             boxShadow: "0 6px 18px rgba(0,0,0,0.85), inset 0 1px 2px rgba(255,255,255,0.25)",
           }}
         >
-          <div className={`font-bold text-white leading-snug drop-shadow font-classic-arial ${classicQFontSizeClass}`}>
-            {classicQText}
-          </div>
+          <AutoFitQuestionText
+            text={classicQText}
+            minFontPx={14}
+            className={`font-bold text-white leading-snug drop-shadow font-classic-arial ${classicQFontSizeClass}`}
+          />
         </div>
 
         {/* ── 3. Ornate Gold Picture Frame (Classic) ── */}
@@ -3679,7 +3855,7 @@ export function TangTocQuestionGraphic({
             outlineOffset: "-12px",
             boxShadow:
               "0 20px 50px rgba(0,0,0,0.95), 0 0 30px rgba(212,175,55,0.4), inset 0 2px 4px rgba(255,255,255,0.4), inset 0 -3px 6px rgba(0,0,0,0.9)",
-            minHeight: "420px",
+            minHeight: "clamp(460px, 60vh, 660px)",
           }}
         >
           {/* Inside Picture Frame Content */}
@@ -3733,17 +3909,17 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
 
   if (isV3Arrow) {
     const rankCount = Math.max(1, (tt.ranking || []).length || activeSeats(state).length);
-    const W = 1420;
-    const H = rankCount <= 4 ? 110 : rankCount === 5 ? 96 : rankCount === 6 ? 84 : 74;
-    const thick = rankCount <= 5 ? 28 : 22;
-    const cThick = rankCount <= 5 ? 22 : 18;
+    const W = 1520;
+    const H = rankCount <= 4 ? 124 : rankCount === 5 ? 108 : rankCount === 6 ? 94 : 80;
+    const thick = rankCount <= 5 ? 30 : 24;
+    const cThick = rankCount <= 5 ? 24 : 18;
     const pad = Math.round(cThick * 1.5);
     const shell = buildArrowShell({ W, H, slantRatio: 0.34, thick, cThick, pad });
-    const cols = buildRowColumns(shell, [36, 46, 18]);
+    const cols = buildRowColumns(shell, [35, 47, 18]);
     const dc = shell.W / 2;
-    const nameFontSize = rankCount <= 4 ? 34 : rankCount === 5 ? 32 : rankCount === 6 ? 28 : 25;
-    const ansFontSize = rankCount <= 4 ? 38 : rankCount === 5 ? 36 : rankCount === 6 ? 31 : 27;
-    const timeFontSize = rankCount <= 4 ? 42 : rankCount === 5 ? 38 : rankCount === 6 ? 33 : 29;
+    const nameFontSize = rankCount <= 4 ? 38 : rankCount === 5 ? 34 : rankCount === 6 ? 30 : 27;
+    const ansFontSize = rankCount <= 4 ? 44 : rankCount === 5 ? 39 : rankCount === 6 ? 34 : 29;
+    const timeFontSize = rankCount <= 4 ? 48 : rankCount === 5 ? 42 : rankCount === 6 ? 36 : 31;
     const textBaselineOffset = Math.round(ansFontSize * 0.34);
     const timeBaselineOffset = Math.round(timeFontSize * 0.35);
     const rowGapClass = rankCount <= 4 ? "gap-5" : rankCount === 5 ? "gap-4" : "gap-2.5";
@@ -3757,10 +3933,16 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
     const skipAnimation = Boolean(tt.revealCount && tt.revealCount > 1);
 
     return (
-      <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6 z-20 pointer-events-auto bg-[#040d21] overflow-hidden select-none">
+      <div className="absolute inset-0 flex items-center justify-center p-3 sm:p-5 z-20 pointer-events-auto bg-[#040d21] overflow-hidden select-none">
         <Olympia22BackgroundBackdrop />
         <style>{`
-          /* Full 2-Phase VTV3 Reveal: Phase 1 (0% -> 34%) outer-edge fly-in to center collision; Phase 2 (36% -> 100%) split open + hex expand */
+          /* Full 3D Tumble + 2-Phase VTV3 Reveal: 3D flip rotation + outer-edge fly-in collision + hex expand */
+          @keyframes v3-tt-flip3d {
+            0%   { transform: rotateX(-96deg) rotateY(8deg) scale(0.92) translateZ(-48px); opacity: 0.12; }
+            36%  { transform: rotateX(14deg) rotateY(-2deg) scale(1.02) translateZ(16px); opacity: 1; }
+            66%  { transform: rotateX(-5deg) rotateY(0deg) scale(1) translateZ(4px); opacity: 1; }
+            100% { transform: rotateX(0deg) rotateY(0deg) scale(1) translateZ(0px); opacity: 1; }
+          }
           @keyframes v3-tt-wing-l-g1 {
             0%   { transform: translateX(-240px) scale(0.85); opacity: 0; }
             12%  { opacity: 0.35; }
@@ -3817,6 +3999,7 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
             100% { opacity: 1; transform: translateY(0); }
           }
           ${skipAnimation ? `
+            .v3-tt-flip3d,
             .v3-tt-wing-l-g1, .v3-tt-wing-l-g2, .v3-tt-wing-l-l3,
             .v3-tt-wing-r-g1, .v3-tt-wing-r-g2, .v3-tt-wing-r-l3,
             .v3-tt-hex, .v3-tt-content, .v3-tt-text, .v3-tt-answer {
@@ -3825,6 +4008,11 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
               transform: none !important;
             }
           ` : `
+          .v3-tt-flip3d {
+            transform-origin: center center;
+            transform-style: preserve-3d;
+            animation: v3-tt-flip3d 0.82s cubic-bezier(0.22, 1, 0.36, 1) both;
+          }
           .v3-tt-wing-l-g1 {
             animation: v3-tt-wing-l-g1 0.86s cubic-bezier(0.22, 1, 0.36, 1) both;
           }
@@ -3856,8 +4044,11 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
           }
           `}
         `}</style>
-        {/* Only pure graphic bars - Expanded to ~86-88% broadcast viewport width */}
-        <div className={`relative z-10 w-[88%] max-w-[1640px] flex flex-col ${rowGapClass} items-center justify-center py-2`}>
+        {/* Expanded Tăng Tốc Answer Bars (~93% broadcast width + true 3D flip stage) */}
+        <div
+          className={`relative z-10 w-[93%] max-w-[1780px] flex flex-col ${rowGapClass} items-center justify-center py-2`}
+          style={{ perspective: "1450px" }}
+        >
           {(tt.ranking || []).map((item, idx) => {
             const seat = state.seats[item.seat];
             const sec = item.noAnswer ? "0.00" : (item.ms / 1000).toFixed(2);
@@ -3886,9 +4077,10 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
             return (
               <div
                 key={item.seat}
-                className="w-full flex items-center justify-center transition-all duration-500 ease-in-out"
+                className="v3-tt-flip3d w-full flex items-center justify-center transition-all duration-500 ease-in-out"
                 style={{
                   ["--dc" as string]: `${dc}px`,
+                  animationDelay: `${rowDelay}s`,
                   opacity: isDimmed ? 0.35 : 1,
                   filter: isDimmed ? "brightness(0.5) contrast(0.85)" : "none",
                 }}
@@ -4098,14 +4290,14 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
     );
   }
 
-  // Classic Chalkboard fallback
+  // Classic Chalkboard fallback (Enlarged Broadcast Scale + True 3D Flip Animation)
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6 z-20 pointer-events-auto overflow-hidden">
+    <div className="absolute inset-0 flex items-center justify-center p-3 sm:p-5 z-20 pointer-events-auto overflow-hidden">
       <Vtv3ChalkboardBackdrop />
       <ClassicWoodenBackingBeam />
       <div
-        className="relative z-10 w-[88%] max-w-[1600px] flex flex-col items-center gap-3 sm:gap-4 py-6"
-        style={{ perspective: "1200px" }}
+        className="relative z-10 w-[93%] max-w-[1780px] flex flex-col items-center gap-4 sm:gap-5 py-4"
+        style={{ perspective: "1450px" }}
       >
         {(tt.ranking || []).map((item, idx) => {
           const seat = state.seats[item.seat];
@@ -4134,31 +4326,48 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
           return (
             <motion.div
               key={item.seat}
-              initial={{ rotateX: -65, opacity: 0, y: -25 }}
+              initial={{ rotateX: -125, rotateY: 8, scale: 0.9, opacity: 0, y: -32 }}
               animate={{
                 rotateX: 0,
+                rotateY: 0,
+                scale: 1,
                 opacity: isDimmed ? 0.35 : 1,
                 y: 0,
               }}
               transition={{
                 type: "spring",
-                stiffness: 260,
-                damping: 22,
-                delay: 0.08 + idx * 0.12,
+                stiffness: 220,
+                damping: 19,
+                delay: 0.08 + idx * 0.13,
               }}
               style={{
-                transformOrigin: "top center",
+                transformOrigin: "center center",
                 transformStyle: "preserve-3d",
                 filter: isDimmed ? "brightness(0.5) contrast(0.85)" : "none",
               }}
-              className="relative flex items-center w-full h-16 sm:h-20 md:h-[82px] my-1 px-1 select-none"
+              className="relative flex items-center w-full h-20 sm:h-24 md:h-[104px] my-1 px-1 select-none"
             >
-              <div className="absolute left-4 z-30">
+              {/* True 3D Reverse Face visible during mid-flip rotation */}
+              <div
+                className="absolute inset-0 rounded-full pointer-events-none border-2 border-amber-500/70 flex items-center justify-center"
+                style={{
+                  transform: "rotateY(180deg) translateZ(2px)",
+                  backfaceVisibility: "hidden",
+                  background: "linear-gradient(135deg, #2b180e 0%, #4b2710 50%, #1c0f08 100%)",
+                }}
+              >
+                <span className="text-amber-300/65 font-black text-sm tracking-[0.35em] uppercase">
+                  TĂNG TỐC
+                </span>
+              </div>
+
+              <div className="absolute left-4 z-30" style={{ backfaceVisibility: "hidden" }}>
                 <RedConnectionRivet />
               </div>
               <div
-                className="w-full rounded-full h-full pl-10 pr-5 flex items-center justify-between shadow-2xl relative overflow-hidden transition-all duration-500 ease-in-out"
+                className="w-full rounded-full h-full pl-12 pr-6 flex items-center justify-between shadow-2xl relative overflow-hidden transition-all duration-500 ease-in-out"
                 style={{
+                  backfaceVisibility: "hidden",
                   background: isHighlighted
                     ? "linear-gradient(180deg, #064e3b 0%, #022c22 100%)"
                     : item.wrong
@@ -4170,23 +4379,23 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
                     ? "2.5px solid #ef4444"
                     : "2.5px solid rgba(203, 213, 225, 0.85)",
                   boxShadow: isHighlighted
-                    ? "0 0 28px rgba(16, 185, 129, 0.55), 0 12px 35px rgba(0,0,0,0.9)"
-                    : "0 12px 35px rgba(0,0,0,0.9)",
+                    ? "0 0 28px rgba(16, 185, 129, 0.55), 0 14px 38px rgba(0,0,0,0.9)"
+                    : "0 14px 38px rgba(0,0,0,0.9)",
                 }}
               >
                 {/* Sheen sweep effect on open */}
                 <div className="absolute inset-0 overflow-hidden rounded-full pointer-events-none">
                   <div
                     className="sheen-sweep-beam"
-                    style={{ animationDelay: `${0.25 + idx * 0.12}s` }}
+                    style={{ animationDelay: `${0.25 + idx * 0.13}s` }}
                   />
                 </div>
 
-                <div className="flex items-center gap-2 z-10 w-56 sm:w-72 shrink-0 overflow-hidden py-1">
+                <div className="flex items-center gap-2 z-10 w-60 sm:w-80 md:w-[340px] shrink-0 overflow-hidden py-1">
                   <BoundedText
                     text={seat?.name || `Thí sinh ${item.seat + 1}`}
                     align="left"
-                    className={`font-bold text-lg sm:text-2xl leading-normal ${
+                    className={`font-bold text-xl sm:text-2xl md:text-3xl leading-normal ${
                       isHighlighted ? "text-emerald-300" : "text-slate-100"
                     }`}
                   />
@@ -4195,7 +4404,7 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
                   <BoundedText
                     text={answerText || ""}
                     align="center"
-                    className={`font-black text-2xl sm:text-4xl tracking-widest uppercase leading-normal ${
+                    className={`font-black text-2xl sm:text-4xl md:text-[42px] tracking-widest uppercase leading-normal ${
                       isHighlighted
                         ? "text-emerald-300 drop-shadow-[0_0_16px_rgba(52,211,153,0.8)]"
                         : "text-white drop-shadow"
@@ -4204,14 +4413,14 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
                 </div>
                 {awardedPts > 0 && (
                   <div className="shrink-0 z-10 pl-2">
-                    <span className="px-4 py-1.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-full font-black text-base uppercase">
+                    <span className="px-4 py-1.5 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 rounded-full font-black text-base sm:text-lg uppercase">
                       +{awardedPts}
                     </span>
                   </div>
                 )}
-                <div className="shrink-0 z-10 pl-4 border-l border-white/20">
+                <div className="shrink-0 z-10 pl-5 border-l border-white/20">
                   <span
-                    className={`font-mono font-black text-xl sm:text-2xl ${
+                    className={`font-mono font-black text-2xl sm:text-3xl ${
                       isHighlighted ? "text-emerald-300" : "text-cyan-300"
                     }`}
                   >
@@ -4569,7 +4778,7 @@ export function Vtv3ClassicSummaryGraphic({
       onClick={handleNext}
     >
       {isFs && <Vtv3ChalkboardBackdrop className="opacity-95" />}
-      <div className="relative w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto flex items-center justify-center">
+      <div className="relative w-full max-w-[95vw] 2xl:max-w-[1720px] mx-auto flex items-center justify-center">
         <HorizontalBrassRod />
         <div
           className="relative w-full z-10 rounded-2xl flex flex-col justify-between overflow-hidden shadow-2xl p-3 sm:p-4 md:p-5"
@@ -6042,10 +6251,10 @@ export function EconovaLowerThirdV3({
             )}
           </div>
 
-          {/* Decoupled Independent Question Bounding Box (outside Tier-2 SVG clipPath & fixed frame height, like Classic Lower Chamber) */}
+          {/* Decoupled Independent Question Bounding Box (outside Tier-2 SVG clipPath & fixed frame height, Zero Scrollbar Auto-Fit) */}
           <div
             data-testid="v3-question-bounding-box"
-            className={`absolute flex flex-col justify-start items-start text-left font-v3-avo overflow-y-auto ${
+            className={`absolute flex flex-col justify-start items-start text-left font-v3-avo overflow-hidden ${
               effectiveClosing ? "v3-close-content" : effectiveRunAnim ? "v3-anim-content" : ""
             }`}
             style={{
@@ -6059,7 +6268,7 @@ export function EconovaLowerThirdV3({
               fontFamily: "'UTM Avo', 'Montserrat', 'Be Vietnam Pro', system-ui, -apple-system, sans-serif",
             }}
           >
-            <div className="w-full flex flex-col items-start justify-start text-left">
+            <div className="w-full h-full flex flex-col items-start justify-start text-left overflow-hidden">
               {answerText ? (
                 <div className="flex flex-col items-start justify-center gap-1 w-full pt-1 pr-3 select-none">
                   <div className="text-xs sm:text-sm font-bold tracking-widest text-cyan-300 uppercase">
@@ -6070,13 +6279,21 @@ export function EconovaLowerThirdV3({
                   </div>
                 </div>
               ) : questionText ? (
-                <div
-                  className={`text-white text-left tracking-normal ${fontSizeClass} drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] w-full pt-1.5 pb-1 pr-3 select-none break-words`}
-                >
-                  {questionText}
-                </div>
+                typeof questionText === "string" ? (
+                  <AutoFitQuestionText
+                    text={questionText}
+                    minFontPx={12}
+                    className={`text-white text-left tracking-normal ${fontSizeClass} drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] w-full pt-1.5 pb-1 pr-3 select-none break-words`}
+                  />
+                ) : (
+                  <div
+                    className={`text-white text-left tracking-normal ${fontSizeClass} drop-shadow-[0_2px_8px_rgba(0,0,0,0.95)] w-full pt-1.5 pb-1 pr-3 select-none break-words`}
+                  >
+                    {questionText}
+                  </div>
+                )
               ) : null}
-              {mediaElement && <div className="mt-1">{mediaElement}</div>}
+              {mediaElement && <div className="mt-1 shrink-0">{mediaElement}</div>}
               {children}
             </div>
           </div>
@@ -6201,11 +6418,9 @@ export function ClassicVeDichGoldenTabletsGraphic({
 }) {
   const vd = state.veDich;
   const resolvedOwnerId = ownerSeatId ?? (vd ? vd.order[vd.turnIdx] : 0);
-  const seats = activeSeats(state);
   const resolvedSelected =
     selectedPoints ?? (vd?.packages[resolvedOwnerId] ? vd.packages[resolvedOwnerId].map((p) => p.points) : undefined);
   const spec = resolveVeDichGridSpec(state.rulesetId, state.o22Quarter);
-  const chosenSum = resolvedSelected ? resolvedSelected.reduce((acc, v) => acc + v, 0) : 0;
 
   useEffect(() => {
     if (closing) return;
@@ -6225,7 +6440,7 @@ export function ClassicVeDichGoldenTabletsGraphic({
       initial={{ opacity: 0, rotateX: 45 }}
       animate={{ opacity: closing ? 0 : 1, rotateX: 0 }}
       transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-      className="relative w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto flex items-center justify-center pointer-events-auto select-none py-1 overflow-visible font-classic-arial"
+      className="relative w-full max-w-[95vw] 2xl:max-w-[1720px] mx-auto flex items-center justify-center pointer-events-auto select-none py-1 overflow-visible font-classic-arial"
       style={{ perspective: 1600, fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif" }}
     >
       <HorizontalBrassRod />
@@ -6251,54 +6466,14 @@ export function ClassicVeDichGoldenTabletsGraphic({
           outlineOffset: "-5px",
         }}
       >
-        {/* Top Brass Shelf (Exact 46px / 50px height matching ClassicUnifiedLowerThird) */}
-        <div className="relative z-20 w-full h-[46px] sm:h-[50px] min-h-[46px] sm:min-h-[50px] max-h-[50px] bg-black/60 border-b border-amber-500/35 px-2 sm:px-3 py-1 flex items-center justify-between gap-1 sm:gap-1.5 flex-nowrap">
-          <div className="w-[100px] sm:w-[115px] shrink-0 flex items-center justify-start gap-1 overflow-hidden">
-            <div className="w-3.5 h-3.5 rounded-full classic-rivet-red shrink-0" />
-            <div className="px-1.5 sm:px-2 py-0.5 rounded-md bg-amber-950/90 border border-amber-400/80 text-amber-300 font-black text-xs sm:text-sm tracking-wider uppercase drop-shadow shadow-sm max-w-[85px] sm:max-w-[100px] overflow-hidden">
-              <BoundedText text="CHỌN GÓI" align="center" />
-            </div>
-          </div>
+        {/* Bronze Corner Rivets */}
+        <div className="absolute top-2 left-2 z-20 w-2.5 h-2.5 rounded-full classic-rivet-bronze pointer-events-none" />
+        <div className="absolute top-2 right-2 z-20 w-2.5 h-2.5 rounded-full classic-rivet-bronze pointer-events-none" />
+        <div className="absolute bottom-2 left-2 z-20 w-2.5 h-2.5 rounded-full classic-rivet-bronze pointer-events-none" />
+        <div className="absolute bottom-2 right-2 z-20 w-2.5 h-2.5 rounded-full classic-rivet-bronze pointer-events-none" />
 
-          <div
-            className="flex-1 min-w-0 h-full grid gap-1 sm:gap-1.5 px-0.5 items-center"
-            style={{
-              gridTemplateColumns: `repeat(${Math.max(1, seats.length)}, minmax(0, 1fr))`,
-            }}
-          >
-            {seats.map((seat) => {
-              const isTurn = resolvedOwnerId === seat.id;
-              return (
-                <div
-                  key={seat.id}
-                  className={`h-[36px] sm:h-[40px] flex items-center justify-between gap-1 px-2 py-0.5 rounded-md transition-colors duration-200 min-w-0 overflow-hidden ${
-                    isTurn
-                      ? "ring-2 ring-yellow-400 bg-amber-500/30 border border-yellow-400 text-yellow-100 shadow-[0_0_14px_rgba(250,204,21,0.9)]"
-                      : "bg-[#181c24]/90 border border-amber-500/40 text-slate-100 shadow-inner"
-                  }`}
-                >
-                  <span className="font-black truncate text-xs sm:text-sm md:text-base tracking-tight">
-                    {seat.name || `TS ${seat.id + 1}`}
-                  </span>
-                  <span className={`font-black shrink-0 text-xs sm:text-sm md:text-base font-mono ${isTurn ? "text-yellow-300" : "text-amber-300"}`}>
-                    {seat.score}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="w-[100px] sm:w-[115px] shrink-0 flex items-center justify-end gap-1">
-            {resolvedSelected && resolvedSelected.length > 0 && (
-              <div className="px-2 py-0.5 rounded-md bg-red-900/90 border border-amber-400/80 text-amber-200 font-black text-xs sm:text-sm font-mono shadow">
-                {chosenSum}Đ
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Bottom Chalkboard Package Matrix Chamber (Exact height parity with ClassicUnifiedLowerThird) */}
-        <div className="relative z-10 w-full flex-1 px-4 sm:px-6 md:px-7 py-2 sm:py-2.5 flex flex-col justify-center min-h-[140px] sm:min-h-[155px] md:min-h-[175px] max-h-[210px] overflow-hidden">
+        {/* Chalkboard Package Matrix Chamber (Strictly decoupled from contestant nameplate & scores) */}
+        <div className="relative z-10 w-full flex-1 px-5 sm:px-7 md:px-9 py-4 sm:py-5 flex flex-col justify-center min-h-[195px] sm:min-h-[235px] md:min-h-[260px] overflow-hidden">
           <div className="absolute inset-0 opacity-20 pointer-events-none">
             <Vtv3ChalkboardBackdrop />
           </div>

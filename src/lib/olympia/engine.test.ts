@@ -5258,3 +5258,16 @@ test("Tăng Tốc tied times at 0.01s display precision share the exact same poi
   act(g, "tt:grade", {}, 12500);
   assert.deepEqual(scores(g), [40, 30, 20, 30], "Seats 1 and 3 sharing 6.11s must BOTH earn 30 pts and Seat 2 at 9.98s earns 20 pts");
 });
+
+test("Tăng Tốc tt:grade cues 3_TangToc/wrong when 0 valid answers (no contestant scores)", () => {
+  const g = game("O26", ["tangToc"], 4);
+  act(g, "game:start", {}, 0);
+  act(g, "tt:next", {}, 10);
+  act(g, "tt:show", {}, 20);
+  act(g, "tt:timer", {}, 1000);
+  g.playerAnswer(0, "ĐÁP ÁN SAI HOÀN TOÀN", 2500);
+  act(g, "tt:reveal", {}, 12000);
+  act(g, "tt:grade", {}, 12500);
+  assert.deepEqual(scores(g), [0, 0, 0, 0]);
+  assert.equal(g.state.cue?.sound, "3_TangToc/wrong", "tt:grade must cue 3_TangToc/wrong when 0 answers are valid");
+});

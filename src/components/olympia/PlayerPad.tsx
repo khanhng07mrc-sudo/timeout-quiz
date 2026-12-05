@@ -207,15 +207,6 @@ const PlayerPad = memo(function PlayerPad({
     };
   }, []);
 
-  const [vcnvTab, setVcnvTab] = useState<"question" | "pieces">("question");
-  useEffect(() => {
-    if (state?.vcnv?.phase === "question") {
-      setVcnvTab("question");
-    } else if (state?.vcnv?.phase === "grid" || state?.vcnv?.phase === "done") {
-      setVcnvTab("pieces");
-    }
-  }, [state?.vcnv?.phase]);
-
   const seatId = join?.seatId ?? -1;
 
   // Compute buzzer availability for keyboard Space shortcut (with !e.repeat anti-spam & server +180ms unlock tolerance)
@@ -846,57 +837,19 @@ const PlayerPad = memo(function PlayerPad({
               : "bg-slate-950/85 border-2 border-white/15 shadow-inner"
           }`}
         >
-          {/* VCNV sub-tabs inside Question Box strictly on 1 single line with Lock Status */}
-          {state.stage === "playing" && state.currentRound === "vcnv" && state.vcnv && (
-            <div
-              className={`shrink-0 flex items-center justify-between gap-1 ${
-                compactUi ? "mb-1 pb-1" : "mb-1.5 pb-1.5"
-              } border-b flex-nowrap w-full overflow-hidden ${
-                isClassic ? "border-[#d4af37]/30" : "border-white/10"
-              }`}
-            >
-              <div className="flex items-center gap-1 min-w-0 flex-1 overflow-hidden flex-nowrap">
-                <button
-                  type="button"
-                  onClick={() => setVcnvTab("question")}
-                  className={`px-2 py-0.5 rounded-lg font-black shrink-0 whitespace-nowrap ${
-                    compactUi ? "text-[9.5px]" : "text-[11px] sm:text-xs"
-                  } border transition cursor-pointer ${
-                    isClassic
-                      ? vcnvTab === "question"
-                        ? "bg-gradient-to-b from-[#b8860b] via-[#854d0e] to-[#451a03] text-amber-100 border-[#fef08a] shadow-[0_0_8px_rgba(212,175,55,0.4)]"
-                        : "bg-[#1a1c20]/80 text-amber-200/70 border-[#d4af37]/30 hover:border-[#d4af37]/60"
-                      : vcnvTab === "question"
-                      ? "bg-red-600 text-white border-red-400 shadow"
-                      : "bg-white/5 text-slate-300 border-white/10 hover:bg-white/10"
-                  }`}
-                >
-                  ❓ Hàng ngang
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVcnvTab("pieces")}
-                  className={`px-2 py-0.5 rounded-lg font-black truncate shrink min-w-0 ${
-                    compactUi ? "text-[9.5px]" : "text-[11px] sm:text-xs"
-                  } border transition cursor-pointer ${
-                    isClassic
-                      ? vcnvTab === "pieces"
-                        ? "bg-gradient-to-b from-[#d97706] via-[#b45309] to-[#78350f] text-white border-[#fef08a] shadow-[0_0_8px_rgba(245,158,11,0.4)]"
-                        : "bg-[#1a1c20]/80 text-amber-200/70 border-[#d4af37]/30 hover:border-[#d4af37]/60"
-                      : vcnvTab === "pieces"
-                      ? "bg-amber-400 text-slate-950 border-amber-300 shadow"
-                      : "bg-white/5 text-slate-300 border-white/10 hover:bg-white/10"
-                  }`}
-                  title={`Miếng ghép & CNV (${state.vcnv.keywordLength ?? (state.vcnv.keyword ? state.vcnv.keyword.replace(/\s+/g, "").length : "?")} ${getVcnvUnit(state.vcnv.keyword || "")})`}
-                >
-                  🧩 Miếng ghép & CNV
-                </button>
-              </div>
-              {state.vcnv.eliminatedSeats.includes(me.id) && (
+          {/* VCNV Eliminated Lock Status Badge (merged single-view CNV & Hàng ngang layout) */}
+          {state.stage === "playing" &&
+            state.currentRound === "vcnv" &&
+            state.vcnv?.eliminatedSeats.includes(me.id) && (
+              <div
+                className={`shrink-0 flex items-center justify-end ${
+                  compactUi ? "mb-1 pb-1" : "mb-1.5 pb-1.5"
+                } border-b w-full ${isClassic ? "border-[#d4af37]/30" : "border-white/10"}`}
+              >
                 <span
                   className={`${
                     compactUi ? "text-[9.5px] px-1.5 py-0.5" : "text-xs px-2 py-0.5"
-                  } font-black rounded-lg border shrink-0 whitespace-nowrap ml-1 ${
+                  } font-black rounded-lg border shrink-0 whitespace-nowrap ${
                     isClassic
                       ? "text-rose-300 bg-rose-950/70 border-rose-500/50 shadow"
                       : "text-rose-400 bg-rose-950/60 border border-rose-500/40"
@@ -904,9 +857,8 @@ const PlayerPad = memo(function PlayerPad({
                 >
                   🔒 Khóa quyền
                 </span>
-              )}
-            </div>
-          )}
+              </div>
+            )}
 
           {/* Main Question / Content Area - top-left aligned across all rounds & themes (timer moved to top-right header) */}
           <div className="flex-1 min-h-0 flex flex-col items-start justify-start text-left overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(251,191,36,0.35)_transparent] px-1.5 py-0.5 w-full">
@@ -916,7 +868,6 @@ const PlayerPad = memo(function PlayerPad({
                 seatId={me.id}
                 emit={emit}
                 serverNow={serverNow}
-                vcnvTab={vcnvTab}
                 isClassic={isClassic}
                 isSandbox={compactUi}
                 isCompactWidth={isCompactWidth}
@@ -1028,7 +979,6 @@ function QuestionBoxContent({
   seatId,
   emit,
   serverNow,
-  vcnvTab,
   isClassic,
   isSandbox,
   isCompactWidth = false,
@@ -1037,7 +987,6 @@ function QuestionBoxContent({
   seatId: number;
   emit: Emit;
   serverNow: () => number;
-  vcnvTab: "question" | "pieces";
   isClassic?: boolean;
   isSandbox?: boolean;
   isCompactWidth?: boolean;
@@ -1281,24 +1230,6 @@ function QuestionBoxContent({
           })}
         </div>
       );
-
-      if (vcnvTab === "pieces") {
-        return (
-          <div
-            className={`w-full grid ${
-              isCompactWidth ? "grid-cols-1 gap-1.5" : "grid-cols-[auto_1fr] gap-2"
-            } items-start text-left`}
-          >
-            {renderPuzzleVisual(Boolean(isSandbox), true)}
-            <div className="w-full space-y-1 min-w-0">
-              <div className={`${isSandbox ? "text-[9px]" : "text-[11px]"} font-black uppercase tracking-wider ${isClassic ? "text-amber-300" : "text-sky-300"}`}>
-                📋 Các hàng ngang & Ô trung tâm
-              </div>
-              {renderRowsList(Boolean(isSandbox))}
-            </div>
-          </div>
-        );
-      }
 
       return (
         <div

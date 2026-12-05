@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import { OlympiaGame } from "./engine";
 import { SAMPLE_QUESTION_SET } from "./sample-questions";
 import { estimateReadingMs, planNextAutoHostAction } from "./bot-autohost";
@@ -556,4 +558,65 @@ test("Auto-Host & camera sync eliminate Về Đích onStage/steal and Khởi Đ�
   const kdNextSeg = planNextAutoHostAction(gKd.state, botSeats, tKd + 10000).step;
   assert.equal(kdNextSeg?.actionType, "kd:selectSegment");
   assert.ok((kdNextSeg?.minDelayMs ?? 0) >= 4600, `Expected segmentDone kd:selectSegment minDelayMs >= 4600ms, got ${kdNextSeg?.minDelayMs}`);
+});
+
+test("Khởi Động protects against early turn-end while keeping CAM 3 MC verdict cuts, and Classic/PlayerPad UI separation holds", () => {
+  // 1. O13-O21 60s expiry with Human TS1 pauses cleanly instead of forcing kd:wrong
+  const { g: gO14Human, now: tH } = makeActiveRoundGame("O14", "khoiDong");
+  const botsOnlyOther3 = new Set([1, 2, 3]); // seat 0 is Human
+  assert.equal(gO14Human.hostAction({ type: "kd:start" }, tH).ok, true);
+  assert.equal(gO14Human.hostAction({ type: "kd:next" }, tH + 4000).ok, true);
+  const humanExpired = planNextAutoHostAction(gO14Human.state, botsOnlyOther3, tH + 66_000);
+  assert.equal(humanExpired.step, null, "Must pause for Human contestant on 60s expiry instead of auto-failing");
+  assert.equal(humanExpired.waitingForHuman, true);
+
+  // 2. O14 turn-end waits >= 3000ms even when ttsEnabled is false (previously dropped to 450ms!)
+  const { g: gO14Silent, now: tS } = makeActiveRoundGame("O14", "khoiDong");
+  gO14Silent.state.ttsSettings = { enabled: false, baseRate: 1 };
+  const allBots = new Set([0, 1, 2, 3]);
+  assert.equal(gO14Silent.hostAction({ type: "kd:start" }, tS).ok, true);
+  assert.equal(gO14Silent.hostAction({ type: "kd:next" }, tS + 4000).ok, true);
+  gO14Silent.state.khoiDong!.qIdx = (gO14Silent.state.khoiDong!.segments[0].questions || 12) - 1;
+  assert.equal(gO14Silent.hostAction({ type: "kd:correct" }, tS + 20_000).ok, true);
+  const silentEndStep = planNextAutoHostAction(gO14Silent.state, allBots, tS + 20_200).step;
+  assert.equal(silentEndStep?.actionType, "kd:next");
+  assert.ok((silentEndStep?.minDelayMs ?? 0) >= 3000, `Expected turn-end minDelayMs >= 3000ms when silent, got ${silentEndStep?.minDelayMs}`);
+
+  // 3. O26 solo never cuts off contestant before 5s timer runs (safety fallback buffered beyond bare read+5s)
+  const { g: gO26, now: t26 } = makeActiveRoundGame("O26", "khoiDong");
+  gO26.state.ttsSettings = { enabled: true, baseRate: 1 };
+  assert.equal(gO26.hostAction({ type: "kd:start" }, t26).ok, true);
+  assert.equal(gO26.hostAction({ type: "kd:next" }, t26 + 4000).ok, true);
+  const readMs = estimateReadingMs(gO26.state.khoiDong!.current?.q, true);
+  // Timer NOT started yet: right at readMs + 5100ms, must still wait safely
+  const preTimerStep = planNextAutoHostAction(gO26.state, allBots, t26 + 4000 + readMs + 5100).step;
+  assert.equal(preTimerStep, null, "Must not auto-mark wrong before 5s timer runs or fallback buffer elapses");
+
+  // 4. Camera keeps CAM 3 cut on Khởi Động result across all seasons (no isRapidActiveStreak suppression)
+  const camSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/useOlympiaCamera.ts"), "utf8");
+  assert.ok(!camSrc.includes("isRapidActiveStreak"), "Khởi Động must always cut to CAM 3 on result verdict");
+
+  // 5. Classic Khởi Động result & Về Đích package selection decoupled from nameplate/score bars + PlayerPad VCNV unified
+  const displaySrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf8");
+  const kdFnStart = displaySrc.indexOf("function KhoiDong(");
+  const kdFnEnd = displaySrc.indexOf("function Vcnv(", kdFnStart);
+  const kdBody = displaySrc.slice(kdFnStart, kdFnEnd);
+  const resultCheckPos = kdBody.indexOf('if (kd.phase === "result")');
+  const classicCheckPos = kdBody.indexOf('if (state.themeMode === "o26_classic")');
+  assert.ok(resultCheckPos > 0 && resultCheckPos < classicCheckPos, "KhoiDong must separate result UnifiedOlympiaAnswerOverlay BEFORE ClassicUnifiedLowerThird");
+  assert.ok(kdBody.includes("answerReveal={null}"), "ClassicUnifiedLowerThird in KhoiDong must no longer embed inline answerReveal");
+
+  const gfxSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/Vtv3BroadcastGraphics.tsx"), "utf8");
+  const tabletStart = gfxSrc.indexOf("export function ClassicVeDichGoldenTabletsGraphic");
+  const tabletEnd = gfxSrc.indexOf("export function VeDichSlantedGridGraphic", tabletStart);
+  const tabletBody = gfxSrc.slice(tabletStart, tabletEnd);
+  assert.ok(!tabletBody.includes("seats.map(") && !tabletBody.includes("CHỌN GÓI"), "ClassicVeDichGoldenTabletsGraphic must not embed contestant nameplate/score shelf");
+
+  const padSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/PlayerPad.tsx"), "utf8");
+  assert.ok(!padSrc.includes("vcnvTab") && !padSrc.includes("Miếng ghép & CNV"), "PlayerPad VCNV must unify into one view without duplicate Hàng ngang / Miếng ghép & CNV tabs");
+
+  // 6. Timer bars & circles mount synchronously with useLayoutEffect and zero-lag skew compensation (pct >= 0, >= 0.4% seed)
+  assert.ok(gfxSrc.includes("export function computeZeroLagElapsedMs("), "Vtv3BroadcastGraphics must export computeZeroLagElapsedMs helper");
+  assert.ok(!gfxSrc.includes("if (safePct > 0 && safePct < 100") && !gfxSrc.includes("if (pct > 0 && pct < 100") && !gfxSrc.includes("if (elapsedPct > 0 && elapsedPct < 100"), "Timer circle/pearl must show immediately on pct >= 0 at run start, never hidden until pct > 0");
+  assert.ok(displaySrc.includes("computeZeroLagElapsedMs") && displaySrc.includes("useLayoutEffect(() => {"), "DisplayTimerBar must use useLayoutEffect and computeZeroLagElapsedMs with zero fade-in delay");
 });

@@ -4270,6 +4270,7 @@ export class OlympiaGame {
         });
         tt.phase = "graded";
         if (valid.length > 0) this.cue("3_TangToc/correct");
+        else this.cue("3_TangToc/wrong");
         return OK;
       }
       case "tt:end":

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { ROUND_LABELS, type OlympiaState, type RulesetId, type AudioSeason } from "@/lib/olympia/types";
 import { RULESETS } from "@/lib/olympia/rulesets";
@@ -10,6 +10,7 @@ import { CircularTimer, MediaView, ScoreStrip, SEAT_COLORS, Timer, activeSeats, 
 import { getCurrentQuestionMedia } from "./HostConsole";
 import { useOlympiaCameraState } from "./studio/useOlympiaCamera";
 import {
+  computeZeroLagElapsedMs,
   Vtv3ChalkboardBackdrop,
   Vtv3ChalkboardQuestionFrame,
   ClassicUnifiedLowerThird,
@@ -238,7 +239,13 @@ export default function DisplayScreen({ code }: { code: string }) {
       window.location.search.includes("preview=1") ||
       window.self !== window.top);
   const [audioOn, setAudioOn] = useState(!isExplicitMuteParam);
-  const [ttsActive, setTtsActive] = useState<boolean>(() => !isExplicitMuteParam && isTtsEnabled());
+  const [rawTtsActive, setTtsActive] = useState<boolean>(() => !isExplicitMuteParam && isTtsEnabled());
+  const displayTabIdRef = useRef<string>(
+    `disp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
+  const [hasAudioLeadership, setHasAudioLeadership] = useState<boolean>(true);
+  const ttsActive = rawTtsActive && hasAudioLeadership;
+  const effectiveAudioOn = audioOn && hasAudioLeadership;
   const [audioUnlocked, setAudioUnlocked] = useState<boolean>(() => isExplicitMuteParam);
   const openingGreetingSpokenRef = useRef<boolean>(false);
   const openingDuoNeedsRecoveryRef = useRef<boolean>(false);
@@ -683,6 +690,26 @@ export default function DisplayScreen({ code }: { code: string }) {
         }
       } catch {}
     };
+    const handleTtsStateEvent = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail) return;
+      try {
+        window.parent?.postMessage({ type: "OLYMPIA_TTS_STATE", ...detail }, "*");
+      } catch {}
+      try {
+        if (typeof BroadcastChannel !== "undefined") {
+          const ch = new BroadcastChannel("quizorra_olympia_tts_speaker");
+          ch.postMessage({
+            ttsState: detail.state,
+            segment: detail.segment ?? null,
+            round: detail.round,
+            qIdx: detail.qIdx,
+            rowIdx: detail.rowIdx,
+          });
+          ch.close();
+        }
+      } catch {}
+    };
     const handleStorage = (e: StorageEvent) => {
       if (e.key === "olympia_tts_enabled") {
         setTtsActive(!isExplicitMuteParam && e.newValue !== "false" && e.newValue !== "0");
@@ -690,10 +717,12 @@ export default function DisplayScreen({ code }: { code: string }) {
     };
     window.addEventListener("message", handleMessage);
     window.addEventListener("olympia:tts-speaker", handleSpeakerEvent);
+    window.addEventListener("olympia:tts-state", handleTtsStateEvent);
     window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("message", handleMessage);
       window.removeEventListener("olympia:tts-speaker", handleSpeakerEvent);
+      window.removeEventListener("olympia:tts-state", handleTtsStateEvent);
       window.removeEventListener("storage", handleStorage);
     };
   }, [isExplicitMuteParam, recoverBlockedOpeningDuo, recoverBlockedRoundSpeech]);
@@ -847,7 +876,133 @@ export default function DisplayScreen({ code }: { code: string }) {
     recoverBlockedRoundSpeech();
   }, [audioOn, isExplicitMuteParam, recoverBlockedOpeningDuo, recoverBlockedRoundSpeech]);
 
-  useOlympiaAudio(state, effectiveAudioSeason, audioOn);
+  useOlympiaAudio(state, effectiveAudioSeason, effectiveAudioOn);
+
+  // Coordinate active unmuted DisplayScreen audio leadership per room so opening Sandbox + Full Tab 3D never double-speaks
+  useEffect(() => {
+    if (typeof window === "undefined" || !code || isExplicitMuteParam) {
+      setHasAudioLeadership(!isExplicitMuteParam);
+      return;
+    }
+    const tabId = displayTabIdRef.current;
+    const storageKey = `olympia_audio_leader_${code}`;
+    const channelName = `quizorra_olympia_audio_leader_${code}`;
+    const LEASE_TTL_MS = 5500;
+    let ch: BroadcastChannel | null = null;
+    try {
+      if (typeof BroadcastChannel !== "undefined") {
+        ch = new BroadcastChannel(channelName);
+      }
+    } catch {}
+
+    const readLeader = (): { tabId: string; isSandbox: boolean; ts: number } | null => {
+      try {
+        const raw = window.localStorage?.getItem(storageKey);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed.tabId === "string" && typeof parsed.ts === "number") {
+          return parsed;
+        }
+      } catch {}
+      return null;
+    };
+
+    const writeLeader = (forceClaim = false) => {
+      const now = Date.now();
+      const cur = readLeader();
+      const alive = Boolean(cur && now - cur.ts < LEASE_TTL_MS);
+      if (alive && cur && cur.tabId !== tabId) {
+        // Dedicated non-sandbox Display tab always takes precedence over Sandbox iframe preview
+        if (isSandboxParam && !cur.isSandbox) {
+          setHasAudioLeadership(false);
+          cancelTTS();
+          return;
+        }
+        if (!forceClaim && isSandboxParam === cur.isSandbox) {
+          setHasAudioLeadership(false);
+          cancelTTS();
+          return;
+        }
+      }
+      const next = { tabId, isSandbox: isSandboxParam, ts: now };
+      try {
+        window.localStorage?.setItem(storageKey, JSON.stringify(next));
+      } catch {}
+      setHasAudioLeadership(true);
+      try {
+        ch?.postMessage({ type: "CLAIM", ...next });
+      } catch {}
+    };
+
+    const releaseLeader = () => {
+      const cur = readLeader();
+      if (cur?.tabId === tabId) {
+        try {
+          window.localStorage?.removeItem(storageKey);
+        } catch {}
+        try {
+          ch?.postMessage({ type: "RELEASE", tabId });
+        } catch {}
+      }
+    };
+
+    writeLeader(!isSandboxParam);
+
+    if (ch) {
+      ch.onmessage = (ev) => {
+        const d = ev.data;
+        if (!d || d.tabId === tabId) return;
+        if (d.type === "CLAIM") {
+          if (isSandboxParam && !d.isSandbox) {
+            setHasAudioLeadership(false);
+            cancelTTS();
+          } else if (!isSandboxParam && d.isSandbox) {
+            writeLeader(true);
+          } else {
+            setHasAudioLeadership(false);
+            cancelTTS();
+          }
+        } else if (d.type === "RELEASE") {
+          writeLeader(!isSandboxParam);
+        }
+      };
+    }
+
+    const onFocus = () => {
+      if (!isSandboxParam) {
+        writeLeader(true);
+      } else {
+        writeLeader(false);
+      }
+    };
+    const heartbeat = setInterval(() => {
+      const cur = readLeader();
+      const now = Date.now();
+      if (cur?.tabId === tabId) {
+        try {
+          window.localStorage?.setItem(storageKey, JSON.stringify({ tabId, isSandbox: isSandboxParam, ts: now }));
+        } catch {}
+      } else if (!cur || now - cur.ts >= LEASE_TTL_MS) {
+        writeLeader(!isSandboxParam);
+      } else if (isSandboxParam && !cur.isSandbox) {
+        setHasAudioLeadership(false);
+      }
+    }, 2000);
+
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pagehide", releaseLeader);
+    window.addEventListener("beforeunload", releaseLeader);
+    return () => {
+      clearInterval(heartbeat);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener("pagehide", releaseLeader);
+      window.removeEventListener("beforeunload", releaseLeader);
+      releaseLeader();
+      try {
+        ch?.close();
+      } catch {}
+    };
+  }, [code, isExplicitMuteParam, isSandboxParam]);
 
   // Auto-camera and question overlay visibility state
   const cameraState = useOlympiaCameraState(state, serverNow);
@@ -912,6 +1067,11 @@ export default function DisplayScreen({ code }: { code: string }) {
       lastQuestionRef.current = "";
       prevVerdictRef.current = null;
       prevRevealKeyRef.current = null;
+      prevVcnvRowGradeSeqRef.current = 0;
+      prevTtGradedKeyRef.current = null;
+      prevTtRoundDoneRef.current = false;
+      spokenTtRevealKeysRef.current.clear();
+      spokenTtGradeKeysRef.current.clear();
       prevBuzzKeyRef.current = null;
       prevCommandSeqRef.current = -1;
       summarySpokenKeyRef.current = null;
@@ -1951,6 +2111,16 @@ export default function DisplayScreen({ code }: { code: string }) {
         round: state.currentRound || undefined,
         seatId: questionSeatId,
         segIdx: state.currentRound === "khoiDong" ? state.khoiDong?.segIdx : undefined,
+        qIdx:
+          state.currentRound === "khoiDong"
+            ? state.khoiDong?.qIdx
+            : state.currentRound === "tangToc"
+            ? state.tangToc?.qIdx
+            : state.currentRound === "veDich"
+            ? state.veDich?.qIdx
+            : state.currentRound === "cauHoiPhu"
+            ? state.cauHoiPhu?.qIdx
+            : undefined,
         rowIdx: state.currentRound === "vcnv" ? state.vcnv?.currentRow : undefined,
         queueAfterActive:
           state.currentRound === "khoiDong"
@@ -2487,6 +2657,7 @@ export default function DisplayScreen({ code }: { code: string }) {
 
   // Vocalize grouped answers and speed callouts when answers are revealed
   const prevRevealKeyRef = useRef<string | null>(null);
+  const spokenTtRevealKeysRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!state || !ttsActive) return;
 
@@ -2524,8 +2695,9 @@ export default function DisplayScreen({ code }: { code: string }) {
       }
     } else if (state.currentRound === "tangToc" && (state.tangToc?.phase === "ranking" || state.tangToc?.phase === "graded")) {
       const rKey = `tt-reveal-${state.tangToc.qIdx}`;
-      if (rKey !== prevRevealKeyRef.current) {
+      if (rKey !== prevRevealKeyRef.current && !spokenTtRevealKeysRef.current.has(rKey)) {
         prevRevealKeyRef.current = rKey;
+        spokenTtRevealKeysRef.current.add(rKey);
         const targetAns = state.tangToc.correctAnswer || state.tangToc.questions[state.tangToc.qIdx]?.answer;
         const ttActiveSeats = activeSeats(state);
         const subs = ttActiveSeats.map((s) => ({
@@ -2618,6 +2790,7 @@ export default function DisplayScreen({ code }: { code: string }) {
   const prevVerdictRef = useRef<string | null>(null);
   const prevVcnvRowGradeSeqRef = useRef<number>(0);
   const prevTtGradedKeyRef = useRef<string | null>(null);
+  const spokenTtGradeKeysRef = useRef<Set<string>>(new Set());
   const prevTtRoundDoneRef = useRef<boolean>(false);
   useEffect(() => {
     if (!state) {
@@ -2697,8 +2870,9 @@ export default function DisplayScreen({ code }: { code: string }) {
     ) {
       const tt = state.tangToc;
       const gKey = `tt-grade-${tt.qIdx}`;
-      if (gKey !== prevTtGradedKeyRef.current) {
+      if (gKey !== prevTtGradedKeyRef.current && !spokenTtGradeKeysRef.current.has(gKey)) {
         prevTtGradedKeyRef.current = gKey;
+        spokenTtGradeKeysRef.current.add(gKey);
         const rankMap = new Map<number, (typeof tt.ranking)[number]>();
         for (const r of tt.ranking || []) {
           rankMap.set(r.seat, r);
@@ -3457,21 +3631,30 @@ function DisplayTimerBar({ timer, serverNow }: { timer: any; serverNow: () => nu
   const barRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
+  const skewRef = useRef<{ runKey: string; skewMs: number }>({ runKey: "", skewMs: 0 });
+  const serverNowRef = useRef(serverNow);
+  serverNowRef.current = serverNow;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!timer || timer.startedAt == null) return;
     let active = true;
     const total = timer.totalMs || 60000;
+    const runKey = `${total}:${timer.startedAt}`;
 
     const loop = () => {
       if (!active) return;
-      const now = serverNow();
-      const elapsed = Math.max(0, now - timer.startedAt);
-      const remaining = Math.max(0, timer.remainingMs - elapsed);
-      const elapsedPct = Math.max(0, Math.min(100, ((total - remaining) / total) * 100));
+      const { remMs: remaining, pct: elapsedPct } = computeZeroLagElapsedMs(
+        serverNowRef.current(),
+        timer.startedAt ?? 0,
+        timer.remainingMs ?? total,
+        total,
+        skewRef,
+        runKey
+      );
+      const displayPct = elapsedPct < 100 && remaining > 0 ? Math.max(0.4, elapsedPct) : elapsedPct;
 
       if (barRef.current) {
-        barRef.current.style.width = `${elapsedPct}%`;
+        barRef.current.style.width = `${displayPct}%`;
         const isEnd = remaining <= 3000;
         barRef.current.className = `h-full rounded-full will-change-[width] ${
           isEnd
@@ -3480,7 +3663,8 @@ function DisplayTimerBar({ timer, serverNow }: { timer: any; serverNow: () => nu
         }`;
       }
       if (pinRef.current) {
-        pinRef.current.style.left = `${elapsedPct}%`;
+        pinRef.current.style.left = `${displayPct}%`;
+        pinRef.current.style.display = elapsedPct >= 0 && elapsedPct < 100 && remaining > 0 ? "block" : "none";
       }
 
       if (remaining > 0) {
@@ -3488,29 +3672,29 @@ function DisplayTimerBar({ timer, serverNow }: { timer: any; serverNow: () => nu
       }
     };
 
-    rafRef.current = requestAnimationFrame(loop);
+    loop();
     return () => {
       active = false;
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
     };
-  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, serverNow]);
+  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs]);
 
   const running = timer?.startedAt != null;
   if (!running || !timer) return null;
 
   return (
-    <div className="w-full relative py-1 flex items-center animate-fade-in">
+    <div className="w-full relative py-1 flex items-center">
       <div className="w-full h-2 rounded-full bg-violet-950/80 border border-violet-500/30 overflow-hidden shadow-inner relative">
         <div
           ref={barRef}
           className="h-full rounded-full will-change-[width] bg-gradient-to-r from-violet-600 via-sky-400 to-amber-300 shadow-[0_0_10px_rgba(56,189,248,0.6)]"
-          style={{ width: "0%" }}
+          style={{ width: "0.4%" }}
         />
       </div>
       <div
         ref={pinRef}
         className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none rounded-full border will-change-[left] w-3 h-3 bg-amber-300 border-amber-100 shadow-[0_0_8px_#f59e0b]"
-        style={{ left: "0%" }}
+        style={{ left: "0.4%", display: "block" }}
       />
     </div>
   );
@@ -3544,6 +3728,23 @@ function KhoiDong({ state, serverNow, isFullscreen }: P) {
     ? "w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto flex flex-col justify-center items-center h-full min-h-0 py-4 gap-3 my-auto"
     : "w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto flex flex-col justify-end h-full min-h-0 py-1 gap-1.5";
 
+  if (kd.phase === "result") {
+    return (
+      <div className={containerClass}>
+        <div className={`w-full max-w-3xl sm:max-w-4xl mx-auto px-2 sm:px-4 flex flex-col ${isFullscreen ? "justify-center items-center my-auto" : "justify-end"} animate-fade-in`}>
+          <UnifiedOlympiaAnswerOverlay
+            answerText={kd.current?.a || "(Chưa có đáp án)"}
+            roundLabel="ĐÁP ÁN"
+            verdict={kd.lastVerdict}
+            pointsAwarded={kd.lastVerdict === "correct" ? 10 : undefined}
+            actorName={kd.buzzedSeat != null ? state.seats[kd.buzzedSeat]?.name : undefined}
+            themeMode={state.themeMode}
+          />
+        </div>
+      </div>
+    );
+  }
+
   if (state.themeMode === "o26_classic") {
     return (
       <div className={containerClass}>
@@ -3569,18 +3770,7 @@ function KhoiDong({ state, serverNow, isFullscreen }: P) {
           timer={kdActiveTimer}
           timerBadge={kdSecondsBadgeTimer}
           serverNow={serverNow}
-          answerReveal={
-            kd.phase === "result"
-              ? {
-                  show: true,
-                  text: kd.current?.a || "(Chưa có đáp án)",
-                  label: "ĐÁP ÁN",
-                  verdict: kd.lastVerdict,
-                  points: kd.lastVerdict === "correct" ? 10 : undefined,
-                  actorName: kd.buzzedSeat != null ? state.seats[kd.buzzedSeat]?.name : undefined,
-                }
-              : null
-          }
+          answerReveal={null}
         />
       </div>
     );
@@ -3588,20 +3778,7 @@ function KhoiDong({ state, serverNow, isFullscreen }: P) {
 
   return (
     <div className={containerClass}>
-      {/* Main question card / Result answer overlay */}
-      {kd.phase === "result" ? (
-        <div className={`w-full max-w-3xl sm:max-w-4xl mx-auto px-2 sm:px-4 flex flex-col ${isFullscreen ? "justify-center items-center my-auto" : "justify-end"} animate-fade-in`}>
-          <UnifiedOlympiaAnswerOverlay
-            answerText={kd.current?.a || "(Chưa có đáp án)"}
-            roundLabel="ĐÁP ÁN"
-            verdict={kd.lastVerdict}
-            pointsAwarded={kd.lastVerdict === "correct" ? 10 : undefined}
-            actorName={kd.buzzedSeat != null ? state.seats[kd.buzzedSeat]?.name : undefined}
-            themeMode={state.themeMode}
-          />
-        </div>
-      ) : (
-        <EconovaLowerThirdV3
+      <EconovaLowerThirdV3
           key={`kd-lower-third-${kd.segIdx ?? 0}`}
           state={state}
           serverNow={serverNow}
@@ -3626,7 +3803,6 @@ function KhoiDong({ state, serverNow, isFullscreen }: P) {
           showScoreTab={true}
           runAnim={kd.started && kd.qIdx <= 0 && !hasRevealedQ}
         />
-      )}
     </div>
   );
 }

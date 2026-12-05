@@ -3908,6 +3908,28 @@ test("Về Đích noSteal & stealWrong verdicts read full detailed answer and ex
     qIdx: 0,
   });
   assert.ok(wrongPreSteal.text.startsWith("Mời các bạn còn lại bấm chuông"), wrongPreSteal.text);
+
+  // Về Đích verdict NEVER reads the answer twice when explanation is omitted or starts with "Đáp án đúng là X..."
+  const noExpVerdict = buildVeDichDetailedVerdict({
+    verdict: "correct",
+    ownerName: "Phương Linh",
+    points: 20,
+    answer: "Nguyễn Trãi",
+    qIdx: 0,
+  });
+  assert.equal(noExpVerdict.text.includes("Như vậy, đáp án chính xác của câu hỏi này là"), false, noExpVerdict.text);
+  assert.equal((noExpVerdict.text.match(/Nguyễn Trãi/g) || []).length, 1, `Expected answer spoken once: ${noExpVerdict.text}`);
+
+  const dupExpVerdict = buildVeDichDetailedVerdict({
+    verdict: "noSteal",
+    ownerName: "Phương Linh",
+    points: 20,
+    answer: "Nguyễn Trãi",
+    explanation: "Đáp án đúng là Nguyễn Trãi. Ông soạn Bình Ngô đại cáo năm 1428.",
+    qIdx: 1,
+  });
+  assert.equal((dupExpVerdict.text.match(/Nguyễn Trãi/g) || []).length, 1, `Expected deduplicated answer: ${dupExpVerdict.text}`);
+  assert.ok(dupExpVerdict.text.includes("1428"), dupExpVerdict.text);
 });
 
 test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech NSHV & Về Đích zero voice overlap", async () => {
@@ -3984,7 +4006,15 @@ test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech
   assert.ok(padSrc.includes("compactUi") && padSrc.includes("isTinyHeight"), "PlayerPad must adapt spacing and outer scroll at small window heights");
   assert.ok(padSrc.includes("sticky bottom-0"), "PlayerPad must keep interaction dock accessible when scrolling on tiny heights");
   assert.equal(padSrc.includes("no-scrollbar"), false, "PlayerPad must keep scrollbars visible when Question Box overflows");
-  assert.ok(padSrc.includes("h-[74px] sm:h-[84px]") && padSrc.includes("clamp(96px,22vh,168px)"), "PlayerPad must bound VCNV puzzle height so rows and pieces fit without clipping");
+  assert.ok(padSrc.includes("VCNV_QUAD_PIECES") && padSrc.includes("opacity-100"), "PlayerPad VCNV puzzle covers must render 100% opaque L-shaped quadrants");
+  assert.equal(padSrc.includes("bg-[#0e1a36]/95"), false, "PlayerPad VCNV pieces must never use translucent /95 background");
+  assert.ok(padSrc.includes("w-[134px] sm:w-[152px]") && padSrc.includes("w-[180px] sm:w-[240px]"), "PlayerPad must size 16:9 VCNV puzzle box cleanly so rows and pieces fit without clipping");
+
+  const tiedMsCallout = generateTangTocTimeCallout([
+    { seat: 1, name: "Thí sinh Tạ Khắc An", answer: "40", ms: 6111 },
+    { seat: 3, name: "Thí sinh An Khánh", answer: "40", ms: 6114 },
+  ]);
+  assert.ok(tiedMsCallout?.includes("6.11 giây"), `Sub-10ms identical .toFixed(2) times must announce tied at 6.11 giây: ${tiedMsCallout}`);
 
   const sandboxSrc = fs.readFileSync(
     pathMod.resolve(process.cwd(), "src/app/admin/sandbox/page.tsx"),
@@ -3996,7 +4026,10 @@ test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech
   // Anti-black-screen intro + Camera/Timer decoupling + Dynamic Tăng Tốc Q4 video pool
   assert.equal(gfxSrc.includes("bg-black overflow-hidden"), false, "BroadcastRoundIntroOverlay must not show pure bg-black while video decodes");
   assert.ok(gfxSrc.includes("(!isPlaying || hasError)"), "BroadcastRoundIntroOverlay must render broadcast backdrop beneath video until playing");
-  assert.ok(displaySrc.includes("vd.phase === \"stealing\" && vd.steal?.timer ? vd.steal.timer : vd.timer"), "Về Đích graphics must bind 5s steal timer when stealing");
+  assert.ok(gfxSrc.includes("showClassicVdScoreBox") && gfxSrc.includes("ĐIỂM HIỆN TẠI"), "Classic Về Đích must show rounded-square main contestant score box next to shortened question card");
+  assert.equal(gfxSrc.includes("from-[#78350f] via-[#d97706] to-[#fde047]"), false, "Classic name badge must avoid glaring #fde047 highlight behind white text");
+  assert.ok(displaySrc.includes("vd.steal?.timer"), "Về Đích graphics must bind steal timer during stealing/post-steal result");
+  assert.ok(gfxSrc.includes("finishedRunKeyRef") && gfxSrc.includes("timer.finishedAt != null"), "Timer pearl/handle dots must latch hidden once paused or finished across camera cuts");
   assert.equal(
     camSrc.includes("camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),\n        transitionMode: \"CUT\",\n        isOverlayHidden: true"),
     false,

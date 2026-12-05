@@ -1,6 +1,6 @@
 // Olympia game engine — pure state machine (no sockets, no I/O). Fully unit-testable.
 import { SAMPLE_QUESTION_SET } from "./sample-questions";
-import { RULESETS, cnvPointsFor, defaultChpQuestionLimitForRuleset, tangTocTierPoints, turnsO22 } from "./rulesets";
+import { RULESETS, cnvPointsFor, defaultChpQuestionLimitForRuleset, tangTocCentiseconds, tangTocTierPoints, turnsO22 } from "./rulesets";
 import {
   getVideoPoolEntryById,
   resolveTangTocDeckForRuleset,
@@ -4172,8 +4172,8 @@ export class OlympiaGame {
             };
           })
           .sort((x, y) => {
-            // Unanswered contestants default to 0.00s (ms: 0) and sort to the top by time order
-            return x.ms - y.ms || x.seat - y.seat;
+            // Unanswered contestants default to 0.00s (ms: 0) and sort to the top by 0.01s display time order
+            return tangTocCentiseconds(x.ms) - tangTocCentiseconds(y.ms) || x.seat - y.seat;
           });
         tt.correctAnswer = q?.answer;
         tt.revealedCorrectAnswer = false;
@@ -4225,13 +4225,13 @@ export class OlympiaGame {
         }
         const tierTable = tangTocTierPoints(this.activeSeatIds.length);
         const valid = tt.ranking.filter((r) => correct.includes(r.seat) && !r.noAnswer);
-        const times = Array.from(new Set(valid.map((r) => r.ms)));
+        const times = Array.from(new Set(valid.map((r) => tangTocCentiseconds(r.ms)))).sort((a, b) => a - b);
         const scoreChanges: Record<number, number> = {};
         tt.ranking.forEach((r) => {
           if (r.noAnswer) return;
           r.wrong = !correct.includes(r.seat);
           if (!r.wrong) {
-            const tier = times.indexOf(r.ms);
+            const tier = times.indexOf(tangTocCentiseconds(r.ms));
             const pts = tierTable[tier] ?? 0;
             r.points = pts;
             if (pts) {

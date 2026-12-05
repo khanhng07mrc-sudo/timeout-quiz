@@ -103592,6 +103592,10 @@ function tangTocTierPoints(contestants) {
   const n = Math.min(8, Math.max(1, Math.floor(contestants) || 1));
   return TANG_TOC_TABLE[n];
 }
+function tangTocCentiseconds(ms) {
+  if (!Number.isFinite(ms) || ms <= 0) return 0;
+  return Math.round(Number((ms / 1e3).toFixed(2)) * 100);
+}
 
 // src/lib/olympia/tangtoc-video-pool.ts
 var TANG_TOC_VIDEO_POOL = [
@@ -111315,7 +111319,7 @@ var OlympiaGame = class _OlympiaGame {
             noAnswer: !hasAns
           };
         }).sort((x, y) => {
-          return x.ms - y.ms || x.seat - y.seat;
+          return tangTocCentiseconds(x.ms) - tangTocCentiseconds(y.ms) || x.seat - y.seat;
         });
         tt.correctAnswer = q?.answer;
         tt.revealedCorrectAnswer = false;
@@ -111356,13 +111360,13 @@ var OlympiaGame = class _OlympiaGame {
         }
         const tierTable = tangTocTierPoints(this.activeSeatIds.length);
         const valid = tt.ranking.filter((r) => correct.includes(r.seat) && !r.noAnswer);
-        const times = Array.from(new Set(valid.map((r) => r.ms)));
+        const times = Array.from(new Set(valid.map((r) => tangTocCentiseconds(r.ms)))).sort((a2, b) => a2 - b);
         const scoreChanges = {};
         tt.ranking.forEach((r) => {
           if (r.noAnswer) return;
           r.wrong = !correct.includes(r.seat);
           if (!r.wrong) {
-            const tier = times.indexOf(r.ms);
+            const tier = times.indexOf(tangTocCentiseconds(r.ms));
             const pts = tierTable[tier] ?? 0;
             r.points = pts;
             if (pts) {

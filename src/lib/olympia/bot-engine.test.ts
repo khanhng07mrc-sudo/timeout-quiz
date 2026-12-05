@@ -5,6 +5,7 @@ import {
   BOT_PLAYSTYLE_META,
   BOT_TIER_ORDER,
   BOT_TIER_PRESETS,
+  allocateAntiClusterTypedTime,
   analyzeVisualClueState,
   buildDynamicCnvMcFollowUp,
   buildRealisticCnvReasoning,
@@ -16,7 +17,9 @@ import {
   createBotProfile,
   createInitialMentalState,
   estimateQuestionDifficulty,
+  estimateTypedKeystrokes,
   evaluateBotMentalState,
+  evaluateMatchLookahead,
   extractQuestionTraits,
   formatNaturalSpokenAnswer,
   generateNaturalCorrectAnswer,
@@ -1139,4 +1142,322 @@ test("AI trivial accuracy >= 99% & zero blanks, hard/extreme buzz/typed slow flo
     rng: () => 0.05,
   });
   assert.ok(cipherTyped.initialDelayMs >= 3000, `Expected realistic cipher thinking + typing >= 3000ms for MARKETING, got ${cipherTyped.initialDelayMs}ms`);
+});
+
+test("VCNV distractor selector strictly enforces exact letter count at easy/medium and bounds off-count to <= 2 on hard/extreme", () => {
+  const sampleVcnvTargets: Array<{ ans: string; domain: "toan_tin" | "ly_hoa" | "sinh_dia" | "van_su" | "anh_nghe_thuat" | "hieu_biet_chung"; q: string }> = [
+    { ans: "VỐN", domain: "hieu_biet_chung", q: "Nguồn tiền đầu tư cho hoạt động kinh doanh" }, // 3
+    { ans: "HÌNH", domain: "toan_tin", q: "Khái niệm cơ bản trong hình học phẳng" }, // 4
+    { ans: "QUẢN LÝ", domain: "hieu_biet_chung", q: "Hoạt động quản trị và điều hành doanh nghiệp" }, // 6
+    { ans: "ĐỘNG LỰC", domain: "hieu_biet_chung", q: "Yếu tố thúc đẩy nhân viên làm việc" }, // 7
+    { ans: "QUANG HỢP", domain: "ly_hoa", q: "Quá trình tổng hợp chất hữu cơ của cây xanh nhờ ánh sáng" }, // 8
+    { ans: "THỊ TRƯỜNG", domain: "hieu_biet_chung", q: "Nơi diễn ra hoạt động mua bán trao đổi hàng hóa" }, // 9
+    { ans: "TRUYỆN KIỀU", domain: "van_su", q: "Tác phẩm thơ Nôm nổi tiếng của Nguyễn Du" }, // 10
+    { ans: "PHƯƠNG TRÌNH", domain: "toan_tin", q: "Đẳng thức chứa ẩn số cần tìm nghiệm" }, // 11
+    { ans: "CHUỖI CUNG ỨNG", domain: "hieu_biet_chung", q: "Hệ thống tổ chức phân phối sản phẩm trong doanh nghiệp" }, // 12
+    { ans: "BIẾN ĐỔI KHÍ HẬU", domain: "sinh_dia", q: "Sự thay đổi dài hạn của nhiệt độ và thời tiết Trái Đất" }, // 14
+  ];
+
+  for (const tier of ["easy", "medium"] as const) {
+    for (const tc of sampleVcnvTargets) {
+      const targetLen = tc.ans.replace(/\s+/g, "").length;
+      for (let i = 0; i < 6; i++) {
+        const wrong = generatePlausibleWrongAnswer({
+          correctAnswer: tc.ans,
+          domain: tc.domain,
+          mode: "vcnv",
+          questionText: tc.q,
+          difficultyTier: tier,
+          rng: () => (i * 0.16 + 0.03) % 0.99,
+        });
+        const wrongLen = wrong.replace(/\s+/g, "").length;
+        assert.equal(
+          wrongLen,
+          targetLen,
+          `[${tier}] VCNV distractor '${wrong}' (${wrongLen}) must match target '${tc.ans}' (${targetLen})`
+        );
+      }
+    }
+  }
+
+  // On extreme difficulty, off-count slips are allowed rarely but bounded within ±2 characters
+  for (let i = 0; i < 15; i++) {
+    const hardWrong = generatePlausibleWrongAnswer({
+      correctAnswer: "THỊ TRƯỜNG",
+      domain: "hieu_biet_chung",
+      mode: "vcnv",
+      questionText: "Quản trị và chiến lược cạnh tranh doanh nghiệp trên thị trường",
+      difficultyTier: "extreme",
+      rng: () => (i * 0.065 + 0.01) % 0.99,
+    });
+    const hardLen = hardWrong.replace(/\s+/g, "").length;
+    assert.ok(
+      Math.abs(hardLen - 9) <= 2,
+      `Extreme VCNV distractor '${hardWrong}' (${hardLen}) must stay within ±2 letters of 9`
+    );
+  }
+});
+
+test("Typed timing calculates full Telex keystroke effort across TT/VCNV and widens time spread & prevents ties on longer answers", () => {
+  assert.ok(estimateTypedKeystrokes("15%") < estimateTypedKeystrokes("HÀ NỘI"));
+  assert.ok(estimateTypedKeystrokes("HÀ NỘI") < estimateTypedKeystrokes("BIẾN ĐỔI KHÍ HẬU"));
+  assert.ok(estimateTypedKeystrokes("BIẾN ĐỔI KHÍ HẬU") >= 21, `Expected >=21 Telex keystrokes for 'BIẾN ĐỔI KHÍ HẬU', got ${estimateTypedKeystrokes("BIẾN ĐỔI KHÍ HẬU")}`);
+
+  const bots = [
+    createBotProfile(0, "chung_ket_nam", true, "toc_do"),
+    createBotProfile(1, "thang", true, "toan_dien"),
+    createBotProfile(2, "tuan", true, "cau_kho"),
+    createBotProfile(3, "tap_su", true, "truc_quan"),
+  ];
+  const shortTimes = bots.map((b, idx) =>
+    planBotTypedAnswer({
+      profile: b,
+      mentalEval: evaluateBotMentalState(b, createInitialMentalState(), { round: "tangToc", seatScore: 100, leaderScore: 100 }),
+      mode: "tangToc",
+      correctAnswer: "40",
+      domain: "toan_tin",
+      timerMs: 20000,
+      questionText: "Kết quả phép tính 20 + 20?",
+      rng: () => 0.1 + idx * 0.15,
+    }).initialDelayMs
+  );
+  const longTimes = bots.map((b, idx) =>
+    planBotTypedAnswer({
+      profile: b,
+      mentalEval: evaluateBotMentalState(b, createInitialMentalState(), { round: "tangToc", seatScore: 100, leaderScore: 100 }),
+      mode: "tangToc",
+      correctAnswer: "BIẾN ĐỔI KHÍ HẬU",
+      domain: "sinh_dia",
+      timerMs: 30000,
+      questionText: "Hiện tượng môi trường toàn cầu gây nước biển dâng?",
+      rng: () => 0.1 + idx * 0.15,
+    }).initialDelayMs
+  );
+  const shortSpread = Math.max(...shortTimes) - Math.min(...shortTimes);
+  const longSpread = Math.max(...longTimes) - Math.min(...longTimes);
+  assert.ok(
+    longSpread > shortSpread,
+    `Long answer spread (${longSpread}ms) must strictly exceed short answer spread (${shortSpread}ms)`
+  );
+
+  // VCNV long row also respects real typing effort floor (> 2200ms)
+  const vcnvLong = planBotTypedAnswer({
+    profile: bots[0],
+    mentalEval: evaluateBotMentalState(bots[0], createInitialMentalState(), { round: "vcnv", seatScore: 100, leaderScore: 100 }),
+    mode: "vcnv",
+    correctAnswer: "BIẾN ĐỔI KHÍ HẬU",
+    domain: "sinh_dia",
+    timerMs: 15000,
+    questionText: "Hiện tượng môi trường toàn cầu",
+    rng: () => 0.05,
+  });
+  assert.ok(vcnvLong.initialDelayMs >= 2200, `Expected >=2200ms typing effort in VCNV for 'BIẾN ĐỔI KHÍ HẬU', got ${vcnvLong.initialDelayMs}ms`);
+
+  // Anti-cluster scheduler separates long-answer candidates by >= 700ms so ties cannot occur on long strings
+  const occupiedLong: number[] = [];
+  const separated = [4200, 4210, 4220, 4230].map((t) =>
+    allocateAntiClusterTypedTime(t, "BIẾN ĐỔI KHÍ HẬU", 28000, occupiedLong, () => 0.5)
+  );
+  separated.sort((a, b) => a - b);
+  for (let i = 1; i < separated.length; i++) {
+    assert.ok(separated[i] - separated[i - 1] >= 700, `Long answer times must be well differentiated: ${separated.join(",")}`);
+  }
+});
+
+test("Về Đích stealers avoid repeating owner's wrong guesses and tunnel-vision / psychology lowers rushed/nervous accuracy", () => {
+  // 1. Stealer Bot MUST NOT repeat the wrong answer the owner already said
+  for (let i = 0; i < 16; i++) {
+    const stealWrong = generatePlausibleWrongAnswer({
+      correctAnswer: "Quang hợp",
+      domain: "ly_hoa",
+      mode: "oral",
+      questionText: "Quá trình cây xanh tổng hợp chất hữu cơ nhờ ánh sáng gọi là gì?",
+      forceConcreteGuess: true,
+      forbiddenAnswers: ["Hô hấp tế bào", "Hô hấp"],
+      rng: () => (i * 0.06 + 0.01) % 0.99,
+    });
+    assert.equal(normalizeAnswer(stealWrong) === "ho hap te bao", false, `Stealer must avoid owner wrong guess: ${stealWrong}`);
+    assert.equal(normalizeAnswer(stealWrong) === "ho hap", false, `Stealer must avoid owner wrong guess: ${stealWrong}`);
+  }
+
+  // 2. Tunnel-vision trap & negative stage psychology visibly reduce accuracy even for knowledgeable Bots
+  const smartLowComp = createBotProfile(1, "chung_ket_nam", true, "toc_do");
+  const calmEval = evaluateBotMentalState(smartLowComp, createInitialMentalState(), {
+    round: "veDich",
+    seatScore: 160,
+    leaderScore: 160,
+  });
+  const baseAcc = computeCorrectProbability({
+    profile: smartLowComp,
+    mentalEval: calmEval,
+    domain: "van_su",
+    questionText: "Tác phẩm tiêu biểu của Nguyễn Du?",
+    correctAnswer: "Truyện Kiều",
+  });
+  const trappedNervousEval = evaluateBotMentalState(
+    { ...smartLowComp, composure: 40 },
+    { streak: -3, recentMissCount: 3, mood: "nervous", pressureLevel: 0.7 },
+    { round: "veDich", seatScore: 80, leaderScore: 190, isHopeStar: true, isStealAttempt: true }
+  );
+  const trappedAcc = computeCorrectProbability({
+    profile: { ...smartLowComp, composure: 40 },
+    mentalEval: trappedNervousEval,
+    domain: "van_su",
+    questionText: "Tác phẩm nào sau đây KHÔNG PHẢI của Nguyễn Du?",
+    correctAnswer: "Bình Ngô đại cáo",
+    heardWrongAnswers: ["Truyện Kiều"],
+    isStealAttempt: true,
+  });
+  assert.ok(trappedAcc < baseAcc - 0.15, `Expected tunnel-vision + nerves (${trappedAcc.toFixed(2)}) << calm (${baseAcc.toFixed(2)})`);
+
+  // 3. Final/penultimate Về Đích contestant out of realistic Top 1-2 contention is NOT forced into 30-30-30 / 80đ
+  const hopelessVariants = new Set<string>();
+  for (let i = 0; i < 16; i++) {
+    const pkg = chooseBotVeDichPackage({
+      profile: smartLowComp,
+      mentalEval: calmEval,
+      rulesetId: "O26",
+      seatScore: 80,
+      leaderScore: 260,
+      secondScore: 220,
+      remainingTurnsAfterMe: 0,
+      alreadyUsedHopeStar: false,
+      rng: () => (i * 0.061 + 0.02) % 0.99,
+    });
+    hopelessVariants.add(pkg.join("-"));
+  }
+  assert.ok(
+    hopelessVariants.size >= 2 && [...hopelessVariants].some((v) => v !== "30-30-30"),
+    `Last-turn trailing contestant out of Top 1-2 should vary packages rather than rigidly forcing 30-30-30: ${[...hopelessVariants].join(", ")}`
+  );
+
+  const o18Hopeless = new Set<number>();
+  for (let i = 0; i < 12; i++) {
+    const p18 = chooseBotVeDichPackage({
+      profile: smartLowComp,
+      mentalEval: calmEval,
+      rulesetId: "O18",
+      seatScore: 40,
+      leaderScore: 240,
+      secondScore: 200,
+      remainingTurnsAfterMe: 1,
+      alreadyUsedHopeStar: false,
+      rng: () => (i * 0.08 + 0.03) % 0.99,
+    });
+    o18Hopeless.add(p18.reduce((a, b) => a + b, 0));
+  }
+  assert.ok(
+    o18Hopeless.size >= 2 && [...o18Hopeless].some((tot) => tot < 80),
+    `Penultimate O18 contestant out of Top 1-2 contention can pick 40/60 packages cleanly: ${[...o18Hopeless].join(", ")}`
+  );
+});
+
+test("AI forward-looking lookahead weighs unplayed rival turns, finished leader ceilings, coasting safety, and tier foresight", () => {
+  const ckn = createBotProfile(0, "chung_ket_nam", true, "toan_dien");
+  const tapSu = createBotProfile(3, "tap_su", true, "toan_dien");
+  const cknEval = evaluateBotMentalState(ckn, createInitialMentalState(), { round: "veDich", seatScore: 220, leaderScore: 220 });
+
+  // 1. Early leader (220 vs 175) CANNOT coast on 40đ preset when runner-up still holds full unplayed Về Đích turn
+  const lookEarly = evaluateMatchLookahead(ckn, {
+    round: "veDich",
+    seatId: 0,
+    seatScore: 220,
+    leaderScore: 220,
+    rulesetId: "O18",
+    remainingTurnsAfterMe: 3,
+    standings: [
+      { seatId: 0, score: 220, knowledge: 92, remainingVeDichQuestions: 3, hopeStarUsed: false },
+      { seatId: 1, score: 175, knowledge: 88, remainingVeDichQuestions: 3, hopeStarUsed: false },
+    ],
+  });
+  const lookWeak = evaluateMatchLookahead(tapSu, {
+    round: "veDich",
+    seatId: 3,
+    seatScore: 220,
+    leaderScore: 220,
+    rulesetId: "O18",
+    remainingTurnsAfterMe: 3,
+    standings: [
+      { seatId: 3, score: 220, knowledge: 50, remainingVeDichQuestions: 3 },
+      { seatId: 1, score: 175, knowledge: 88, remainingVeDichQuestions: 3 },
+    ],
+  });
+  assert.ok(lookEarly.strategicDepth > lookWeak.strategicDepth + 0.25, "Higher-tier Bot forecasts deeper than Tap Su");
+  assert.equal(lookEarly.canCoastSafely, false, "Early leader facing 175pt unplayed threat cannot coast safely");
+
+  const earlyLeaderPkg18 = chooseBotVeDichPackage({
+    profile: ckn,
+    mentalEval: cknEval,
+    rulesetId: "O18",
+    seatScore: 220,
+    leaderScore: 220,
+    runnerUpScore: 175,
+    remainingTurnsAfterMe: 3,
+    lookahead: {
+      round: "veDich",
+      seatId: 0,
+      seatScore: 220,
+      leaderScore: 220,
+      rulesetId: "O18",
+      remainingTurnsAfterMe: 3,
+      standings: [
+        { seatId: 0, score: 220, knowledge: 92, remainingVeDichQuestions: 3, hopeStarUsed: false },
+        { seatId: 1, score: 175, knowledge: 88, remainingVeDichQuestions: 3, hopeStarUsed: false },
+      ],
+    },
+    rng: () => 0.5,
+  });
+  assert.ok(earlyLeaderPkg18.reduce((a, b) => a + b, 0) >= 60, `Expected early leader facing threats to avoid minimum 40pt coasting, got ${earlyLeaderPkg18.join(",")}`);
+
+  // 2. Chaser facing a FINISHED leader at fixed +45 gap covers gap safely without blind 30-30-30
+  const finishedGapPkg = chooseBotVeDichPackage({
+    profile: ckn,
+    mentalEval: cknEval,
+    rulesetId: "O26",
+    seatScore: 210,
+    leaderScore: 255,
+    remainingTurnsAfterMe: 0,
+    lookahead: {
+      round: "veDich",
+      seatId: 0,
+      seatScore: 210,
+      leaderScore: 255,
+      rulesetId: "O26",
+      remainingTurnsAfterMe: 0,
+      standings: [
+        { seatId: 1, score: 255, knowledge: 90, remainingVeDichQuestions: 0, finishedVeDich: true },
+        { seatId: 0, score: 210, knowledge: 92, remainingVeDichQuestions: 3, hopeStarUsed: false },
+      ],
+    },
+    rng: () => 0.5,
+  });
+  assert.deepEqual(finishedGapPkg, [20, 20, 20], "Gap 45 against finished leader only needs [20,20,20]=60đ safely");
+
+  // 3. Coasting leader (ahead of ALL finished rivals + last turn) NEVER blind-buzzes 30pt steal
+  const safeStealBuzz = planBotBuzzDecision({
+    profile: { ...ckn, knowledge: 10, boldness: 95 },
+    mentalEval: cknEval,
+    correctAnswer: "Quang hợp",
+    questionText: "Quá trình cây xanh chuyển hóa quang năng thành hóa năng?",
+    domain: "sinh_dia",
+    maxWindowMs: 4500,
+    isSteal: true,
+    questionPoints: 30,
+    seatScore: 300,
+    opponents: [{ seatId: 1, score: 210, knowledge: 85, eligibleToAnswer: true }],
+    lookahead: {
+      round: "veDich",
+      seatId: 0,
+      seatScore: 300,
+      leaderScore: 300,
+      rulesetId: "O26",
+      remainingTurnsAfterMe: 0,
+      standings: [
+        { seatId: 0, score: 300, knowledge: 92, remainingVeDichQuestions: 0, finishedVeDich: true },
+        { seatId: 1, score: 210, knowledge: 85, remainingVeDichQuestions: 1, hopeStarUsed: true, finishedVeDich: false },
+      ],
+    },
+    rng: () => 0.99, // force !knows -> blocking check
+  });
+  assert.equal(safeStealBuzz.shouldBuzz, false, "Coasting leader must never blind-buzz 30pt steal (-15đ risk)");
 });

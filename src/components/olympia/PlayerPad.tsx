@@ -6,7 +6,7 @@ import { ROUND_LABELS, type OlympiaState, type TimerState } from "@/lib/olympia/
 import { getVcnvUnit } from "@/lib/olympia/engine";
 import { useOlympiaSocket, useStableToken, prewarmBuzzerSounds } from "./hooks";
 import { MediaView, SEAT_COLORS, seatName, activeSeats } from "./ui";
-import { BoundedText } from "./Vtv3BroadcastGraphics";
+import { BoundedText, VCNV_QUAD_PIECES } from "./Vtv3BroadcastGraphics";
 
 export function getIntegerCountdownSeconds(remainingMs: number): number {
   if (!Number.isFinite(remainingMs) || remainingMs <= 0) return 0;
@@ -1156,45 +1156,86 @@ function QuestionBoxContent({
             </span>
           </div>
           <div
-            className={`relative aspect-video rounded-lg overflow-hidden border border-amber-400/40 bg-[#071127] mx-auto ${
+            className={`relative aspect-video rounded-lg overflow-hidden border mx-auto ${
+              isClassic ? "border-amber-400/70 bg-[#0d131f]" : "border-cyan-400/60 bg-[#071739]"
+            } ${
               compact
                 ? tallMode
-                  ? "h-[84px] sm:h-[96px] max-w-full w-auto"
-                  : "h-[74px] sm:h-[84px] max-w-full w-auto"
-                : "max-h-[clamp(96px,22vh,168px)] max-w-full w-auto"
+                  ? "w-[152px] sm:w-[172px] max-w-full"
+                  : "w-[134px] sm:w-[152px] max-w-full"
+                : "w-[180px] sm:w-[240px] max-w-full"
             }`}
           >
             {v.mysteryImage ? (
-              <img src={v.mysteryImage} alt="Hình ảnh CNV" className="w-full h-full object-cover" />
+              <img src={v.mysteryImage} alt="Hình ảnh CNV" className="absolute inset-0 z-0 w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400 px-2">Chưa có ảnh CNV</div>
+              <div className="absolute inset-0 z-0 flex items-center justify-center text-[10px] text-slate-400 px-2">Chưa có ảnh CNV</div>
             )}
-            {/* 4 Corner Covers: 0=TL(#1), 1=TR(#2), 2=BR(#3), 3=BL(#4) */}
-            {(
-              [
-                { idx: 0, num: 1, cls: "top-0 left-0 w-1/2 h-1/2" },
-                { idx: 1, num: 2, cls: "top-0 right-0 w-1/2 h-1/2" },
-                { idx: 2, num: 3, cls: "bottom-0 right-0 w-1/2 h-1/2" },
-                { idx: 3, num: 4, cls: "bottom-0 left-0 w-1/2 h-1/2" },
-              ] as const
-            ).map((p) =>
-              v.piecesRevealed?.[p.idx] ? null : (
-                <div
-                  key={p.idx}
-                  className={`absolute ${p.cls} bg-[#0e1a36]/95 border border-amber-400/50 flex items-center justify-center font-black ${
-                    compact ? "text-[11px]" : "text-sm sm:text-base"
-                  } text-amber-200`}
-                >
-                  {p.num}
-                </div>
-              )
-            )}
-            {/* Center Piece #5 */}
+            {/* 4 L-Shaped Corner Quadrants (1, 2, 4, 3) — 100% Opaque, Zero Overlap with Center Piece 5 */}
+            <div className="absolute inset-0 z-10 grid grid-cols-2 grid-rows-2">
+              {VCNV_QUAD_PIECES.map((piece) => {
+                const isRevealed = Boolean(v.piecesRevealed?.[piece.index]);
+                const isSelectedPiece = v.currentRow === piece.index;
+                return (
+                  <div
+                    key={piece.index}
+                    className={`relative ${
+                      isRevealed
+                        ? "opacity-0 pointer-events-none transition-opacity duration-500"
+                        : isSelectedPiece
+                        ? isClassic
+                          ? "bg-gradient-to-br from-[#3b2406] to-[#1a0f02] opacity-100"
+                          : "bg-gradient-to-br from-[#0f3178] to-[#081d4a] opacity-100"
+                        : isClassic
+                        ? "bg-[#141924] opacity-100"
+                        : "bg-[#0b1b3d] opacity-100"
+                    }`}
+                    style={{ clipPath: piece.clipPath }}
+                  >
+                    <svg
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      className="absolute inset-0 w-full h-full pointer-events-none"
+                    >
+                      <polygon
+                        points={piece.svgPoints}
+                        fill="none"
+                        stroke={
+                          isSelectedPiece
+                            ? "#fbbf24"
+                            : isClassic
+                            ? "rgba(212, 175, 55, 0.72)"
+                            : "rgba(34, 211, 238, 0.7)"
+                        }
+                        strokeWidth={isSelectedPiece ? "2.4" : "1.5"}
+                        vectorEffect="non-scaling-stroke"
+                      />
+                    </svg>
+                    <span
+                      className={`absolute -translate-x-1/2 -translate-y-1/2 ${piece.labelPos} ${
+                        compact ? "text-[11px]" : "text-sm sm:text-base"
+                      } font-black select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] ${
+                        isSelectedPiece ? "text-amber-300" : isClassic ? "text-amber-100" : "text-white"
+                      }`}
+                    >
+                      {piece.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+            {/* Center Piece #5 — 100% Opaque 45%x45% */}
             {!v.piecesRevealed?.[4] && (
               <div
-                className={`absolute top-1/4 left-1/4 w-1/2 h-1/2 bg-[#132347] border-2 border-amber-400/80 flex items-center justify-center font-black ${
+                className={`absolute left-[27.5%] top-[27.5%] w-[45%] h-[45%] z-20 border-2 opacity-100 flex items-center justify-center font-black shadow-lg ${
                   compact ? "text-[11px]" : "text-sm sm:text-base"
-                } text-amber-300 shadow-lg`}
+                } ${
+                  v.currentRow === 4
+                    ? "bg-gradient-to-br from-[#0c2866] to-[#04153a] border-amber-400 text-amber-300"
+                    : isClassic
+                    ? "bg-[#15181f] border-amber-400 text-amber-200"
+                    : "bg-[#071739] border-cyan-400 text-white"
+                }`}
               >
                 5
               </div>

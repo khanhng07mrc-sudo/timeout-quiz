@@ -3885,7 +3885,9 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             }
             timer={
               cur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result")
-                ? (vd.phase === "stealing" && vd.steal?.timer ? vd.steal.timer : vd.timer)
+                ? (vd.phase === "stealing" || (vd.phase === "result" && vd.steal)) && vd.steal?.timer
+                  ? vd.steal.timer
+                  : vd.timer
                 : null
             }
             serverNow={serverNow}
@@ -3913,7 +3915,9 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             }
             timer={
               renderCur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result")
-                ? (vd.phase === "stealing" && vd.steal?.timer ? vd.steal.timer : vd.timer)
+                ? (vd.phase === "stealing" || (vd.phase === "result" && vd.steal)) && vd.steal?.timer
+                  ? vd.steal.timer
+                  : vd.timer
                 : null
             }
             hopeStarActive={vd.hopeStarActive}

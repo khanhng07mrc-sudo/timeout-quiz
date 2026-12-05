@@ -409,6 +409,15 @@ export function tangTocTierPoints(contestants: number): number[] {
 }
 
 /**
+ * Canonical 2-decimal (centisecond) bucket matching `(ms / 1000).toFixed(2)` so
+ * Tăng Tốc ranking, tie grading, and TTS announcements always agree at 0.01s resolution.
+ */
+export function tangTocCentiseconds(ms: number): number {
+  if (!Number.isFinite(ms) || ms <= 0) return 0;
+  return Math.round(Number((ms / 1000).toFixed(2)) * 100);
+}
+
+/**
  * Resolves effective Về Đích rules taking Olympia 22 quarter switches into account:
  * - O22 Q1: 2 questions per seat, point options [20, 40]
  * - O22 Q2 / Q3–CKN: 3 questions per seat, point options [20, 30]

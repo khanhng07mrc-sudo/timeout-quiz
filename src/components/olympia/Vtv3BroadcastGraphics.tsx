@@ -9,6 +9,38 @@ import { OlympiaBroadcastVideo } from "./OlympiaBroadcastVideo";
 import { getPreloadedVideoUrl } from "@/lib/olympia/assetCache";
 import { HopeStarBadge } from "./HopeStarBadge";
 
+/** Balanced 5-piece VCNV puzzle geometry (~20% area each: 45%x45% center piece = 20.25%, each L-piece = 19.94%) */
+export const VCNV_QUAD_PIECES = [
+  {
+    index: 0,
+    label: "1",
+    clipPath: "polygon(0% 0%, 100% 0%, 100% 55%, 55% 55%, 55% 100%, 0% 100%)",
+    svgPoints: "0.5,0.5 99.5,0.5 99.5,55 55,55 55,99.5 0.5,99.5",
+    labelPos: "left-[28%] top-[28%]",
+  },
+  {
+    index: 1,
+    label: "2",
+    clipPath: "polygon(0% 0%, 100% 0%, 100% 100%, 45% 100%, 45% 55%, 0% 55%)",
+    svgPoints: "0.5,0.5 99.5,0.5 99.5,99.5 45,99.5 45,55 0.5,55",
+    labelPos: "left-[72%] top-[28%]",
+  },
+  {
+    index: 3,
+    label: "4",
+    clipPath: "polygon(0% 0%, 55% 0%, 55% 45%, 100% 45%, 100% 100%, 0% 100%)",
+    svgPoints: "0.5,0.5 55,0.5 55,45 99.5,45 99.5,99.5 0.5,99.5",
+    labelPos: "left-[28%] top-[72%]",
+  },
+  {
+    index: 2,
+    label: "3",
+    clipPath: "polygon(45% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 45%, 45% 45%)",
+    svgPoints: "45,0.5 99.5,0.5 99.5,99.5 0.5,99.5 0.5,45 45,45",
+    labelPos: "left-[72%] top-[72%]",
+  },
+] as const;
+
 /**
  * BLUFFTITLER-STYLE BOUNDED TEXT (Scales horizontally to fit without ellipsis / truncation)
  */
@@ -629,12 +661,14 @@ function Vtv3BottomEdgeTimerBar({
   const pearlRef = useRef<HTMLDivElement>(null);
   const lastPctRef = useRef<number>(0);
   const lastRunKeyRef = useRef<string>("");
+  const finishedRunKeyRef = useRef<string>("");
   const serverNowRef = useRef(serverNow);
   serverNowRef.current = serverNow;
 
   useEffect(() => {
     if (!timer) {
       lastRunKeyRef.current = "";
+      finishedRunKeyRef.current = "";
       lastPctRef.current = 0;
       if (fillRef.current) fillRef.current.style.width = "0%";
       if (pearlRef.current) pearlRef.current.style.display = "none";
@@ -643,18 +677,17 @@ function Vtv3BottomEdgeTimerBar({
 
     const total = Math.max(1, timer.totalMs || 15000);
 
-    // Timer is paused (buzzer pressed by contestant in CHP or Solo KD)
+    // Timer is paused/stopped: freeze progress bar cleanly, NEVER re-show the active glowing dot
     if (timer.startedAt == null) {
       lastRunKeyRef.current = `paused:${total}`;
       const remMs = Math.max(0, timer.remainingMs ?? 0);
-      // Unstarted timer
       if (remMs >= total) {
+        finishedRunKeyRef.current = "";
         lastPctRef.current = 0;
         if (fillRef.current) fillRef.current.style.width = "0%";
         if (pearlRef.current) pearlRef.current.style.display = "none";
         return;
       }
-      // Paused timer: FREEZE progress bar and pearl at current position!
       const totalElapsed = Math.max(0, total - remMs);
       const frozenPct = Math.max(0, Math.min(100, (totalElapsed / total) * 100));
       lastPctRef.current = frozenPct;
@@ -668,12 +701,7 @@ function Vtv3BottomEdgeTimerBar({
         fillRef.current.style.boxShadow = remSec <= 5 ? "0 0 12px #ef4444" : "0 0 8px #f59e0b";
       }
       if (pearlRef.current) {
-        if (frozenPct > 0 && frozenPct < 100 && remMs > 0) {
-          pearlRef.current.style.display = "block";
-          pearlRef.current.style.left = `${frozenPct}%`;
-        } else {
-          pearlRef.current.style.display = "none";
-        }
+        pearlRef.current.style.display = "none";
       }
       return;
     }
@@ -683,7 +711,20 @@ function Vtv3BottomEdgeTimerBar({
     const resetPct = Math.max(0, Math.min(100, ((total - remAtReset) / total) * 100));
     if (lastRunKeyRef.current !== runKey || resetPct + 2 < lastPctRef.current) {
       lastRunKeyRef.current = runKey;
+      finishedRunKeyRef.current = "";
       lastPctRef.current = resetPct;
+    }
+
+    if (timer.finishedAt != null || finishedRunKeyRef.current === runKey) {
+      finishedRunKeyRef.current = runKey;
+      lastPctRef.current = 100;
+      if (fillRef.current) {
+        fillRef.current.style.width = "100%";
+        fillRef.current.style.background = "linear-gradient(90deg, #ef4444, #f43f5e)";
+        fillRef.current.style.boxShadow = "0 0 12px #ef4444";
+      }
+      if (pearlRef.current) pearlRef.current.style.display = "none";
+      return;
     }
 
     let rafId: number;
@@ -708,15 +749,16 @@ function Vtv3BottomEdgeTimerBar({
         fillRef.current.style.boxShadow = remSec <= 5 ? "0 0 12px #ef4444" : "0 0 8px #f59e0b";
       }
       if (pearlRef.current) {
-        if (safePct > 0 && safePct < 100 && remMs > 0) {
+        if (safePct > 0 && safePct < 100 && remMs > 0 && finishedRunKeyRef.current !== runKey) {
           pearlRef.current.style.display = "block";
           pearlRef.current.style.left = `${safePct}%`;
         } else {
+          if (remMs <= 0 || safePct >= 100) finishedRunKeyRef.current = runKey;
           pearlRef.current.style.display = "none";
         }
       }
 
-      if (remMs > 0) {
+      if (remMs > 0 && finishedRunKeyRef.current !== runKey) {
         rafId = requestAnimationFrame(tick);
       }
     };
@@ -727,7 +769,7 @@ function Vtv3BottomEdgeTimerBar({
       active = false;
       cancelAnimationFrame(rafId);
     };
-  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs]);
+  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, timer?.finishedAt]);
 
   return (
     <div className="relative z-30 w-full px-2 pb-0 pt-0 m-0 flex items-center">
@@ -815,6 +857,9 @@ export function EconovaSpecializedTimerBar({
 }) {
   const fillRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
+  const lastRunKeyRef = useRef<string>("");
+  const lastPctRef = useRef<number>(0);
+  const finishedRunKeyRef = useRef<string>("");
   const serverNowRef = useRef(serverNow);
   serverNowRef.current = serverNow;
   const clockRefPtr = useRef(clockRef);
@@ -833,9 +878,36 @@ export function EconovaSpecializedTimerBar({
       const total = Math.max(1, timer?.totalMs || defaultTotalMs);
       const rem = timer ? Math.max(0, Math.min(total, timer.remainingMs ?? total)) : total;
       const pct = timer ? Math.max(0, Math.min(100, ((total - rem) / total) * 100)) : 0;
+      if (!timer || rem >= total) {
+        lastRunKeyRef.current = "";
+        finishedRunKeyRef.current = "";
+        lastPctRef.current = 0;
+      } else {
+        lastRunKeyRef.current = `paused:${total}`;
+        lastPctRef.current = pct;
+      }
       if (fillRef.current) fillRef.current.style.width = `${pct}%`;
-      if (handleRef.current) handleRef.current.style.display = pct > 0 && rem > 0 ? "block" : "none";
+      if (handleRef.current) handleRef.current.style.display = "none";
       if (clockRefPtr.current?.current) clockRefPtr.current.current.textContent = formatClock(rem);
+      return;
+    }
+
+    const total = Math.max(1, timer.totalMs || defaultTotalMs);
+    const runKey = `${total}:${timer.startedAt}`;
+    const remAtReset = Math.max(0, Math.min(total, timer.remainingMs ?? total));
+    const resetPct = Math.max(0, Math.min(100, ((total - remAtReset) / total) * 100));
+    if (lastRunKeyRef.current !== runKey || resetPct + 2 < lastPctRef.current) {
+      lastRunKeyRef.current = runKey;
+      finishedRunKeyRef.current = "";
+      lastPctRef.current = resetPct;
+    }
+
+    if (timer.finishedAt != null || finishedRunKeyRef.current === runKey) {
+      finishedRunKeyRef.current = runKey;
+      lastPctRef.current = 100;
+      if (fillRef.current) fillRef.current.style.width = "100%";
+      if (handleRef.current) handleRef.current.style.display = "none";
+      if (clockRefPtr.current?.current) clockRefPtr.current.current.textContent = formatClock(0);
       return;
     }
 
@@ -844,16 +916,22 @@ export function EconovaSpecializedTimerBar({
 
     const tick = () => {
       if (!active) return;
-      const total = Math.max(1, timer.totalMs || defaultTotalMs);
       const elapsed = Math.max(0, serverNowRef.current() - (timer.startedAt ?? 0));
       const rem = Math.max(0, timer.remainingMs - elapsed);
-      const pct = Math.max(0, Math.min(100, ((total - rem) / total) * 100));
+      const rawPct = Math.max(0, Math.min(100, ((total - rem) / total) * 100));
+      const pct = Math.max(lastPctRef.current, rawPct);
+      lastPctRef.current = pct;
 
       if (fillRef.current) {
         fillRef.current.style.width = `${pct}%`;
       }
       if (handleRef.current) {
-        handleRef.current.style.display = pct > 0 && rem > 0 ? "block" : "none";
+        if (pct > 0 && pct < 100 && rem > 0 && finishedRunKeyRef.current !== runKey) {
+          handleRef.current.style.display = "block";
+        } else {
+          if (rem <= 0 || pct >= 100) finishedRunKeyRef.current = runKey;
+          handleRef.current.style.display = "none";
+        }
       }
       if (clockRefPtr.current?.current) {
         const nextText = formatClock(rem);
@@ -862,7 +940,7 @@ export function EconovaSpecializedTimerBar({
         }
       }
 
-      if (rem > 0) {
+      if (rem > 0 && finishedRunKeyRef.current !== runKey) {
         rafId = requestAnimationFrame(tick);
       }
     };
@@ -872,7 +950,7 @@ export function EconovaSpecializedTimerBar({
       active = false;
       cancelAnimationFrame(rafId);
     };
-  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, defaultTotalMs, clockFormat]);
+  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, timer?.finishedAt, defaultTotalMs, clockFormat]);
 
   return (
     <div
@@ -1747,6 +1825,11 @@ export function ClassicUnifiedLowerThird({
     tiedSeats && tiedSeats.length > 0
       ? allSeats.filter((s) => tiedSeats.includes(s.id))
       : allSeats;
+  const activeSeatObj =
+    activeSeatId != null
+      ? allSeats.find((s) => s.id === activeSeatId) ?? allSeats[0]
+      : allSeats[0];
+  const showClassicVdScoreBox = round === "veDich" && Boolean(activeSeatObj);
 
   return (
     <motion.div
@@ -1776,6 +1859,7 @@ export function ClassicUnifiedLowerThird({
         </div>
       )}
 
+      <div className="relative z-10 w-full flex items-stretch gap-2.5 sm:gap-3.5 overflow-visible">
       {/* ── 2. 6-SIDED 3D VOLUMETRIC PRISM (Rotates 3D around center wooden rod axis: rotateX 90° -> 0°) ── */}
       <motion.div
         initial={hasOpenedRef.current ? false : { rotateX: 90, opacity: 0 }}
@@ -1785,7 +1869,7 @@ export function ClassicUnifiedLowerThird({
           rotateX: { duration: 0.46, ease: [0.16, 1, 0.3, 1] },
           opacity: { duration: 0.22 },
         }}
-        className="relative w-full z-10 overflow-visible"
+        className="relative flex-1 min-w-0 z-10 overflow-visible"
         style={{
           transformOrigin: "50% 50%",
           transformStyle: "preserve-3d",
@@ -1927,8 +2011,8 @@ export function ClassicUnifiedLowerThird({
                       ? "ring-2 ring-red-500 bg-red-950/95 border border-red-500 text-white shadow-[0_0_16px_rgba(239,68,68,0.95)] animate-pulse"
                       : isTurn
                       ? round === "veDich"
-                        ? "ring-2 ring-amber-200 bg-gradient-to-r from-[#78350f] via-[#d97706] to-[#fde047] border border-amber-200 text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.9)] shadow-[0_0_16px_rgba(250,204,21,0.85)]"
-                        : "ring-2 ring-amber-300 bg-gradient-to-r from-[#78350f] via-[#b45309] to-[#eab308] border border-amber-300 text-white [text-shadow:0_1px_3px_rgba(0,0,0,0.85)] shadow-[0_0_12px_rgba(245,158,11,0.7)]"
+                        ? "ring-2 ring-[#f5c451] bg-gradient-to-r from-[#4b2705] via-[#8c540b] to-[#5e3406] border border-[#f5c451] text-[#fff8e1] [text-shadow:0_1.5px_3px_rgba(0,0,0,0.95)] shadow-[0_0_14px_rgba(217,119,6,0.5)]"
+                        : "ring-2 ring-[#e5b344] bg-gradient-to-r from-[#422204] via-[#7c4909] to-[#542e05] border border-[#e5b344] text-[#fff8e1] [text-shadow:0_1.5px_3px_rgba(0,0,0,0.95)] shadow-[0_0_10px_rgba(217,119,6,0.45)]"
                       : isLocked
                       ? "bg-slate-900/60 border border-slate-700/50 text-slate-500 opacity-60"
                       : "bg-[#181c24]/90 border border-amber-500/40 text-slate-100 shadow-inner"
@@ -2003,6 +2087,60 @@ export function ClassicUnifiedLowerThird({
         )}
         </div>
       </motion.div>
+
+      {/* ── CLASSIC VỀ ĐÍCH ROUNDED-SQUARE ACTIVE SCORE BOX (Mounted alongside shortened question graphic) ── */}
+      {showClassicVdScoreBox && activeSeatObj && (
+        <motion.div
+          initial={hasOpenedRef.current ? false : { rotateX: 90, opacity: 0 }}
+          animate={{ rotateX: 0, opacity: 1 }}
+          exit={{ rotateX: -90, opacity: 0 }}
+          transition={{
+            rotateX: { duration: 0.46, ease: [0.16, 1, 0.3, 1] },
+            opacity: { duration: 0.22 },
+          }}
+          className="relative aspect-square w-[215px] h-[215px] sm:w-[245px] sm:h-[245px] shrink-0 z-10 rounded-2xl flex flex-col items-center justify-between overflow-hidden shadow-2xl"
+          style={{
+            transformOrigin: "50% 50%",
+            background: "linear-gradient(180deg, #271b11 0%, #161921 55%, #0d0f14 100%)",
+            border: "3px solid #d4af37",
+            boxShadow:
+              "0 14px 44px rgba(0,0,0,0.94), 0 0 22px rgba(212,175,55,0.38), inset 0 2px 4px rgba(255,255,255,0.22), inset 0 -2px 6px rgba(0,0,0,0.85)",
+            outline: "1.5px solid #78350f",
+            outlineOffset: "-5px",
+          }}
+        >
+          <div className="absolute top-2 left-2 z-20 w-2 h-2 rounded-full classic-rivet-bronze pointer-events-none" />
+          <div className="absolute top-2 right-2 z-20 w-2 h-2 rounded-full classic-rivet-bronze pointer-events-none" />
+          <div className="absolute bottom-2 left-2 z-20 w-2 h-2 rounded-full classic-rivet-bronze pointer-events-none" />
+          <div className="absolute bottom-2 right-2 z-20 w-2 h-2 rounded-full classic-rivet-bronze pointer-events-none" />
+
+          <div
+            className="w-full h-[60px] sm:h-[68px] flex items-center justify-center px-3 border-b border-amber-500/45"
+            style={{
+              background: "linear-gradient(90deg, #4b2705 0%, #7d4a08 50%, #4b2705 100%)",
+            }}
+          >
+            <span className="font-black text-xs sm:text-sm uppercase tracking-widest text-[#fff3cd] truncate [text-shadow:0_1.5px_3px_rgba(0,0,0,0.9)]">
+              ĐIỂM · {activeSeatObj.name || `TS ${activeSeatObj.id + 1}`}
+            </span>
+          </div>
+
+          <div className="relative flex-1 w-full flex flex-col items-center justify-center px-2">
+            <div
+              className="font-black font-mono tabular-nums leading-none text-6xl sm:text-7xl tracking-tight text-[#fff4d4]"
+              style={{
+                textShadow: "0 4px 14px rgba(0,0,0,0.95), 0 0 18px rgba(245,158,11,0.35)",
+              }}
+            >
+              {activeSeatObj.score}
+            </div>
+            <span className="mt-1.5 text-[11px] sm:text-xs font-black uppercase tracking-[0.22em] text-amber-300/85">
+              ĐIỂM HIỆN TẠI
+            </span>
+          </div>
+        </motion.div>
+      )}
+      </div>
     </motion.div>
   );
 }
@@ -2342,37 +2480,7 @@ export function VcnvCountdownGraphic({
     };
   }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, isV3Arrow, serverNow]);
 
-  // Balanced 5-piece puzzle proportions (~20% area each: 45%x45% center piece = 20.25%, each L-piece = 19.94%)
-  const QUAD_PIECES = [
-    {
-      index: 0,
-      label: "1",
-      clipPath: "polygon(0% 0%, 100% 0%, 100% 55%, 55% 55%, 55% 100%, 0% 100%)",
-      svgPoints: "0.5,0.5 99.5,0.5 99.5,55 55,55 55,99.5 0.5,99.5",
-      labelPos: "left-[28%] top-[28%]",
-    },
-    {
-      index: 1,
-      label: "2",
-      clipPath: "polygon(0% 0%, 100% 0%, 100% 100%, 45% 100%, 45% 55%, 0% 55%)",
-      svgPoints: "0.5,0.5 99.5,0.5 99.5,99.5 45,99.5 45,55 0.5,55",
-      labelPos: "left-[72%] top-[28%]",
-    },
-    {
-      index: 3,
-      label: "4",
-      clipPath: "polygon(0% 0%, 55% 0%, 55% 45%, 100% 45%, 100% 100%, 0% 100%)",
-      svgPoints: "0.5,0.5 55,0.5 55,45 99.5,45 99.5,99.5 0.5,99.5",
-      labelPos: "left-[28%] top-[72%]",
-    },
-    {
-      index: 2,
-      label: "3",
-      clipPath: "polygon(45% 0%, 100% 0%, 100% 100%, 0% 100%, 0% 45%, 45% 45%)",
-      svgPoints: "45,0.5 99.5,0.5 99.5,99.5 0.5,99.5 0.5,45 45,45",
-      labelPos: "left-[72%] top-[72%]",
-    },
-  ];
+  const QUAD_PIECES = VCNV_QUAD_PIECES;
 
   const hasBell = v.bells && v.bells.length > 0;
 

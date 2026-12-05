@@ -5241,3 +5241,20 @@ test("Về Đích TTS O20/O21 announces 3 questions from 10/20/30 points (not O1
   const o15 = buildVeDichBridgeSegment({ kind: "choosing", name: "An", seatId: 0, score: 120, turnIdx: 0, totalTurns: 4, rulesetId: "O15" });
   assert.ok(o15.text.includes("40, 60 hay 80"), `O15 choosing should still mention 40, 60 hay 80: ${o15.text}`);
 });
+
+test("Tăng Tốc tied times at 0.01s display precision share the exact same point tier (3.57s -> 40, two 6.11s -> 30, 9.98s -> 20)", () => {
+  const g = game("O26", ["tangToc"], 4);
+  act(g, "game:start", {}, 0);
+  act(g, "tt:next", {}, 10);
+  act(g, "tt:show", {}, 20);
+  act(g, "tt:timer", {}, 1000);
+  const ans = SAMPLE_QUESTION_SET.tangToc[0].answer;
+  // TS1 = 3.57s (3572ms), TS2 = 6.11s (6111ms), TS4 = 6.11s (6114ms), TS3 = 9.98s (9981ms)
+  g.playerAnswer(0, ans, 1000 + 3572);
+  g.playerAnswer(1, ans, 1000 + 6111);
+  g.playerAnswer(3, ans, 1000 + 6114);
+  g.playerAnswer(2, ans, 1000 + 9981);
+  act(g, "tt:reveal", {}, 12000);
+  act(g, "tt:grade", {}, 12500);
+  assert.deepEqual(scores(g), [40, 30, 20, 30], "Seats 1 and 3 sharing 6.11s must BOTH earn 30 pts and Seat 2 at 9.98s earns 20 pts");
+});

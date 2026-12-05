@@ -17,7 +17,7 @@
  */
 
 import type { CustomTtsScriptConfig, McVoiceCloneConfig, McVoiceCustomization, RulesetId } from "./types";
-import { RULESETS, tangTocTierPoints } from "./rulesets";
+import { RULESETS, tangTocCentiseconds, tangTocTierPoints } from "./rulesets";
 import {
   applyChannelRoutingGraph,
   createChannelRoutingGraph,
@@ -6922,10 +6922,10 @@ export function generateTangTocTimeCallout(
     callouts.push(`Bạn ${cleanName} trả lời rất nhanh, chỉ ${secStr} giây!`);
   }
 
-  // 2. Identical response times (10ms bucket)
+  // 2. Identical response times (canonical 0.01s centisecond bucket matching .toFixed(2))
   const timeBuckets: Map<number, string[]> = new Map();
   for (const s of validSubs) {
-    const roundedTime = Math.round(s.ms! / 10) * 10;
+    const roundedTime = tangTocCentiseconds(s.ms!) * 10;
     const cleanName = getContestantSpokenName(s.name);
     if (!timeBuckets.has(roundedTime)) {
       timeBuckets.set(roundedTime, [cleanName]);
@@ -7207,19 +7207,38 @@ export function buildVeDichDetailedVerdict(options: {
   const cleanAns = options.answer
     ? formatFullOlympiaAnswer(options.answer) || options.answer.trim()
     : "";
-  const exp = buildAnswerExplanation({
+  const rawExp = buildAnswerExplanation({
     answer: options.answer,
     explanation: options.explanation,
     hint: options.hint,
     questionText: options.questionText,
     round: "veDich",
-    allowSafeFallback: true,
+    allowSafeFallback: false,
   });
-  const expClean = exp ? exp.replace(/[.!?]+$/, "").trim() : "";
+  let expClean = rawExp ? rawExp.replace(/[.!?]+$/, "").trim() : "";
+  // Prevent repeating the answer when an explanation already starts with "Đáp án đúng là X..."
+  if (expClean && cleanAns) {
+    const normAnsCmp = normalizeComparisonText(cleanAns);
+    const clauses = expClean.split(/(?<=[.!?])\s+/);
+    if (
+      clauses.length > 0 &&
+      /^(?:như vậy,?\s*)?đáp án(?:\s+(?:đúng|chính xác)(?:\s+của câu hỏi này)?)?(?:\s+là|:)/i.test(clauses[0]) &&
+      normalizeComparisonText(clauses[0]).includes(normAnsCmp)
+    ) {
+      if (clauses.length > 1) {
+        expClean = clauses.slice(1).join(" ").trim();
+      } else {
+        const strippedInline = expClean
+          .replace(
+            /^(?:như vậy,?\s*)?đáp án(?:\s+(?:đúng|chính xác)(?:\s+của câu hỏi này)?)?(?:\s+là|:)\s*[^,.;—–-]+[,.;—–-]*\s*/i,
+            ""
+          )
+          .trim();
+        expClean = strippedInline;
+      }
+    }
+  }
   const expPart = expClean ? ` ${expClean}.` : "";
-  // Prioritize explaining BEFORE announcing verdict (~80% of Về Đích questions when explanation exists),
-  // while keeping occasional direct verdict-first for natural TV variety (or when explanation is absent).
-  const explainFirst = Boolean(expClean) && ((options.qIdx ?? 0) * 3 + Math.round(pts / 10)) % 5 !== 0;
 
   if (options.verdict === "correct") {
     const gained = options.hopeStarActive ? pts * 2 : pts;

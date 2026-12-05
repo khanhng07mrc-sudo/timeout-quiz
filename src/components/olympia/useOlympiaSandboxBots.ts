@@ -8,6 +8,7 @@ import {
   BOT_PLAYSTYLE_LIST,
   BOT_PLAYSTYLE_META,
   BOT_TIER_ORDER,
+  allocateAntiClusterTypedTime,
   applyTierToProfile,
   buildDynamicCnvMcFollowUp,
   buildRealisticCnvReasoning,
@@ -38,6 +39,7 @@ import {
   type OlympiaBotProfile,
 } from "@/lib/olympia/bot-engine";
 import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
+import { RULESETS, cnvPointsFor } from "@/lib/olympia/rulesets";
 import {
   buildVeDichFormatFiller,
   buildVeDichUrgencyCountdown,
@@ -559,6 +561,7 @@ export function useOlympiaSandboxBots(opts: {
   const triedWrongCnvKeywordsRef = useRef<string[]>([]);
   const cnvBellAttemptCountRef = useRef<number>(0);
   const cnvSessionKeyRef = useRef<string>("");
+  const vdOwnerWrongAnswersRef = useRef<Record<string, string[]>>({});
   const pendingVdHopeStarUntilRef = useRef<number>(0);
   const completedSummaryRoundsRef = useRef<Set<string>>(new Set());
   const prevSeatScoresRef = useRef<Record<number, number>>({});
@@ -941,6 +944,74 @@ export function useOlympiaSandboxBots(opts: {
             };
           });
 
+      const buildMatchLookahead = (mySeatId: number) => {
+        const vdState = s.veDich;
+        const vdOrder = vdState?.order ?? [];
+        const totalTurns = vdOrder.length || s.seatCount || 4;
+        const standings = Array.from({ length: s.seatCount || 4 }, (_, seatId) => {
+          const prof = bySeat.get(seatId);
+          let finishedVeDich = false;
+          let remainingVeDichQuestions = 3;
+          if (vdState) {
+            const turnPos = vdOrder.indexOf(seatId);
+            const seatPkgLen = vdState.packages?.[seatId]?.length || 3;
+            if (turnPos >= 0) {
+              if (turnPos < vdState.turnIdx) {
+                finishedVeDich = true;
+                remainingVeDichQuestions = 0;
+              } else if (turnPos === vdState.turnIdx) {
+                if (vdState.phase === "seatDone") {
+                  finishedVeDich = true;
+                  remainingVeDichQuestions = 0;
+                } else {
+                  const answeredCount = Math.max(0, vdState.qIdx + (vdState.phase === "result" ? 1 : 0));
+                  remainingVeDichQuestions = Math.max(0, seatPkgLen - answeredCount);
+                  if (remainingVeDichQuestions === 0) finishedVeDich = true;
+                }
+              } else {
+                remainingVeDichQuestions = seatPkgLen;
+              }
+            }
+          }
+          return {
+            seatId,
+            score: getSeatScore(seatId),
+            knowledge: prof?.knowledge,
+            remainingVeDichQuestions,
+            hopeStarUsed: Boolean(vdState?.hopeStarUsed?.includes(seatId)),
+            finishedVeDich,
+          };
+        });
+        const myTurnPos = vdOrder.indexOf(mySeatId);
+        const remainingTurnsAfterMe =
+          myTurnPos >= 0 ? Math.max(0, totalTurns - 1 - myTurnPos) : undefined;
+        const vcnvOpened = s.vcnv ? s.vcnv.rows.filter((r) => r.opened).length : 0;
+        const vcnvRs = RULESETS[s.rulesetId] ?? RULESETS.O26;
+        const curCnvPts = s.vcnv ? cnvPointsFor(vcnvRs, Math.max(0, vcnvOpened)) : undefined;
+        const nextCnvPts = s.vcnv ? cnvPointsFor(vcnvRs, Math.min(4, vcnvOpened + 1)) : undefined;
+        const kdCurSeg = s.khoiDong?.segments?.[s.khoiDong.segIdx];
+        const remainingSharedQuestions =
+          round === "khoiDong" && kdCurSeg && s.khoiDong
+            ? Math.max(0, kdCurSeg.questions - Math.max(0, s.khoiDong.qIdx))
+            : undefined;
+        const selfStanding = standings.find((e) => e.seatId === mySeatId);
+        return {
+          round: s.currentRound,
+          seatId: mySeatId,
+          seatScore: getSeatScore(mySeatId),
+          leaderScore,
+          standings,
+          rulesetId: s.rulesetId,
+          o22Quarter: (s.o22Quarter ?? 1) as O22Quarter,
+          remainingTurnsAfterMe,
+          remainingOwnVeDichQuestions: selfStanding?.remainingVeDichQuestions,
+          remainingSharedQuestions,
+          vcnvCurrentCnvPoints: curCnvPts,
+          vcnvNextCnvPoints: nextCnvPts,
+          vcnvRemainingRows: s.vcnv ? Math.max(0, 4 - vcnvOpened) : undefined,
+        };
+      };
+
       // ── 3A. KHỞI ĐỘNG ─────────────────────────────────────────────────────
       if (round === "khoiDong" && s.khoiDong) {
         const kd = s.khoiDong;
@@ -966,6 +1037,8 @@ export function useOlympiaSandboxBots(opts: {
                 mentalEval,
                 domain,
                 difficulty: kdDiff,
+                questionText: cur.q,
+                correctAnswer: cur.a,
               });
               const isCorrect = Math.random() < prob;
               const isRapidTimed = Boolean(kd.globalTimer); // O13-O21 60s personal clock
@@ -1127,6 +1200,7 @@ export function useOlympiaSandboxBots(opts: {
                     ),
                     passedDomains,
                     isOpponentDominating,
+                    lookahead: buildMatchLookahead(bot.seatId),
                     pool,
                   });
                   if (!decision.shouldBuzz) continue;
@@ -1164,6 +1238,8 @@ export function useOlympiaSandboxBots(opts: {
                   mentalEval,
                   domain,
                   difficulty: kdSharedDiff,
+                  questionText: cur.q,
+                  correctAnswer: cur.a,
                 });
                 const isCorrect = Math.random() < prob;
                 const isO22Rapid = Boolean(kd.globalTimer);
@@ -1353,6 +1429,7 @@ export function useOlympiaSandboxBots(opts: {
           if (rowAnswer && !executedKeysRef.current.has(key)) {
             executedKeysRef.current.add(key);
             const totalMs = v.timer.totalMs || 15000;
+            const scheduledVcnvTimes: number[] = [];
 
             for (const bot of activeProfiles) {
               if (v.eliminatedSeats?.includes(bot.seatId)) continue;
@@ -1370,6 +1447,13 @@ export function useOlympiaSandboxBots(opts: {
               });
               if (!plan.shouldSubmit) continue;
 
+              const submitMs = allocateAntiClusterTypedTime(
+                plan.initialDelayMs,
+                plan.initialText,
+                Math.max(500, totalMs - 950),
+                scheduledVcnvTimes
+              );
+
               schedule(() => {
                 const latestSt = liveStateRef.current;
                 const latestV = latestSt?.vcnv;
@@ -1384,9 +1468,13 @@ export function useOlympiaSandboxBots(opts: {
                   return;
                 }
                 emitBot({ kind: "answer", seatId: bot.seatId, text: plan.initialText });
-              }, plan.initialDelayMs);
+              }, submitMs);
 
               if (plan.revisedText && plan.revisedDelayMs) {
+                const revisedSubmitMs = Math.min(
+                  Math.max(500, totalMs - 750),
+                  Math.max(submitMs + 950, plan.revisedDelayMs)
+                );
                 schedule(() => {
                   const latestSt = liveStateRef.current;
                   const latestV = latestSt?.vcnv;
@@ -1402,7 +1490,7 @@ export function useOlympiaSandboxBots(opts: {
                   }
                   emitBot({ kind: "answer", seatId: bot.seatId, text: plan.revisedText });
                   addLog(`✏️🤖 ${getSeatName(bot.seatId)} sửa lại đáp án hàng ngang VCNV.`);
-                }, plan.revisedDelayMs);
+                }, revisedSubmitMs);
               }
             }
           }
@@ -1476,11 +1564,13 @@ export function useOlympiaSandboxBots(opts: {
                   piecesRevealed: piecesSnapshot,
                   openedRowTexts,
                   activeRowQuestionText,
+                  rowHints: (vNow.rows || []).filter((r) => r.opened && r.hint).map((r) => r.hint!),
                   seatScore: getSeatScore(bot.seatId),
                   leaderScore,
                   allRowAnswers,
                   excludedKeywords: triedWrongCnvKeywordsRef.current,
                   patchClarity,
+                  lookahead: buildMatchLookahead(bot.seatId),
                 });
                 if (!bellPlan.shouldRing) continue;
 
@@ -1748,6 +1838,8 @@ export function useOlympiaSandboxBots(opts: {
               hasVideo: hasVideoClue,
             });
 
+            const scheduledTangTocTimes: number[] = [];
+
             for (const bot of activeProfiles) {
               if (tt.submissions?.[bot.seatId]?.answer) continue;
               const mentalEval = evalMental(bot);
@@ -1764,14 +1856,22 @@ export function useOlympiaSandboxBots(opts: {
               });
               if (!plan.shouldSubmit) continue;
 
-              // For progressive image/video clues, Bots wait until sufficient visual frames have revealed
+              // For progressive image/video clues, Bots wait for clues AND still spend real typing effort afterward
               const knowledgeNorm = bot.knowledge / 100;
               const minVisualRevealMs = hasProgressiveVisual
                 ? Math.round(totalMs * (0.36 - knowledgeNorm * 0.22))
                 : 0;
-              const initialSubmitMs = Math.min(
-                Math.max(400, totalMs - 1100),
-                Math.max(plan.initialDelayMs, minVisualRevealMs)
+              const rawCandidateMs = Math.max(
+                plan.initialDelayMs,
+                minVisualRevealMs > 0
+                  ? minVisualRevealMs + Math.round(plan.physicalTypingMs * 0.72)
+                  : 0
+              );
+              const initialSubmitMs = allocateAntiClusterTypedTime(
+                rawCandidateMs,
+                plan.initialText,
+                Math.max(500, totalMs - 1050),
+                scheduledTangTocTimes
               );
 
               schedule(() => {
@@ -1781,12 +1881,17 @@ export function useOlympiaSandboxBots(opts: {
               }, initialSubmitMs);
 
               if (plan.revisedText && plan.revisedDelayMs) {
+                const deltaRevise = Math.max(950, plan.revisedDelayMs - plan.initialDelayMs);
+                const finalRevisedMs = Math.min(
+                  Math.max(500, totalMs - 850),
+                  initialSubmitMs + deltaRevise
+                );
                 schedule(() => {
                   const latestTt = liveStateRef.current?.tangToc;
                   if (!latestTt || latestTt.phase !== "question" || latestTt.qIdx !== tt.qIdx) return;
                   emitBot({ kind: "answer", seatId: bot.seatId, text: plan.revisedText });
                   addLog(`✏️🤖 ${getSeatName(bot.seatId)} đổi đáp án Tăng Tốc câu ${tt.qIdx + 1}.`);
-                }, plan.revisedDelayMs);
+                }, finalRevisedMs);
               }
             }
           }
@@ -1918,6 +2023,14 @@ export function useOlympiaSandboxBots(opts: {
               .map((idx) => getSeatScore(idx));
             const runnerUpScore =
               otherScores.length > 0 ? Math.max(...otherScores) : getSeatScore(ownerSeat);
+            const sortedAllScores = Array.from({ length: s.seatCount || 4 }, (_, idx) => getSeatScore(idx)).sort(
+              (a, b) => b - a
+            );
+            const secondScore = sortedAllScores[1] ?? sortedAllScores[0] ?? leaderScore;
+            const remainingTurnsAfterMe = Math.max(
+              0,
+              (vd.order?.length || s.seatCount || 4) - 1 - vd.turnIdx
+            );
             const pts = chooseBotVeDichPackage({
               profile: ownerBot,
               mentalEval,
@@ -1926,6 +2039,10 @@ export function useOlympiaSandboxBots(opts: {
               seatScore: getSeatScore(ownerSeat),
               leaderScore,
               runnerUpScore,
+              secondScore,
+              remainingTurnsAfterMe,
+              alreadyUsedHopeStar: Boolean(vd.hopeStarUsed?.includes(ownerSeat)),
+              lookahead: buildMatchLookahead(ownerSeat),
             });
             scheduleTtsAware(
               () => {
@@ -2014,6 +2131,7 @@ export function useOlympiaSandboxBots(opts: {
               remainingTurnsAfterMe,
               passedDomains,
               difficulty: starDiff,
+              lookahead: buildMatchLookahead(ownerSeat),
             });
             if (wantStar) {
               // Lock Auto-Host vd:startQuestion through MC wrap-up + contestant declaration + star activation!
@@ -2103,6 +2221,8 @@ export function useOlympiaSandboxBots(opts: {
               mentalEval,
               domain,
               difficulty: vdDiff,
+              questionText: vd.current.q.q,
+              correctAnswer: vd.current.q.a,
             });
             const isCorrect = Math.random() < prob;
             const vdAnswer = vd.current.q.a;
@@ -2167,6 +2287,22 @@ export function useOlympiaSandboxBots(opts: {
                 5500
               );
             };
+
+            const ownerWrongKey = `${vd.turnIdx}:${vd.qIdx}`;
+            const recordOwnerWrong = (candidate: string) => {
+              const cleanC = candidate.trim();
+              if (!cleanC) return;
+              const prev = vdOwnerWrongAnswersRef.current[ownerWrongKey] ?? [];
+              if (!prev.includes(cleanC)) {
+                vdOwnerWrongAnswersRef.current[ownerWrongKey] = [...prev, cleanC];
+              }
+            };
+            if (canTwoStepRevise) {
+              recordOwnerWrong(firstGuess);
+              if (!isCorrect && rawFinal.trim()) recordOwnerWrong(rawFinal);
+            } else if (!isCorrect && rawFinal.trim()) {
+              recordOwnerWrong(rawFinal);
+            }
 
             if (canTwoStepRevise) {
               // Two SEPARATE utterances at distinct timestamps during the thinking clock!
@@ -2375,6 +2511,7 @@ export function useOlympiaSandboxBots(opts: {
                   ),
                   passedDomains,
                   isOpponentDominating,
+                  lookahead: buildMatchLookahead(bot.seatId),
                   pool,
                 });
                 if (!decision.shouldBuzz) continue;
@@ -2396,12 +2533,18 @@ export function useOlympiaSandboxBots(opts: {
             const key = `vd-steal-ans:${vd.turnIdx}:${vd.qIdx}:${vd.steal.buzzedSeat}`;
             if (stealerBot && !executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
+              const ownerWrongKey = `${vd.turnIdx}:${vd.qIdx}`;
+              const ownerWrongGuesses = vdOwnerWrongAnswersRef.current[ownerWrongKey] ?? [];
               const mentalEval = evalMental(stealerBot, { isStealAttempt: true });
               const prob = computeCorrectProbability({
                 profile: stealerBot,
                 mentalEval,
                 domain,
                 difficultyDelta: diffDelta,
+                questionText: vd.current.q.q,
+                correctAnswer: vdAnswer,
+                heardWrongAnswers: ownerWrongGuesses,
+                isStealAttempt: true,
               });
               const isCorrect = Math.random() < prob;
               const rawSteal = isCorrect
@@ -2419,6 +2562,7 @@ export function useOlympiaSandboxBots(opts: {
                     pool,
                     allowSkip: false,
                     forceConcreteGuess: true,
+                    forbiddenAnswers: ownerWrongGuesses,
                   });
               const spoken = formatNaturalSpokenAnswer({
                 rawAnswer: rawSteal,
@@ -2557,7 +2701,13 @@ export function useOlympiaSandboxBots(opts: {
             if (chpBot && !executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
               const mentalEval = evalMental(chpBot, { isCauHoiPhu: true });
-              const prob = computeCorrectProbability({ profile: chpBot, mentalEval, domain });
+              const prob = computeCorrectProbability({
+                profile: chpBot,
+                mentalEval,
+                domain,
+                questionText: chpCur.q,
+                correctAnswer: chpCur.a,
+              });
               const isCorrect = Math.random() < prob;
               const rawChp = isCorrect
                 ? generateNaturalCorrectAnswer({

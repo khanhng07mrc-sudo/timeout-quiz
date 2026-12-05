@@ -1,4 +1,4 @@
-import type { OlympiaState, RulesetId, O22Quarter } from "./types";
+import type { OlympiaState, RoundId, RulesetId, O22Quarter } from "./types";
 import { resolveEffectiveVeDichRules } from "./rulesets";
 import { cleanVcnvWord, normalizeAnswer } from "./engine";
 
@@ -441,16 +441,20 @@ export function evaluateBotMentalState(
   let delayMultiplier = 1.0;
 
   if (mood === "hyped") {
-    accuracyDelta = +0.04;
-    delayMultiplier = 0.88;
+    accuracyDelta = +0.06;
+    delayMultiplier = 0.87;
   } else if (mood === "nervous") {
-    // Low composure feels heavy accuracy & speed penalty; high composure barely flinches
-    const penalty = (0.06 + effectiveNerves * 0.14) * (1 - composureNorm * 0.55);
-    accuracyDelta = -clamp(penalty, 0.03, 0.16);
-    delayMultiplier = 1.08 + effectiveNerves * 0.25;
+    // Low composure feels heavy accuracy & speed penalty; high composure absorbs stage pressure
+    const streakDrag = prev.streak <= -2 ? Math.min(0.08, Math.abs(prev.streak + 1) * 0.025) : 0;
+    const penalty = (0.07 + effectiveNerves * 0.16 + streakDrag) * (1 - composureNorm * 0.55);
+    accuracyDelta = -clamp(penalty, 0.04, 0.22);
+    delayMultiplier = 1.09 + effectiveNerves * 0.28;
   } else if (mood === "clutch") {
-    accuracyDelta = +0.03 * composureNorm;
-    delayMultiplier = 0.9;
+    accuracyDelta = +0.05 * composureNorm;
+    delayMultiplier = 0.89;
+  } else if (scoreGap >= 60 && ctx.round === "veDich") {
+    // Trailing urgency gently erodes calm precision if composure isn't elite
+    accuracyDelta = -clamp((1 - composureNorm) * 0.06, 0, 0.05);
   }
 
   return {
@@ -680,12 +684,210 @@ export interface AccuracyInput {
   difficultyDelta?: number;
   /** Optional full difficulty estimate (auto-detected from question & round) */
   difficulty?: QuestionDifficultyEstimate;
+  /** Optional question & answer context to evaluate cognitive tunnel-vision / anchoring traps */
+  questionText?: string;
+  correctAnswer?: string;
+  /** Answer(s) already heard/ruled out from an opponent (anchoring interference when nervous/rushed) */
+  heardWrongAnswers?: string[];
+  isStealAttempt?: boolean;
+}
+
+const MENTAL_RUT_PAIRS: Array<[string, string]> = [
+  ["maximax", "Maximin"],
+  ["maximin", "Maximax"],
+  ["quang hợp", "Hô hấp tế bào"],
+  ["hô hấp", "Quang hợp"],
+  ["nguyên phân", "Giảm phân"],
+  ["giảm phân", "Nguyên phân"],
+  ["đại dương xanh", "Chiến lược đại dương đỏ"],
+  ["trần hưng đạo", "Lý Thường Kiệt"],
+  ["lý thường kiệt", "Trần Hưng Đạo"],
+  ["nguyễn du", "Nguyễn Trãi"],
+  ["nguyễn trãi", "Nguyễn Du"],
+  ["sông hồng", "Sông Đà"],
+  ["nhà lý", "Nhà Trần"],
+  ["nhà trần", "Nhà Lê sơ"],
+  ["định luật newton ii", "Định luật Newton I"],
+  ["định luật newton i", "Định luật Newton III"],
+  ["tế bào nhân thực", "Tế bào nhân sơ"],
+  ["lạm phát", "Giảm phát"],
+];
+
+/**
+ * Detects whether a question contains classic cognitive tunnel-vision traps
+ * (inverse negation like "không phải / ngoại trừ", comparison flips, or paired confusables)
+ * where hasty or anxious contestants slip into habitual textbook ruts.
+ */
+export function detectTunnelVisionTrap(questionText?: string, correctAnswer?: string): boolean {
+  const qNorm = stripAccentsLower(questionText ?? "");
+  const aNorm = normalizeAnswer(correctAnswer ?? "");
+  if (
+    /\b(khong phai|ngoai tru|tru|it nhat|be nhat|nho nhat|ngan nhat|nguoc lai|giam dan|lon den nho|dau tien khong|sai khi noi)\b/.test(
+      qNorm
+    )
+  ) {
+    return true;
+  }
+  if (aNorm && MENTAL_RUT_PAIRS.some(([a]) => aNorm === normalizeAnswer(a))) {
+    return true;
+  }
+  return false;
+}
+
+export interface LookaheadStandingsEntry {
+  seatId: number;
+  score: number;
+  knowledge?: number;
+  /** Remaining Về Đích questions not yet played by this contestant (0 if already finished Về Đích) */
+  remainingVeDichQuestions?: number;
+  hopeStarUsed?: boolean;
+  finishedVeDich?: boolean;
+}
+
+export interface MatchLookaheadContext {
+  round?: RoundId | null;
+  seatId?: number;
+  seatScore: number;
+  leaderScore: number;
+  standings?: LookaheadStandingsEntry[];
+  rulesetId?: RulesetId;
+  o22Quarter?: O22Quarter;
+  /** Number of full turns remaining in Về Đích after the acting contestant */
+  remainingTurnsAfterMe?: number;
+  /** Remaining questions in my own Về Đích package if currently on stage */
+  remainingOwnVeDichQuestions?: number;
+  /** Remaining shared questions left in Khởi Động O23-O27 */
+  remainingSharedQuestions?: number;
+  /** VCNV tactical ladder metadata */
+  vcnvCurrentCnvPoints?: number;
+  vcnvNextCnvPoints?: number;
+  vcnvRemainingRows?: number;
+}
+
+export interface MatchLookaheadAssessment {
+  /** 0.28..1.0: higher-tier / composed Bots forecast further ahead accurately */
+  strategicDepth: number;
+  /** Maximum plausible score of rivals who STILL have unplayed Về Đích / later-round upside */
+  maxThreatBehindScore: number;
+  /** Projected target needed to hold 1st or catch leader after rivals finish */
+  projectedRequiredToLead: number;
+  /** Projected target needed to secure Top 2 podium */
+  projectedRequiredToPodium2: number;
+  /** True ONLY when my current score stays ahead of realistic unplayed threats behind */
+  canCoastSafely: boolean;
+  /** True when the Bot still has its own full Về Đích package ahead (or active questions) */
+  selfStillHasVeDichTurn: boolean;
+  /** Fixed leader ceiling gap when rivals ahead have finished Về Đích (null if rivals still have turns) */
+  fixedLeaderGap: number | null;
+}
+
+/**
+ * Forward-looking strategic forecast: looks past raw point differential right now to
+ * weigh unplayed opponent Về Đích turns, NSHV upside, remaining rounds, and Bot tier foresight.
+ */
+export function evaluateMatchLookahead(
+  profile: OlympiaBotProfile,
+  ctx?: MatchLookaheadContext
+): MatchLookaheadAssessment {
+  const knowledgeNorm = clamp(profile.knowledge / 100, 0, 1);
+  const composureNorm = clamp(profile.composure / 100, 0, 1);
+  const strategicDepth = clamp(0.24 + knowledgeNorm * 0.46 + composureNorm * 0.30, 0.25, 1.0);
+
+  if (!ctx || !ctx.standings || ctx.standings.length === 0) {
+    const gap = Math.max(0, (ctx?.leaderScore ?? 0) - (ctx?.seatScore ?? 0));
+    return {
+      strategicDepth,
+      maxThreatBehindScore: ctx?.leaderScore ?? ctx?.seatScore ?? 0,
+      projectedRequiredToLead: ctx?.leaderScore ?? ctx?.seatScore ?? 0,
+      projectedRequiredToPodium2: ctx?.leaderScore ?? ctx?.seatScore ?? 0,
+      canCoastSafely: false,
+      selfStillHasVeDichTurn: ctx?.round !== "veDich" || (ctx?.remainingTurnsAfterMe ?? 1) > 0,
+      fixedLeaderGap: gap > 0 ? gap : null,
+    };
+  }
+
+  const rs = resolveEffectiveVeDichRules(ctx.rulesetId ?? "O26", ctx.o22Quarter ?? 1);
+  const maxQ = Math.max(...rs.pointOptions, 30);
+  const qsPerSeat = rs.questionsPerSeat;
+  const typicalHighPkg =
+    rs.selectionMode === "presetPackages" && rs.presetPackages
+      ? (() => {
+          const keys = Object.keys(rs.presetPackages).sort((a, b) => Number(a) - Number(b));
+          return Number(keys[keys.length - 1] || 80);
+        })()
+      : maxQ * qsPerSeat;
+  const roundTailBonus =
+    ctx.round === "khoiDong"
+      ? 140
+      : ctx.round === "vcnv"
+      ? 100
+      : ctx.round === "tangToc"
+      ? typicalHighPkg
+      : 0;
+
+  let maxThreatBehindScore = ctx.seatScore;
+  const projectedFinalScores: number[] = [];
+  let leaderHasTurnsLeft = false;
+
+  for (const entry of ctx.standings) {
+    if (ctx.seatId !== undefined && entry.seatId === ctx.seatId) continue;
+    const oppKnow = clamp((entry.knowledge ?? 65) / 100, 0.35, 0.95);
+    const remVdQs = entry.finishedVeDich ? 0 : (entry.remainingVeDichQuestions ?? qsPerSeat);
+    const starBonus = entry.finishedVeDich || entry.hopeStarUsed ? 0 : maxQ;
+    // Smart Bots estimate rival's realistic ceiling scaled by opponent knowledge + unplayed turns
+    const vdUpside = remVdQs > 0 ? Math.round((remVdQs * maxQ + starBonus) * (0.62 + oppKnow * 0.38)) : 0;
+    const projectedOpp = entry.score + Math.round((vdUpside + roundTailBonus * 0.72) * strategicDepth);
+    projectedFinalScores.push(projectedOpp);
+    if (projectedOpp > maxThreatBehindScore) {
+      maxThreatBehindScore = projectedOpp;
+    }
+    if (entry.score >= ctx.leaderScore && (!entry.finishedVeDich || remVdQs > 0 || ctx.round !== "veDich")) {
+      leaderHasTurnsLeft = true;
+    }
+  }
+
+  projectedFinalScores.sort((a, b) => b - a);
+  const projectedRequiredToLead = projectedFinalScores[0] ?? ctx.leaderScore;
+  const projectedRequiredToPodium2 = projectedFinalScores[1] ?? projectedRequiredToLead;
+
+  const selfEntry =
+    ctx.seatId !== undefined ? ctx.standings.find((e) => e.seatId === ctx.seatId) : undefined;
+  const selfRemainingQs =
+    ctx.remainingOwnVeDichQuestions ??
+    selfEntry?.remainingVeDichQuestions ??
+    (selfEntry?.finishedVeDich ? 0 : qsPerSeat);
+  const selfStillHasVeDichTurn =
+    ctx.round !== "veDich" || (!selfEntry?.finishedVeDich && selfRemainingQs > 0);
+
+  // Can ONLY coast safely when no rival has realistic remaining round/Về Đích upside to pass us
+  const margin = ctx.seatScore - maxThreatBehindScore;
+  const canCoastSafely =
+    ctx.round === "cauHoiPhu"
+      ? false
+      : ctx.round === "veDich"
+      ? ctx.seatScore >= ctx.leaderScore && margin >= (strategicDepth >= 0.7 ? 20 : 35)
+      : false;
+
+  const fixedLeaderGap =
+    ctx.round === "veDich" && !leaderHasTurnsLeft && ctx.leaderScore > ctx.seatScore
+      ? ctx.leaderScore - ctx.seatScore
+      : null;
+
+  return {
+    strategicDepth,
+    maxThreatBehindScore,
+    projectedRequiredToLead,
+    projectedRequiredToPodium2,
+    canCoastSafely,
+    selfStillHasVeDichTurn,
+    fixedLeaderGap,
+  };
 }
 
 /**
  * Computes final probability (0.05..0.99) that the Bot knows the correct answer.
- * Applies Bot Playstyle x Objective Question Traits, stage psychology, and automatic question difficulty
- * (zero brittle fixed-domain bias).
+ * Models Bot Playstyle x QuestionTraits, stage psychology, cognitive tunnel-vision traps,
+ * and automatic question difficulty — never pure static knowledge alone.
  */
 export function computeCorrectProbability({
   profile,
@@ -693,6 +895,10 @@ export function computeCorrectProbability({
   traits,
   difficultyDelta = 0,
   difficulty,
+  questionText,
+  correctAnswer,
+  heardWrongAnswers,
+  isStealAttempt,
 }: AccuracyInput): number {
   let p = clamp(profile.knowledge / 100, 0.05, 0.98);
 
@@ -711,7 +917,7 @@ export function computeCorrectProbability({
     if (traits?.isVisual || round === "vcnv" || round === "tangToc") p += 0.13;
   } else if (style === "but_pha") {
     if (mentalEval.mental.mood === "hyped" || mentalEval.mental.mood === "clutch") p += 0.11;
-    else if (mentalEval.mental.mood === "nervous") p -= 0.05;
+    else if (mentalEval.mental.mood === "nervous") p -= 0.06;
     if ((traits?.points ?? 0) >= 30) p += 0.06;
   } else {
     p += 0.04;
@@ -719,6 +925,23 @@ export function computeCorrectProbability({
 
   p += difficulty ? difficulty.accuracyDelta : difficultyDelta;
   p += mentalEval.accuracyDelta;
+
+  const composureNorm = clamp(profile.composure / 100, 0, 1);
+  const boldnessNorm = clamp(profile.boldness / 100, 0, 1);
+  const hasTrap = detectTunnelVisionTrap(questionText, correctAnswer);
+  if (hasTrap) {
+    const rushOverconfidence =
+      (mentalEval.mental.mood === "hyped" || style === "toc_do") && boldnessNorm >= 0.72
+        ? 0.06
+        : 0;
+    const trapPenalty =
+      (0.07 + (1 - composureNorm) * 0.11 + rushOverconfidence) * (difficulty?.tier === "trivial" ? 0.15 : 1);
+    p -= trapPenalty;
+  }
+  if ((isStealAttempt || round === "veDich") && heardWrongAnswers && heardWrongAnswers.length > 0) {
+    const interference = (1 - composureNorm) * (mentalEval.mental.mood === "nervous" ? 0.09 : 0.05);
+    p -= interference;
+  }
 
   const floor = difficulty?.minAccuracyFloor ?? 0.05;
   return clamp(Math.max(p, floor), 0.05, 0.99);
@@ -768,10 +991,56 @@ const FALLBACK_DOMAIN_DISTRACTORS: Record<BotSubjectDomain, string[]> = {
 };
 
 const MANAGEMENT_VCNV_DISTRACTORS = [
-  "QUẢN LÝ", "QUẢN TRỊ", "TỔ CHỨC", "NHÂN SỰ", "MỤC TIÊU", "ĐỘNG LỰC",
-  "CƠ CẤU", "BỘ MÁY", "PHÂN CÔNG", "PHÂN QUYỀN", "ĐIỀU HÀNH", "KIỂM SOÁT",
-  "HOẠCH ĐỊNH", "CHIẾN LƯỢC", "LÃNH ĐẠO", "DOANH NGHIỆP", "THỊ TRƯỜNG", "KHÁCH HÀNG",
+  "VỐN", "LÃI", "RỦI RO", "CƠ CẤU", "BỘ MÁY", "UY TÍN", "GIÁ TRỊ", "QUẢN LÝ", "TỔ CHỨC",
+  "NHÂN SỰ", "ĐỐI TÁC", "TÀI SẢN", "KẾ TOÁN", "CHI PHÍ", "HỢP TÁC", "ĐẦU TƯ",
+  "ĐỘNG LỰC", "MỤC TIÊU", "QUẢN TRỊ", "KẾ HOẠCH", "LÃNH ĐẠO", "CHỈ TIÊU", "GIÁM SÁT",
+  "KIỂM SOÁT", "ĐIỀU HÀNH", "DOANH THU", "LỢI NHUẬN", "NGUỒN LỰC", "PHỐI HỢP",
+  "HOẠCH ĐỊNH", "PHÂN QUYỀN", "CHIẾN LƯỢC", "THỊ TRƯỜNG", "KHÁCH HÀNG", "CẠNH TRANH", "CHUYÊN MÔN",
+  "THƯƠNG HIỆU", "NHÀ QUẢN TRỊ", "TÁI CẤU TRÚC", "CHẤT LƯỢNG", "HIỆU QUẢ",
+  "DOANH NGHIỆP", "CHUYỂN ĐỔI SỐ", "QUẢN TRỊ RỦI RO", "CHUỖI CUNG ỨNG",
+  "QUẢN TRỊ NHÂN LỰC", "HỆ THỐNG THÔNG TIN", "QUẢN LÝ CHẤT LƯỢNG",
+  "THƯƠNG MẠI ĐIỆN TỬ", "CHĂM SÓC KHÁCH HÀNG", "KẾ HOẠCH CHIẾN LƯỢC",
 ];
+
+/**
+ * Broad length-balanced Vietnamese VCNV distractor pools covering 3..16 characters
+ * across all 6 Olympia subject domains so Bots match visible row/CNV letter counts.
+ */
+const VCNV_DOMAIN_DISTRACTORS: Record<BotSubjectDomain, string[]> = {
+  toan_tin: [
+    "GÓC", "TAM", "TOÁN", "TÍCH", "ĐỒ THỊ", "VECTƠ", "ĐA GIÁC", "HÌNH HỌC", "BÁN KÍNH",
+    "THỂ TÍCH", "SỐ NGUYÊN", "CHUỖI SỐ", "THUẬT TOÁN", "NGUYÊN HÀM", "HÀM SỐ BẬC",
+    "PHƯƠNG TRÌNH", "XÁC SUẤT SỐ", "BẤT ĐẲNG THỨC", "TRÍ TUỆ NHÂN TẠO",
+    "TOÁN HỌC RỜI RẠC", "XÁC SUẤT THỐNG KÊ", "CÔNG NGHỆ THÔNG TIN",
+  ],
+  ly_hoa: [
+    "OXY", "KHÍ", "AXIT", "MUỐI", "HYDRO", "ĐIỆN ÁP", "KIM LOẠI", "PHẢN ỨNG", "ĐIỆN TRỞ",
+    "QUANG HỢP", "NGUYÊN TỬ", "NHIỆT NĂNG", "NĂNG LƯỢNG", "CHẤT XÚC TÁC", "ÁP SUẤT KHÍ",
+    "ĐỊNH LUẬT ÔM", "BẢNG TUẦN HOÀN", "CÂN BẰNG HÓA HỌC", "NĂNG LƯỢNG TÁI TẠO",
+    "PHÓNG XẠ HẠT NHÂN", "VẬT LÝ NGUYÊN TỬ",
+  ],
+  sinh_dia: [
+    "GEN", "TIM", "SÔNG", "BIỂN", "PHỔI", "ĐỊA LÝ", "TẾ BÀO", "HỒNG CẦU", "CHÂU LỤC",
+    "TRÁI ĐẤT", "ĐỒNG BẰNG", "NÚI CAO", "SINH QUYỂN", "HỆ SINH THÁI", "RỪNG NGẬP MẶN",
+    "QUANG HỢP CÂY", "CHUYỂN HÓA CHẤT", "ĐA DẠNG SINH HỌC", "BIẾN ĐỔI KHÍ HẬU",
+    "BẢO VỆ MÔI TRƯỜNG", "TÀI NGUYÊN THIÊN NHIÊN",
+  ],
+  van_su: [
+    "VUA", "THƠ", "SỬ KÝ", "NHÀ LÝ", "VĂN HỌC", "LỊCH SỬ", "ĐỘC LẬP", "NHÀ TRẦN", "ĐẠI VIỆT",
+    "CÁCH MẠNG", "BẠCH ĐẰNG", "THỐNG NHẤT", "TRUYỆN KIỀU", "ĐIỆN BIÊN PHỦ", "PHONG KIẾN",
+    "TỔNG KHỞI NGHĨA", "VĂN HÓA DÂN GIAN", "CHIẾN DỊCH LỊCH SỬ", "TUYÊN NGÔN ĐỘC LẬP",
+  ],
+  anh_nghe_thuat: [
+    "HÁT", "CHÈO", "NHẠC", "PIANO", "QUAN HỌ", "HỘI HỌA", "CA TRÙ", "GIAI ĐIỆU", "CẢI LƯƠNG",
+    "NGHỆ THUẬT", "SÂN KHẤU", "NHẠC CỔ ĐIỂN", "ÂM NHẠC DÂN TỘC", "DI SẢN VĂN HÓA",
+    "KIẾN TRÚC CỔ ĐIỂN", "NHÃ NHẠC CUNG ĐÌNH", "MỸ THUẬT HIỆN ĐẠI",
+  ],
+  hieu_biet_chung: [
+    "HỌC", "SÁCH", "NƯỚC", "HÀ NỘI", "BÓNG ĐÁ", "OLYMPIC", "THỂ THAO", "VIỆT NAM",
+    "GIÁO DỤC", "CÔNG NGHỆ", "TRI THỨC", "VĂN HIẾN", "TRUYỀN THỐNG", "CỘNG ĐỒNG MẠNG",
+    "BẢO TỒN DI SẢN", "ĐOÀN KẾT DÂN TỘC", "KHOA HỌC KỸ THUẬT", "AN TOÀN GIAO THÔNG",
+  ],
+};
 
 /**
  * Formats a Bot's spoken answer with natural Vietnamese Olympia speech patterns
@@ -1329,6 +1598,8 @@ export function generatePlausibleWrongAnswer(opts: {
   allowSkip?: boolean;
   veDichOwnerMode?: boolean;
   forceConcreteGuess?: boolean;
+  difficultyTier?: QuestionDifficultyTier;
+  forbiddenAnswers?: string[];
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
@@ -1345,8 +1616,18 @@ export function generatePlausibleWrongAnswer(opts: {
     return blanks[Math.floor(rng() * blanks.length)];
   };
 
+  const correct = String(opts.correctAnswer ?? "").trim();
+  const correctNorm = normalizeAnswer(correct);
+  const forbiddenNorm = new Set<string>(
+    (opts.forbiddenAnswers ?? []).map((f) => normalizeAnswer(f)).filter(Boolean)
+  );
+  const isAllowed = (cand: string): boolean => {
+    const n = normalizeAnswer(cand);
+    return Boolean(n) && n !== correctNorm && !forbiddenNorm.has(n);
+  };
+
   const pickNonMatching = (candidates: string[]): string | null => {
-    const filtered = candidates.filter((c) => normalizeAnswer(c) !== correctNorm);
+    const filtered = candidates.filter((c) => isAllowed(c));
     if (filtered.length === 0) return null;
     if (allowSkip && opts.mode === "oral" && rng() < 0.22) {
       return skipPhrase();
@@ -1354,8 +1635,6 @@ export function generatePlausibleWrongAnswer(opts: {
     return filtered[Math.floor(rng() * filtered.length)];
   };
 
-  const correct = String(opts.correctAnswer ?? "").trim();
-  const correctNorm = normalizeAnswer(correct);
   const qLower = String(opts.questionText ?? "").toLowerCase();
   const qNorm = stripAccentsLower(opts.questionText ?? "");
   const isManagementOrEconQ =
@@ -1363,13 +1642,20 @@ export function generatePlausibleWrongAnswer(opts: {
       qNorm
     );
 
-  // 0a. Semantic Opposites for binary / directional answers
+  // 0a. Semantic Opposites & Confusable Mental-Rut Pairs (suy nghĩ lối mòn)
   if (opts.mode !== "vcnv") {
     for (const [a, b] of SEMANTIC_OPPOSITE_PAIRS) {
       const aNorm = normalizeAnswer(a);
       const bNorm = normalizeAnswer(b);
-      if (correctNorm === aNorm) return b;
-      if (correctNorm === bNorm) return a.charAt(0).toUpperCase() + a.slice(1);
+      if (correctNorm === aNorm && isAllowed(b)) return b;
+      const capA = a.charAt(0).toUpperCase() + a.slice(1);
+      if (correctNorm === bNorm && isAllowed(capA)) return capA;
+    }
+    const rutMatches = MENTAL_RUT_PAIRS
+      .filter(([key, alt]) => correctNorm === normalizeAnswer(key) && isAllowed(alt))
+      .map(([, alt]) => alt);
+    if (rutMatches.length > 0 && rng() < 0.72) {
+      return rutMatches[Math.floor(rng() * rutMatches.length)];
     }
   }
 
@@ -1502,8 +1788,11 @@ export function generatePlausibleWrongAnswer(opts: {
     if (centuryMatch) {
       const c = Number(centuryMatch[1]);
       if (Number.isFinite(c) && c >= 2 && c <= 25) {
-        const delta = rng() < 0.5 ? -1 : 1;
-        return `Thế kỷ ${Math.max(1, c + delta)}`;
+        const cDeltas = rng() < 0.5 ? [-1, 1, -2, 2] : [1, -1, 2, -2];
+        for (const d of cDeltas) {
+          const cand = `Thế kỷ ${Math.max(1, c + d)}`;
+          if (isAllowed(cand)) return cand;
+        }
       }
     }
 
@@ -1512,8 +1801,9 @@ export function generatePlausibleWrongAnswer(opts: {
       const n = Number(fracMatch[1]);
       const d = Number(fracMatch[2]);
       if (Number.isFinite(n) && Number.isFinite(d) && d > 0) {
-        const cand = rng() < 0.5 ? `${n}/${d + 1}` : `${n + 1}/${d}`;
-        if (normalizeAnswer(cand) !== correctNorm) return cand;
+        for (const cand of rng() < 0.5 ? [`${n}/${d + 1}`, `${n + 1}/${d}`, `${n}/${Math.max(1, d - 1)}`] : [`${n + 1}/${d}`, `${n}/${d + 1}`, `${Math.max(1, n - 1)}/${d}`]) {
+          if (isAllowed(cand)) return cand;
+        }
       }
     }
 
@@ -1525,13 +1815,14 @@ export function generatePlausibleWrongAnswer(opts: {
       if (Number.isFinite(val)) {
         const isYear = Number.isInteger(val) && val >= 1000 && val <= 2100;
         const deltas = isYear ? [-1, 1, -2, 2, -5, 5, -10] : [-1, 1, -2, 2, -3, 3, 5, -5];
-        const delta = deltas[Math.floor(rng() * deltas.length)];
-        const wrongVal = Number.isInteger(val)
-          ? String(val + delta)
-          : (val + delta * 0.5).toFixed(rawNum.split(".")[1]?.length ?? 1);
-        const candidate = `${wrongVal}${unit}`.trim();
-        if (normalizeAnswer(candidate) !== correctNorm) {
-          return candidate;
+        const start = Math.floor(rng() * deltas.length);
+        for (let k = 0; k < deltas.length; k++) {
+          const delta = deltas[(start + k) % deltas.length];
+          const wrongVal = Number.isInteger(val)
+            ? String(val + delta)
+            : (val + delta * 0.5).toFixed(rawNum.split(".")[1]?.length ?? 1);
+          const candidate = `${wrongVal}${unit}`.trim();
+          if (isAllowed(candidate)) return candidate;
         }
       }
     }
@@ -1552,27 +1843,101 @@ export function generatePlausibleWrongAnswer(opts: {
     }
   }
 
-  // 3. VCNV: ONLY pick contextually relevant words from the SAME VCNV puzzle rows or topic-matched list.
+  // 3. VCNV: Prioritize topically close Vietnamese terms matching exact letter count (Δ = 0);
+  // allow mild ±1–2 letter-count slips ONLY on high difficulty (hard / extreme).
   if (opts.mode === "vcnv") {
-    const targetLen = cleanVcnvWord(correct).length;
+    const correctClean = cleanVcnvWord(correct);
+    const targetLen = correctClean.length;
+    const forbiddenClean = new Set<string>([correctClean]);
+    for (const f of opts.forbiddenAnswers ?? []) {
+      const cf = cleanVcnvWord(f);
+      if (cf) forbiddenClean.add(cf);
+    }
+
     const isManagementQ = /\b(quan ly|quan tri|lanh dao|doanh nghiep|chuc nang|co cau|bo may|phan cong|phan quyen|nhan su|muc tieu|dong luc|kiem soat|hoach dinh|kinh te|thi truong|khach hang)\b/.test(
       qNorm
     );
-    const contextualCandidates = [
-      ...(opts.pool ?? []).map((p) => p.text),
-      ...(isManagementQ ? MANAGEMENT_VCNV_DISTRACTORS : []),
-      ...(!isManagementQ && opts.domain !== "hieu_biet_chung" ? FALLBACK_DOMAIN_DISTRACTORS[opts.domain] : []),
-    ].filter((w) => normalizeAnswer(w) !== correctNorm);
-
-    const exactLen = contextualCandidates.filter((w) => cleanVcnvWord(w).length === targetLen);
-    if (exactLen.length > 0) {
-      return exactLen[Math.floor(rng() * exactLen.length)].toUpperCase();
-    }
-    const nearLen = contextualCandidates.filter(
-      (w) => Math.abs(cleanVcnvWord(w).length - targetLen) <= 1
+    const qTokens = new Set(
+      qNorm
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 2)
     );
-    if (nearLen.length > 0) {
-      return nearLen[Math.floor(rng() * nearLen.length)].toUpperCase();
+
+    const tagged = new Map<string, { raw: string; domainMatch: boolean; topicScore: number }>();
+    const addCandidate = (raw: string, domainMatch: boolean, baseScore: number) => {
+      const cleaned = cleanVcnvWord(raw);
+      if (!cleaned || forbiddenClean.has(cleaned)) return;
+      const candNorm = stripAccentsLower(raw);
+      const candTokens = candNorm.split(/[^a-z0-9]+/).filter((w) => w.length >= 2);
+      let overlap = 0;
+      for (const tok of candTokens) {
+        if (qTokens.has(tok)) overlap += 1;
+      }
+      // Reward candidates belonging to the active topic & hint concepts without picking the prompt verbatim
+      const score = baseScore + (domainMatch ? 45 : 0) + overlap * 16;
+      const existing = tagged.get(cleaned);
+      if (!existing || score > existing.topicScore) {
+        tagged.set(cleaned, { raw: raw.trim().toUpperCase(), domainMatch, topicScore: score });
+      }
+    };
+
+    if (isManagementQ) {
+      for (const w of MANAGEMENT_VCNV_DISTRACTORS) addCandidate(w, true, 36);
+    }
+    const domainListMatchesTopic = !isManagementQ || opts.domain !== "hieu_biet_chung";
+    for (const w of VCNV_DOMAIN_DISTRACTORS[opts.domain] ?? []) {
+      addCandidate(w, domainListMatchesTopic, domainListMatchesTopic ? 24 : 2);
+    }
+    for (const w of FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []) {
+      addCandidate(w, domainListMatchesTopic, domainListMatchesTopic ? 20 : 2);
+    }
+    for (const item of opts.pool ?? []) {
+      const itemMgmtOk = !isManagementQ || item.domain !== "hieu_biet_chung";
+      addCandidate(item.text, item.domain === opts.domain && itemMgmtOk, item.domain === opts.domain ? 18 : 4);
+    }
+    for (const dom of Object.keys(VCNV_DOMAIN_DISTRACTORS) as BotSubjectDomain[]) {
+      if (dom === opts.domain) continue;
+      for (const w of VCNV_DOMAIN_DISTRACTORS[dom]) {
+        addCandidate(w, false, 2);
+      }
+    }
+
+    const entries = Array.from(tagged.values()).map((entry) => ({
+      ...entry,
+      diffLen: Math.abs(cleanVcnvWord(entry.raw).length - targetLen),
+    }));
+
+    const pickRanked = (list: typeof entries): string | null => {
+      if (list.length === 0) return null;
+      const sorted = [...list].sort((a, b) => b.topicScore - a.topicScore);
+      const topDomain = sorted.filter((e) => e.domainMatch);
+      const basePool = topDomain.length >= 1 ? topDomain : sorted;
+      const topScore = basePool[0].topicScore;
+      const tightPool = basePool.filter((e) => e.topicScore >= topScore - 18).slice(0, 6);
+      return tightPool[Math.floor(rng() * tightPool.length)].raw;
+    };
+
+    const exactLen = entries.filter((e) => e.diffLen === 0);
+    const near1Len = entries.filter((e) => e.diffLen === 1);
+    const near2Len = entries.filter((e) => e.diffLen === 2);
+    const isHighDiff = opts.difficultyTier === "hard" || opts.difficultyTier === "extreme";
+
+    if (isHighDiff) {
+      const offCountChance = opts.difficultyTier === "extreme" ? 0.38 : 0.28;
+      if (exactLen.length === 0 || (rng() < offCountChance && (near1Len.length > 0 || near2Len.length > 0))) {
+        const useDiff2 = near2Len.length > 0 && (near1Len.length === 0 || rng() < 0.25);
+        const pickedNear = pickRanked(useDiff2 ? near2Len : near1Len) ?? pickRanked(near1Len.length > 0 ? near1Len : near2Len);
+        if (pickedNear) return pickedNear;
+      }
+      const pickedExact = pickRanked(exactLen);
+      if (pickedExact) return pickedExact;
+    } else {
+      // Standard / Easy / Medium: strictly aim for EXACT letter count (Δ = 0)
+      const pickedExact = pickRanked(exactLen);
+      if (pickedExact) return pickedExact;
+      // Fallback ±1 ONLY when zero exact-length candidates exist for an extraordinary word length
+      const pickedNear = pickRanked(near1Len) ?? pickRanked(near2Len);
+      if (pickedNear) return pickedNear;
     }
     return "";
   }
@@ -1584,14 +1949,14 @@ export function generatePlausibleWrongAnswer(opts: {
   if (opts.mode === "oral") {
     if (opts.forceConcreteGuess || (opts.veDichOwnerMode && rng() < 0.65)) {
       const sameDomainPool = (opts.pool ?? [])
-        .filter((p) => p.domain === opts.domain && p.text && normalizeAnswer(p.text) !== correctNorm)
+        .filter((p) => p.domain === opts.domain && p.text && isAllowed(p.text))
         .map((p) => p.text.trim())
         .filter((t) => t.length > 0 && t.length <= 45);
       if (sameDomainPool.length > 0) {
         return sameDomainPool[Math.floor(rng() * sameDomainPool.length)];
       }
       const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? FALLBACK_DOMAIN_DISTRACTORS.hieu_biet_chung).filter(
-        (c) => normalizeAnswer(c) !== correctNorm
+        (c) => isAllowed(c)
       );
       if (fallbackList.length > 0) {
         return fallbackList[Math.floor(rng() * fallbackList.length)];
@@ -1609,14 +1974,101 @@ export interface TypedAnswerPlan {
   shouldSubmit: boolean;
   initialText: string;
   initialDelayMs: number;
+  physicalTypingMs: number;
   revisedText?: string;
   revisedDelayMs?: number;
   willBeCorrect: boolean;
 }
 
 /**
- * Plans a Bot's typed submission for VCNV (15s) or Tăng Tốc (20s/30s),
- * including realistic blanks (0.00s) and live answer revisions (previousAnswer).
+ * Estimates real Vietnamese Telex + ASCII keystroke effort (base glyphs, NFD diacritics,
+ * đ/Đ, word boundary spaces/hyphens, and special punctuation).
+ */
+export function estimateTypedKeystrokes(text: string): number {
+  const trimmed = String(text ?? "").trim();
+  if (!trimmed) return 0;
+  const nfd = trimmed.normalize("NFD");
+  const combiningMarks = (nfd.match(/[\u0300-\u036f]/g) || []).length;
+  const đCount = (trimmed.match(/[đĐ]/g) || []).length;
+  const wordGaps = (trimmed.match(/[\s-]+/g) || []).length;
+  const specialPunct = (trimmed.match(/[%/.,:;()+]/g) || []).length;
+  return Math.max(
+    1,
+    Math.round(trimmed.length + combiningMarks + đCount + wordGaps * 0.65 + specialPunct * 0.6)
+  );
+}
+
+/**
+ * Estimates personalized physical typing duration (ms) for an arbitrary answer string,
+ * scaling both mean duration and inter-bot spread proportionally with character/keystroke effort.
+ */
+export function estimateTypingDurationMs(opts: {
+  text: string;
+  speed: number;
+  composure: number;
+  mode: "vcnv" | "tangToc";
+  rng: () => number;
+}): { keystrokes: number; cleanLen: number; isShortDirect: boolean; typingMs: number } {
+  const trimmed = String(opts.text ?? "").trim();
+  const cleanLen = trimmed.replace(/\s+/g, "").length;
+  const keystrokes = estimateTypedKeystrokes(trimmed);
+  const speedNorm = clamp(opts.speed / 100, 0, 1);
+  const composureNorm = clamp(opts.composure / 100, 0, 1);
+  const isShortDirect = keystrokes > 0 && keystrokes <= 5 && cleanLen <= 4;
+
+  if (isShortDirect) {
+    const quickMs = Math.round(360 + keystrokes * (88 - speedNorm * 26) + opts.rng() * 140);
+    return { keystrokes, cleanLen, isShortDirect: true, typingMs: quickMs };
+  }
+
+  const msPerKey = 162 - speedNorm * 62 + (1 - composureNorm) * 14;
+  const longScale = keystrokes >= 6 ? 1 + Math.min(0.65, (keystrokes - 5) * 0.032) : 1;
+  const rhythmFactor = keystrokes >= 6 ? 0.84 + opts.rng() * 0.38 : 0.9 + opts.rng() * 0.22;
+  const baseHandOverhead = opts.mode === "tangToc" ? 640 : 540;
+  const typingMs = Math.round(baseHandOverhead + keystrokes * msPerKey * longScale * rhythmFactor);
+  return { keystrokes, cleanLen, isShortDirect: false, typingMs };
+}
+
+/**
+ * Ensures Bots submitting longer answers spread cleanly in time (lower tie probability &
+ * clearer differentiation as character count grows), while allowing ultra-short (<= 4 char)
+ * answers to stay tight and occasionally tie.
+ */
+export function allocateAntiClusterTypedTime(
+  candidateMs: number,
+  typedText: string,
+  maxSubmitMs: number,
+  occupiedMs: number[],
+  rng: () => number = Math.random
+): number {
+  const charLen = cleanVcnvWord(typedText).length;
+  const boundedMax = Math.max(500, maxSubmitMs);
+  let cur = Math.round(clamp(candidateMs, 420, boundedMax));
+  if (charLen <= 4 || occupiedMs.length === 0) {
+    occupiedMs.push(cur);
+    return cur;
+  }
+
+  const minGap = Math.min(1150, 140 + (charLen - 4) * 75);
+  const jitter = Math.round(25 + rng() * Math.min(140, charLen * 12));
+  for (let pass = 0; pass < 8; pass++) {
+    const conflict = occupiedMs.find((t) => Math.abs(cur - t) < minGap);
+    if (conflict === undefined) break;
+    const pushedUp = conflict + minGap + jitter;
+    if (pushedUp <= boundedMax) {
+      cur = pushedUp;
+    } else {
+      cur = Math.max(420, conflict - minGap - jitter);
+    }
+  }
+  occupiedMs.push(cur);
+  return Math.round(clamp(cur, 420, boundedMax));
+}
+
+/**
+ * Plans a Bot's typed submission for VCNV (15s) or Tăng Tốc (20s/30s/40s),
+ * computing real Telex typing effort on the actual submitted string(s) in every typed round,
+ * scaling inter-bot spread with character count, and modeling live revisions.
  */
 export function planBotTypedAnswer(opts: {
   profile: OlympiaBotProfile;
@@ -1656,6 +2108,8 @@ export function planBotTypedAnswer(opts: {
     traits,
     difficultyDelta: opts.difficultyDelta,
     difficulty: diff,
+    questionText: opts.questionText,
+    correctAnswer: opts.correctAnswer,
   });
 
   const knowsAnswer = rng() < prob;
@@ -1669,40 +2123,110 @@ export function planBotTypedAnswer(opts: {
     (style === "truc_quan" && traits.isVisual);
   const maxUsableMs = Math.max(2500, opts.timerMs - 1100);
 
-  // Contestants start analyzing as soon as the question appears (during MC reading before clock starts).
-  // However, multi-keystroke typing + cipher/logic decoding still requires realistic physical + cognitive time:
-  // sub-1s snap ONLY makes sense for ultra-short direct <= 5 keystrokes ('15%', '1945'); ciphers/arrangements/long words take ~2.5s–7.5s!
   const qNorm = stripAccentsLower(opts.questionText ?? "");
   const isCognitivePuzzle =
     /\b(mat ma|caesar|dich chuyen|dao nguoc|a1z26|ma tran|sap xep|loc the|quy luat|r-squared|hoi quy)\b/.test(
       qNorm
     );
-  const trimmedAns = opts.correctAnswer.trim();
-  const cleanLen = trimmedAns.replace(/\s+/g, "").length;
-  const nonAsciiCount = (trimmedAns.match(/[^\x00-\x7F]/g) || []).length;
-  const spacesCount = (trimmedAns.match(/\s+/g) || []).length;
-  const approxKeystrokes = cleanLen + nonAsciiCount + spacesCount;
-  const msPerKey = 148 - speedNorm * 32;
-  const cognitiveFloorMs = isCognitivePuzzle
-    ? Math.round((opts.mode === "tangToc" ? 2650 : 2100) + (1 - knowledgeNorm * 0.45) * 1650)
-    : 0;
-  const isShortAnswer = approxKeystrokes > 0 && approxKeystrokes <= 5 && cleanLen <= 4 && !isCognitivePuzzle;
-  const minPhysicalTypingMs = isShortAnswer
-    ? 720
-    : Math.round(
-        clamp(
-          920 + approxKeystrokes * msPerKey + cognitiveFloorMs,
-          opts.mode === "tangToc" ? 1850 : 1550,
-          Math.min(8200, maxUsableMs)
-        )
-      );
-  const typingOffsetMs = Math.min(
-    4200,
-    Math.max(0, approxKeystrokes - 4) * Math.round(118 - speedNorm * 34)
-  );
   const isEasyDiff = diff?.tier === "trivial" || diff?.tier === "easy";
   const isHardDiff = diff?.tier === "hard" || diff?.tier === "extreme";
-  const canSubSecondSnap = isShortAnswer;
+  const finalCorrect =
+    opts.mode === "vcnv" ? opts.correctAnswer.toUpperCase() : opts.correctAnswer;
+
+  // Decide the ACTUAL submitted string(s) BEFORE sizing physical typing effort so VCNV,
+  // Tăng Tốc wrong guesses, and second-try revisions all reflect genuine keystroke work.
+  let planShouldSubmit = true;
+  let planWillBeCorrect = knowsAnswer;
+  let initialText = finalCorrect;
+  let revisedText: string | undefined;
+
+  if (!knowsAnswer) {
+    const baseBlank =
+      isHardDiff && style !== "cau_kho"
+        ? 0.36
+        : 0.20 + (1 - opts.profile.boldness / 100) * 0.18;
+    const blankChance =
+      diff?.tier === "trivial"
+        ? 0
+        : diff?.tier === "easy"
+        ? clamp(baseBlank + (diff?.blankChanceDelta ?? -0.28), 0, 0.02)
+        : clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.04, 0.78);
+    if (rng() < blankChance) {
+      planShouldSubmit = false;
+      initialText = "";
+    } else {
+      const wrongText = generatePlausibleWrongAnswer({
+        correctAnswer: opts.correctAnswer,
+        domain: opts.domain,
+        mode: opts.mode,
+        questionText: opts.questionText,
+        pool: opts.pool,
+        difficultyTier: diff?.tier,
+        rng,
+      });
+      if (!wrongText.trim()) {
+        planShouldSubmit = false;
+        initialText = "";
+      } else if (
+        opts.mentalEval.mental.mood === "nervous" &&
+        opts.profile.knowledge >= 60 &&
+        rng() < 0.14
+      ) {
+        initialText = finalCorrect;
+        revisedText = wrongText;
+      } else {
+        initialText = wrongText;
+      }
+    }
+  } else {
+    const prelimCanRevise =
+      opts.profile.speed >= 50 &&
+      opts.profile.knowledge >= 55 &&
+      rng() < 0.18;
+    if (prelimCanRevise) {
+      const draftWrong = generatePlausibleWrongAnswer({
+        correctAnswer: opts.correctAnswer,
+        domain: opts.domain,
+        mode: opts.mode,
+        questionText: opts.questionText,
+        pool: opts.pool,
+        difficultyTier: diff?.tier,
+        rng,
+      });
+      if (draftWrong.trim()) {
+        initialText = draftWrong;
+        revisedText = finalCorrect;
+      }
+    }
+  }
+
+  const effortTarget = initialText || opts.correctAnswer;
+  const typingProfile = estimateTypingDurationMs({
+    text: effortTarget,
+    speed: opts.profile.speed,
+    composure: opts.profile.composure,
+    mode: opts.mode,
+    rng,
+  });
+  const cognitiveFloorMs = isCognitivePuzzle
+    ? Math.round((opts.mode === "tangToc" ? 2450 : 1950) + (1 - knowledgeNorm * 0.45) * 1650)
+    : 0;
+  const isShortAnswer = typingProfile.isShortDirect && !isCognitivePuzzle;
+  const minPhysicalTypingMs = isShortAnswer
+    ? typingProfile.typingMs
+    : Math.round(
+        clamp(
+          typingProfile.typingMs + cognitiveFloorMs,
+          opts.mode === "tangToc" ? 1300 : 1150,
+          Math.min(11000, maxUsableMs)
+        )
+      );
+  // Extra spread scaled by character length so longer answers pull fast & cautious typists further apart
+  const keystrokeSpreadMs = isShortAnswer
+    ? 0
+    : Math.round(
+        Math.max(0, typingProfile.keystrokes - 4) * (95 + (1 - speedNorm) * 105) * (0.7 + rng() * 0.65)
+      );
 
   const moodSnapBoost =
     opts.mentalEval.mental.mood === "hyped" || opts.mentalEval.mental.mood === "clutch"
@@ -1738,22 +2262,27 @@ export function planBotTypedAnswer(opts: {
   const diffSpeed = diff?.speedMultiplier ?? 1.0;
   let baseDelayMs: number;
   if (tierRoll < snapChance) {
-    // Zone 1: Instant recognition while question appeared (sub-1s ONLY when <= 5 keystrokes; otherwise physical typing time!)
-    baseDelayMs = canSubSecondSnap
-      ? 680 + rng() * 270
-      : Math.max(minPhysicalTypingMs, 1250 + rng() * 650 + typingOffsetMs * 0.4);
+    baseDelayMs = isShortAnswer
+      ? 620 + rng() * 240
+      : minPhysicalTypingMs + Math.round(rng() * (450 + keystrokeSpreadMs * 0.45));
   } else if (tierRoll < snapChance + earlyChance) {
-    // Zone 2: Early contender
-    const ratio = (opts.mode === "vcnv" ? 0.12 : 0.09) + rng() * 0.14 - speedNorm * 0.04;
-    baseDelayMs = Math.max(minPhysicalTypingMs, opts.timerMs * Math.max(0.05, ratio) + typingOffsetMs * 0.65);
+    const ratio = (opts.mode === "vcnv" ? 0.11 : 0.09) + rng() * 0.14 - speedNorm * 0.04;
+    baseDelayMs = Math.max(
+      minPhysicalTypingMs,
+      opts.timerMs * Math.max(0.05, ratio) + typingProfile.typingMs * 0.5 + keystrokeSpreadMs * 0.55
+    );
   } else if (tierRoll < snapChance + earlyChance + midChance) {
-    // Zone 3: Mid thinker
-    const ratio = 0.28 + rng() * 0.24 - speedNorm * 0.06;
-    baseDelayMs = Math.max(minPhysicalTypingMs, opts.timerMs * Math.max(0.18, ratio) + typingOffsetMs * 0.85);
+    const ratio = 0.26 + rng() * 0.22 - speedNorm * 0.06;
+    baseDelayMs = Math.max(
+      minPhysicalTypingMs,
+      opts.timerMs * Math.max(0.18, ratio) + typingProfile.typingMs * 0.65 + keystrokeSpreadMs * 0.75
+    );
   } else {
-    // Zone 4: Late / cautious / struggling
-    const ratio = 0.52 + rng() * 0.28 + (isHardDiff ? 0.08 : 0) - speedNorm * 0.05;
-    baseDelayMs = Math.max(minPhysicalTypingMs, opts.timerMs * clamp(ratio, 0.4, 0.85) + typingOffsetMs);
+    const ratio = 0.48 + rng() * 0.26 + (isHardDiff ? 0.08 : 0) - speedNorm * 0.05;
+    baseDelayMs = Math.max(
+      minPhysicalTypingMs,
+      opts.timerMs * clamp(ratio, 0.38, 0.82) + typingProfile.typingMs * 0.75 + keystrokeSpreadMs * 0.9
+    );
   }
 
   const difficultyFloorMs =
@@ -1769,109 +2298,72 @@ export function planBotTypedAnswer(opts: {
     difficultyFloorMs,
     Math.min(opts.minClueDelayMs ?? 0, maxUsableMs)
   );
-  const easyCeilingMs = isEasyDiff && knowsAnswer ? Math.max(floorMs, Math.round(opts.timerMs * 0.48)) : maxUsableMs;
+  const easyCeilingMs =
+    isEasyDiff && knowsAnswer
+      ? Math.min(
+          maxUsableMs,
+          Math.max(floorMs, Math.round(opts.timerMs * 0.48) + Math.round(Math.max(0, typingProfile.keystrokes - 5) * 140))
+        )
+      : maxUsableMs;
   const rawDelay = baseDelayMs * opts.mentalEval.delayMultiplier * diffSpeed;
   const initialDelayMs = Math.round(clamp(rawDelay, floorMs, easyCeilingMs));
 
-  if (!knowsAnswer) {
-    // Realistic human blank probability (zero blanks on trivial; sharply rises on hard/extreme)
-    const baseBlank =
-      isHardDiff && style !== "cau_kho"
-        ? 0.36
-        : 0.20 + (1 - opts.profile.boldness / 100) * 0.18;
-    const blankChance =
-      diff?.tier === "trivial"
-        ? 0
-        : diff?.tier === "easy"
-        ? clamp(baseBlank + (diff?.blankChanceDelta ?? -0.28), 0, 0.02)
-        : clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.04, 0.78);
-    if (rng() < blankChance) {
-      return {
-        shouldSubmit: false,
-        initialText: "",
-        initialDelayMs,
-        willBeCorrect: false,
-      };
-    }
-
-    const wrongText = generatePlausibleWrongAnswer({
-      correctAnswer: opts.correctAnswer,
-      domain: opts.domain,
-      mode: opts.mode,
-      questionText: opts.questionText,
-      pool: opts.pool,
-      rng,
-    });
-    if (!wrongText.trim()) {
-      return {
-        shouldSubmit: false,
-        initialText: "",
-        initialDelayMs,
-        willBeCorrect: false,
-      };
-    }
-
-    // Under high nerves, small chance Bot submits correct first then second-guesses into wrong!
-    if (
-      opts.mentalEval.mental.mood === "nervous" &&
-      opts.profile.knowledge >= 60 &&
-      initialDelayMs + 2800 < maxUsableMs &&
-      rng() < 0.14
-    ) {
-      return {
-        shouldSubmit: true,
-        initialText: opts.mode === "vcnv" ? opts.correctAnswer.toUpperCase() : opts.correctAnswer,
-        initialDelayMs,
-        revisedText: wrongText,
-        revisedDelayMs: Math.min(maxUsableMs, initialDelayMs + Math.round(1800 + rng() * 2000)),
-        willBeCorrect: false,
-      };
-    }
-
+  if (!planShouldSubmit) {
     return {
-      shouldSubmit: true,
-      initialText: wrongText,
+      shouldSubmit: false,
+      initialText: "",
       initialDelayMs,
+      physicalTypingMs: typingProfile.typingMs,
       willBeCorrect: false,
     };
   }
 
-  const finalCorrect =
-    opts.mode === "vcnv" ? opts.correctAnswer.toUpperCase() : opts.correctAnswer;
-
-  // Realistic live revision: submit a quick guess early, then refine to the right answer
-  const canRevise =
-    opts.profile.speed >= 50 &&
-    opts.profile.knowledge >= 55 &&
-    initialDelayMs + 2600 < maxUsableMs &&
-    rng() < 0.18;
-
-  if (canRevise) {
-    const draftWrong = generatePlausibleWrongAnswer({
-      correctAnswer: opts.correctAnswer,
-      domain: opts.domain,
+  if (revisedText) {
+    const reviseTyping = estimateTypingDurationMs({
+      text: revisedText,
+      speed: opts.profile.speed,
+      composure: opts.profile.composure,
       mode: opts.mode,
-      questionText: opts.questionText,
-      pool: opts.pool,
       rng,
     });
-    if (draftWrong.trim()) {
+    const retypeBuffer = Math.round(650 + rng() * 900) + reviseTyping.typingMs;
+    if (initialDelayMs + retypeBuffer < maxUsableMs) {
       return {
         shouldSubmit: true,
-        initialText: draftWrong,
+        initialText,
         initialDelayMs,
-        revisedText: finalCorrect,
-        revisedDelayMs: Math.min(maxUsableMs, initialDelayMs + Math.round(1600 + rng() * 2200)),
-        willBeCorrect: true,
+        physicalTypingMs: typingProfile.typingMs,
+        revisedText,
+        revisedDelayMs: Math.min(maxUsableMs, initialDelayMs + retypeBuffer),
+        willBeCorrect: planWillBeCorrect,
       };
     }
+    // Not enough clock left for a realistic second retype -> submit single direct attempt instead
+    if (!planWillBeCorrect) {
+      const singleWrongText = revisedText;
+      return {
+        shouldSubmit: true,
+        initialText: singleWrongText,
+        initialDelayMs,
+        physicalTypingMs: reviseTyping.typingMs,
+        willBeCorrect: false,
+      };
+    }
+    return {
+      shouldSubmit: true,
+      initialText: finalCorrect,
+      initialDelayMs,
+      physicalTypingMs: reviseTyping.typingMs,
+      willBeCorrect: true,
+    };
   }
 
   return {
     shouldSubmit: true,
-    initialText: finalCorrect,
+    initialText,
     initialDelayMs,
-    willBeCorrect: true,
+    physicalTypingMs: typingProfile.typingMs,
+    willBeCorrect: planWillBeCorrect,
   };
 }
 
@@ -1996,6 +2488,8 @@ export function planBotBuzzDecision(opts: {
   passedDomains?: BotSubjectDomain[];
   /** Legacy fallback flag if opponents snapshot is omitted */
   isOpponentDominating?: boolean;
+  /** Forward-looking match forecast */
+  lookahead?: MatchLookaheadContext;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   rng?: () => number;
 }): BuzzDecision {
@@ -2023,6 +2517,8 @@ export function planBotBuzzDecision(opts: {
     traits,
     difficultyDelta: opts.difficultyDelta,
     difficulty: diff,
+    questionText: opts.questionText,
+    correctAnswer: opts.correctAnswer,
   });
 
   const knows = rng() < prob;
@@ -2086,18 +2582,47 @@ export function planBotBuzzDecision(opts: {
     }
 
     // Never blind-buzz on calculation/numeric questions (prevents unfair quantitative skew),
-    // while allowing dramatic Top-1 / Top-2 steals on conceptual/general questions when scores are close!
+    // while weighing forward-looking risk: coasting leaders avoid `-pts/2` traps, while
+    // Bots whose own Về Đích turn already finished fight harder on final steal windows!
+    const look = opts.lookahead ? evaluateMatchLookahead(opts.profile, opts.lookahead) : null;
+    const isFinalSharedSlice =
+      !opts.isSteal &&
+      opts.lookahead?.remainingSharedQuestions !== undefined &&
+      opts.lookahead.remainingSharedQuestions <= 2;
+
     if (!nobodyExpectedToKnow && !traits.isCalculation) {
       const styleAggro = style === "but_pha" ? 0.08 : style === "toc_do" ? 0.03 : 0;
       const closeDramaBonus = isTightTopRace ? 0.06 : 0;
-      if (threatensTop1) {
-        blockingChance = clamp(
-          0.14 + boldnessNorm * 0.16 + styleAggro + closeDramaBonus + (bestThreatKnowProb - 0.38) * 0.2,
-          0.14,
-          0.42
-        );
-      } else if (threatensTop2) {
-        blockingChance = clamp(0.05 + boldnessNorm * 0.09 + styleAggro * 0.5 + closeDramaBonus, 0.04, 0.20);
+      if (look?.canCoastSafely) {
+        // Safely clear of all future threats -> NEVER risk `-pts/2` on an unsure blind buzz!
+        blockingChance = 0;
+      } else {
+        let urgencyFactor = 1.0;
+        if (opts.isSteal && look) {
+          if (!look.selfStillHasVeDichTurn) {
+            // Own Về Đích turn is over: stealing is the LAST path forward
+            urgencyFactor = 1.15 + look.strategicDepth * 0.25;
+          } else if (qPts >= 30 && look.strategicDepth >= 0.6) {
+            // Still have full own turn ahead: avoid recklessly burning -15đ on blind 30pt steals
+            urgencyFactor = style === "but_pha" ? 0.72 : 0.48;
+          }
+        } else if (isFinalSharedSlice && look && myScore < top1Score && myScore >= top2Score - 15) {
+          urgencyFactor = 1.25;
+        }
+        if (threatensTop1) {
+          blockingChance = clamp(
+            (0.14 + boldnessNorm * 0.16 + styleAggro + closeDramaBonus + (bestThreatKnowProb - 0.38) * 0.2) *
+              urgencyFactor,
+            0.05,
+            0.46
+          );
+        } else if (threatensTop2) {
+          blockingChance = clamp(
+            (0.05 + boldnessNorm * 0.09 + styleAggro * 0.5 + closeDramaBonus) * urgencyFactor,
+            0.02,
+            0.22
+          );
+        }
       }
     }
   } else if (!traits.isCalculation) {
@@ -2455,6 +2980,8 @@ export function planBotCnvBell(opts: {
   openedRowTexts?: string[];
   /** Active horizontal row question text when a row question is on screen (even before its answer is revealed) */
   activeRowQuestionText?: string;
+  /** Opened/known row hints for stronger domain & keyword closeness matching */
+  rowHints?: string[];
   seatScore?: number;
   leaderScore?: number;
   /** All horizontal + center row answers (NEVER allowed as CNV guesses!) */
@@ -2462,6 +2989,8 @@ export function planBotCnvBell(opts: {
   /** Keywords already guessed & judged wrong by earlier contestants (NEVER repeat!) */
   excludedKeywords?: string[];
   patchClarity?: number;
+  /** Forward-looking VCNV + match standings forecast */
+  lookahead?: MatchLookaheadContext;
   rng?: () => number;
 }): { shouldRing: boolean; delayMs: number; willBeCorrect: boolean; spokenKeyword: string } {
   const rng = opts.rng ?? Math.random;
@@ -2552,8 +3081,28 @@ export function planBotCnvBell(opts: {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
   }
 
+  const vcnvLook = opts.lookahead ? evaluateMatchLookahead(opts.profile, opts.lookahead) : null;
+  const vcnvRowsLeft = opts.lookahead?.vcnvRemainingRows ?? Math.max(0, 4 - opts.openedRowsCount);
+  const cnvTierDropSoon =
+    opts.lookahead?.vcnvCurrentCnvPoints != null &&
+    opts.lookahead?.vcnvNextCnvPoints != null &&
+    opts.lookahead.vcnvCurrentCnvPoints - opts.lookahead.vcnvNextCnvPoints >= 20;
+  const isVcnvLeading =
+    opts.seatScore != null && opts.leaderScore != null && opts.seatScore >= opts.leaderScore && opts.leaderScore > 0;
+  // Smart VCNV preservation: leaders with remaining horizontal rows protect row-answering rights instead of gambling weak clues
+  const leaderCautionScale =
+    isVcnvLeading && vcnvRowsLeft >= 2 && visual.evidenceScore < 0.55
+      ? Math.max(0.28, 1 - (vcnvLook?.strategicDepth ?? 0.5) * 0.72)
+      : 1.0;
+  // Trailing contenders look ahead to CNV milestone cliff (e.g. 60đ -> 40đ) and strike proactively
+  const milestonePushBonus =
+    !isVcnvLeading && cnvTierDropSoon && visual.evidenceScore >= 0.34
+      ? 0.08 * (vcnvLook?.strategicDepth ?? 0.6)
+      : 0;
+
   const ringProb = clamp(
-    solveProb * (0.45 + visual.evidenceScore * 0.55) * (hasAnyPiece ? 1 : 0.30),
+    solveProb * (0.45 + visual.evidenceScore * 0.55) * (hasAnyPiece ? 1 : 0.30) * leaderCautionScale +
+      milestonePushBonus,
     0.04,
     0.92
   );
@@ -2569,8 +3118,16 @@ export function planBotCnvBell(opts: {
   const delayMs = singleRowQuestionRiskMode
     ? Math.round(clamp((2800 + rng() * 2800) * opts.mentalEval.delayMultiplier, 2200, 6800))
     : Math.round(clamp((1800 + rng() * 3200) * opts.mentalEval.delayMultiplier, 1200, 7200));
-  const rowContextText = [activeQ, ...(opts.openedRowTexts || [])].filter(Boolean).join(" ");
+  const rowContextText = [activeQ, ...(opts.rowHints || []), ...(opts.openedRowTexts || [])].filter(Boolean).join(" ");
   const vcnvDomain = classifyQuestionDomain(undefined, rowContextText || opts.keyword);
+  const cnvDifficultyTier: QuestionDifficultyTier =
+    singleRowQuestionRiskMode || (opts.openedRowsCount === 0 && !hasAnyPiece)
+      ? "extreme"
+      : opts.openedRowsCount + (hasAnyPiece ? 1 : 0) <= 1 || visual.evidenceScore < 0.36
+      ? "hard"
+      : visual.evidenceScore < 0.65
+      ? "medium"
+      : "easy";
 
   // Build strict forbidden set: real CNV keyword + ALL horizontal/center row answers + previously tried wrong CNV guesses
   const forbiddenClean = new Set<string>([cleanVcnvWord(opts.keyword)]);
@@ -2589,13 +3146,15 @@ export function planBotCnvBell(opts: {
 
   let wrongCnvKeyword = "";
   if (!willBeCorrect) {
-    // Try up to 6 times with domain distractors (NEVER feeding row answers into pool!)
-    for (let attempt = 0; attempt < 6; attempt++) {
+    const forbiddenList = Array.from(forbiddenClean);
+    for (let attempt = 0; attempt < 4; attempt++) {
       const candidate = generatePlausibleWrongAnswer({
         correctAnswer: opts.keyword,
         domain: vcnvDomain,
         mode: "vcnv",
         questionText: rowContextText,
+        difficultyTier: cnvDifficultyTier,
+        forbiddenAnswers: forbiddenList,
         rng,
       });
       const cleaned = cleanVcnvWord(candidate);
@@ -2625,29 +3184,46 @@ export function chooseBotVeDichPackage(opts: {
   seatScore: number;
   leaderScore: number;
   runnerUpScore?: number;
+  secondScore?: number;
+  remainingTurnsAfterMe?: number;
+  alreadyUsedHopeStar?: boolean;
+  lookahead?: MatchLookaheadContext;
   rng?: () => number;
 }): number[] {
   const rng = opts.rng ?? Math.random;
   const rs = resolveEffectiveVeDichRules(opts.rulesetId, opts.o22Quarter ?? 1);
+  const look = opts.lookahead ? evaluateMatchLookahead(opts.profile, opts.lookahead) : null;
   const scoreGap = Math.max(0, opts.leaderScore - opts.seatScore);
   const leadOverRunnerUp =
     opts.runnerUpScore !== undefined && opts.seatScore >= opts.leaderScore
       ? Math.max(0, opts.seatScore - opts.runnerUpScore)
       : 0;
+  const effectiveSecond = opts.secondScore ?? opts.runnerUpScore ?? opts.leaderScore;
+  const isLateOrFinalTurn =
+    opts.remainingTurnsAfterMe !== undefined && opts.remainingTurnsAfterMe <= 1;
 
-  // Leaders with a healthy cushion play defensively ("giữ mạng") with lower-point questions;
-  // Trailing contestants scale up: moderately behind -> balanced/mid, far behind -> highest points.
+  // Forward-looking check: an early-turn leader whose rivals STILL hold unplayed packages behind
+  // cannot coast safely like a final-turn leader!
+  const unplayedThreatsAhead =
+    Boolean(look) &&
+    opts.seatScore >= opts.leaderScore &&
+    !look!.canCoastSafely &&
+    look!.maxThreatBehindScore >= opts.seatScore - 15;
+
   let positionBias = 0;
-  if (leadOverRunnerUp >= 45) {
+  if (look?.canCoastSafely || (!unplayedThreatsAhead && leadOverRunnerUp >= 45)) {
     positionBias = -0.52;
-  } else if (leadOverRunnerUp >= 25) {
+  } else if (!unplayedThreatsAhead && leadOverRunnerUp >= 25) {
     positionBias = -0.28;
+  } else if (unplayedThreatsAhead && (look?.strategicDepth ?? 0) >= 0.55) {
+    positionBias = 0.14;
   } else if (scoreGap >= 65) {
     positionBias = 0.48;
   } else if (scoreGap >= 30) {
     positionBias = 0.22;
   }
 
+  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
   const aggression =
     (opts.profile.boldness / 100) * 0.45 +
     (opts.profile.knowledge / 100) * 0.25 +
@@ -2657,8 +3233,40 @@ export function chooseBotVeDichPackage(opts: {
 
   if (rs.selectionMode === "presetPackages" && rs.presetPackages) {
     const keys = Object.keys(rs.presetPackages).sort((a, b) => Number(a) - Number(b));
-    if (leadOverRunnerUp >= 45 && rs.presetPackages[keys[0]]) {
+    const maxPkg = rs.presetPackages[keys[keys.length - 1]] ?? [20, 20, 30];
+    const maxPkgTotal = Number(keys[keys.length - 1]) || maxPkg.reduce((a, b) => a + b, 0);
+    const maxSingleQ = Math.max(...maxPkg, 20);
+    const maxGainPossible = maxPkgTotal + (opts.alreadyUsedHopeStar ? 0 : maxSingleQ);
+    const isPracticallyOutOfTop2 =
+      isLateOrFinalTurn &&
+      opts.seatScore + maxGainPossible < opts.leaderScore &&
+      opts.seatScore + maxGainPossible < effectiveSecond - 10;
+
+    if (isPracticallyOutOfTop2 && keys.length >= 2) {
+      const r = rng();
+      const boldThreshold = style === "cau_kho" || style === "but_pha" ? 0.62 : 0.78;
+      if (r >= boldThreshold && rs.presetPackages[keys[keys.length - 1]]) {
+        return [...rs.presetPackages[keys[keys.length - 1]]];
+      }
+      if (r >= 0.32 && rs.presetPackages[keys[Math.min(1, keys.length - 1)]]) {
+        return [...rs.presetPackages[keys[Math.min(1, keys.length - 1)]]];
+      }
+      return [...(rs.presetPackages[keys[0]] ?? [10, 10, 20])];
+    }
+
+    if (unplayedThreatsAhead && keys.length >= 2 && rs.presetPackages[keys[Math.min(1, keys.length - 1)]]) {
+      return [...rs.presetPackages[keys[Math.min(1, keys.length - 1)]]];
+    }
+    if ((look?.canCoastSafely || (!unplayedThreatsAhead && leadOverRunnerUp >= 45)) && rs.presetPackages[keys[0]]) {
       return [...rs.presetPackages[keys[0]]];
+    }
+    if (look?.fixedLeaderGap != null && keys.length >= 2) {
+      // Leader already locked score: pick smallest safe package that covers the gap cleanly
+      const needed = look.fixedLeaderGap + 5;
+      const sufficientKey = keys.find((k) => Number(k) >= needed);
+      if (sufficientKey && rs.presetPackages[sufficientKey]) {
+        return [...rs.presetPackages[sufficientKey]];
+      }
     }
     if (scoreGap >= 65 && rs.presetPackages[keys[keys.length - 1]]) {
       return [...rs.presetPackages[keys[keys.length - 1]]];
@@ -2678,11 +3286,46 @@ export function chooseBotVeDichPackage(opts: {
   const mid = sortedOpts[Math.floor(sortedOpts.length / 2)] ?? low;
   const high = sortedOpts[sortedOpts.length - 1] ?? 30;
   const count = rs.questionsPerSeat;
+  const maxGainPossible = count * high + (opts.alreadyUsedHopeStar ? 0 : high);
+  const isPracticallyOutOfTop2 =
+    isLateOrFinalTurn &&
+    opts.seatScore + maxGainPossible < opts.leaderScore &&
+    opts.seatScore + maxGainPossible < effectiveSecond - 10;
+
+  if (isPracticallyOutOfTop2) {
+    const desire =
+      (opts.profile.boldness / 100) * 0.42 +
+      (opts.profile.knowledge / 100) * 0.28 +
+      (style === "cau_kho" ? 0.14 : style === "toc_do" ? -0.12 : 0) -
+      (opts.mentalEval.mental.mood === "nervous" ? 0.15 : 0);
+    const picked: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const slotRoll = desire + (rng() - 0.5) * 0.52;
+      if (slotRoll >= 0.68) picked.push(high);
+      else if (slotRoll >= 0.34) picked.push(mid);
+      else picked.push(low);
+    }
+    return picked;
+  }
+
+  // When leader ALREADY locked ceiling behind us, pick smallest low-risk combination covering the exact gap safely
+  if (look?.fixedLeaderGap != null && look.fixedLeaderGap > 0 && count >= 2 && low < high) {
+    const targetNeeded = look.fixedLeaderGap + 5;
+    if (targetNeeded <= low * count) {
+      return Array.from({ length: count }, () => low);
+    }
+    if (targetNeeded <= low * (count - 1) + high) {
+      return [...Array.from({ length: count - 1 }, () => low), high];
+    }
+    if (targetNeeded <= low + high * (count - 1)) {
+      return [low, ...Array.from({ length: count - 1 }, () => high)];
+    }
+  }
 
   if (scoreGap >= 65) {
     return Array.from({ length: count }, () => high);
   }
-  if (leadOverRunnerUp >= 45) {
+  if (look?.canCoastSafely || (!unplayedThreatsAhead && leadOverRunnerUp >= 45)) {
     return Array.from({ length: count }, () => low);
   }
 
@@ -2716,10 +3359,12 @@ export function shouldBotUseHopeStar(opts: {
   remainingTurnsAfterMe?: number;
   passedDomains?: BotSubjectDomain[];
   difficulty?: QuestionDifficultyEstimate;
+  lookahead?: MatchLookaheadContext;
   rng?: () => number;
 }): boolean {
   if (opts.alreadyUsed) return false;
   const rng = opts.rng ?? Math.random;
+  const look = opts.lookahead ? evaluateMatchLookahead(opts.profile, opts.lookahead) : null;
   const isLastQ = opts.qIdx >= opts.totalQuestions - 1;
   const remainingQs = Math.max(1, opts.totalQuestions - opts.qIdx);
   const gapToLeader = Math.max(0, opts.leaderScore - opts.seatScore);
@@ -2735,8 +3380,15 @@ export function shouldBotUseHopeStar(opts: {
     (style === "toc_do" && (diffTier === "trivial" || diffTier === "easy" || opts.traits?.isShortRecall)) ||
     (style === "truc_quan" && Boolean(opts.traits?.isVisual));
 
-  // Comfortable Leader ("giữ mạng"): protect lead, skip NSHV on risky/high-tier questions
-  if (leadOverRunnerUp >= 35) {
+  const earlyLeaderWithThreatsBehind =
+    Boolean(look) &&
+    opts.seatScore >= opts.leaderScore &&
+    !look!.canCoastSafely &&
+    look!.maxThreatBehindScore >= opts.seatScore + 25 &&
+    look!.strategicDepth >= 0.55;
+
+  // Comfortable Leader who genuinely outlasts unplayed rivals behind skips NSHV risk
+  if (look?.canCoastSafely || (!earlyLeaderWithThreatsBehind && leadOverRunnerUp >= 35)) {
     if (!isStyleIdeal || diffTier === "hard" || diffTier === "extreme") return false;
     return rng() < (isLastQ ? 0.16 : 0.08);
   }
@@ -2749,6 +3401,21 @@ export function shouldBotUseHopeStar(opts: {
 
   if (opts.questionPoints >= 30) chance += 0.16;
   else if (opts.questionPoints >= 20 && remainingQs <= 2) chance += 0.08;
+
+  // Forward-looking NSHV timing: early leader under future threat pushes to lock out rivals behind
+  if (earlyLeaderWithThreatsBehind && (isStyleIdeal || diffTier === "easy" || opts.questionPoints >= 20)) {
+    chance += 0.22;
+  }
+
+  // Exact winning-step check against finished leader ceiling
+  if (look?.fixedLeaderGap != null && opts.questionPoints * 2 >= look.fixedLeaderGap && opts.questionPoints < look.fixedLeaderGap) {
+    chance += 0.26 * look.strategicDepth;
+  }
+
+  // Preserve Hope Star past Q1 when Q1 is extreme/hard and later questions remain
+  if (opts.qIdx === 0 && remainingQs >= 3 && (diffTier === "hard" || diffTier === "extreme") && (look?.strategicDepth ?? 0.5) >= 0.5) {
+    chance *= 0.30;
+  }
 
   // Positional urgency: larger chasing deficit or playing the anchor turn where no turn remains to recover
   if (gapToLeader >= 55) chance += 0.28;

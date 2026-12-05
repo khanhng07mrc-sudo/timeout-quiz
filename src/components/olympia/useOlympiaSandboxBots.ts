@@ -233,6 +233,7 @@ export function useOlympiaSandboxBots(opts: {
   const isContestantSpeakingRef = useRef<boolean>(false);
   const contestantSpeakingSinceRef = useRef<number>(0);
   const dispatchedAutoHostRef = useRef<{ key: string; dispatchedAt: number; retries: number } | null>(null);
+  const scheduledAutoHostAtRef = useRef<Map<string, number>>(new Map());
   const lastPhaseSigRef = useRef<string>("");
   const usedMatchGuessesRef = useRef<Set<string>>(new Set());
   useEffect(() => {
@@ -768,25 +769,33 @@ export function useOlympiaSandboxBots(opts: {
         setAutoHostStatus(ahEval.statusLabel);
         setWaitingForHuman(ahEval.waitingForHuman);
 
-        // Deadlock recovery watchdog: if a dispatched Auto-Host step didn't advance state within 2.8s
+        // Deadlock recovery watchdog: if a planned/dispatched Auto-Host step didn't advance state within 2.8s
         // (and neither waiting for human nor active speech), unlock key cleanly and re-schedule.
         if (
           ahEval.step &&
           executedKeysRef.current.has(ahEval.step.key) &&
-          dispatchedAutoHostRef.current?.key === ahEval.step.key &&
           !ahEval.waitingForHuman &&
           !isMcSpeakingRef.current &&
           !isQuestionReadingRef.current &&
           !isContestantSpeakingRef.current &&
           Date.now() >= pendingMcStartUntilRef.current &&
-          Date.now() - dispatchedAutoHostRef.current.dispatchedAt >= 2800 &&
-          dispatchedAutoHostRef.current.retries < 4
+          !(ahEval.step.actionType === "vd:startQuestion" && Date.now() < pendingVdHopeStarUntilRef.current) &&
+          ((dispatchedAutoHostRef.current?.key === ahEval.step.key &&
+            Date.now() - dispatchedAutoHostRef.current.dispatchedAt >= 2800 &&
+            dispatchedAutoHostRef.current.retries < 6) ||
+            (dispatchedAutoHostRef.current?.key !== ahEval.step.key &&
+              Date.now() - (scheduledAutoHostAtRef.current.get(ahEval.step.key) ?? Date.now()) >= 4500))
         ) {
+          const prevRetries =
+            dispatchedAutoHostRef.current?.key === ahEval.step.key
+              ? dispatchedAutoHostRef.current.retries
+              : 0;
           dispatchedAutoHostRef.current = {
             key: ahEval.step.key,
             dispatchedAt: Date.now(),
-            retries: dispatchedAutoHostRef.current.retries + 1,
+            retries: prevRetries + 1,
           };
+          scheduledAutoHostAtRef.current.set(ahEval.step.key, Date.now());
           executedKeysRef.current.delete(ahEval.step.key);
           addLog(`🔄 Auto-Host gỡ kẹt & thử lại: ${ahEval.step.statusText}`);
         }
@@ -800,6 +809,7 @@ export function useOlympiaSandboxBots(opts: {
         } else if (ahEval.step && !executedKeysRef.current.has(ahEval.step.key)) {
           const step = ahEval.step;
           executedKeysRef.current.add(step.key);
+          scheduledAutoHostAtRef.current.set(step.key, Date.now());
           if (dispatchedAutoHostRef.current?.key !== step.key) {
             dispatchedAutoHostRef.current = null;
           }

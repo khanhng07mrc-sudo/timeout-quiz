@@ -2294,8 +2294,8 @@ function inferBlindNumericOrYearGuess(
     if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];
   }
 
-  // General numeric-fill / missing-number prompt fallback (useful for Tăng Tốc number grids & logic puzzles)
-  if (/\b(dien so|con so|gia tri|ket qua|so thich hop|con thieu|so may|tinh tong|tinh hieu|tinh tich|chu vi|dien tich|the tich)\b/.test(qNorm) || /\?\s*$/.test(qLower.trim())) {
+  // General numeric-fill / missing-number prompt fallback (ONLY when prompt explicitly asks for a number!)
+  if (/\b(dien so|con so|gia tri|ket qua|so thich hop|con thieu|so may|tinh tong|tinh hieu|tinh tich|chu vi|dien tich|the tich)\b/.test(qNorm)) {
     const generalNums = ["4", "6", "8", "9", "10", "12", "15", "16", "18", "20", "24", "25", "30", "36", "42", "48", "50", "64", "72", "100"];
     const valid = generalNums.filter(isAllowed);
     if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];

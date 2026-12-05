@@ -3280,20 +3280,6 @@ export class OlympiaGame {
       }
       case "kd:correct": {
         if (kd.phase !== "question") return fail("Chưa mở câu hỏi");
-        const isO13SoloExpired =
-          isSolo &&
-          /^O(1[3-9]|2[01])$/.test(this.ruleset.id) &&
-          Boolean(
-            kd.globalTimer &&
-              (kd.globalTimer.remainingMs <= 0 ||
-                (kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs))
-          );
-        if (isO13SoloExpired && kd.globalTimer) {
-          kd.globalTimer.remainingMs = 0;
-          kd.globalTimer.startedAt = null;
-          pauseTimer(kd.timer, now);
-          return fail("Đã hết 60s — không ghi nhận câu trả lời sau khi hết giờ");
-        }
         const target = isSolo ? (seg.seat as number) : kd.buzzedSeat;
         if (target == null) return fail("Chưa có thí sinh nào bấm chuông");
         this.addScore(target, rs.correctPoints);
@@ -3339,20 +3325,6 @@ export class OlympiaGame {
       }
       case "kd:wrong": {
         if (kd.phase !== "question") return fail("Chưa mở câu hỏi");
-        const isO13SoloExpired =
-          isSolo &&
-          /^O(1[3-9]|2[01])$/.test(this.ruleset.id) &&
-          Boolean(
-            kd.globalTimer &&
-              (kd.globalTimer.remainingMs <= 0 ||
-                (kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs))
-          );
-        if (isO13SoloExpired && kd.globalTimer) {
-          kd.globalTimer.remainingMs = 0;
-          kd.globalTimer.startedAt = null;
-          pauseTimer(kd.timer, now);
-          return fail("Đã hết 60s — không ghi nhận câu trả lời sau khi hết giờ");
-        }
         if (isSolo) {
           const target = seg.seat as number;
           kd.phase = "result";
@@ -4749,7 +4721,6 @@ export class OlympiaGame {
         vd.practiceTimerActive = false;
         vd.phase = "result";
         vd.lastVerdict = "wrong";
-        this.cue("4_VeDich/wrong");
         this.setGraphicsOnAir(true, "auto");
         return OK;
       }

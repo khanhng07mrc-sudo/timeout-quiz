@@ -661,18 +661,22 @@ export function CameraController({
           camera.position.copy(targetPos);
           camera.lookAt(targetLookAt);
           if (camera instanceof THREE.PerspectiveCamera && targetPreset.fov) {
-            let initFov = targetPreset.fov;
-            if (camAngle === 18) {
-              const initPush = Math.max(0, Math.min(1.0, pushInProgress));
-              initFov = targetPreset.fov / (0.75 + initPush * 0.50);
-            }
-            camera.fov = initFov;
+            const initPush = Math.max(0, Math.min(1.0, pushInProgress));
+            const zoomFactor =
+              camAngle === 18
+                ? 0.75 + initPush * 0.50
+                : camAngle === 30
+                  ? 1.0 + initPush * 0.42
+                  : camAngle === 31
+                    ? 1.0 + initPush * 0.25
+                    : 1.0 + initPush * 0.12;
+            camera.fov = Math.min(85, Math.max(12, targetPreset.fov / zoomFactor));
             camera.updateProjectionMatrix();
           }
         }
       }
       if (transitionMode === "CUT" || isCamChanged) {
-        smoothPushRef.current = camAngle === 18 ? Math.max(0, Math.min(1.0, pushInProgress)) : 0.0;
+        smoothPushRef.current = Math.max(0, Math.min(1.0, pushInProgress));
         questionZoomStartRef.current = 0;
       } else {
         smoothPushRef.current = isSummarySeatCut ? 0.0 : pushInProgress;

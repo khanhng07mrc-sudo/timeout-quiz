@@ -1217,9 +1217,33 @@ function renderAudienceLowerThirdMirrorToCanvas(
     }
 
     if (opts.hopeStarActive) {
-      ctx.font = `700 ${Math.round(height * 0.036)}px ${fontFam}`;
-      ctx.fillStyle = "#fde047";
-      ctx.fillText("⭐ NSHV", cX + clusterW / 2, cY + cH * 0.14);
+      const starCx = cX + clusterW - Math.round(height * 0.095);
+      const starCy = cY + Math.round(height * 0.082);
+      const outerR = Math.round(height * 0.068);
+      const innerR = outerR * 0.44;
+      ctx.save();
+      ctx.shadowColor = "rgba(253, 224, 71, 0.9)";
+      ctx.shadowBlur = 18;
+      const starGrad = ctx.createRadialGradient(starCx, starCy, 2, starCx, starCy, outerR);
+      starGrad.addColorStop(0, "#fef9c3");
+      starGrad.addColorStop(0.55, "#facc15");
+      starGrad.addColorStop(1, "#ca8a04");
+      ctx.fillStyle = starGrad;
+      ctx.strokeStyle = "#fffbeb";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const ang = -Math.PI / 2 + (k * Math.PI) / 5;
+        const r = k % 2 === 0 ? outerR : innerR;
+        const sx = starCx + Math.cos(ang) * r;
+        const sy = starCy + Math.sin(ang) * r;
+        if (k === 0) ctx.moveTo(sx, sy);
+        else ctx.lineTo(sx, sy);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
   }
 

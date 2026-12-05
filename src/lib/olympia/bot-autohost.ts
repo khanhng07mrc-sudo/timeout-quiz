@@ -415,11 +415,23 @@ export function planNextAutoHostAction(
     }
 
     // Global 60s timer expired (O13-O22):
-    // - O13-O21 solo: any answer after 60s is NOT counted -> finish turn immediately
-    // - O22 shared: finish turn after any buzzed contestant is graded
+    // - O13-O21 solo: do NOT finishTurn immediately! Default unanswered/late question to kd:wrong so MC reads the answer, then finishTurn in result phase.
+    // - O22 shared: finish turn after any buzzed contestant is graded.
     if (kd.phase === "question" && kd.globalTimer && isTimerExpired(kd.globalTimer, now)) {
       const isO13Solo = seg.kind === "solo" && /^O(1[3-9]|2[01])$/.test(state.rulesetId);
-      if (!isO13Solo && kd.buzzedSeat != null) {
+      if (isO13Solo) {
+        return {
+          step: {
+            key: `ah:kd:globalTimeoutWrong:${kd.segIdx}:${kd.qIdx}`,
+            actionType: "kd:wrong",
+            delayMs: 2600,
+            statusText: "Hết 60s — Gán sai mặc định nếu chưa/muộn trả lời",
+          },
+          statusLabel: "Hết 60s — Đợi thí sinh nói xong hoặc tính sai...",
+          waitingForHuman: false,
+        };
+      }
+      if (kd.buzzedSeat != null) {
         if (isTimerExpired(kd.timer, now)) {
           return {
             step: {
@@ -551,6 +563,10 @@ export function planNextAutoHostAction(
       const delayMs =
         isTurnEnd && ttsEnabled
           ? 2400
+          : isRapidTimed && kd.lastVerdict === "wrong"
+          ? ttsEnabled
+            ? 1800
+            : 900
           : isRapidTimed
           ? 450
           : ttsEnabled

@@ -1738,15 +1738,16 @@ export function ClassicUnifiedLowerThird({
       {/* ── HANGING BRASS SUBJECT PLACARD (Top Center-Left) ── */}
       {subjectBadge && <HangingBrassSubjectPlacard subject={subjectBadge} />}
 
-      {/* Floating Hope Star Badge rising above question board */}
+      {/* Floating Hope Star Badge rising above question board — parity 164px across Classic & V3 */}
       {hopeStarActive && (
         <div
-          className="absolute -top-10 right-6 sm:right-10 z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
+          className="absolute right-4 sm:right-8 z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
           style={{
+            top: "-116px",
             filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
           }}
         >
-          <HopeStarBadge size={76} />
+          <HopeStarBadge size={164} />
         </div>
       )}
 
@@ -5575,7 +5576,7 @@ export function EconovaLowerThirdV3({
 
           @keyframes buzz-pulse-v3a {
             from { opacity: 1; }
-            to   { opacity: 0.78; filter: brightness(1.22); }
+            to   { opacity: 0.84; }
           }
 
           /* Master Animation Classes: 2.4s duration */
@@ -6096,6 +6097,18 @@ export function ClassicVeDichGoldenTabletsGraphic({
     >
       <HorizontalBrassRod />
 
+      {Boolean(vd?.hopeStarActive) && (
+        <div
+          className="absolute right-4 sm:right-8 z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
+          style={{
+            top: "-116px",
+            filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
+          }}
+        >
+          <HopeStarBadge size={164} />
+        </div>
+      )}
+
       <div
         className="relative z-10 w-full rounded-2xl overflow-hidden shadow-[0_24px_65px_rgba(0,0,0,0.95)] flex flex-col"
         style={{
@@ -6484,6 +6497,21 @@ export function VeDichSlantedGridGraphic({
               <path d={toSvgPath(shell.arnPts)} fill="none" stroke="#ffffff" strokeWidth={1.2} opacity={0.9} />
             </g>
           </svg>
+
+          {Boolean(vd?.hopeStarActive) && (
+            <div
+              className="absolute z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
+              style={{
+                left: `${Math.round(shell.endX - 70 - 164 / 2)}px`,
+                top: `${-Math.round(164 * 0.72)}px`,
+                width: "164px",
+                height: "164px",
+                filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
+              }}
+            >
+              <HopeStarBadge size={164} />
+            </div>
+          )}
         </V3ScaledStage>
       </div>
     </div>

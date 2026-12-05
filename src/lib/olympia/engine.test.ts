@@ -1449,10 +1449,9 @@ test("O13-O22: when 60s expires, current question is preserved, finish_turn is N
   // finish_turn must NOT be cued yet:
   assert.notEqual(g.state.cue?.sound, "1_KhoiDong/finish_turn");
 
-  // O13-O21 rule: answers after 60s timeout are NOT recorded (neither correct nor wrong)
-  const lateRes = g.hostAction({ type: "kd:correct" }, 66000);
-  assert.equal(lateRes.ok, false);
-  assert.equal(g.state.seats[0].score, 0);
+  // Host evaluates answer started before 60s (still honored even after 60s clock reaches 0):
+  act(g, "kd:correct", {}, 66000);
+  assert.equal(g.state.seats[0].score, 10);
   assert.equal(g.state.khoiDong!.current!.q, qText);
 
   // Host clicks Kết thúc lượt (kd:finishTurn or kd:next):
@@ -5021,7 +5020,7 @@ test("Post-buzz holds graphicsOnAir ON for 2-3s then switches graphicsOnAir OFF 
   act(g, "vd:startQuestion", {}, 3300);
   act(g, "vd:timer", {}, 3400);
   act(g, "vd:wrong", {}, 5000);
-  assert.equal(g.state.cue?.sound, "4_VeDich/wrong", "vd:wrong emits 4_VeDich/wrong SFX");
+  assert.ok(!g.state.cue?.sound?.includes("wrong"), "vd:wrong (main contestant) must NOT emit wrong SFX");
 
   act(g, "vd:openSteal", {}, 5200);
   const buzzRes = g.playerBuzz(1, 5500);
@@ -5214,21 +5213,19 @@ test("Display receives correct answer on result phase (Về Đích, Câu Hỏi P
   assert.ok(gChp.view("display").cauHoiPhu!.questions[0].a.length > 0, "CHP display receives q.a in result phase");
 });
 
-test("Khởi Động O13–O21 strictly rejects both kd:correct and kd:wrong after 60s globalTimer expires", () => {
+test("Khởi Động O13–O21 allows grading final answer after 60s (before-60s honored as correct, after-60s defaulted to wrong)", () => {
   const g = game("O14", ["khoiDong"], 4);
   act(g, "game:start", {}, 1000);
   act(g, "banner:skip", {}, 1200);
   act(g, "kd:start", {}, 1500);
   act(g, "kd:next", {}, 5200);
-  const beforeScore = g.state.seats[0].score;
-  // Advance 61s past 60s globalTimer
   const afterTimeout = 5200 + 61_000;
-  const rCorrect = g.hostAction({ type: "kd:correct" }, afterTimeout);
-  assert.equal(rCorrect.ok, false, "kd:correct must be rejected after 60s in O13-O21");
-  assert.equal(g.state.seats[0].score, beforeScore, "Score must not change after 60s timeout");
-  const rWrong = g.hostAction({ type: "kd:wrong" }, afterTimeout + 100);
-  assert.equal(rWrong.ok, false, "kd:wrong must be rejected after 60s in O13-O21");
-  assert.equal(g.state.khoiDong!.lastVerdict, null, "No verdict recorded after 60s timeout");
+  // Late answer defaulted to wrong -> phase enters result so MC reads the correct answer before finishTurn
+  const rWrong = g.hostAction({ type: "kd:wrong" }, afterTimeout);
+  assert.equal(rWrong.ok, true, "kd:wrong must succeed after 60s so MC announces correct answer");
+  assert.equal(g.state.khoiDong!.phase, "result");
+  assert.equal(g.state.khoiDong!.lastVerdict, "wrong");
+  assert.equal(g.state.seats[0].score, 0);
 });
 
 test("Về Đích TTS O20/O21 announces 3 questions from 10/20/30 points (not O13-O19 40/60/80)", () => {

@@ -992,3 +992,116 @@ test("VCNV smart bot: forbids horizontal row answers & prior wrong guesses, scal
   assert.ok(imagery.includes("xe đẩy siêu thị"), `Expected real piece #3 description, got: ${imagery}`);
   assert.ok(!imagery.includes("biểu đồ"), `Must not fabricate chart when only shopping cart piece #3 is open: ${imagery}`);
 });
+
+test("AI trivial accuracy >= 99% & zero blanks, hard/extreme buzz/typed slow floors, & VCNV 1-row-question rare risky bell", () => {
+  // 1. Trivial question: 99% accuracy floor & zero blanks in typed mode
+  const weakBot = createBotProfile(3, "tap_su", true, "toan_dien");
+  const weakMental = evaluateBotMentalState(weakBot, createInitialMentalState(), {
+    round: "tangToc",
+    seatScore: 40,
+    leaderScore: 100,
+  });
+  const trivDiff = estimateQuestionDifficulty({
+    questionText: "Kết quả của phép tính 15 + 25 là bao nhiêu?",
+    correctAnswer: "40",
+    round: "tangToc",
+    qIdx: 0,
+  });
+  assert.equal(trivDiff.tier, "trivial");
+  assert.ok(trivDiff.minAccuracyFloor >= 0.99, `Expected >=0.99 trivial floor, got ${trivDiff.minAccuracyFloor}`);
+
+  // Even forcing !knowsAnswer branch via high roll, trivial produces blankChance = 0 (submits rather than blank)
+  const trivPlan = planBotTypedAnswer({
+    profile: weakBot,
+    mentalEval: weakMental,
+    mode: "tangToc",
+    correctAnswer: "40",
+    domain: "toan_tin",
+    timerMs: 20000,
+    questionText: "Kết quả của phép tính 15 + 25 là bao nhiêu?",
+    difficulty: trivDiff,
+    rng: () => 0.01,
+  });
+  assert.equal(trivPlan.shouldSubmit, true, "Trivial question must not leave blank");
+  assert.equal(trivPlan.willBeCorrect, true, "Trivial question at rng=0.01 must be correct");
+
+  // 2. Hard/extreme buzz & typed delay floors: never rushes ultra-fast on extreme questions
+  const fastBot = createBotProfile(0, "chung_ket_nam", true, "toc_do");
+  const fastMental = evaluateBotMentalState(fastBot, createInitialMentalState(), {
+    round: "khoiDong",
+    seatScore: 100,
+    leaderScore: 100,
+  });
+  const extremeDiff = estimateQuestionDifficulty({
+    questionText: "Phân tích đồng thời quy luật cơ chế nhiệt động lực học kết hợp phương trình vi phân phức hợp trong bình kín?",
+    correctAnswer: "Định luật bảo toàn năng lượng toàn phần",
+    round: "veDich",
+    points: 40,
+  });
+  assert.equal(extremeDiff.tier, "extreme");
+  const extremeBuzz = planBotBuzzDecision({
+    profile: fastBot,
+    mentalEval: fastMental,
+    correctAnswer: "Định luật bảo toàn năng lượng toàn phần",
+    questionText: "Phân tích đồng thời quy luật cơ chế nhiệt động lực học kết hợp phương trình vi phân phức hợp trong bình kín?",
+    domain: "toan_tin",
+    difficulty: extremeDiff,
+    maxWindowMs: 5000,
+    rng: () => 0.01,
+  });
+  assert.ok(extremeBuzz.delayMs >= 600, `Expected slow extreme buzz >= 600ms, got ${extremeBuzz.delayMs}ms`);
+
+  const extremeTyped = planBotTypedAnswer({
+    profile: fastBot,
+    mentalEval: fastMental,
+    mode: "tangToc",
+    correctAnswer: "Định luật nhiệt động lực học",
+    domain: "toan_tin",
+    timerMs: 30000,
+    questionText: "Phân tích đồng thời quy luật cơ chế nhiệt động lực học kết hợp phương trình vi phân phức hợp trong bình kín?",
+    difficulty: extremeDiff,
+    rng: () => 0.01,
+  });
+  assert.ok(extremeTyped.initialDelayMs >= 9000, `Expected >=9s thinking floor on extreme 30s TT, got ${extremeTyped.initialDelayMs}ms`);
+
+  // 3. VCNV rare risky bell on single opened horizontal row question (0 opened answers, 0 pieces)
+  const calmToanDien = createBotProfile(2, "tap_su", true, "toan_dien");
+  const calmEval = evaluateBotMentalState(calmToanDien, createInitialMentalState(), {
+    round: "vcnv",
+    seatScore: 100,
+    leaderScore: 100,
+  });
+  const riskyDenyCalm = planBotCnvBell({
+    profile: calmToanDien,
+    mentalEval: calmEval,
+    keyword: "HÒA BÌNH",
+    openedRowsCount: 0,
+    piecesRevealedCount: 0,
+    piecesRevealed: [false, false, false, false, false],
+    activeRowQuestionText: "Đây là tên một địa danh lịch sử nổi tiếng tại miền Bắc nước ta.",
+    seatScore: 100,
+    leaderScore: 100,
+    rng: () => 0.01,
+  });
+  assert.equal(riskyDenyCalm.shouldRing, false, "Conservative balanced bot should not risk CNV at 0 opened rows & 0 pieces");
+
+  const boldButPha = createBotProfile(1, "chung_ket_nam", true, "but_pha");
+  const boldEval = evaluateBotMentalState(boldButPha, createInitialMentalState(), {
+    round: "vcnv",
+    seatScore: 40,
+    leaderScore: 120,
+  });
+  const riskyAllowBold = planBotCnvBell({
+    profile: boldButPha,
+    mentalEval: boldEval,
+    keyword: "HÒA BÌNH",
+    openedRowsCount: 0,
+    piecesRevealedCount: 0,
+    piecesRevealed: [false, false, false, false, false],
+    activeRowQuestionText: "Biểu tượng chim bồ câu trắng thường đại diện cho khát vọng hòa bình của nhân loại.",
+    seatScore: 40,
+    leaderScore: 120,
+    rng: () => 0.01,
+  });
+  assert.equal(riskyAllowBold.shouldRing, true, "Bold trailing but_pha bot can rarely attempt 1-row-question CNV gamble");
+});

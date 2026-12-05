@@ -42,6 +42,7 @@ import {
   buildVeDichFormatFiller,
   buildVeDichUrgencyCountdown,
   formatFullOlympiaAnswer,
+  smoothStopOlympiaTTS,
 } from "@/lib/olympia/tts";
 import {
   isCrowdAudioEnabled,
@@ -685,8 +686,12 @@ export function useOlympiaSandboxBots(opts: {
           const step = ahEval.step;
           executedKeysRef.current.add(step.key);
 
-          // Allow Khởi Động next-question flow to overlap cleanly with tail of MC verdict (no 3s stall!)
-          const allowKdOverlap = step.key.startsWith("ah:kd:nextAfterResult:");
+          // Allow Khởi Động next-question flow to overlap ONLY on O13-O22 rapid CORRECT verdicts;
+          // NEVER overlap on "wrong" so MC always finishes announcing the correct answer!
+          const allowKdOverlap =
+            step.key.startsWith("ah:kd:nextAfterResult:") &&
+            s.khoiDong?.lastVerdict === "correct" &&
+            Boolean(s.khoiDong?.globalTimer);
           // Timer-start steps MUST NEVER fire before MC finishes reading the question!
           const isTimerStartStep =
             step.actionType === "vcnv:timer" ||
@@ -1020,14 +1025,16 @@ export function useOlympiaSandboxBots(opts: {
                     const latestState = liveStateRef.current;
                     const latestKd = latestState?.khoiDong;
                     if (!latestState || !latestKd || latestKd.phase !== "question" || latestKd.qIdx !== kd.qIdx) return;
-                    if (isO13GlobalTimeUp(latestState)) {
-                      addLog(`⏱️ Hết 60s Khởi Động (${latestState.rulesetId}) — câu trả lời sau giờ không được ghi nhận.`);
-                      return;
-                    }
+                    // Interrupt MC question reading immediately when contestant starts speaking!
+                    smoothStopOlympiaTTS(15, 90, { onlySegments: ["question"] });
+                    // Capture whether contestant started answering BEFORE 60s expired;
+                    // if started AFTER 60s in O13-O21, default verdict to wrong (never award points).
+                    const answeredBeforeTimeout = !isO13GlobalTimeUp(latestState);
+                    const finalIsCorrect = answeredBeforeTimeout ? isCorrect : false;
                     const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                     addLog(
                       `🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}] trả lời KĐ: "${spoken}" ${
-                        isCorrect ? "✅" : "❌"
+                        finalIsCorrect ? "✅" : answeredBeforeTimeout ? "❌" : "⏱️❌ (sau 60s)"
                       }`
                     );
                     const spId = speakContestantAnswer(
@@ -1036,7 +1043,7 @@ export function useOlympiaSandboxBots(opts: {
                       "khoiDong",
                       "Khởi Động",
                       spoken,
-                      isCorrect,
+                      finalIsCorrect,
                       mentalEval.mental.mood,
                       isRapidTimed
                     );
@@ -1047,7 +1054,7 @@ export function useOlympiaSandboxBots(opts: {
                       roundLabel: "Khởi Động",
                       spokenAnswer: spoken,
                       correctAnswer: cur.a,
-                      isCorrect,
+                      isCorrect: finalIsCorrect,
                       mood: mentalEval.mental.mood,
                       autoGraded: autoJudge,
                       correctAction: { type: "kd:correct" },
@@ -1056,17 +1063,14 @@ export function useOlympiaSandboxBots(opts: {
                     });
                     if (autoJudgeRef.current) {
                       // Strictly wait for contestant audio `onended` (`contestant_done`) BEFORE MC grades!
+                      // Honors answer started before 60s even if speech finishes after 0s; defaults late answers to kd:wrong.
                       waitForContestantSpeechDone(
                         spId,
                         () => {
                           const stEnd = liveStateRef.current;
                           const checkKd = stEnd?.khoiDong;
                           if (!checkKd || checkKd.phase !== "question" || checkKd.qIdx !== kd.qIdx) return;
-                          if (isO13GlobalTimeUp(stEnd)) {
-                            addLog(`⏱️ Hết 60s Khởi Động (${stEnd?.rulesetId}) — không ghi nhận kết quả câu trả lời sau giờ.`);
-                            return;
-                          }
-                          sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
+                          sendOlympiaAction(finalIsCorrect ? "kd:correct" : "kd:wrong");
                         },
                         isRapidTimed ? 60 : 240,
                         4800
@@ -1400,6 +1404,12 @@ export function useOlympiaSandboxBots(opts: {
         const openedRowsCount = v.rows.filter((r) => r.opened).length;
         const openedRowTexts = v.rows.filter((r) => r.opened).map((r) => r.answer || "");
         const piecesRevealedCount = v.piecesRevealed.filter(Boolean).length;
+        const activeRowQuestionText =
+          v.phase === "question" && v.currentRow != null
+            ? (v.currentRow === 4 ? v.centerQuestion?.q : v.rows[v.currentRow]?.hint) || ""
+            : "";
+        const hasSingleRowQuestion =
+          v.phase === "question" && v.currentRow != null && activeRowQuestionText.trim().length > 0;
         if (
           !hasVcnvBells &&
           !s.pendingCnvWin &&
@@ -1408,7 +1418,7 @@ export function useOlympiaSandboxBots(opts: {
           v.solvedBy == null &&
           (v.phase === "question" || v.phase === "answers" || v.phase === "grid") &&
           v.keyword &&
-          openedRowsCount + piecesRevealedCount >= 1
+          (openedRowsCount + piecesRevealedCount >= 1 || hasSingleRowQuestion)
         ) {
           const bellKey = `vcnv-bell:${openedRowsCount}:${piecesRevealedCount}:${v.currentRow}`;
           if (!executedKeysRef.current.has(bellKey)) {
@@ -1457,6 +1467,9 @@ export function useOlympiaSandboxBots(opts: {
                   piecesRevealedCount,
                   piecesRevealed: piecesSnapshot,
                   openedRowTexts,
+                  activeRowQuestionText,
+                  seatScore: getSeatScore(bot.seatId),
+                  leaderScore,
                   allRowAnswers,
                   excludedKeywords: triedWrongCnvKeywordsRef.current,
                   patchClarity,
@@ -1829,7 +1842,7 @@ export function useOlympiaSandboxBots(opts: {
 
         // Never interrupt question TTS with mid-question filler once vd.phase === "thinking" & question is on screen.
 
-        // Urgency "3... 2... 1..." countdown when contestant/stealer stalls near end of Về Đích thinking/stealing
+        // Urgency "3... 2... 1..." countdown when human stalls; if ownerBot stalls, let only Bot speak cleanly without overlapping MC voice
         if (autoHost && vd.phase === "thinking" && vd.timer?.startedAt != null && vd.current) {
           const remMs = Math.max(0, vd.timer.remainingMs - (Date.now() - vd.timer.startedAt));
           const spokenOwnerKey = `vd-spoke:${vd.turnIdx}:${vd.qIdx}`;
@@ -1837,9 +1850,6 @@ export function useOlympiaSandboxBots(opts: {
             const cdKey = `vd-321:${vd.turnIdx}:${vd.qIdx}`;
             if (!executedKeysRef.current.has(cdKey)) {
               executedKeysRef.current.add(cdKey);
-              const cdText = buildVeDichUrgencyCountdown(getSeatName(ownerSeat));
-              addLog(`⏳ MC: "${cdText}"`);
-              emitOptionalMcLine(s, cdText, "veDich", "ngoc_huy", true);
               if (ownerBot && (autoJudge || autoHost)) {
                 executedKeysRef.current.add(spokenOwnerKey);
                 const domain = classifyQuestionDomain(vd.current.q.subject, vd.current.q.q);
@@ -1876,6 +1886,10 @@ export function useOlympiaSandboxBots(opts: {
                   220,
                   2600
                 );
+              } else if (!isMcSpeakingRef.current && !isContestantSpeakingRef.current) {
+                const cdText = buildVeDichUrgencyCountdown(getSeatName(ownerSeat));
+                addLog(`⏳ MC: "${cdText}"`);
+                emitOptionalMcLine(s, cdText, "veDich", "ngoc_huy", true);
               }
             }
           }
@@ -1990,8 +2004,8 @@ export function useOlympiaSandboxBots(opts: {
               difficulty: starDiff,
             });
             if (wantStar) {
-              // Lock Auto-Host vd:startQuestion until the Hope Star announcement + activation completes!
-              pendingVdHopeStarUntilRef.current = Date.now() + 8000;
+              // Lock Auto-Host vd:startQuestion through MC wrap-up + contestant declaration + star activation!
+              pendingVdHopeStarUntilRef.current = Date.now() + (ttsEnabled ? 26000 : 3500);
               scheduleTtsAware(
                 () => {
                   const stStar = liveStateRef.current;
@@ -1999,16 +2013,17 @@ export function useOlympiaSandboxBots(opts: {
                   if (
                     !stStar ||
                     !latestVd ||
+                    latestVd.turnIdx !== vd.turnIdx ||
+                    latestVd.qIdx !== vd.qIdx ||
                     latestVd.hopeStarActive ||
                     (latestVd.phase !== "packageReady" && latestVd.phase !== "result")
                   ) {
                     pendingVdHopeStarUntilRef.current = 0;
                     return;
                   }
+                  pendingVdHopeStarUntilRef.current = Date.now() + (ttsEnabled ? 10000 : 2000);
                   const starSpeech = "Dạ, em xin chọn Ngôi sao hy vọng cho câu này ạ!";
                   addLog(`⭐🤖 ${getSeatName(ownerSeat)}: "${starSpeech}"`);
-                  // Activate Hope Star atomically when contestant announces it (zero race with vd:startQuestion!)
-                  sendOlympiaAction("vd:hopeStar");
                   const spId = speakContestantAnswer(
                     stStar,
                     ownerSeat,
@@ -2019,17 +2034,38 @@ export function useOlympiaSandboxBots(opts: {
                     mentalEval.mental.mood,
                     false
                   );
+                  // Strictly activate Ngôi sao hy vọng ONLY AFTER contestant finishes speaking
                   waitForContestantSpeechDone(
                     spId,
                     () => {
-                      pendingVdHopeStarUntilRef.current = 0;
+                      const stAfterSpeech = liveStateRef.current;
+                      const vdAfterSpeech = stAfterSpeech?.veDich;
+                      if (
+                        !stAfterSpeech ||
+                        !vdAfterSpeech ||
+                        vdAfterSpeech.turnIdx !== vd.turnIdx ||
+                        vdAfterSpeech.qIdx !== vd.qIdx ||
+                        vdAfterSpeech.hopeStarActive ||
+                        (vdAfterSpeech.phase !== "packageReady" && vdAfterSpeech.phase !== "result")
+                      ) {
+                        pendingVdHopeStarUntilRef.current = 0;
+                        return;
+                      }
+                      sendOlympiaAction("vd:hopeStar");
+                      const mcAckWaitMs = ttsEnabled ? 2400 : 380;
+                      pendingVdHopeStarUntilRef.current = Date.now() + mcAckWaitMs;
+                      schedule(() => {
+                        pendingVdHopeStarUntilRef.current = 0;
+                      }, mcAckWaitMs);
                     },
                     240,
-                    4200
+                    4800
                   );
                 },
-                700,
-                ttsEnabled
+                900,
+                ttsEnabled,
+                26000,
+                1100
               );
             }
           }

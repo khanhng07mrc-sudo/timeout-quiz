@@ -110301,15 +110301,6 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "kd:correct": {
         if (kd.phase !== "question") return fail("Ch\u01B0a m\u1EDF c\xE2u h\u1ECFi");
-        const isO13SoloExpired = isSolo && /^O(1[3-9]|2[01])$/.test(this.ruleset.id) && Boolean(
-          kd.globalTimer && (kd.globalTimer.remainingMs <= 0 || kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs)
-        );
-        if (isO13SoloExpired && kd.globalTimer) {
-          kd.globalTimer.remainingMs = 0;
-          kd.globalTimer.startedAt = null;
-          pauseTimer(kd.timer, now);
-          return fail("\u0110\xE3 h\u1EBFt 60s \u2014 kh\xF4ng ghi nh\u1EADn c\xE2u tr\u1EA3 l\u1EDDi sau khi h\u1EBFt gi\u1EDD");
-        }
         const target = isSolo ? seg.seat : kd.buzzedSeat;
         if (target == null) return fail("Ch\u01B0a c\xF3 th\xED sinh n\xE0o b\u1EA5m chu\xF4ng");
         this.addScore(target, rs.correctPoints);
@@ -110355,15 +110346,6 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "kd:wrong": {
         if (kd.phase !== "question") return fail("Ch\u01B0a m\u1EDF c\xE2u h\u1ECFi");
-        const isO13SoloExpired = isSolo && /^O(1[3-9]|2[01])$/.test(this.ruleset.id) && Boolean(
-          kd.globalTimer && (kd.globalTimer.remainingMs <= 0 || kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs)
-        );
-        if (isO13SoloExpired && kd.globalTimer) {
-          kd.globalTimer.remainingMs = 0;
-          kd.globalTimer.startedAt = null;
-          pauseTimer(kd.timer, now);
-          return fail("\u0110\xE3 h\u1EBFt 60s \u2014 kh\xF4ng ghi nh\u1EADn c\xE2u tr\u1EA3 l\u1EDDi sau khi h\u1EBFt gi\u1EDD");
-        }
         if (isSolo) {
           const target = seg.seat;
           kd.phase = "result";
@@ -111702,7 +111684,6 @@ var OlympiaGame = class _OlympiaGame {
         vd.practiceTimerActive = false;
         vd.phase = "result";
         vd.lastVerdict = "wrong";
-        this.cue("4_VeDich/wrong");
         this.setGraphicsOnAir(true, "auto");
         return OK;
       }

@@ -89,6 +89,31 @@ export function createChannelRoutingGraph(
   };
 }
 
+/**
+ * Resolves the concrete `.mp3` URL for a chosen Olympia audio channel (`both` | `left` | `right`).
+ * Season folders + root/`other` contain 3 balanced/dual-mono MP3 variants (`base.mp3`, `_left.mp3`, `_right.mp3`),
+ * while `fandom/` keeps single source files handled via WebAudio routing fallback.
+ */
+export function resolveOlympiaAudioChannelUrl(
+  url: string,
+  channel: OlympiaAudioChannel | string | null | undefined
+): string {
+  if (!url) return url;
+  const qIdx = url.indexOf("?");
+  const rawPath = qIdx >= 0 ? url.slice(0, qIdx) : url;
+  const query = qIdx >= 0 ? url.slice(qIdx) : "";
+  if (!rawPath.startsWith("/olympia-audio/") || rawPath.startsWith("/olympia-audio/fandom/")) {
+    return url;
+  }
+  if (!/\.mp3$/i.test(rawPath)) {
+    return url;
+  }
+  const basePath = rawPath.replace(/(?:_(?:left|right))?\.mp3$/i, "");
+  if (channel === "left") return `${basePath}_left.mp3${query}`;
+  if (channel === "right") return `${basePath}_right.mp3${query}`;
+  return `${basePath}.mp3${query}`;
+}
+
 export function applyChannelRoutingGraph(
   ctx: AudioContext,
   graph: ChannelRoutingGraph,

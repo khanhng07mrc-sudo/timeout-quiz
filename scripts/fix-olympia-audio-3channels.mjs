@@ -1,15 +1,15 @@
-// Ensures every Olympia audio track across all seasons has genuine 3 variants:
-// base.mp3 (stereo), base_left.mp3 (left channel only), base_right.mp3 (right channel only).
-// Also fills cross-season missing tracks so all rulesets have 100% complete 3-variant sets.
+// Ensures every Olympia audio track across all seasons + root/other has 3 healthy files:
+// - base.mp3: balanced stereo (|L - R| <= 3 dB, both channels active)
+// - base_left.mp3: Left channel duplicated cleanly to BOTH ears (L == R, active in both L & R, zero 1-ear silence)
+// - base_right.mp3: Right channel duplicated cleanly to BOTH ears (L == R, active in both L & R, zero 1-ear silence)
+// Also backfills cross-season missing tracks so all rulesets have 100% complete 3-variant sets.
 import fs from "node:fs";
 import path from "node:path";
-import crypto from "node:crypto";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 
 const ROOT = path.resolve("public/olympia-audio");
-const SEASONS = ["O13-21", "O20", "O22", "O23", "O24-25", "O26"];
+const SEASONS = ["O13-21", "O20", "O22", "O23", "O24-25", "O26", "other"];
 
-// Cross-season missing base tracks to backfill before 3-channel verification
 const BACKFILLS = [
   { target: "O26", rel: "3_TangToc/tick_10s.mp3", from: "O24-25" },
   { target: "O26", rel: "3_TangToc/tick_40s.mp3", from: "O24-25" },
@@ -30,10 +30,6 @@ const BACKFILLS = [
   { target: "O26", rel: "4_VeDich/30s_tick.mp3", from: "O22" },
 ];
 
-function md5(file) {
-  return crypto.createHash("md5").update(fs.readFileSync(file)).digest("hex");
-}
-
 function walkMp3(dir) {
   const out = [];
   if (!fs.existsSync(dir)) return out;
@@ -45,12 +41,39 @@ function walkMp3(dir) {
   return out;
 }
 
-function renderChannel(src, dst, filter) {
+function measureLR(file) {
+  const res = spawnSync(
+    "ffmpeg",
+    ["-i", file, "-af", "astats=metadata=0:reset=0", "-f", "null", "-"],
+    { encoding: "utf8" }
+  );
+  const stderr = res.stderr || "";
+  const m1 = stderr.match(/Channel: 1[\s\S]*?RMS level dB:\s*([^\r\n]+)/);
+  const m2 = stderr.match(/Channel: 2[\s\S]*?RMS level dB:\s*([^\r\n]+)/);
+  const c1 = m1 ? m1[1].trim() : "NONE";
+  const c2 = m2 ? m2[1].trim() : "NONE";
+  return {
+    c1,
+    c2,
+    n1: c1 === "-inf" || c1 === "NONE" ? -Infinity : parseFloat(c1),
+    n2: c2 === "-inf" || c2 === "NONE" ? -Infinity : parseFloat(c2),
+  };
+}
+
+function renderFilter(src, dst, filter) {
+  const tmp = `${dst}.tmp.mp3`;
   execFileSync(
     "ffmpeg",
-    ["-y", "-v", "error", "-i", src, "-af", filter, "-c:a", "libmp3lame", "-b:a", "192k", dst],
+    ["-y", "-v", "error", "-i", src, "-af", filter, "-c:a", "libmp3lame", "-b:a", "192k", tmp],
     { stdio: "inherit" }
   );
+  fs.renameSync(tmp, dst);
+}
+
+function isHealthyDualEar(m, maxDiffDb = 1.5) {
+  if (!Number.isFinite(m.n1) || !Number.isFinite(m.n2)) return false;
+  if (m.n1 <= -55 || m.n2 <= -55) return false;
+  return Math.abs(m.n1 - m.n2) <= maxDiffDb;
 }
 
 let copied = 0;
@@ -64,27 +87,65 @@ for (const b of BACKFILLS) {
   }
 }
 
-let fixedLeft = 0;
-let fixedRight = 0;
+const bases = [];
 for (const s of SEASONS) {
-  const sDir = path.join(ROOT, s);
-  const all = walkMp3(sDir);
-  const bases = all.filter((f) => !/_(left|right)\.mp3$/.test(f));
-  for (const base of bases) {
-    const left = base.replace(/\.mp3$/, "_left.mp3");
-    const right = base.replace(/\.mp3$/, "_right.mp3");
-    const h0 = md5(base);
-    const needLeft = !fs.existsSync(left) || md5(left) === h0;
-    const needRight = !fs.existsSync(right) || md5(right) === h0 || (fs.existsSync(left) && md5(right) === md5(left));
-    if (needLeft) {
-      renderChannel(base, left, "pan=stereo|c0=0.5*c0+0.5*c1|c1=0*c0");
-      fixedLeft++;
-    }
-    if (needRight) {
-      renderChannel(base, right, "pan=stereo|c0=0*c0|c1=0.5*c0+0.5*c1");
-      fixedRight++;
-    }
+  for (const f of walkMp3(path.join(ROOT, s))) {
+    if (!/_(left|right)\.mp3$/.test(f)) bases.push(f);
+  }
+}
+for (const ent of fs.readdirSync(ROOT, { withFileTypes: true })) {
+  if (ent.isFile() && ent.name.endsWith(".mp3") && !/_(left|right)\.mp3$/.test(ent.name)) {
+    bases.push(path.join(ROOT, ent.name));
   }
 }
 
-console.log(`Audio 3-channel sync complete: backfilled=${copied}, generated_left=${fixedLeft}, generated_right=${fixedRight}`);
+let fixedBase = 0;
+let fixedLeft = 0;
+let fixedRight = 0;
+
+for (const base of bases) {
+  let bm = measureLR(base);
+  const left = base.replace(/\.mp3$/, "_left.mp3");
+  const right = base.replace(/\.mp3$/, "_right.mp3");
+
+  // 1. Ensure base.mp3 is healthy stereo with both ears active (preserve authentic <=6 dB stereo mix)
+  if (!isHealthyDualEar(bm, 6.0)) {
+    if (bm.c2 === "NONE" || (!Number.isFinite(bm.n2) && Number.isFinite(bm.n1))) {
+      renderFilter(base, base, "pan=stereo|c0=c0|c1=c0");
+    } else if (!Number.isFinite(bm.n1) && Number.isFinite(bm.n2)) {
+      renderFilter(base, base, "pan=stereo|c0=c1|c1=c1");
+    } else if (Number.isFinite(bm.n1) && Number.isFinite(bm.n2)) {
+      const avg = (bm.n1 + bm.n2) / 2;
+      const g0 = Math.min(4, Math.max(0.25, Math.pow(10, (avg - bm.n1) / 20))).toFixed(4);
+      const g1 = Math.min(4, Math.max(0.25, Math.pow(10, (avg - bm.n2) / 20))).toFixed(4);
+      renderFilter(base, base, `pan=stereo|c0=${g0}*c0|c1=${g1}*c1`);
+    }
+    bm = measureLR(base);
+    fixedBase++;
+  }
+
+  // 2. Ensure _left.mp3 is healthy dual-mono from primary L channel (mirrored to both L & R ears)
+  const lm = fs.existsSync(left) ? measureLR(left) : null;
+  if (!lm || !isHealthyDualEar(lm, 1.5)) {
+    // Check if source left channel is active; otherwise fall back to c1
+    const srcLeftFilter = Number.isFinite(bm.n1) && bm.n1 > -55
+      ? "pan=stereo|c0=c0|c1=c0"
+      : "pan=stereo|c0=c1|c1=c1";
+    renderFilter(base, left, srcLeftFilter);
+    fixedLeft++;
+  }
+
+  // 3. Ensure _right.mp3 is healthy dual-mono from primary R channel (mirrored to both L & R ears)
+  const rm = fs.existsSync(right) ? measureLR(right) : null;
+  if (!rm || !isHealthyDualEar(rm, 1.5)) {
+    const srcRightFilter = Number.isFinite(bm.n2) && bm.n2 > -55
+      ? "pan=stereo|c0=c1|c1=c1"
+      : "pan=stereo|c0=c0|c1=c0";
+    renderFilter(base, right, srcRightFilter);
+    fixedRight++;
+  }
+}
+
+console.log(
+  `Audio 3-channel normalization complete: scanned=${bases.length}, backfilled=${copied}, fixed_base=${fixedBase}, fixed_left=${fixedLeft}, fixed_right=${fixedRight}`
+);

@@ -7344,6 +7344,8 @@ function emitContestantBgmDuck(active: boolean): void {
  * - Falls back cleanly to Web Speech if server TTS fetch fails
  * - Always resolves once the voice finishes speaking so MC waits before grading!
  */
+let contestantPlaybackTail: Promise<unknown> = Promise.resolve();
+
 export async function playContestantVoiceAsync(
   text: string,
   opts: {
@@ -7357,109 +7359,125 @@ export async function playContestantVoiceAsync(
   const clean = String(text || "").trim();
   if (!clean) return false;
 
-  const seatIdNum = typeof opts.seatId === "number" ? opts.seatId : null;
-  const seatIdx = seatIdNum ?? 0;
-  const role: DualMcRole = opts.gender === "female" ? "khanh_vy" : "ngoc_huy";
+  const execute = async (): Promise<boolean> => {
+    // Unless rapidFire or chorus, let any ongoing MC speech finish first so two voices never talk over each other
+    if (!opts.rapidFire && !opts.chorus && activePlaybackPromise) {
+      await Promise.race([
+        activePlaybackPromise.catch(() => {}),
+        new Promise<void>((r) => setTimeout(r, 2600)),
+      ]);
+    }
 
-  // Distinct per-seat timbre within a crisp, completely intelligible rate range (1.04-1.15x)
-  const seatRates = [1.08, 1.13, 1.16, 1.07];
-  const seatPlaybackRates = [1.0, 1.05, 1.08, 0.99];
-  const baseRate = seatRates[seatIdx % seatRates.length];
-  const rate = opts.rapidFire ? Math.min(1.28, baseRate + 0.12) : baseRate;
-  const playbackRate = opts.rapidFire
-    ? Math.min(1.14, seatPlaybackRates[seatIdx % seatPlaybackRates.length] + 0.06)
-    : seatPlaybackRates[seatIdx % seatPlaybackRates.length];
+    const seatIdNum = typeof opts.seatId === "number" ? opts.seatId : null;
+    const seatIdx = seatIdNum ?? 0;
+    const role: DualMcRole = opts.gender === "female" ? "khanh_vy" : "ngoc_huy";
 
-  activeContestantVoiceCount += 1;
-  if (activeContestantVoiceCount === 1) {
-    emitContestantBgmDuck(true);
-  }
-  if (seatIdNum !== null) {
-    (window as any).__olympiaSpeakingSeat = seatIdNum;
-  }
+    // Distinct per-seat timbre within a crisp, completely intelligible rate range (1.04-1.15x)
+    const seatRates = [1.08, 1.13, 1.16, 1.07];
+    const seatPlaybackRates = [1.0, 1.05, 1.08, 0.99];
+    const baseRate = seatRates[seatIdx % seatRates.length];
+    const rate = opts.rapidFire ? Math.min(1.28, baseRate + 0.12) : baseRate;
+    const playbackRate = opts.rapidFire
+      ? Math.min(1.14, seatPlaybackRates[seatIdx % seatPlaybackRates.length] + 0.06)
+      : seatPlaybackRates[seatIdx % seatPlaybackRates.length];
 
-  try {
-    const resp = await fetch("/api/olympia/tts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: clean, role, rate }),
-    });
+    activeContestantVoiceCount += 1;
+    if (activeContestantVoiceCount === 1) {
+      emitContestantBgmDuck(true);
+    }
+    if (seatIdNum !== null) {
+      (window as any).__olympiaSpeakingSeat = seatIdNum;
+    }
 
-    if (resp.ok) {
-      const arrayBuf = await resp.arrayBuffer();
-      const ctx = getOrCreateAudioContext();
-      if (ctx) {
-        if (ctx.state === "suspended") {
-          await ctx.resume().catch(() => {});
-        }
-        if (ctx.state === "running") {
-          const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
-          await new Promise<void>((resolve) => {
-            const src = ctx.createBufferSource();
-            const gain = ctx.createGain();
-            src.buffer = decoded;
-            src.playbackRate.value = playbackRate;
-            // Boost contestant voice clearly above ducked BGM (~1.85x)
-            const vol = Math.min(2.4, Math.max(1.35, getOlympiaTtsVolume() * 1.85));
-            gain.gain.setValueAtTime(opts.chorus ? vol * 0.72 : vol, ctx.currentTime);
-            src.connect(gain);
-            gain.connect(getTtsOutputDestination(ctx));
-            let done = false;
-            const finish = () => {
-              if (done) return;
-              done = true;
-              try { src.disconnect(); } catch {}
-              try { gain.disconnect(); } catch {}
-              resolve();
-            };
-            src.onended = finish;
-            const safetyMs = Math.max(1800, Math.round(((decoded.duration || 1.5) / playbackRate) * 1000) + 600);
-            const timer = setTimeout(finish, safetyMs);
-            src.onended = () => {
-              clearTimeout(timer);
-              finish();
-            };
-            if (seatIdNum !== null) {
-              (window as any).__olympiaSpeakingSeat = seatIdNum;
-            }
-            src.start(0);
-          });
-          return true;
+    try {
+      const resp = await fetch("/api/olympia/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: clean, role, rate }),
+      });
+
+      if (resp.ok) {
+        const arrayBuf = await resp.arrayBuffer();
+        const ctx = getOrCreateAudioContext();
+        if (ctx) {
+          if (ctx.state === "suspended") {
+            await ctx.resume().catch(() => {});
+          }
+          if (ctx.state === "running") {
+            const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
+            await new Promise<void>((resolve) => {
+              const src = ctx.createBufferSource();
+              const gain = ctx.createGain();
+              src.buffer = decoded;
+              src.playbackRate.value = playbackRate;
+              // Boost contestant voice clearly above ducked BGM (~1.85x)
+              const vol = Math.min(2.4, Math.max(1.35, getOlympiaTtsVolume() * 1.85));
+              gain.gain.setValueAtTime(opts.chorus ? vol * 0.72 : vol, ctx.currentTime);
+              src.connect(gain);
+              gain.connect(getTtsOutputDestination(ctx));
+              let done = false;
+              const finish = () => {
+                if (done) return;
+                done = true;
+                try { src.disconnect(); } catch {}
+                try { gain.disconnect(); } catch {}
+                resolve();
+              };
+              const safetyMs = Math.max(1800, Math.round(((decoded.duration || 1.5) / playbackRate) * 1000) + 600);
+              const timer = setTimeout(finish, safetyMs);
+              src.onended = () => {
+                clearTimeout(timer);
+                finish();
+              };
+              if (seatIdNum !== null) {
+                (window as any).__olympiaSpeakingSeat = seatIdNum;
+              }
+              src.start(0);
+            });
+            return true;
+          }
         }
       }
-    }
 
-    // Fallback to Web Speech API so contestant voice is NEVER silently dropped
-    if (typeof window.speechSynthesis !== "undefined") {
-      await new Promise<void>((resolve) => {
-        const u = new SpeechSynthesisUtterance(clean);
-        u.lang = "vi-VN";
-        u.rate = rate;
-        u.pitch = role === "khanh_vy" ? 1.15 : 0.88;
-        u.volume = 1.0;
-        let done = false;
-        const finish = () => {
-          if (done) return;
-          done = true;
-          resolve();
-        };
-        const timer = setTimeout(finish, 4200);
-        u.onend = () => { clearTimeout(timer); finish(); };
-        u.onerror = () => { clearTimeout(timer); finish(); };
-        window.speechSynthesis.speak(u);
-      });
-      return true;
+      // Fallback to Web Speech API so contestant voice is NEVER silently dropped
+      if (typeof window.speechSynthesis !== "undefined") {
+        await new Promise<void>((resolve) => {
+          const u = new SpeechSynthesisUtterance(clean);
+          u.lang = "vi-VN";
+          u.rate = rate;
+          u.pitch = role === "khanh_vy" ? 1.15 : 0.88;
+          u.volume = 1.0;
+          let done = false;
+          const finish = () => {
+            if (done) return;
+            done = true;
+            resolve();
+          };
+          const timer = setTimeout(finish, 4200);
+          u.onend = () => { clearTimeout(timer); finish(); };
+          u.onerror = () => { clearTimeout(timer); finish(); };
+          window.speechSynthesis.speak(u);
+        });
+        return true;
+      }
+      return false;
+    } catch {
+      return false;
+    } finally {
+      if (seatIdNum !== null && (window as any).__olympiaSpeakingSeat === seatIdNum) {
+        (window as any).__olympiaSpeakingSeat = null;
+      }
+      activeContestantVoiceCount = Math.max(0, activeContestantVoiceCount - 1);
+      if (activeContestantVoiceCount === 0) {
+        emitContestantBgmDuck(false);
+      }
     }
-    return false;
-  } catch {
-    return false;
-  } finally {
-    if (seatIdNum !== null && (window as any).__olympiaSpeakingSeat === seatIdNum) {
-      (window as any).__olympiaSpeakingSeat = null;
-    }
-    activeContestantVoiceCount = Math.max(0, activeContestantVoiceCount - 1);
-    if (activeContestantVoiceCount === 0) {
-      emitContestantBgmDuck(false);
-    }
+  };
+
+  if (opts.chorus) {
+    return execute();
   }
+  const queued = contestantPlaybackTail.then(execute, execute);
+  contestantPlaybackTail = queued.catch(() => false);
+  return queued;
 }

@@ -571,19 +571,19 @@ export function estimateQuestionDifficulty(opts: {
   if (score <= -2.2) {
     return {
       tier: "trivial",
-      accuracyDelta: 0.3,
-      minAccuracyFloor: 0.93,
-      speedMultiplier: 0.65,
-      blankChanceDelta: -0.25,
+      accuracyDelta: 0.36,
+      minAccuracyFloor: 0.99,
+      speedMultiplier: 0.56,
+      blankChanceDelta: -0.45,
     };
   }
   if (score <= -0.8) {
     return {
       tier: "easy",
-      accuracyDelta: 0.14,
-      minAccuracyFloor: 0.72,
-      speedMultiplier: 0.82,
-      blankChanceDelta: -0.1,
+      accuracyDelta: 0.22,
+      minAccuracyFloor: 0.92,
+      speedMultiplier: 0.74,
+      blankChanceDelta: -0.28,
     };
   }
   if (score >= 2.5) {
@@ -591,7 +591,7 @@ export function estimateQuestionDifficulty(opts: {
       tier: "extreme",
       accuracyDelta: -0.28,
       minAccuracyFloor: 0.05,
-      speedMultiplier: 1.36,
+      speedMultiplier: 1.48,
       blankChanceDelta: 0.24,
     };
   }
@@ -600,7 +600,7 @@ export function estimateQuestionDifficulty(opts: {
       tier: "hard",
       accuracyDelta: -0.16,
       minAccuracyFloor: 0.05,
-      speedMultiplier: 1.22,
+      speedMultiplier: 1.30,
       blankChanceDelta: 0.14,
     };
   }
@@ -1673,20 +1673,28 @@ export function planBotTypedAnswer(opts: {
       : opts.mentalEval.mental.mood === "nervous"
       ? -0.08
       : 0;
-  const snapChance = clamp(
-    0.16 +
-      speedNorm * 0.22 +
-      knowledgeNorm * 0.18 +
-      (isSpeedStyle ? 0.09 : 0) +
-      (isStyleAffinity ? 0.11 : 0) +
-      (isEasyDiff ? 0.16 : 0) +
-      (isShortAnswer ? 0.14 : 0) -
-      (isHardDiff && style !== "cau_kho" ? 0.14 : 0) +
-      moodSnapBoost,
-    0.05,
-    0.68
+  const snapChance =
+    diff?.tier === "extreme"
+      ? 0
+      : diff?.tier === "hard"
+      ? clamp(0.03 + (style === "cau_kho" ? 0.05 : 0), 0, 0.08)
+      : clamp(
+          0.18 +
+            speedNorm * 0.22 +
+            knowledgeNorm * 0.18 +
+            (isSpeedStyle ? 0.09 : 0) +
+            (isStyleAffinity ? 0.11 : 0) +
+            (isEasyDiff ? 0.24 : 0) +
+            (isShortAnswer ? 0.14 : 0) +
+            moodSnapBoost,
+          0.06,
+          0.78
+        );
+  const earlyChance = clamp(
+    0.28 + speedNorm * 0.14 + (isEasyDiff ? 0.14 : 0) - (isHardDiff ? 0.16 : 0),
+    0.08,
+    0.55
   );
-  const earlyChance = clamp(0.28 + speedNorm * 0.14 - (isHardDiff ? 0.08 : 0), 0.15, 0.45);
   const midChance = clamp(0.32 - (style === "toc_do" ? 0.04 : 0), 0.18, 0.36);
 
   const tierRoll = rng();
@@ -1707,21 +1715,39 @@ export function planBotTypedAnswer(opts: {
     baseDelayMs = Math.max(minPhysicalTypingMs, opts.timerMs * Math.max(0.18, ratio) + typingOffsetMs * 0.85);
   } else {
     // Zone 4: Late / cautious / struggling
-    const ratio = 0.52 + rng() * 0.28 + (isHardDiff ? 0.06 : 0) - speedNorm * 0.05;
+    const ratio = 0.52 + rng() * 0.28 + (isHardDiff ? 0.08 : 0) - speedNorm * 0.05;
     baseDelayMs = Math.max(minPhysicalTypingMs, opts.timerMs * clamp(ratio, 0.4, 0.85) + typingOffsetMs);
   }
 
-  const floorMs = Math.max(minPhysicalTypingMs, Math.min(opts.minClueDelayMs ?? 0, maxUsableMs));
+  const difficultyFloorMs =
+    opts.timerMs >= 8000
+      ? diff?.tier === "extreme"
+        ? Math.min(Math.round(opts.timerMs * 0.34), Math.round(maxUsableMs * 0.65))
+        : diff?.tier === "hard"
+        ? Math.min(Math.round(opts.timerMs * 0.22), Math.round(maxUsableMs * 0.55))
+        : 0
+      : 0;
+  const floorMs = Math.max(
+    minPhysicalTypingMs,
+    difficultyFloorMs,
+    Math.min(opts.minClueDelayMs ?? 0, maxUsableMs)
+  );
+  const easyCeilingMs = isEasyDiff && knowsAnswer ? Math.max(floorMs, Math.round(opts.timerMs * 0.48)) : maxUsableMs;
   const rawDelay = baseDelayMs * opts.mentalEval.delayMultiplier * diffSpeed;
-  const initialDelayMs = Math.round(clamp(rawDelay, floorMs, maxUsableMs));
+  const initialDelayMs = Math.round(clamp(rawDelay, floorMs, easyCeilingMs));
 
   if (!knowsAnswer) {
-    // Realistic human blank probability (rises sharply on hard/extreme questions or uncertainty)
+    // Realistic human blank probability (zero blanks on trivial; sharply rises on hard/extreme)
     const baseBlank =
       isHardDiff && style !== "cau_kho"
         ? 0.36
         : 0.20 + (1 - opts.profile.boldness / 100) * 0.18;
-    const blankChance = clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.05, 0.78);
+    const blankChance =
+      diff?.tier === "trivial"
+        ? 0
+        : diff?.tier === "easy"
+        ? clamp(baseBlank + (diff?.blankChanceDelta ?? -0.28), 0, 0.02)
+        : clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.04, 0.78);
     if (rng() < blankChance) {
       return {
         shouldSubmit: false,
@@ -1937,6 +1963,16 @@ export function planBotBuzzDecision(opts: {
   rng?: () => number;
 }): BuzzDecision {
   const rng = opts.rng ?? Math.random;
+  const diff =
+    opts.difficulty ??
+    (opts.questionText
+      ? estimateQuestionDifficulty({
+          questionText: opts.questionText,
+          correctAnswer: opts.correctAnswer,
+          round: opts.isSteal ? "veDich" : "khoiDong",
+          points: opts.questionPoints,
+        })
+      : undefined);
   const traits = extractQuestionTraits({
     questionText: opts.questionText,
     correctAnswer: opts.correctAnswer,
@@ -1949,7 +1985,7 @@ export function planBotBuzzDecision(opts: {
     domain: opts.domain,
     traits,
     difficultyDelta: opts.difficultyDelta,
-    difficulty: opts.difficulty,
+    difficulty: diff,
   });
 
   const knows = rng() < prob;
@@ -2035,20 +2071,36 @@ export function planBotBuzzDecision(opts: {
 
   const shouldBuzz = knows || (!nobodyExpectedToKnow && blockingChance > 0 && rng() < blockingChance);
 
-  // Natural 3-tier buzzer reflex distribution
-  const fastTierChance = clamp(
+  // Natural 3-tier buzzer reflex distribution calibrated by question difficulty
+  const rawFastTier = clamp(
     (knows ? 0.32 : 0.10) +
       speedNorm * 0.18 +
       (style === "toc_do" ? 0.14 : style === "but_pha" ? 0.08 : 0) +
-      (opts.mentalEval.mental.mood === "hyped" ? 0.1 : 0),
+      (opts.mentalEval.mental.mood === "hyped" ? 0.1 : 0) +
+      (diff?.tier === "trivial" ? 0.12 : diff?.tier === "easy" ? 0.06 : 0),
     0.08,
-    0.65
+    0.72
   );
-  const lateTierChance = clamp(
-    (knows ? 0.14 : 0.38) + (opts.mentalEval.mental.mood === "nervous" ? 0.12 : 0) - speedNorm * 0.10,
-    0.08,
+  const fastTierChance =
+    diff?.tier === "extreme"
+      ? 0
+      : diff?.tier === "hard"
+      ? Math.min(rawFastTier, 0.04)
+      : rawFastTier;
+  const baseLateTier = clamp(
+    (knows ? 0.14 : 0.38) +
+      (opts.mentalEval.mental.mood === "nervous" ? 0.12 : 0) -
+      speedNorm * 0.10 -
+      (diff?.tier === "trivial" || diff?.tier === "easy" ? 0.08 : 0),
+    0.05,
     0.55
   );
+  const lateTierChance =
+    diff?.tier === "extreme"
+      ? Math.max(baseLateTier, 0.52)
+      : diff?.tier === "hard"
+      ? Math.max(baseLateTier, 0.36)
+      : baseLateTier;
 
   const tierRoll = rng();
   let rawDelayMs: number;
@@ -2064,7 +2116,11 @@ export function planBotBuzzDecision(opts: {
   }
 
   const delayMs = Math.round(
-    clamp(rawDelayMs * opts.mentalEval.delayMultiplier, 100, Math.max(350, opts.maxWindowMs - 220))
+    clamp(
+      rawDelayMs * opts.mentalEval.delayMultiplier * (diff?.speedMultiplier ?? 1.0),
+      100,
+      Math.max(350, opts.maxWindowMs - 220)
+    )
   );
 
   const spokenAnswer = knows
@@ -2360,6 +2416,10 @@ export function planBotCnvBell(opts: {
   piecesRevealedCount: number;
   piecesRevealed?: boolean[];
   openedRowTexts?: string[];
+  /** Active horizontal row question text when a row question is on screen (even before its answer is revealed) */
+  activeRowQuestionText?: string;
+  seatScore?: number;
+  leaderScore?: number;
   /** All horizontal + center row answers (NEVER allowed as CNV guesses!) */
   allRowAnswers?: string[];
   /** Keywords already guessed & judged wrong by earlier contestants (NEVER repeat!) */
@@ -2381,15 +2441,56 @@ export function planBotCnvBell(opts: {
 
   const knowledgeNorm = clamp(opts.profile.knowledge / 100, 0, 1);
   const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
-
+  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
+  const activeQ = String(opts.activeRowQuestionText ?? "").trim();
   const hasAnyPiece = pieces.some(Boolean);
-  // Cannot analyze image when 0 pieces are revealed; also refuse blind ring when 0 rows & 0 pieces
+
+  let singleRowQuestionRiskMode = false;
+  let singleRowStrongClue = false;
+  let singleRowWillBeCorrect = false;
+  let singleRowShouldRing = false;
+
+  // Cannot analyze image when 0 pieces are revealed; allow ONLY ultra-rare gutsy CNV gamble
+  // when 1 horizontal row question is currently shown (no revealed row answers or pieces yet)
   if (!hasAnyPiece && opts.openedRowsCount <= 0) {
-    return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
+    const scoreDeficit = (opts.leaderScore ?? 0) - (opts.seatScore ?? 0);
+    const eligibleContext =
+      activeQ.length >= 10 &&
+      opts.mentalEval.mental.mood !== "nervous" &&
+      (style === "but_pha" || opts.profile.boldness >= 78 || scoreDeficit >= 40);
+    if (!eligibleContext) {
+      return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
+    }
+
+    const qTokens = stripAccentsLower(activeQ)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3);
+    const kwTokens = stripAccentsLower(opts.keyword)
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 2);
+    const matchedTokens = kwTokens.filter((kwTok) => qTokens.includes(kwTok)).length;
+    singleRowStrongClue = kwTokens.length > 0 && matchedTokens >= 1;
+
+    const riskProb = clamp(
+      0.03 +
+        (style === "but_pha" ? 0.015 : 0) +
+        (scoreDeficit >= 60 ? 0.015 : 0) +
+        (singleRowStrongClue ? 0.01 : 0) +
+        Math.max(0, boldnessNorm - 0.7) * 0.04,
+      0.03,
+      0.07
+    );
+    singleRowShouldRing = rng() < riskProb;
+    if (!singleRowShouldRing) {
+      return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
+    }
+    singleRowQuestionRiskMode = true;
+    const hitChance = singleRowStrongClue ? 0.14 + knowledgeNorm * 0.12 : 0.03;
+    singleRowWillBeCorrect = rng() < hitChance;
   }
 
-  // Require real visual/textual clue evidence before attempting CNV
-  if (visual.evidenceScore < 0.12) {
+  // Require real visual/textual clue evidence before attempting CNV in normal mode
+  if (!singleRowQuestionRiskMode && visual.evidenceScore < 0.12) {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
   }
 
@@ -2410,7 +2511,7 @@ export function planBotCnvBell(opts: {
     0.14,
     0.68
   );
-  if (visual.evidenceScore < minEvidenceToRing) {
+  if (!singleRowQuestionRiskMode && visual.evidenceScore < minEvidenceToRing) {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
   }
 
@@ -2419,15 +2520,19 @@ export function planBotCnvBell(opts: {
     0.04,
     0.92
   );
-  const shouldRing = rng() < ringProb;
+  const shouldRing = singleRowQuestionRiskMode ? singleRowShouldRing : rng() < ringProb;
 
   if (!shouldRing) {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
   }
 
-  const willBeCorrect = rng() < clamp(solveProb + 0.14, 0.25, 0.97);
-  const delayMs = Math.round(clamp((1800 + rng() * 3200) * opts.mentalEval.delayMultiplier, 1200, 7200));
-  const rowContextText = (opts.openedRowTexts || []).join(" ");
+  const willBeCorrect = singleRowQuestionRiskMode
+    ? singleRowWillBeCorrect
+    : rng() < clamp(solveProb + 0.14, 0.25, 0.97);
+  const delayMs = singleRowQuestionRiskMode
+    ? Math.round(clamp((2800 + rng() * 2800) * opts.mentalEval.delayMultiplier, 2200, 6800))
+    : Math.round(clamp((1800 + rng() * 3200) * opts.mentalEval.delayMultiplier, 1200, 7200));
+  const rowContextText = [activeQ, ...(opts.openedRowTexts || [])].filter(Boolean).join(" ");
   const vcnvDomain = classifyQuestionDomain(undefined, rowContextText || opts.keyword);
 
   // Build strict forbidden set: real CNV keyword + ALL horizontal/center row answers + previously tried wrong CNV guesses

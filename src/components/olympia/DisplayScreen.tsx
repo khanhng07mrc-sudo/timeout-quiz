@@ -1809,7 +1809,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           void speakDualMcScriptAsync(segs, {
             season: effectiveAudioSeason,
             preferServer: true,
-            queueAfterActive: false,
+            queueAfterActive: true,
           });
         }
       } else if (vd.phase === "choosing") {
@@ -1826,7 +1826,7 @@ export default function DisplayScreen({ code }: { code: string }) {
         const key = `vd-choose-${vd.turnIdx}-${ownerSeat}`;
         if (!spokenBridgeKeysRef.current.has(key)) {
           spokenBridgeKeysRef.current.add(key);
-          void speakDualMcScriptAsync([seg], { season: effectiveAudioSeason, preferServer: true, queueAfterActive: false });
+          void speakDualMcScriptAsync([seg], { season: effectiveAudioSeason, preferServer: true, queueAfterActive: true });
         }
       } else if (vd.onStage && vd.qIdx < 0) {
         const onStageKey = `vd-onstage-${vd.turnIdx}-${ownerSeat}`;
@@ -1845,7 +1845,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             rulesetId: state.rulesetId,
             o22Quarter: state.o22Quarter,
           });
-          void speakDualMcScriptAsync([seg], { season: effectiveAudioSeason, preferServer: true, queueAfterActive: false });
+          void speakDualMcScriptAsync([seg], { season: effectiveAudioSeason, preferServer: true, queueAfterActive: true });
         }
       } else if (vd.turnIdx === 0 && vd.phase === "idle" && !vd.onStage && vd.qIdx < 0) {
         speakBridgeOnce(
@@ -2591,6 +2591,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           round: "veDich",
           segment: "breather",
           season: effectiveAudioSeason,
+          queueAfterActive: true,
         });
       }
     } else if (!vd.hopeStarActive) {

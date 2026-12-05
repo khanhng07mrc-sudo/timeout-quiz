@@ -152,7 +152,8 @@ export function evaluateVeDichCameraState(
   onStageEnteredAt: number,
   activeCount: number,
   lastVdBuzzedSeatRef?: { current: number | null },
-  vdBuzzedAtRef?: { current: number }
+  vdBuzzedAtRef?: { current: number },
+  vdBuzzHoldDoneRef?: { current: boolean }
 ): OlympiaCameraState {
   if (vd.phase === "result") {
     const resultElapsed = Math.max(0, (now - phaseEnteredAt) / 1000);
@@ -182,28 +183,34 @@ export function evaluateVeDichCameraState(
         if (lastVdBuzzedSeatRef.current !== vd.steal.buzzedSeat) {
           lastVdBuzzedSeatRef.current = vd.steal.buzzedSeat;
           vdBuzzedAtRef.current = now;
+          if (vdBuzzHoldDoneRef) vdBuzzHoldDoneRef.current = false;
         }
-        const holdActive = vd.steal.buzzHoldUntil
-          ? now < vd.steal.buzzHoldUntil
-          : (now - vdBuzzedAtRef.current) / 1000 < 2.2;
+        const alreadyDone = Boolean(vdBuzzHoldDoneRef?.current);
+        const holdActive =
+          !alreadyDone &&
+          (vd.steal.buzzHoldUntil
+            ? now < vd.steal.buzzHoldUntil
+            : (now - vdBuzzedAtRef.current) / 1000 < 2.2);
         if (holdActive) {
           return {
             camAngle: 10,
             transitionMode: "CUT",
             isOverlayHidden: false,
-            pushInProgress: 0,
+            pushInProgress: 0.08,
           };
         }
+        if (vdBuzzHoldDoneRef) vdBuzzHoldDoneRef.current = true;
       }
       return {
         camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),
         transitionMode: "CUT",
         isOverlayHidden: true,
-        pushInProgress: 0.16,
+        pushInProgress: 0.12,
       };
     }
     if (lastVdBuzzedSeatRef) lastVdBuzzedSeatRef.current = null;
     if (vdBuzzedAtRef) vdBuzzedAtRef.current = 0;
+    if (vdBuzzHoldDoneRef) vdBuzzHoldDoneRef.current = false;
     return {
       camAngle: 10,
       transitionMode: "CUT",
@@ -334,6 +341,7 @@ export function useOlympiaCameraState(
   const vcnvBuzzedAtRef = useRef<number>(0);
   const lastVdBuzzedSeatRef = useRef<number | null>(null);
   const vdBuzzedAtRef = useRef<number>(0);
+  const vdBuzzHoldDoneRef = useRef<boolean>(false);
   const lastChpBuzzedSeatRef = useRef<number | null>(null);
   const chpBuzzedAtRef = useRef<number>(0);
 
@@ -1078,7 +1086,8 @@ export function useOlympiaCameraState(
         vdOnStageEnteredAtRef.current,
         activeCount,
         lastVdBuzzedSeatRef,
-        vdBuzzedAtRef
+        vdBuzzedAtRef,
+        vdBuzzHoldDoneRef
       );
     }
 

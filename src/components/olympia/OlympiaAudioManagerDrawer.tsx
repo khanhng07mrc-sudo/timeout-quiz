@@ -3,7 +3,12 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import type { AudioSeason } from "@/lib/olympia/types";
 import { speakHostStealCall, cancelTTS, isTtsEnabled, playTestMCVoices, unlockOlympiaTTS } from "@/lib/olympia/tts";
-import { applyChannelRoutingGraph, createChannelRoutingGraph, type ChannelRoutingGraph } from "@/lib/olympia/audio-channel";
+import {
+  applyChannelRoutingGraph,
+  createChannelRoutingGraph,
+  resolveOlympiaAudioChannelUrl,
+  type ChannelRoutingGraph,
+} from "@/lib/olympia/audio-channel";
 import { withOlympiaAudioVersion } from "./hooks";
 
 interface SoundItem {
@@ -308,11 +313,19 @@ export default function OlympiaAudioManagerDrawer({
     []
   );
 
-  // Dual-mono channel routing: Route audio to Left only, Right only, or Both ears
-  // Uses persistent WebAudio graph with smooth 15ms gain ramps to switch channels mid-playback with ZERO interruption
+  // Dual-mono channel routing fallback for single-file sources (e.g., fandom/);
+  // season 3-channel MP3 files (_left/_right/base) already carry balanced/duplicated L/R natively.
   const connectPanner = useCallback(
     (a: HTMLAudioElement, ch: "both" | "left" | "right") => {
-      if (ch === "both" && !pannerGraphMap.current.has(a)) return;
+      if (!pannerGraphMap.current.has(a)) {
+        const srcUrl = a.currentSrc || a.getAttribute("src") || a.src || "";
+        if (ch === "both" || /_(?:left|right)\.mp3(?:$|\?)/i.test(srcUrl)) {
+          return;
+        }
+        if (/\/olympia-audio\/(?!fandom\/).*\.mp3(?:$|\?)/i.test(srcUrl)) {
+          return;
+        }
+      }
       const ctx = getAudioContext();
       if (!ctx) return;
       try {
@@ -349,10 +362,25 @@ export default function OlympiaAudioManagerDrawer({
         bc.close();
       } catch {}
     }
-    // Dynamically re-route all active sounds to the new channel without interrupting playback
+    // Switch active preview audio elements to the matching channel file (or update WebAudio graph)
     activeAudiosRef.current.forEach((audio) => {
       try {
-        connectPanner(audio, ch);
+        const rawSrc = audio.getAttribute("src") || audio.src || "";
+        const pathOnly = rawSrc.startsWith("http") ? new URL(rawSrc).pathname : rawSrc;
+        const targetUrl = withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(pathOnly, ch));
+        if (targetUrl && targetUrl !== rawSrc && !pannerGraphMap.current.has(audio)) {
+          const resumeTime = Number.isFinite(audio.currentTime) ? audio.currentTime : 0;
+          const wasPlaying = !audio.paused && !audio.ended;
+          audio.src = targetUrl;
+          if (resumeTime > 0) {
+            try { audio.currentTime = resumeTime; } catch {}
+          }
+          if (wasPlaying) {
+            void audio.play().catch(() => {});
+          }
+        } else {
+          connectPanner(audio, ch);
+        }
       } catch {}
     });
   };
@@ -451,7 +479,9 @@ export default function OlympiaAudioManagerDrawer({
 
     const startLocalFallback = (targetFolder: string, allowO26Fallback: boolean) => {
       if (activeReqIdRef.current !== reqId) return;
-      const url = withOlympiaAudioVersion(`/olympia-audio/${targetFolder}/${id}.mp3`);
+      const url = withOlympiaAudioVersion(
+        resolveOlympiaAudioChannelUrl(`/olympia-audio/${targetFolder}/${id}.mp3`, channel)
+      );
       const ctx = getAudioContext();
       if (ctx && ctx.state === "suspended") {
         ctx.resume().catch(() => {});

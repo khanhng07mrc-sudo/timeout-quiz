@@ -9,11 +9,13 @@ import {
   applyChannelRoutingGraph,
   createChannelRoutingGraph,
   getStoredOlympiaAudioChannel,
+  resolveOlympiaAudioChannelUrl,
   type ChannelRoutingGraph,
+  type OlympiaAudioChannel,
 } from "@/lib/olympia/audio-channel";
 
 export const OLYMPIA_AUDIO_CACHE_NAME = "olympia-audio-v2";
-export const OLYMPIA_AUDIO_ASSET_VERSION = "20261204a";
+export const OLYMPIA_AUDIO_ASSET_VERSION = "20261205a";
 
 export function withOlympiaAudioVersion(url: string): string {
   if (!url || !url.startsWith("/olympia-audio/")) return url;
@@ -571,7 +573,10 @@ function normalizePrewarmSeason(season: string = "O26"): string {
   return VALID_PREWARM_SEASONS.has(season) ? season : "O26";
 }
 
-export function getPrewarmBuzzerUrls(season: string = "O26"): string[] {
+export function getPrewarmBuzzerUrls(
+  season: string = "O26",
+  channel: OlympiaAudioChannel = getStoredOlympiaAudioChannel()
+): string[] {
   const effectiveSeason = normalizePrewarmSeason(season);
   const rawList = [
     // Priority instant cues first (bell_ring, correct, wrong, star_of_hope)
@@ -602,7 +607,9 @@ export function getPrewarmBuzzerUrls(season: string = "O26"): string[] {
     `/olympia-audio/${effectiveSeason}/4_VeDich/start_round.mp3`,
     `/olympia-audio/${effectiveSeason}/4_VeDich/open_question.mp3`,
   ];
-  return Array.from(new Set(rawList.map(withOlympiaAudioVersion)));
+  return Array.from(
+    new Set(rawList.map((u) => withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(u, channel))))
+  );
 }
 
 let staleAudioCachePruned = false;
@@ -620,11 +627,19 @@ function prewarmSfx(url: string): Promise<void> {
 
       if ("caches" in window) {
         try {
+          cache = await caches.open(OLYMPIA_AUDIO_CACHE_NAME);
           if (!staleAudioCachePruned) {
             staleAudioCachePruned = true;
             void caches.delete("olympia-audio-v1").catch(() => {});
+            try {
+              const cachedKeys = await cache.keys();
+              for (const req of cachedKeys) {
+                if (!req.url.includes(`v=${OLYMPIA_AUDIO_ASSET_VERSION}`)) {
+                  void cache.delete(req);
+                }
+              }
+            } catch {}
           }
-          cache = await caches.open(OLYMPIA_AUDIO_CACHE_NAME);
           const matched = await cache.match(versionedUrl);
           if (matched && matched.ok) {
             response = matched;
@@ -664,6 +679,7 @@ function prewarmSfx(url: string): Promise<void> {
       if (isPriorityInstantCue(versionedUrl) && !sfxAudioCache.has(versionedUrl)) {
         try {
           const a = new Audio(versionedUrl);
+          a.crossOrigin = "anonymous";
           a.preload = "auto";
           sfxAudioCache.set(versionedUrl, a);
         } catch {}
@@ -1171,10 +1187,19 @@ export function useOlympiaAudio(
         getStoredOlympiaAudioChannel() ||
         channel ||
         "both";
-      // Keep native stereo HTMLAudio output for default "both" when not yet wired through WebAudio
-      // so initial autoplay before AudioContext unlock can never be muted by a suspended AudioContext.
+      // Dedicated 3-channel MP3 files (_left/_right/base) already carry balanced/duplicated L/R natively;
+      // keep native HTMLAudio output unless already wired through WebAudio or playing a single-file fallback (e.g. fandom/).
       if (activePan === "both" && !pannerGraphMap.current.has(a)) {
         return;
+      }
+      if (!pannerGraphMap.current.has(a)) {
+        const srcUrl = a.currentSrc || a.getAttribute("src") || a.src || "";
+        if (/_(?:left|right)\.mp3(?:$|\?)/i.test(srcUrl)) {
+          return;
+        }
+        if (/\/olympia-audio\/(?!fandom\/).*\.mp3(?:$|\?)/i.test(srcUrl)) {
+          return;
+        }
       }
       const ctx = getAudioContext();
       if (!ctx) return;
@@ -1495,21 +1520,35 @@ export function useOlympiaAudio(
   useEffect(() => {
     if (typeof window === "undefined") return;
     const updateChannelRouting = (newChannel: "both" | "left" | "right") => {
-      activeAudioSet.current.forEach((a) => {
+      const syncAudioElementChannel = (a: HTMLAudioElement) => {
         try {
-          connectPanner(a, newChannel);
+          const rawSrc = a.getAttribute("src") || a.src || "";
+          const pathOnly = rawSrc.startsWith("http") ? new URL(rawSrc).pathname : rawSrc;
+          const nextUrl = withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(pathOnly, newChannel));
+          if (nextUrl && nextUrl !== rawSrc && !pannerGraphMap.current.has(a)) {
+            const resumeTime = Number.isFinite(a.currentTime) ? a.currentTime : 0;
+            const wasPlaying = !a.paused && !a.ended;
+            a.src = nextUrl;
+            if (resumeTime > 0) {
+              try { a.currentTime = resumeTime; } catch {}
+            }
+            if (wasPlaying) {
+              void a.play().catch(() => {});
+            }
+          } else {
+            connectPanner(a, newChannel);
+          }
         } catch {}
-      });
-      activeBgmSet.current.forEach((a) => {
-        try {
-          connectPanner(a, newChannel);
-        } catch {}
-      });
+      };
+      activeAudioSet.current.forEach(syncAudioElementChannel);
+      activeBgmSet.current.forEach(syncAudioElementChannel);
       if (bgm.current) {
-        try {
-          connectPanner(bgm.current, newChannel);
-        } catch {}
+        syncAudioElementChannel(bgm.current);
       }
+      // Pre-warm instant SFX for newly selected channel
+      void getPrewarmBuzzerUrls(resolvedSeason, newChannel).slice(0, 6).forEach((u) => {
+        void prewarmSfx(u);
+      });
     };
 
     const handleChannelChange = (e: Event) => {
@@ -1557,13 +1596,16 @@ export function useOlympiaAudio(
             }
 
             const startManualPlay = (folderName: string, allowO26Fallback: boolean) => {
-              const manualUrl = withOlympiaAudioVersion(`/olympia-audio/${folderName}/${d.id}.mp3`);
+              const targetChannel = d.channel || getStoredOlympiaAudioChannel() || "both";
+              const manualUrl = withOlympiaAudioVersion(
+                resolveOlympiaAudioChannelUrl(`/olympia-audio/${folderName}/${d.id}.mp3`, targetChannel)
+              );
               const manualAudio = new Audio(manualUrl);
               manualAudio.crossOrigin = "anonymous";
               (manualAudio as any).__baseVol = 0.92;
               (manualAudio as any).__isManualBgm = Boolean(d.isBgm);
               manualAudio.volume = Math.max(0.04, Math.min(1, 0.92 * (d.isBgm ? getDuckGain() : 1)));
-              connectPanner(manualAudio, d.channel || getStoredOlympiaAudioChannel() || "both");
+              connectPanner(manualAudio, targetChannel);
               activeAudioSet.current.add(manualAudio);
               if (d.isBgm) {
                 activeBgmSet.current.add(manualAudio);
@@ -1653,8 +1695,6 @@ export function useOlympiaAudio(
       }
 
       const season = resolvedSeason;
-      const primaryUrl = withOlympiaAudioVersion(`/olympia-audio/${season}/${cue.sound}.mp3`);
-      const fallbackUrl = withOlympiaAudioVersion(`/olympia-audio/O26/${cue.sound}.mp3`);
       const activePan =
         (typeof window !== "undefined"
           ? (localStorage.getItem("olympia_audio_channel") as any)
@@ -1662,10 +1702,21 @@ export function useOlympiaAudio(
         channel ||
         cue.pan ||
         "both";
+      const basePrimaryRaw = `/olympia-audio/${season}/${cue.sound}.mp3`;
+      const baseFallbackRaw = `/olympia-audio/O26/${cue.sound}.mp3`;
+      const primaryUrl = withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(basePrimaryRaw, activePan));
+      const fallbackUrl = withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(baseFallbackRaw, activePan));
+      const stereoPrimaryUrl = withOlympiaAudioVersion(basePrimaryRaw);
 
       const ctx = getAudioContext();
       const allowO26Fallback = season === "O26";
-      const buffer = ramSfxBufferCache.get(primaryUrl) || (allowO26Fallback ? ramSfxBufferCache.get(fallbackUrl) : undefined);
+      const directVariantBuffer =
+        ramSfxBufferCache.get(primaryUrl) ||
+        (allowO26Fallback ? ramSfxBufferCache.get(fallbackUrl) : undefined);
+      const buffer =
+        directVariantBuffer ||
+        (activePan !== "both" ? ramSfxBufferCache.get(stereoPrimaryUrl) : undefined);
+      const bufferChannelToApply = directVariantBuffer ? "both" : activePan;
 
       if (ctx && buffer) {
         if (ctx.state === "suspended") {
@@ -1685,7 +1736,7 @@ export function useOlympiaAudio(
             fastRoutingGraphRef.current = createChannelRoutingGraph(ctx);
           }
           gainNode.connect(fastRoutingGraphRef.current.input);
-          applyChannelRoutingGraph(ctx, fastRoutingGraphRef.current, activePan, 0.005);
+          applyChannelRoutingGraph(ctx, fastRoutingGraphRef.current, bufferChannelToApply, 0.005);
           srcNode.onended = () => {
             try {
               srcNode.disconnect();
@@ -1693,6 +1744,9 @@ export function useOlympiaAudio(
             } catch {}
           };
           srcNode.start(0);
+          if (!directVariantBuffer && !ramSfxBufferCache.has(primaryUrl)) {
+            void prewarmSfx(primaryUrl);
+          }
           return;
         } catch {}
       }
@@ -1702,7 +1756,7 @@ export function useOlympiaAudio(
         void prewarmSfx(primaryUrl);
       }
 
-      // Fallback to prewarmed HTMLAudioElement; avoid heavy createMediaElementSource hookup on "both" stereo default
+      // Fallback to prewarmed HTMLAudioElement; avoid heavy createMediaElementSource hookup on dedicated 3-channel MP3s
       const cached = sfxAudioCache.get(primaryUrl) || (allowO26Fallback ? sfxAudioCache.get(fallbackUrl) : undefined);
       const a =
         cached && (cached.paused || cached.ended)
@@ -1710,6 +1764,7 @@ export function useOlympiaAudio(
           : cached
           ? (cached.cloneNode(true) as HTMLAudioElement)
           : new Audio(primaryUrl);
+      a.crossOrigin = "anonymous";
       a.currentTime = 0;
       a.volume = 0.85;
       if (cue.playbackRate && cue.playbackRate > 0) {
@@ -1869,15 +1924,19 @@ export function useOlympiaAudio(
     const looping = isBgmCue && !isCountdown && isLoopingBgm(cue.sound);
 
     const play = (s: string, fallback: boolean) => {
-      // Channel routing is handled entirely by WebAudio panner (connectPanner).
-      // Always load the base stereo file so channel switches never restart playback.
+      // Load the matching channel MP3 variant (_left / _right / base) directly for clean dual-ear playback,
+      // falling back to WebAudio panner only for legacy single-file tracks.
       let soundUrl: string;
       if (cue.sound.startsWith("/") || cue.sound.startsWith("http")) {
-        soundUrl = withOlympiaAudioVersion(cue.sound);
-      } else if (/^O(?:13-21|22|23|24-25|26)\//.test(cue.sound)) {
-        soundUrl = withOlympiaAudioVersion(`/olympia-audio/${cue.sound.replace(/\.mp3$/, "")}.mp3`);
+        soundUrl = withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(cue.sound, currentChannel));
+      } else if (/^O(?:13-21|20|22|23|24-25|26)\//.test(cue.sound)) {
+        soundUrl = withOlympiaAudioVersion(
+          resolveOlympiaAudioChannelUrl(`/olympia-audio/${cue.sound.replace(/\.mp3$/, "")}.mp3`, currentChannel)
+        );
       } else {
-        soundUrl = withOlympiaAudioVersion(`/olympia-audio/${s}/${cue.sound.replace(/\.mp3$/, "")}.mp3`);
+        soundUrl = withOlympiaAudioVersion(
+          resolveOlympiaAudioChannelUrl(`/olympia-audio/${s}/${cue.sound.replace(/\.mp3$/, "")}.mp3`, currentChannel)
+        );
       }
 
       let a: HTMLAudioElement;
@@ -1892,6 +1951,7 @@ export function useOlympiaAudio(
         }
       } else {
         a = new Audio(soundUrl);
+        a.crossOrigin = "anonymous";
         if (isFrequentSfx) sfxAudioCache.set(soundUrl, a);
       }
       const isOpenQuestion = cue.sound.includes("open_question");
@@ -1941,7 +2001,10 @@ export function useOlympiaAudio(
         }
 
         if (altSound) {
-          const alt = new Audio(withOlympiaAudioVersion(`/olympia-audio/${s}/${altSound}.mp3`));
+          const alt = new Audio(
+            withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(`/olympia-audio/${s}/${altSound}.mp3`, currentChannel))
+          );
+          alt.crossOrigin = "anonymous";
           connectPanner(alt, currentChannel);
           registerActive(alt);
           if (isBgmCue) crossfadeToBgm(alt, BGM_CROSSFADE_MS, isCountdown, isIntroTrack);
@@ -1972,10 +2035,12 @@ export function useOlympiaAudio(
 
       if (cue.bgmSound) {
         const bgmTrack = cue.bgmSound;
-        // Always load base stereo file; channel routing via WebAudio panner only
-        const bgmUrl = withOlympiaAudioVersion(`/olympia-audio/${season}/${bgmTrack}.mp3`);
+        const bgmUrl = withOlympiaAudioVersion(
+          resolveOlympiaAudioChannelUrl(`/olympia-audio/${season}/${bgmTrack}.mp3`, currentChannel)
+        );
 
         const bgmAudio = new Audio(bgmUrl);
+        bgmAudio.crossOrigin = "anonymous";
         bgmAudio.loop = isLoopingBgm(bgmTrack);
         bgmAudio.volume = 0;
         connectPanner(bgmAudio, currentChannel);
@@ -2090,7 +2155,10 @@ export function useOlympiaAudio(
     const userPrefChannel = typeof window !== "undefined" ? (localStorage.getItem("olympia_audio_channel") as any) : null;
     const currentChannel = userPrefChannel || channel || "both";
     const tryPlay = (s: string) => {
-      const a = new Audio(withOlympiaAudioVersion(`/olympia-audio/${s}/6_NhacKhac/show_intro.mp3`));
+      const a = new Audio(
+        withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(`/olympia-audio/${s}/6_NhacKhac/show_intro.mp3`, currentChannel))
+      );
+      a.crossOrigin = "anonymous";
       a.volume = 0.85;
       connectPanner(a, currentChannel);
       registerActiveFromIntro(a);

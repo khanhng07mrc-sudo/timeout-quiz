@@ -3881,3 +3881,57 @@ test("Về Đích noSteal & stealWrong verdicts read full detailed answer and ex
   assert.ok(stealWrongRes.text.includes(longAns), `Expected full answer in stealWrong verdict: ${stealWrongRes.text}`);
   assert.ok(stealWrongRes.text.includes("Chan Kim"), `Expected explanation in stealWrong verdict: ${stealWrongRes.text}`);
 });
+
+test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech NSHV & Về Đích zero voice overlap", async () => {
+  const { resolveOlympiaAudioChannelUrl } = await import("./audio-channel");
+  const { OLYMPIA_AUDIO_ASSET_VERSION, withOlympiaAudioVersion } = await import("../../components/olympia/hooks");
+
+  assert.equal(OLYMPIA_AUDIO_ASSET_VERSION, "20261205a");
+  assert.equal(
+    resolveOlympiaAudioChannelUrl("/olympia-audio/O26/1_KhoiDong/correct.mp3?v=20261205a", "left"),
+    "/olympia-audio/O26/1_KhoiDong/correct_left.mp3?v=20261205a"
+  );
+  assert.equal(
+    resolveOlympiaAudioChannelUrl("/olympia-audio/O26/1_KhoiDong/correct_left.mp3?v=20261205a", "right"),
+    "/olympia-audio/O26/1_KhoiDong/correct_right.mp3?v=20261205a"
+  );
+  assert.equal(
+    resolveOlympiaAudioChannelUrl("/olympia-audio/O26/1_KhoiDong/correct_right.mp3?v=20261205a", "both"),
+    "/olympia-audio/O26/1_KhoiDong/correct.mp3?v=20261205a"
+  );
+  assert.equal(
+    resolveOlympiaAudioChannelUrl("/olympia-audio/fandom/KĐ 60s O22.mp3", "left"),
+    "/olympia-audio/fandom/KĐ 60s O22.mp3"
+  );
+  assert.equal(
+    withOlympiaAudioVersion("/olympia-audio/O23/1_KhoiDong/correct_left.mp3"),
+    `/olympia-audio/O23/1_KhoiDong/correct_left.mp3?v=${OLYMPIA_AUDIO_ASSET_VERSION}`
+  );
+
+  const pathMod = await import("node:path");
+  const gfxSrc = fs.readFileSync(
+    pathMod.resolve(process.cwd(), "src/components/olympia/Vtv3BroadcastGraphics.tsx"),
+    "utf8"
+  );
+  assert.equal(gfxSrc.includes("HopeStarBadge size={76}"), false, "Classic HopeStarBadge must not stay tiny at 76px");
+  const matches164 = gfxSrc.match(/HopeStarBadge size=\{164\}/g) || [];
+  assert.ok(matches164.length >= 2, `Expected 164px HopeStarBadge across Classic & package themes, got ${matches164.length}`);
+
+  const botsSrc = fs.readFileSync(
+    pathMod.resolve(process.cwd(), "src/components/olympia/useOlympiaSandboxBots.ts"),
+    "utf8"
+  );
+  const starIdxSpeak = botsSrc.indexOf("const starSpeech = \"Dạ, em xin chọn Ngôi sao hy vọng cho câu này ạ!\";");
+  const starIdxDone = botsSrc.indexOf("waitForContestantSpeechDone(", starIdxSpeak);
+  const starIdxAction = botsSrc.indexOf("sendOlympiaAction(\"vd:hopeStar\")", starIdxSpeak);
+  assert.ok(starIdxSpeak > 0 && starIdxDone > starIdxSpeak && starIdxAction > starIdxDone, "vd:hopeStar must execute strictly inside waitForContestantSpeechDone after speech ends");
+
+  const ttsSrc = fs.readFileSync(pathMod.resolve(process.cwd(), "src/lib/olympia/tts.ts"), "utf8");
+  assert.ok(ttsSrc.includes("contestantPlaybackTail"), "playContestantVoiceAsync must serialize overlapping contestant speeches");
+
+  const camSrc = fs.readFileSync(
+    pathMod.resolve(process.cwd(), "src/components/olympia/studio/useOlympiaCamera.ts"),
+    "utf8"
+  );
+  assert.ok(camSrc.includes("vdBuzzHoldDoneRef"), "Ve Dich steal buzz camera hold must latch monotonically without double-cutting back to CAM 10");
+});

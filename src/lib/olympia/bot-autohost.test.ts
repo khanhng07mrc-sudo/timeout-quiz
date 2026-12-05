@@ -493,10 +493,15 @@ test("Auto-Host waits ~2s after 'Câu tiếp' unlocks (post-cooldown & O26 resul
     `Expected O26 kd:next breather >= 2200ms, got ${sNextO26.step?.delayMs}`
   );
 
-  // 3. O14 60s globalTimer expired -> immediately kd:finishTurn
+  // 3. O14 60s globalTimer expired while in question -> defaults to kd:wrong (does NOT finishTurn immediately!)
   const { g: gO14, now: now14 } = makeActiveRoundGame("O14", "khoiDong");
   gO14.hostAction({ type: "kd:start" }, now14);
   gO14.hostAction({ type: "kd:next" }, now14 + 4000);
   const sTimeout = planNextAutoHostAction(gO14.state, botSeats, now14 + 66_000);
-  assert.equal(sTimeout.step?.actionType, "kd:finishTurn");
+  assert.equal(sTimeout.step?.actionType, "kd:wrong");
+  // After kd:wrong enters result phase -> Auto-Host waits for MC to read answer, then advances/finishes turn
+  gO14.hostAction({ type: "kd:wrong" }, now14 + 67_000);
+  const sAfterWrong = planNextAutoHostAction(gO14.state, botSeats, now14 + 67_200);
+  assert.equal(sAfterWrong.step?.actionType, "kd:next");
+  assert.ok((sAfterWrong.step?.delayMs ?? 0) >= 900, `Expected >= 900ms after kd:wrong, got ${sAfterWrong.step?.delayMs}`);
 });

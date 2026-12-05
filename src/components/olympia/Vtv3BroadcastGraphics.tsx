@@ -211,38 +211,38 @@ export function Vtv3ChalkboardBackdrop({ className = "" }: { className?: string 
         xmlns="http://www.w3.org/2000/svg"
       >
         {/* Top Region Formulas */}
-        <text x="3%" y="9%" fontFamily="monospace" fontSize="22" fontWeight="bold" fill="currentColor">
+        <text x="3%" y="9%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="22" fontWeight="bold" fill="currentColor">
           cos(-x) = cos(x)
         </text>
-        <text x="35%" y="8%" fontFamily="monospace" fontSize="21" fontWeight="bold" fill="currentColor">
+        <text x="35%" y="8%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="21" fontWeight="bold" fill="currentColor">
           cos(-x) = cos(x)
         </text>
-        <text x="68%" y="9%" fontFamily="monospace" fontSize="25" fontWeight="bold" fill="currentColor">
+        <text x="68%" y="9%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="25" fontWeight="bold" fill="currentColor">
           cos(-x) = cos(x)
         </text>
-        <text x="89%" y="11%" fontFamily="monospace" fontSize="20" fill="currentColor">
+        <text x="89%" y="11%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="20" fill="currentColor">
           E = mc²
         </text>
 
         {/* Mid-Upper Region Formulas */}
-        <text x="4%" y="38%" fontFamily="monospace" fontSize="20" fill="currentColor">
+        <text x="4%" y="38%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="20" fill="currentColor">
           cos(-x) = cos(x)
         </text>
-        <text x="88%" y="32%" fontFamily="monospace" fontSize="21" fill="currentColor">
+        <text x="88%" y="32%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="21" fill="currentColor">
           π ≈ 3.14159
         </text>
-        <text x="86%" y="46%" fontFamily="monospace" fontSize="20" fill="currentColor">
+        <text x="86%" y="46%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="20" fill="currentColor">
           F = G·(m₁m₂)/r²
         </text>
 
         {/* Lower Region Formulas */}
-        <text x="3%" y="68%" fontFamily="monospace" fontSize="21" fill="currentColor">
+        <text x="3%" y="68%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="21" fill="currentColor">
           cos(-x) = cos(x)
         </text>
-        <text x="32%" y="93%" fontFamily="monospace" fontSize="19" fill="currentColor">
+        <text x="32%" y="93%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="19" fill="currentColor">
           a² + 2ab + b² = (a+b)²
         </text>
-        <text x="76%" y="82%" fontFamily="monospace" fontSize="24" fill="currentColor">
+        <text x="76%" y="82%" fontFamily="Arial, 'Helvetica Neue', Helvetica, sans-serif" fontSize="24" fill="currentColor">
           Δ = b² - 4ac
         </text>
 
@@ -770,48 +770,53 @@ function Vtv3BottomEdgeTimerBar({
   const lastPctRef = useRef<number>(0);
   const lastRunKeyRef = useRef<string>("");
   const finishedRunKeyRef = useRef<string>("");
-  const skewRef = useRef<{ runKey: string; skewMs: number }>({ runKey: "", skewMs: 0 });
+  const skewRef = useRef<{ runKey: string; skewMs: number; anchorPerfMs?: number }>({ runKey: "", skewMs: 0 });
   const serverNowRef = useRef(serverNow);
   serverNowRef.current = serverNow;
 
   useLayoutEffect(() => {
+    const applyVisual = (pct: number, remMs: number, animateDot: boolean) => {
+      const clampedPct = Math.max(0, Math.min(100, pct));
+      const remSec = Math.ceil(remMs / 1000);
+      if (fillRef.current) {
+        fillRef.current.style.transform = `scaleX(${(clampedPct / 100).toFixed(5)})`;
+        fillRef.current.style.background =
+          remSec <= 5
+            ? "linear-gradient(90deg, #ef4444, #f43f5e)"
+            : "linear-gradient(90deg, #d97706, #f59e0b, #ef4444)";
+      }
+      if (pearlRef.current) {
+        const showFrozenOrActive = animateDot || clampedPct > 0;
+        pearlRef.current.style.display = showFrozenOrActive ? "block" : "none";
+        pearlRef.current.style.transform = `translate3d(${clampedPct.toFixed(4)}%, 0, 0)`;
+      }
+    };
+
     if (!timer) {
       lastRunKeyRef.current = "";
       finishedRunKeyRef.current = "";
       lastPctRef.current = 0;
-      if (fillRef.current) fillRef.current.style.width = "0%";
-      if (pearlRef.current) pearlRef.current.style.display = "none";
+      applyVisual(0, 15000, false);
       return;
     }
 
     const total = Math.max(1, timer.totalMs || 15000);
 
-    // Timer is paused/stopped: freeze progress bar cleanly, NEVER re-show the active glowing dot
+    // Timer is paused/stopped/frozen (e.g. during Về Đích 5s steal or after verdict):
+    // Freeze bar AND circle cleanly at their current progress without hiding or running!
     if (timer.startedAt == null) {
       lastRunKeyRef.current = `paused:${total}`;
       const remMs = Math.max(0, timer.remainingMs ?? 0);
       if (remMs >= total) {
         finishedRunKeyRef.current = "";
         lastPctRef.current = 0;
-        if (fillRef.current) fillRef.current.style.width = "0%";
-        if (pearlRef.current) pearlRef.current.style.display = "none";
+        applyVisual(0, total, false);
         return;
       }
       const totalElapsed = Math.max(0, total - remMs);
-      const frozenPct = Math.max(0, Math.min(100, (totalElapsed / total) * 100));
+      const frozenPct = Math.max(lastPctRef.current, Math.max(0, Math.min(100, (totalElapsed / total) * 100)));
       lastPctRef.current = frozenPct;
-      const remSec = Math.ceil(remMs / 1000);
-      if (fillRef.current) {
-        fillRef.current.style.width = `${frozenPct}%`;
-        fillRef.current.style.background =
-          remSec <= 5
-            ? "linear-gradient(90deg, #ef4444, #f43f5e)"
-            : "linear-gradient(90deg, #d97706, #f59e0b, #ef4444)";
-        fillRef.current.style.boxShadow = remSec <= 5 ? "0 0 12px #ef4444" : "0 0 8px #f59e0b";
-      }
-      if (pearlRef.current) {
-        pearlRef.current.style.display = "none";
-      }
+      applyVisual(frozenPct, remMs, false);
       return;
     }
 
@@ -827,12 +832,7 @@ function Vtv3BottomEdgeTimerBar({
     if (timer.finishedAt != null || finishedRunKeyRef.current === runKey) {
       finishedRunKeyRef.current = runKey;
       lastPctRef.current = 100;
-      if (fillRef.current) {
-        fillRef.current.style.width = "100%";
-        fillRef.current.style.background = "linear-gradient(90deg, #ef4444, #f43f5e)";
-        fillRef.current.style.boxShadow = "0 0 12px #ef4444";
-      }
-      if (pearlRef.current) pearlRef.current.style.display = "none";
+      applyVisual(100, 0, false);
       return;
     }
 
@@ -849,32 +849,18 @@ function Vtv3BottomEdgeTimerBar({
         skewRef,
         runKey
       );
-      const remSec = Math.ceil(remMs / 1000);
       const safePct = Math.max(lastPctRef.current, rawPct);
       lastPctRef.current = safePct;
       const displayPct = safePct < 100 && remMs > 0 ? Math.max(0.4, safePct) : safePct;
 
-      if (fillRef.current) {
-        fillRef.current.style.width = `${displayPct}%`;
-        fillRef.current.style.background =
-          remSec <= 5
-            ? "linear-gradient(90deg, #ef4444, #f43f5e)"
-            : "linear-gradient(90deg, #d97706, #f59e0b, #ef4444)";
-        fillRef.current.style.boxShadow = remSec <= 5 ? "0 0 12px #ef4444" : "0 0 8px #f59e0b";
-      }
-      if (pearlRef.current) {
-        if (safePct >= 0 && safePct < 100 && remMs > 0 && finishedRunKeyRef.current !== runKey) {
-          pearlRef.current.style.display = "block";
-          pearlRef.current.style.left = `${displayPct}%`;
-        } else {
-          if (remMs <= 0 || safePct >= 100) finishedRunKeyRef.current = runKey;
-          pearlRef.current.style.display = "none";
-        }
+      if (remMs <= 0 || safePct >= 100) {
+        finishedRunKeyRef.current = runKey;
+        applyVisual(100, 0, false);
+        return;
       }
 
-      if (remMs > 0 && finishedRunKeyRef.current !== runKey) {
-        rafId = requestAnimationFrame(tick);
-      }
+      applyVisual(displayPct, remMs, true);
+      rafId = requestAnimationFrame(tick);
     };
 
     tick();
@@ -889,23 +875,29 @@ function Vtv3BottomEdgeTimerBar({
     <div className="relative z-30 w-full px-2 pb-0 pt-0 m-0 flex items-center">
       {/* Horizontal Progress Track flush against bottom border */}
       <div className="w-full relative h-2 rounded-full bg-slate-950/90 border border-amber-600/60 overflow-visible shadow-inner flex items-center">
-        {/* Progress Fill */}
+        {/* Progress Fill (GPU scaleX, zero layout thrash) */}
         <div
           ref={fillRef}
-          className="h-full rounded-full will-change-[width]"
+          className="w-full h-full rounded-full origin-left will-change-transform"
           style={{
+            transform: "scaleX(0)",
             background: "linear-gradient(90deg, #d97706, #f59e0b, #ef4444)",
-            boxShadow: "0 0 8px #f59e0b",
+            boxShadow: "0 0 8px rgba(245,158,11,0.7)",
           }}
         />
-        {/* Glowing Red/Amber Pearl Head touching bottom edge */}
+        {/* Full-width track wrapper so translate3d % coordinates map 1:1 to bar progress on GPU */}
         <div
           ref={pearlRef}
-          className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full border-2 border-white shadow-[0_0_12px_#ef4444] pointer-events-none will-change-[left]"
-          style={{
-            background: "radial-gradient(circle at 35% 30%, #f87171 0%, #dc2626 50%, #991b1b 100%)",
-          }}
-        />
+          className="absolute inset-0 pointer-events-none will-change-transform"
+          style={{ display: "none", transform: "translate3d(0%, 0, 0)" }}
+        >
+          <div
+            className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full border-2 border-white shadow-[0_0_10px_#ef4444]"
+            style={{
+              background: "radial-gradient(circle at 35% 30%, #f87171 0%, #dc2626 50%, #991b1b 100%)",
+            }}
+          />
+        </div>
       </div>
     </div>
   );
@@ -967,11 +959,12 @@ export function EconovaSpecializedTimerBar({
   clockFormat?: "mmss" | "sec";
 }) {
   const fillRef = useRef<HTMLDivElement>(null);
+  const handleTrackRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
   const lastRunKeyRef = useRef<string>("");
   const lastPctRef = useRef<number>(0);
   const finishedRunKeyRef = useRef<string>("");
-  const skewRef = useRef<{ runKey: string; skewMs: number }>({ runKey: "", skewMs: 0 });
+  const skewRef = useRef<{ runKey: string; skewMs: number; anchorPerfMs?: number }>({ runKey: "", skewMs: 0 });
   const serverNowRef = useRef(serverNow);
   serverNowRef.current = serverNow;
   const clockRefPtr = useRef(clockRef);
@@ -986,6 +979,30 @@ export function EconovaSpecializedTimerBar({
       return formatClockMMSS(remMs);
     };
 
+    const applyBarState = (pct: number, remMs: number, isRunning: boolean) => {
+      const clamped = Math.max(0, Math.min(100, pct));
+      if (fillRef.current) {
+        fillRef.current.style.transform = `scaleX(${(clamped / 100).toFixed(5)})`;
+      }
+      if (handleTrackRef.current) {
+        // Freeze the circle head in place when paused/finished mid/end-question (pct > 0), hide only at fresh 0%
+        const visible = isRunning || clamped > 0;
+        handleTrackRef.current.style.display = visible ? "block" : "none";
+        handleTrackRef.current.style.transform = `translate3d(${clamped.toFixed(4)}%, 0, 0)`;
+      }
+      if (handleRef.current) {
+        handleRef.current.style.animation = isRunning
+          ? "pulse-timer-v3 0.6s infinite alternate"
+          : "none";
+      }
+      if (clockRefPtr.current?.current) {
+        const nextText = formatClock(remMs);
+        if (clockRefPtr.current.current.textContent !== nextText) {
+          clockRefPtr.current.current.textContent = nextText;
+        }
+      }
+    };
+
     if (!timer || timer.startedAt == null) {
       const total = Math.max(1, timer?.totalMs || defaultTotalMs);
       const rem = timer ? Math.max(0, Math.min(total, timer.remainingMs ?? total)) : total;
@@ -994,13 +1011,13 @@ export function EconovaSpecializedTimerBar({
         lastRunKeyRef.current = "";
         finishedRunKeyRef.current = "";
         lastPctRef.current = 0;
+        applyBarState(0, rem, false);
       } else {
         lastRunKeyRef.current = `paused:${total}`;
-        lastPctRef.current = pct;
+        const frozen = Math.max(lastPctRef.current, pct);
+        lastPctRef.current = frozen;
+        applyBarState(frozen, rem, false);
       }
-      if (fillRef.current) fillRef.current.style.width = `${pct}%`;
-      if (handleRef.current) handleRef.current.style.display = "none";
-      if (clockRefPtr.current?.current) clockRefPtr.current.current.textContent = formatClock(rem);
       return;
     }
 
@@ -1017,9 +1034,7 @@ export function EconovaSpecializedTimerBar({
     if (timer.finishedAt != null || finishedRunKeyRef.current === runKey) {
       finishedRunKeyRef.current = runKey;
       lastPctRef.current = 100;
-      if (fillRef.current) fillRef.current.style.width = "100%";
-      if (handleRef.current) handleRef.current.style.display = "none";
-      if (clockRefPtr.current?.current) clockRefPtr.current.current.textContent = formatClock(0);
+      applyBarState(100, 0, false);
       return;
     }
 
@@ -1040,27 +1055,14 @@ export function EconovaSpecializedTimerBar({
       lastPctRef.current = pct;
       const displayPct = pct < 100 && rem > 0 ? Math.max(0.4, pct) : pct;
 
-      if (fillRef.current) {
-        fillRef.current.style.width = `${displayPct}%`;
-      }
-      if (handleRef.current) {
-        if (pct >= 0 && pct < 100 && rem > 0 && finishedRunKeyRef.current !== runKey) {
-          handleRef.current.style.display = "block";
-        } else {
-          if (rem <= 0 || pct >= 100) finishedRunKeyRef.current = runKey;
-          handleRef.current.style.display = "none";
-        }
-      }
-      if (clockRefPtr.current?.current) {
-        const nextText = formatClock(rem);
-        if (clockRefPtr.current.current.textContent !== nextText) {
-          clockRefPtr.current.current.textContent = nextText;
-        }
+      if (rem <= 0 || pct >= 100) {
+        finishedRunKeyRef.current = runKey;
+        applyBarState(100, 0, false);
+        return;
       }
 
-      if (rem > 0 && finishedRunKeyRef.current !== runKey) {
-        rafId = requestAnimationFrame(tick);
-      }
+      applyBarState(displayPct, rem, true);
+      rafId = requestAnimationFrame(tick);
     };
 
     tick();
@@ -1084,8 +1086,8 @@ export function EconovaSpecializedTimerBar({
     >
       <style>{`
         @keyframes pulse-timer-v3 {
-          from { box-shadow: 0 0 6px #fff, 0 0 12px #ff0000; transform: scale(1); }
-          to   { box-shadow: 0 0 12px #fff, 0 0 22px #ff0000; transform: scale(1.22); }
+          from { opacity: 0.88; transform: translate(-50%, 0) scale(1); }
+          to   { opacity: 1; transform: translate(-50%, 0) scale(1.18); }
         }
       `}</style>
       <div
@@ -1100,27 +1102,35 @@ export function EconovaSpecializedTimerBar({
       >
         <div
           ref={fillRef}
+          className="will-change-transform"
           style={{
             position: "absolute",
-            top: 0,
-            left: 0,
-            height: "100%",
+            inset: 0,
             background: "#ff0000",
             borderRadius: "4px",
+            transformOrigin: "left center",
+            transform: "scaleX(0)",
           }}
+        />
+        <div
+          ref={handleTrackRef}
+          className="absolute inset-0 pointer-events-none will-change-transform"
+          style={{ display: "none", transform: "translate3d(0%, 0, 0)" }}
         >
           <div
             ref={handleRef}
+            className="will-change-transform"
             style={{
               position: "absolute",
-              right: "-7px",
+              left: 0,
               top: "-3px",
               width: "14px",
               height: "14px",
               background: "#ffffff",
               borderRadius: "50%",
               boxShadow: "0 0 8px rgba(255, 0, 0, 0.85)",
-              animation: "pulse-timer-v3 0.6s infinite alternate",
+              transform: "translate(-50%, 0)",
+              animation: "none",
             }}
           />
         </div>
@@ -2164,7 +2174,7 @@ export function ClassicUnifiedLowerThird({
                   </div>
                   {round !== "veDich" && round !== "cauHoiPhu" && (
                     <span
-                      className={`font-black shrink-0 text-base sm:text-xl md:text-2xl font-mono ${
+                      className={`font-black shrink-0 text-base sm:text-xl md:text-2xl tabular-nums ${
                         isBuzzed
                           ? "text-red-200"
                           : isTurn
@@ -2265,7 +2275,7 @@ export function ClassicUnifiedLowerThird({
               return (
                 <div
                   key={`cvd-pack-${pIdx}`}
-                  className={`rounded-lg flex items-center justify-center font-black font-mono leading-none transition-all duration-300 ${
+                  className={`rounded-lg flex items-center justify-center font-black tabular-nums leading-none transition-all duration-300 ${
                     classicVdPackItems.length >= 4 ? "text-xl sm:text-2xl" : "text-2xl sm:text-3xl"
                   } ${
                     isCurQ
@@ -2281,7 +2291,7 @@ export function ClassicUnifiedLowerThird({
 
           <div className="relative flex-1 w-full flex flex-col items-center justify-center px-2">
             <div
-              className="font-black font-mono tabular-nums leading-none text-6xl sm:text-7xl md:text-8xl tracking-tight text-[#fff4d4]"
+              className="font-black tabular-nums leading-none text-6xl sm:text-7xl md:text-8xl tracking-tight text-[#fff4d4]"
               style={{
                 textShadow: "0 4px 14px rgba(0,0,0,0.95), 0 0 18px rgba(245,158,11,0.35)",
               }}
@@ -3427,7 +3437,10 @@ export function VcnvAnswerRevealGraphic({
 
   // Classic Chalkboard fallback (Enlarged Broadcast Parity + Authentic 3D Card Tumble Flip)
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-3 sm:p-5 z-20 pointer-events-auto overflow-hidden">
+    <div
+      className="absolute inset-0 flex items-center justify-center p-3 sm:p-5 z-20 pointer-events-auto overflow-hidden font-classic-arial"
+      style={{ fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif" }}
+    >
       <Vtv3ChalkboardBackdrop />
       <ClassicWoodenBackingBeam />
       <div
@@ -4060,7 +4073,9 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
         >
           {(tt.ranking || []).map((item, idx) => {
             const seat = state.seats[item.seat];
-            const sec = item.noAnswer ? "0.00" : (item.ms / 1000).toFixed(2);
+            const sec = item.noAnswer
+              ? "00.00"
+              : (Math.max(0, item.ms) / 1000).toFixed(2).padStart(5, "0");
             const answerText = item.noAnswer ? "" : (item.answer || "");
             const rowDelay = idx * 0.14;
 
@@ -4301,7 +4316,10 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
 
   // Classic Chalkboard fallback (Enlarged Broadcast Scale + True 3D Flip Animation)
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-3 sm:p-5 z-20 pointer-events-auto overflow-hidden">
+    <div
+      className="absolute inset-0 flex items-center justify-center p-3 sm:p-5 z-20 pointer-events-auto overflow-hidden font-classic-arial"
+      style={{ fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif" }}
+    >
       <Vtv3ChalkboardBackdrop />
       <ClassicWoodenBackingBeam />
       <div
@@ -4310,7 +4328,9 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
       >
         {(tt.ranking || []).map((item, idx) => {
           const seat = state.seats[item.seat];
-          const sec = item.noAnswer ? "0.00" : (item.ms / 1000).toFixed(2);
+          const sec = item.noAnswer
+            ? "00.00"
+            : (Math.max(0, item.ms) / 1000).toFixed(2).padStart(5, "0");
           const answerText = item.noAnswer ? "" : item.answer;
           const awardedPts = tt.phase === "graded" && item.points ? item.points : 0;
           const isRevealed = Boolean(tt.revealedCorrectAnswer || tt.phase === "graded");
@@ -4429,11 +4449,11 @@ export function TangTocRankedAnswersGraphic({ state }: { state: OlympiaState }) 
                 )}
                 <div className="shrink-0 z-10 pl-5 border-l border-white/20">
                   <span
-                    className={`font-mono font-black text-2xl sm:text-3xl ${
+                    className={`font-black tabular-nums text-2xl sm:text-3xl font-classic-arial ${
                       isHighlighted ? "text-emerald-300" : "text-cyan-300"
                     }`}
                   >
-                    {sec}s
+                    {sec}
                   </span>
                 </div>
               </div>
@@ -4709,7 +4729,7 @@ export function Vtv3ClassicSummaryGraphic({
 
   if (isMcIntro) {
     return (
-      <div className="absolute inset-x-0 bottom-6 z-50 flex flex-col items-center justify-end px-4 pointer-events-none select-none animate-fade-in">
+      <div className="absolute inset-x-0 bottom-6 z-50 flex flex-col items-center justify-end px-4 pointer-events-none select-none animate-fade-in font-v3-avo">
         <div
           className="rounded-2xl px-8 py-4 flex items-center gap-4 shadow-2xl backdrop-blur-md"
           style={{
@@ -4779,11 +4799,12 @@ export function Vtv3ClassicSummaryGraphic({
 
   return (
     <div
-      className={
+      className={`${
         isFs
           ? "absolute inset-0 z-50 flex flex-col items-center justify-center p-6 bg-[#070b14] overflow-hidden pointer-events-auto select-none cursor-pointer"
           : "absolute inset-x-0 bottom-0 z-50 flex flex-col items-center justify-end pb-4 sm:pb-5 bg-transparent pointer-events-auto select-none cursor-pointer"
-      }
+      } font-classic-arial`}
+      style={{ fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif" }}
       onClick={handleNext}
     >
       {isFs && <Vtv3ChalkboardBackdrop className="opacity-95" />}
@@ -4921,7 +4942,7 @@ export function SummaryLowerThirdGraphic({
 
   if (isMcIntro) {
     return (
-      <div className="absolute inset-x-0 bottom-6 z-50 flex flex-col items-center justify-end px-4 pointer-events-none select-none animate-fade-in">
+      <div className="absolute inset-x-0 bottom-6 z-50 flex flex-col items-center justify-end px-4 pointer-events-none select-none animate-fade-in font-v3-avo">
         <div
           className="rounded-2xl px-8 py-4 flex items-center gap-4 shadow-2xl backdrop-blur-md"
           style={{
@@ -6522,7 +6543,7 @@ export function ClassicVeDichGoldenTabletsGraphic({
                       </div>
                     )}
                     <span
-                      className={`relative z-10 font-black font-mono tracking-tight ${
+                      className={`relative z-10 font-black tabular-nums tracking-tight ${
                         spec.rows === 1 ? "text-3xl sm:text-4xl md:text-5xl" : "text-2xl sm:text-3xl md:text-4xl"
                       } ${isSelected ? "text-amber-200 drop-shadow-[0_2px_10px_rgba(251,191,36,0.8)]" : "text-amber-100/95 drop-shadow-[0_2px_6px_rgba(0,0,0,0.9)]"}`}
                     >

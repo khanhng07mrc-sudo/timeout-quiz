@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 import {
   BOT_PLAYSTYLE_LIST,
   BOT_PLAYSTYLE_META,
+  BOT_PLAYSTYLE_ROUND_PROFILE,
   BOT_TIER_ORDER,
   BOT_TIER_PRESETS,
+  CONTESTANT_VOICE_PERSONAS,
   allocateAntiClusterTypedTime,
   analyzeVisualClueState,
   buildDynamicCnvMcFollowUp,
@@ -14,6 +16,7 @@ import {
   chooseBotVeDichPackage,
   classifyQuestionDomain,
   collectAnswerPool,
+  computeBotRoundRatings,
   computeCorrectProbability,
   createBotProfile,
   createInitialMentalState,
@@ -21,16 +24,20 @@ import {
   estimateTypedKeystrokes,
   evaluateBotMentalState,
   evaluateMatchLookahead,
+  evaluateOralConfidenceAndTiming,
   extractQuestionTraits,
   formatNaturalSpokenAnswer,
   generateBlindContestantGuess,
   generateNaturalCorrectAnswer,
   generatePlausibleWrongAnswer,
+  getRulesetSkipProbabilityFactor,
   isBlindAnswerCorrect,
   planBotBuzzDecision,
   planBotCnvBell,
   planBotTypedAnswer,
   planRapidKhoiDongTiming,
+  rerollAdaptiveBotStrategy,
+  resolveContestantVoiceSpec,
   shouldBotUseHopeStar,
   updateMentalAfterResult,
 } from "./bot-engine";
@@ -1595,4 +1602,215 @@ test("Bot answer revision mechanics: misclick and hesitation stay >= 2000ms befo
     }
   }
   assert.ok(sawRevision, "Expected at least one revision plan under aggressive low-roll RNG");
+});
+
+test("Voice personas, natural phrasing, ruleset skip ladder, multi-factor oral confidence, and adaptive blend", () => {
+  // 1. Distinct per-seat default Voice Personas across 8 seats
+  const femaleSeats = [0, 2, 4, 6].map((s) => resolveContestantVoiceSpec({ seatId: s, gender: "female" }).personaId);
+  const maleSeats = [1, 3, 5, 7].map((s) => resolveContestantVoiceSpec({ seatId: s, gender: "male" }).personaId);
+  assert.equal(new Set(femaleSeats).size, 4, "Four female seats must map to 4 distinct voice personas");
+  assert.equal(new Set(maleSeats).size, 4, "Four male seats must map to 4 distinct voice personas");
+  assert.ok(Object.keys(CONTESTANT_VOICE_PERSONAS).length >= 8);
+
+  // 2. Natural phrasing bans 'Chắc chắn là', 'Đáp án của em là', 'Em xin trả lời là'
+  for (let i = 0; i < 60; i++) {
+    const kdText = formatNaturalSpokenAnswer({
+      rawAnswer: "Trần Hưng Đạo",
+      isCorrect: true,
+      rapidFire: true,
+      round: "khoiDong",
+      mood: i % 2 === 0 ? "calm" : "hyped",
+      confidence: 0.92,
+      rng: () => ((i * 0.037) % 0.99),
+    });
+    assert.ok(!/chắc chắn là|đáp án của em là|em xin trả lời là/i.test(kdText), `Forbidden cliché in Khởi Động: ${kdText}`);
+  }
+  let sawVdPrefix = false;
+  for (let i = 0; i < 60; i++) {
+    const vdText = formatNaturalSpokenAnswer({
+      rawAnswer: "Sông Hồng",
+      isCorrect: true,
+      round: "veDich",
+      mood: "calm",
+      confidence: 0.65,
+      rng: () => ((i * 0.016) % 0.99),
+    });
+    assert.ok(!/chắc chắn là|đáp án của em là|em xin trả lời là/i.test(vdText), `Forbidden cliché in Về Đích: ${vdText}`);
+    if (/câu trả lời của em là/i.test(vdText)) sawVdPrefix = true;
+  }
+  assert.ok(sawVdPrefix, "Về Đích moderate confidence should occasionally include 'Câu trả lời của em là'");
+
+  // 3. Strict ruleset skip ladder: O13-O21 (~0.45) > O22 (~0.20) > O23 (~0.10) > O24+ (~0.03)
+  const r21 = getRulesetSkipProbabilityFactor("O21");
+  const r22 = getRulesetSkipProbabilityFactor("O22");
+  const r23 = getRulesetSkipProbabilityFactor("O23");
+  const r26 = getRulesetSkipProbabilityFactor("O26");
+  assert.ok(r21 > r22 && r22 > r23 && r23 > r26, `Skip rates must strictly decrease: ${r21}, ${r22}, ${r23}, ${r26}`);
+  assert.ok(r26 <= 0.04);
+
+  // 4. Multi-factor oral confidence & timing: high confidence => quick reaction + loudShout
+  const strongBot = createBotProfile(0, "chung_ket_nam", true);
+  const mentalCalm = evaluateBotMentalState(strongBot, createInitialMentalState(), {
+    round: "veDich",
+    seatScore: 180,
+    leaderScore: 200,
+  });
+  const instantEval = evaluateOralConfidenceAndTiming({
+    profile: strongBot,
+    mentalEval: mentalCalm,
+    round: "khoiDong",
+    isCorrect: true,
+    prob: 0.94,
+    questionLength: 35,
+    rapidFire: true,
+    rng: () => 0.12,
+  });
+  assert.ok(instantEval.confidence >= 0.82 && instantEval.loudShout, "High prob + strong bot should trigger confident loudShout");
+  assert.ok(instantEval.onsetDelayMs <= 700, `High confidence reaction should be prompt, got ${instantEval.onsetDelayMs}ms`);
+
+  const hesitantEval = evaluateOralConfidenceAndTiming({
+    profile: { ...strongBot, knowledge: 42, speed: 40, boldness: 32, composure: 38 },
+    mentalEval: evaluateBotMentalState({ ...strongBot, composure: 38 }, { streak: -3, recentMissCount: 3, mood: "nervous", pressureLevel: 0.85 }, {
+      round: "veDich",
+      seatScore: 90,
+      leaderScore: 230,
+    }),
+    round: "veDich",
+    isCorrect: false,
+    prob: 0.28,
+    questionLength: 145,
+    rapidFire: false,
+    rng: () => 0.85,
+  });
+  assert.ok(hesitantEval.confidence < instantEval.confidence - 0.25);
+  assert.ok(hesitantEval.onsetDelayMs > instantEval.onsetDelayMs);
+
+  // 5. Smart buzzer discipline: clueless + unfavorable score traps refuse to buzz blindly, O22 > O23+ speculative rate
+  const emptyBuzz = planBotBuzzDecision({
+    profile: { ...strongBot, knowledge: 12, boldness: 35 },
+    mentalEval: mentalCalm,
+    correctAnswer: "Quang Trung",
+    questionText: "Tác phẩm nào được nhắc tới ở dữ kiện khó?",
+    domain: "ly_hoa",
+    maxWindowMs: 5000,
+    rulesetId: "O26",
+    seatScore: 10,
+    opponents: [{ seatId: 1, score: 180, eligibleToAnswer: true, knowledge: 70 }],
+    rng: () => 0.99,
+  });
+  assert.equal(emptyBuzz.shouldBuzz, false, "Clueless low-score bot must NEVER buzz blindly in 5s-lock O26");
+
+  let o22SpeculativeBuzzes = 0;
+  let o26SpeculativeBuzzes = 0;
+  const specBot = createBotProfile(2, "thang", true);
+  specBot.knowledge = 56;
+  specBot.boldness = 82;
+  const specMental = evaluateBotMentalState(specBot, createInitialMentalState(), {
+    round: "khoiDong",
+    seatScore: 80,
+    leaderScore: 120,
+  });
+  for (let i = 0; i < 40; i++) {
+    const roll = (i + 0.5) * 0.008;
+    const rngSeq = (list: number[]) => {
+      let idx = 0;
+      return () => list[idx++] ?? roll;
+    };
+    if (
+      planBotBuzzDecision({
+        profile: specBot,
+        mentalEval: specMental,
+        correctAnswer: "Sông Đà",
+        questionText: "Dòng sông nào chảy qua tỉnh Hòa Bình?",
+        domain: "sinh_dia",
+        maxWindowMs: 5000,
+        rulesetId: "O22",
+        seatScore: 115,
+        opponents: [{ seatId: 1, score: 125, eligibleToAnswer: true, knowledge: 75 }],
+        rng: rngSeq([0.99, roll, roll, roll, roll, roll]),
+      }).shouldBuzz
+    ) {
+      o22SpeculativeBuzzes++;
+    }
+    if (
+      planBotBuzzDecision({
+        profile: specBot,
+        mentalEval: specMental,
+        correctAnswer: "Sông Đà",
+        questionText: "Dòng sông nào chảy qua tỉnh Hòa Bình?",
+        domain: "sinh_dia",
+        maxWindowMs: 5000,
+        rulesetId: "O26",
+        seatScore: 115,
+        opponents: [{ seatId: 1, score: 125, eligibleToAnswer: true, knowledge: 75 }],
+        rng: rngSeq([0.99, roll, roll, roll, roll, roll]),
+      }).shouldBuzz
+    ) {
+      o26SpeculativeBuzzes++;
+    }
+  }
+  assert.ok(
+    o22SpeculativeBuzzes > o26SpeculativeBuzzes,
+    `O22 (2s lock) speculative buzz count (${o22SpeculativeBuzzes}) must exceed O23+ (5s lock, ${o26SpeculativeBuzzes})`
+  );
+
+  // 6. Tăng Tốc ordering/numeric guessing & enter-first-then-revise
+  const orderingGuess = generateBlindContestantGuess({
+    domain: "ly_hoa",
+    mode: "tangToc",
+    questionText: "Sắp xếp các bước sau theo đúng trình tự: A - B - C - D",
+    forceConcreteGuess: true,
+    rng: () => 0.3,
+  });
+  assert.ok(/^[A-F](-[A-F]){3}$/.test(orderingGuess), `Ordering guess must emit A-D permutation, got ${orderingGuess}`);
+
+  const numPlan = planBotTypedAnswer({
+    profile: createBotProfile(1, "quy", true),
+    mentalEval: mentalCalm,
+    correctAnswer: "1945",
+    domain: "van_su",
+    mode: "tangToc",
+    questionText: "Hãy điền số năm thành lập nước Việt Nam Dân chủ Cộng hòa?",
+    timerMs: 30000,
+    rng: () => 0.04,
+  });
+  assert.ok(numPlan.shouldSubmit && numPlan.initialText.trim().length > 0, "Ordering/numeric Tăng Tốc prompts should rarely leave blank");
+
+  // 7. Adaptive blended strategy
+  const ratings = computeBotRoundRatings(strongBot);
+  assert.ok(["khoiDong", "vcnv", "tangToc", "veDich"].every((k) => {
+    const val = ratings[k as "khoiDong" | "vcnv" | "tangToc" | "veDich"];
+    return typeof val === "number" && val >= 18 && val <= 100;
+  }));
+  assert.ok(BOT_PLAYSTYLE_ROUND_PROFILE[strongBot.playstyle]);
+  const rerolled = rerollAdaptiveBotStrategy(strongBot, () => 0.35);
+  assert.ok(
+    BOT_PLAYSTYLE_LIST.includes(rerolled.playstyle) &&
+      rerolled.secondaryPlaystyle != null &&
+      BOT_PLAYSTYLE_LIST.includes(rerolled.secondaryPlaystyle)
+  );
+
+  // 8. Question-reading relevance: never hallucinate off-topic answers when question asks specific entity
+  const currencyGuess = generateBlindContestantGuess({
+    domain: "hieu_biet_chung",
+    mode: "oral",
+    questionText: "Đơn vị tiền tệ chính thức của quốc gia này là đồng tiền nào?",
+    forceConcreteGuess: true,
+    rng: () => 0.2,
+  });
+  assert.ok(
+    /đô la|euro|yên|bảng anh|nhân dân tệ|won|việt nam đồng|bạt|rúp/i.test(currencyGuess),
+    `Expected currency guess for currency prompt, got ${currencyGuess}`
+  );
+  const meterGuess = generateBlindContestantGuess({
+    domain: "van_su",
+    mode: "oral",
+    questionText: "Bài thơ Sóng được Xuân Quỳnh sáng tác theo thể thơ nào?",
+    forceConcreteGuess: true,
+    rng: () => 0.1,
+  });
+  assert.ok(
+    /lục bát|thất ngôn|tự do|ngũ ngôn|chữ/i.test(meterGuess),
+    `Expected poem meter guess for thể thơ prompt, got ${meterGuess}`
+  );
 });

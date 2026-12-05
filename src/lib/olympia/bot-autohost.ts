@@ -1073,7 +1073,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:vd:startQ0:${vd.turnIdx}:${ownerSeat}`,
           actionType: "vd:startQuestion",
-          delayMs: ttsEnabled ? 4600 : 3400,
+          delayMs: ttsEnabled ? 5800 : 3400,
           statusText: "Mở câu hỏi Về Đích đầu tiên",
         },
         statusLabel: "Bảng gói đóng lục giác & MC dẫn mở câu Về Đích 1...",
@@ -1087,7 +1087,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:timer:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:timer",
-            delayMs: estimateReadingMs(vd.current?.q?.q, ttsEnabled) + (ownerIsBot ? 1100 : 600),
+            delayMs: estimateReadingMs(vd.current?.q?.q, ttsEnabled) + (ownerIsBot ? 1800 : 900),
             statusText: "Bắt đầu tính giờ Về Đích",
           },
           statusLabel: "Đợi MC đọc câu hỏi & phần đệm rồi chạy giờ Về Đích...",
@@ -1148,8 +1148,8 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:openSteal:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:openSteal",
-            delayMs: ttsEnabled ? 4600 : 1100,
-            minDelayMs: ttsEnabled ? 3800 : 850,
+            delayMs: ttsEnabled ? 5200 : 1100,
+            minDelayMs: ttsEnabled ? 4200 : 850,
             statusText: "Đợi MC dẫn hồi hộp rồi mở 5 giây cướp điểm",
           },
           statusLabel: "MC dẫn hồi hộp & mời các thí sinh còn lại (5s)...",
@@ -1157,9 +1157,28 @@ export function planNextAutoHostAction(
         };
       }
       const totalQs = vd.packages?.[ownerSeat]?.length ?? 3;
-      const expText = vd.current?.q?.explanation?.trim();
-      const ttsSuspensePad = ttsEnabled ? 2200 : 0;
-      const expDelay = (expText ? estimateReadingMs(expText, ttsEnabled) + 1400 : 2400) + 2000 + ttsSuspensePad;
+      const ansText = vd.current?.q?.a?.trim() || "";
+      const expText = vd.current?.q?.explanation?.trim() || "";
+      const nextPts = vd.packages?.[ownerSeat]?.[vd.qIdx + 1]?.points ?? 20;
+      const willPromptNextStar =
+        vd.qIdx + 1 < totalQs &&
+        !vd.hopeStarUsed?.includes(ownerSeat) &&
+        (vd.qIdx + 1 >= totalQs - 1 || nextPts >= 30);
+      const verdictApproxText = [
+        vd.lastVerdict === "noSteal"
+          ? "5 giây giành quyền trả lời đã trôi qua nhưng chưa có tín hiệu chuông nào."
+          : vd.lastVerdict === "stealWrong"
+          ? "Câu trả lời cướp điểm vừa rồi chưa chính xác."
+          : "Câu trả lời chính xác.",
+        ansText ? `Đáp án đúng là ${ansText}.` : "",
+        expText,
+        willPromptNextStar ? "Bạn có quyết định sử dụng Ngôi sao hy vọng cho câu hỏi tiếp theo không?" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      const expDelay = ttsEnabled
+        ? Math.max(7600, estimateReadingMs(verdictApproxText, true) + 3400)
+        : (expText ? estimateReadingMs(expText, false) + 1400 : 2400) + 1800;
       if (vd.qIdx + 1 < totalQs) {
         return {
           step: {
@@ -1192,7 +1211,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:nextSeat:${vd.turnIdx}`,
             actionType: "vd:nextSeat",
-            delayMs: ttsEnabled ? 3600 : 2200,
+            delayMs: ttsEnabled ? 6800 : 2200,
             statusText: "Chuyển thí sinh Về Đích tiếp theo",
           },
           statusLabel: "MC tổng kết lượt vừa qua & chuẩn bị thí sinh kế tiếp...",

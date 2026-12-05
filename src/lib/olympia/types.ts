@@ -551,6 +551,7 @@ export interface VeDichState {
   steal: { timer: TimerState; open: boolean; buzzedSeat: number | null; buzzHoldUntil?: number } | null;
   hopeStarUsed: number[];
   hopeStarActive: boolean;
+  hopeStarPendingQIdx?: number | null;
   deductedOnSteal: boolean;
   pointers: Record<string, number>;
   /** Keys of VeDich questions already drawn in this match */

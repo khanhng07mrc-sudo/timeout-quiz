@@ -81,23 +81,415 @@ export const BOT_PLAYSTYLE_META: Record<BotPlaystyleId, BotPlaystyleMeta> = {
   },
 };
 
+export interface BotPlaystyleRoundProfile {
+  khoiDong: number; // 1..5
+  vcnv: number; // 1..5
+  tangToc: number; // 1..5
+  veDich: number; // 1..5
+  decisionHint: string;
+}
+
+export const BOT_PLAYSTYLE_ROUND_PROFILE: Record<BotPlaystyleId, BotPlaystyleRoundProfile> = {
+  toc_do: {
+    khoiDong: 5,
+    vcnv: 3,
+    tangToc: 5,
+    veDich: 3,
+    decisionHint: "Bấm chuông & gõ đáp án rất sớm; hợp KĐ nhanh và Tăng tốc.",
+  },
+  cau_kho: {
+    khoiDong: 3,
+    vcnv: 4,
+    tangToc: 3,
+    veDich: 5,
+    decisionHint: "Chắc nhịp câu dài/tính toán; mạnh ở gói Về đích 30–40đ & cướp điểm.",
+  },
+  truc_quan: {
+    khoiDong: 3,
+    vcnv: 5,
+    tangToc: 5,
+    veDich: 3,
+    decisionHint: "Nhạy dữ kiện hình/video & ô chữ VCNV; lật CNV sớm khi đủ mảnh.",
+  },
+  but_pha: {
+    khoiDong: 4,
+    vcnv: 4,
+    tangToc: 4,
+    veDich: 5,
+    decisionHint: "Dám đặt Ngôi sao hy vọng, cướp điểm mạnh khi bị dẫn hoặc cuối trận.",
+  },
+  toan_dien: {
+    khoiDong: 4,
+    vcnv: 4,
+    tangToc: 4,
+    veDich: 4,
+    decisionHint: "Cân bằng 4 vòng thi, tâm lý vững và ít sụp chuỗi.",
+  },
+};
+
+export type ContestantVoicePersonaId =
+  | "auto"
+  | "nam_tram_am"
+  | "nam_sang_ro"
+  | "nam_day_vang"
+  | "nam_nhanh_sac"
+  | "nu_thanh_sang"
+  | "nu_trung_tinh"
+  | "nu_mem_mai"
+  | "nu_nang_dong";
+
+export interface ContestantVoicePersonaSpec {
+  id: Exclude<ContestantVoicePersonaId, "auto">;
+  label: string;
+  gender: "male" | "female";
+  description: string;
+  pitchMul: number;
+  pitchDeltaPct: number;
+  rateMul: number;
+  warmthDb: number;
+  presenceDb: number;
+  brightnessDb: number;
+  webPitch: number;
+}
+
+export const CONTESTANT_VOICE_PERSONAS: Record<
+  Exclude<ContestantVoicePersonaId, "auto">,
+  ContestantVoicePersonaSpec
+> = {
+  nam_tram_am: {
+    id: "nam_tram_am",
+    label: "Nam Trầm Ấm",
+    gender: "male",
+    description: "Chất giọng nam trung trầm, ấm, đĩnh đạc",
+    pitchMul: 0.67,
+    pitchDeltaPct: -8,
+    rateMul: 0.96,
+    warmthDb: 3.5,
+    presenceDb: 1.5,
+    brightnessDb: 0.5,
+    webPitch: 0.80,
+  },
+  nam_sang_ro: {
+    id: "nam_sang_ro",
+    label: "Nam Sáng Rõ",
+    gender: "male",
+    description: "Giọng nam sáng, rõ chữ, mạch lạc",
+    pitchMul: 0.77,
+    pitchDeltaPct: 3,
+    rateMul: 1.04,
+    warmthDb: -1.5,
+    presenceDb: 3.5,
+    brightnessDb: 3.0,
+    webPitch: 0.96,
+  },
+  nam_day_vang: {
+    id: "nam_day_vang",
+    label: "Nam Dày Vang",
+    gender: "male",
+    description: "Âm sắc nam dày, vang phòng thu",
+    pitchMul: 0.70,
+    pitchDeltaPct: -4,
+    rateMul: 0.99,
+    warmthDb: 2.5,
+    presenceDb: 2.8,
+    brightnessDb: 1.8,
+    webPitch: 0.86,
+  },
+  nam_nhanh_sac: {
+    id: "nam_nhanh_sac",
+    label: "Nam Nhanh Sắc",
+    gender: "male",
+    description: "Giọng nam trẻ, sắc bén, giàu năng lượng",
+    pitchMul: 0.82,
+    pitchDeltaPct: 8,
+    rateMul: 1.09,
+    warmthDb: -2.0,
+    presenceDb: 4.0,
+    brightnessDb: 3.5,
+    webPitch: 1.03,
+  },
+  nu_thanh_sang: {
+    id: "nu_thanh_sang",
+    label: "Nữ Thanh Sáng",
+    gender: "female",
+    description: "Giọng nữ cao thanh, vang sáng, nổi bật",
+    pitchMul: 1.12,
+    pitchDeltaPct: 8,
+    rateMul: 1.05,
+    warmthDb: -2.0,
+    presenceDb: 3.2,
+    brightnessDb: 3.8,
+    webPitch: 1.24,
+  },
+  nu_trung_tinh: {
+    id: "nu_trung_tinh",
+    label: "Nữ Trung Tính",
+    gender: "female",
+    description: "Giọng nữ trung ấm áp, chuẩn mực, cân bằng",
+    pitchMul: 0.97,
+    pitchDeltaPct: -4,
+    rateMul: 0.99,
+    warmthDb: 2.2,
+    presenceDb: 2.5,
+    brightnessDb: 1.5,
+    webPitch: 1.06,
+  },
+  nu_mem_mai: {
+    id: "nu_mem_mai",
+    label: "Nữ Mềm Mại",
+    gender: "female",
+    description: "Âm sắc nhẹ nhàng, mềm mại, điềm đạm",
+    pitchMul: 1.03,
+    pitchDeltaPct: 1,
+    rateMul: 0.95,
+    warmthDb: 3.0,
+    presenceDb: 1.6,
+    brightnessDb: 0.8,
+    webPitch: 1.14,
+  },
+  nu_nang_dong: {
+    id: "nu_nang_dong",
+    label: "Nữ Năng Động",
+    gender: "female",
+    description: "Giọng nữ dứt khoát, nhanh nhạy, tự tin",
+    pitchMul: 1.08,
+    pitchDeltaPct: 5,
+    rateMul: 1.10,
+    warmthDb: -1.2,
+    presenceDb: 3.8,
+    brightnessDb: 3.2,
+    webPitch: 1.19,
+  },
+};
+
+export const CONTESTANT_VOICE_PERSONA_LIST: ContestantVoicePersonaSpec[] = Object.values(
+  CONTESTANT_VOICE_PERSONAS
+);
+
+const MALE_PERSONA_ROTATION: Array<Exclude<ContestantVoicePersonaId, "auto">> = [
+  "nam_tram_am",
+  "nam_sang_ro",
+  "nam_day_vang",
+  "nam_nhanh_sac",
+];
+
+const FEMALE_PERSONA_ROTATION: Array<Exclude<ContestantVoicePersonaId, "auto">> = [
+  "nu_thanh_sang",
+  "nu_trung_tinh",
+  "nu_mem_mai",
+  "nu_nang_dong",
+];
+
+export function resolveContestantVoiceSpec(opts: {
+  seatId?: number;
+  gender?: "male" | "female";
+  voicePersona?: ContestantVoicePersonaId;
+  mood?: BotMood;
+  rapidFire?: boolean;
+  confidence?: number;
+  loudShout?: boolean;
+}): {
+  personaId: Exclude<ContestantVoicePersonaId, "auto">;
+  role: "khanh_vy" | "ngoc_huy";
+  rate: number;
+  pitchStr: string;
+  playbackRate: number;
+  volumeBoost: number;
+  webPitch: number;
+  voiceProfile: {
+    preset: string;
+    pitchMul: number;
+    warmthDb: number;
+    presenceDb: number;
+    brightnessDb: number;
+  };
+} {
+  const seatIdx = Math.max(0, Math.floor(opts.seatId ?? 0));
+  const preferredGender: "male" | "female" = opts.gender ?? (seatIdx % 2 === 0 ? "female" : "male");
+  const pool = preferredGender === "female" ? FEMALE_PERSONA_ROTATION : MALE_PERSONA_ROTATION;
+  const fallbackId = pool[(seatIdx + (seatIdx >= 4 ? 1 : 0)) % pool.length];
+  const requested = opts.voicePersona && opts.voicePersona !== "auto" && opts.voicePersona in CONTESTANT_VOICE_PERSONAS
+    ? (opts.voicePersona as Exclude<ContestantVoicePersonaId, "auto">)
+    : fallbackId;
+  const base = CONTESTANT_VOICE_PERSONAS[requested];
+
+  // Subtle shift for seats >= 4 so 5..8 player lobbies remain distinct
+  const secondRing = Math.floor(seatIdx / 4);
+  const ringPitchBias = secondRing > 0 ? (seatIdx % 2 === 0 ? 0.03 : -0.03) : 0;
+  const ringPctBias = secondRing > 0 ? (seatIdx % 2 === 0 ? 3 : -3) : 0;
+
+  let moodRateDelta = 0;
+  let moodPctDelta = 0;
+  if (opts.mood === "nervous") {
+    moodRateDelta = 0.03;
+    moodPctDelta = 3;
+  } else if (opts.mood === "hyped" || opts.mood === "clutch") {
+    moodRateDelta = 0.05;
+    moodPctDelta = 4;
+  }
+
+  const conf = typeof opts.confidence === "number" ? clamp(opts.confidence, 0, 1) : 0.65;
+  const isLoud = Boolean(opts.loudShout || conf >= 0.82);
+  const confPctDelta = isLoud ? 5 : conf < 0.45 ? -2 : 0;
+  const confRateDelta = isLoud ? 0.04 : conf < 0.45 ? -0.04 : 0;
+
+  const baseRate = base.rateMul + moodRateDelta + confRateDelta;
+  const rate = clamp(opts.rapidFire ? baseRate + 0.19 : baseRate, 0.88, 1.38);
+  const playbackRate = clamp(
+    (opts.rapidFire ? 1.07 : 1.0) + (base.rateMul - 1.0) * 0.45,
+    0.94,
+    1.18
+  );
+  const totalPct = Math.round(clamp(base.pitchDeltaPct + ringPctBias + moodPctDelta + confPctDelta, -18, 18));
+  const pitchStr = `${totalPct >= 0 ? "+" : ""}${totalPct}%`;
+  const pitchMul = clamp(base.pitchMul + ringPitchBias + (isLoud ? 0.025 : 0), 0.56, 1.35);
+  const volumeBoost = isLoud ? 2.2 : conf < 0.45 ? 1.55 : 1.85;
+  const webPitch = clamp(
+    base.webPitch + (isLoud ? 0.08 : conf < 0.45 ? -0.04 : 0) + (opts.mood === "nervous" ? 0.04 : 0),
+    0.7,
+    1.45
+  );
+
+  return {
+    personaId: base.id,
+    role: base.gender === "female" ? "khanh_vy" : "ngoc_huy",
+    rate: +rate.toFixed(2),
+    pitchStr,
+    playbackRate: +playbackRate.toFixed(2),
+    volumeBoost,
+    webPitch: +webPitch.toFixed(2),
+    voiceProfile: {
+      preset: `${base.id}${isLoud ? "_loud" : ""}`,
+      pitchMul: +pitchMul.toFixed(3),
+      warmthDb: base.warmthDb,
+      presenceDb: isLoud ? Math.min(6, base.presenceDb + 1.5) : base.presenceDb,
+      brightnessDb: isLoud ? Math.min(6, base.brightnessDb + 1.2) : base.brightnessDb,
+    },
+  };
+}
+
 export interface OlympiaBotProfile {
   seatId: number;
   enabled: boolean;
   tier: BotTierId;
-  /** Primary playstyle replacing fixed 6-domain strengths/weaknesses */
+  /** Primary playstyle tendency (blended with secondaryPlaystyle & live match state when adaptiveMode=true) */
   playstyle: BotPlaystyleId;
-  /** 0..100 baseline knowledge accuracy */
+  /** Complementary secondary strategy tendency for hybrid behavior (never locked to a single rigid class) */
+  secondaryPlaystyle?: BotPlaystyleId;
+  /** When true (default), dynamically shifts tactical bias across leading/trailing states & round contexts */
+  adaptiveMode?: boolean;
+  /** 0..100 Nội lực kiến thức */
   knowledge: number;
-  /** 0..100 reaction & typing speed */
+  /** 0..100 Phản xạ & Thao tác */
   speed: number;
-  /** 0..100 boldness (early CNV bell, steals, 80/30 packages, Hope Star) */
+  /** 0..100 Tự tin & Quyết đoán (early CNV bell, steals, 80/30 packages, Hope Star, vocal power) */
   boldness: number;
-  /** 0..100 stage composure (resistance to NSHV/CHP/streak pressure) */
+  /** 0..100 Tinh thần & Bản lĩnh (resistance to NSHV/CHP/streak pressure) */
   composure: number;
+  /** Optional deep vocal persona assignment ("auto" selects distinct voice by seat & gender) */
+  voicePersona?: ContestantVoicePersonaId;
   /** Optional legacy fields retained solely for migrating persisted localStorage configs */
   strongDomains?: BotSubjectDomain[];
   weakDomain?: BotSubjectDomain | null;
+}
+
+const COMPLEMENTARY_SECONDARY_MAP: Record<BotPlaystyleId, BotPlaystyleId[]> = {
+  toc_do: ["but_pha", "truc_quan", "toan_dien"],
+  cau_kho: ["toan_dien", "truc_quan", "but_pha"],
+  truc_quan: ["toc_do", "cau_kho", "toan_dien"],
+  but_pha: ["cau_kho", "toc_do", "truc_quan"],
+  toan_dien: ["cau_kho", "toc_do", "truc_quan"],
+};
+
+export function pickSecondaryPlaystyle(
+  primary: BotPlaystyleId,
+  seatId = 0,
+  rng?: () => number
+): BotPlaystyleId {
+  const pool = COMPLEMENTARY_SECONDARY_MAP[primary] ?? ["toan_dien"];
+  if (rng) return pool[Math.floor(rng() * pool.length) % pool.length];
+  return pool[seatId % pool.length];
+}
+
+export function resolveEffectivePlaystyle(
+  profile: OlympiaBotProfile,
+  ctx?: {
+    round?: OlympiaState["currentRound"];
+    traits?: QuestionTraits;
+    mood?: BotMood;
+    isTrailing?: boolean;
+    isLeading?: boolean;
+  }
+): BotPlaystyleId {
+  const primary: BotPlaystyleId = profile.playstyle ?? "toan_dien";
+  if (profile.adaptiveMode === false) return primary;
+  const secondary = profile.secondaryPlaystyle ?? pickSecondaryPlaystyle(primary, profile.seatId);
+
+  if (ctx?.mood === "clutch") {
+    if (primary === "but_pha" || secondary === "but_pha") return "but_pha";
+  }
+  if (ctx?.isLeading && profile.composure >= 60 && primary === "but_pha") {
+    return secondary;
+  }
+  if (ctx?.round === "vcnv" || ctx?.traits?.isVisual) {
+    if (secondary === "truc_quan") return "truc_quan";
+  }
+  if (ctx?.traits?.isDeepComplex || ctx?.traits?.isCalculation) {
+    if (secondary === "cau_kho") return "cau_kho";
+  }
+  if (ctx?.round === "tangToc" || ctx?.traits?.isShortRecall) {
+    if (secondary === "toc_do") return "toc_do";
+  }
+  return primary;
+}
+
+export function computeBotRoundRatings(profile: OlympiaBotProfile): {
+  khoiDong: number;
+  vcnv: number;
+  tangToc: number;
+  veDich: number;
+  summary: string;
+} {
+  const primary = profile.playstyle ?? "toan_dien";
+  const secondary = profile.secondaryPlaystyle ?? pickSecondaryPlaystyle(primary, profile.seatId);
+  const pProf = BOT_PLAYSTYLE_ROUND_PROFILE[primary];
+  const sProf = BOT_PLAYSTYLE_ROUND_PROFILE[secondary];
+  const adaptiveBonus = profile.adaptiveMode === false ? 0 : 4;
+  const blend = (a: number, b: number) => ((a * 0.68 + b * 0.32) / 5) * 28;
+
+  const khoiDong = Math.round(
+    clamp(profile.speed * 0.42 + profile.knowledge * 0.34 + profile.boldness * 0.1 + blend(pProf.khoiDong, sProf.khoiDong) - 6 + adaptiveBonus, 18, 99)
+  );
+  const vcnv = Math.round(
+    clamp(profile.knowledge * 0.36 + profile.boldness * 0.24 + profile.speed * 0.16 + blend(pProf.vcnv, sProf.vcnv) - 4 + adaptiveBonus, 18, 99)
+  );
+  const tangToc = Math.round(
+    clamp(profile.speed * 0.46 + profile.knowledge * 0.3 + profile.composure * 0.1 + blend(pProf.tangToc, sProf.tangToc) - 5 + adaptiveBonus, 18, 99)
+  );
+  const veDich = Math.round(
+    clamp(profile.knowledge * 0.4 + profile.composure * 0.26 + profile.boldness * 0.14 + blend(pProf.veDich, sProf.veDich) - 5 + adaptiveBonus, 18, 99)
+  );
+
+  const summary =
+    profile.adaptiveMode === false
+      ? `Thiên hướng chính ${BOT_PLAYSTYLE_META[primary].label}`
+      : `Pha trộn ${BOT_PLAYSTYLE_META[primary].shortLabel} + ${BOT_PLAYSTYLE_META[secondary].shortLabel} (tự biến thiên theo thế trận)`;
+  return { khoiDong, vcnv, tangToc, veDich, summary };
+}
+
+export function rerollAdaptiveBotStrategy(
+  profile: OlympiaBotProfile,
+  rng: () => number = Math.random
+): OlympiaBotProfile {
+  const styles = BOT_PLAYSTYLE_LIST;
+  const primary = styles[Math.floor(rng() * styles.length) % styles.length];
+  const secondary = pickSecondaryPlaystyle(primary, profile.seatId, rng);
+  return {
+    ...profile,
+    playstyle: primary,
+    secondaryPlaystyle: secondary,
+    adaptiveMode: true,
+  };
 }
 
 export interface BotMentalState {
@@ -256,12 +648,15 @@ export function createBotProfile(
 ): OlympiaBotProfile {
   const arch = DEFAULT_SEAT_ARCHETYPES[seatId % DEFAULT_SEAT_ARCHETYPES.length];
   const resolvedTier = tier ?? arch.tier;
+  const resolvedPrimary = playstyle ?? arch.playstyle;
   const preset = BOT_TIER_PRESETS[resolvedTier];
   return {
     seatId,
     enabled,
     tier: resolvedTier,
-    playstyle: playstyle ?? arch.playstyle,
+    playstyle: resolvedPrimary,
+    secondaryPlaystyle: pickSecondaryPlaystyle(resolvedPrimary, seatId),
+    adaptiveMode: true,
     knowledge: preset.knowledge,
     speed: preset.speed,
     boldness: preset.boldness,
@@ -647,9 +1042,10 @@ export function extractQuestionTraits(opts: {
   const hasArithmeticExpr =
     /\b\d{1,4}(?:[.,]\d+)?\s*(?:[+\-*÷:=]|%)/.test(qRaw) &&
     !/\b(?:19|20)\d{2}\b/.test(qRaw.replace(/%/g, ""));
+  const qLower = qRaw.toLowerCase();
   const hasQuantKeyword =
-    /\b(tinh|bao nhieu|gia tri|ty le|ti le|phan tram|giai phuong trinh|nghiem cua phuong trinh|tich phan|dao ham|xac suat|dien tich|chu vi|the tich|van toc|gia toc|nhiet luong|khoi luong|so mol|nong do|hieu dien the|cong suat|chieu cao|chieu dai|tong so|hieu so|tich so|trung binh cong)\b/.test(
-      qNorm
+    /(?:^|[^\p{L}])(?:tính(?!\s*(?:chất|cách|năng|hình|chính|bền|ổn|dân|thời|hiệu|khả))|bao nhiêu|giá trị(?:\s+(?:của|lớn nhất|nhỏ nhất|biểu thức|bằng))|t[ỉỷ]\s*lệ|phần trăm|giải phương trình|nghiệm của phương trình|tích phân|đạo hàm|xác suất|diện tích|chu vi|thể tích|vận tốc|gia tốc|nhiệt lượng|khối lượng|số mol|nồng độ|hiệu điện thế|công suất|chiều cao|chiều dài|tổng số|hiệu số|tích số|trung bình cộng)(?:$|[^\p{L}])/iu.test(
+      qLower
     );
   const hasPersonOrNameQuery =
     /\b(mang ten|nha toan hoc|nha vat ly|nha hoa hoc|nha khoa hoc|ai la|tac gia)\b/.test(qNorm);
@@ -902,8 +1298,12 @@ export function computeCorrectProbability({
 }: AccuracyInput): number {
   let p = clamp(profile.knowledge / 100, 0.05, 0.98);
 
-  const style: BotPlaystyleId = profile.playstyle ?? "toan_dien";
   const round = traits?.round;
+  const style = resolveEffectivePlaystyle(profile, {
+    round,
+    traits,
+    mood: mentalEval.mental.mood,
+  });
   const isHard = difficulty?.tier === "hard" || difficulty?.tier === "extreme" || traits?.isDeepComplex;
   const isEasyOrShort = difficulty?.tier === "trivial" || difficulty?.tier === "easy" || traits?.isShortRecall;
 
@@ -1490,12 +1890,113 @@ export function generateNaturalCorrectAnswer(opts: {
   return chosen;
 }
 
+export function getRulesetSkipProbabilityFactor(rulesetId?: RulesetId): number {
+  if (!rulesetId) return 0.03;
+  if (/^O(1[3-9]|2[01])$/.test(rulesetId)) return 0.45;
+  if (rulesetId === "O22") return 0.2;
+  if (rulesetId === "O23") return 0.1;
+  return 0.03;
+}
+
+export interface OralConfidenceEvaluation {
+  confidence: number;
+  tier: "very_confident" | "steady" | "hesitant";
+  onsetDelayMs: number;
+  volumeBoost: number;
+  pitchShiftPct: number;
+  loudShout: boolean;
+}
+
+/**
+ * Multi-factor oral response timing & vocal confidence evaluator:
+ * Combines Nội lực (knowledge/prob), Phản xạ (speed), Tinh thần/Bản lĩnh (composure + mood + pressure),
+ * Tự tin/Quyết đoán (boldness), and question complexity inside the live clock budget.
+ */
+export function evaluateOralConfidenceAndTiming(opts: {
+  profile: OlympiaBotProfile;
+  mentalEval: MentalEvaluation;
+  isCorrect: boolean;
+  prob?: number;
+  questionLength?: number;
+  round?: "khoiDong" | "veDich" | "cauHoiPhu";
+  rapidFire?: boolean;
+  maxBudgetMs?: number;
+  minFloorMs?: number;
+  rng?: () => number;
+}): OralConfidenceEvaluation {
+  const rng = opts.rng ?? Math.random;
+  const kNorm = clamp(opts.profile.knowledge / 100, 0.1, 0.99);
+  const sNorm = clamp(opts.profile.speed / 100, 0.1, 0.99);
+  const bNorm = clamp(opts.profile.boldness / 100, 0.1, 0.99);
+  const cNorm = clamp(opts.profile.composure / 100, 0.1, 0.99);
+  const mood = opts.mentalEval.mental.mood;
+  const pressure = clamp(opts.mentalEval.mental.pressureLevel ?? 0.25, 0, 1);
+
+  const moodConfDelta =
+    mood === "hyped" ? 0.1 : mood === "clutch" ? 0.08 : mood === "nervous" ? -0.14 : 0.02;
+  const qLen = opts.questionLength ?? 65;
+  const lengthDrag = qLen > 120 ? -0.07 : qLen < 55 ? 0.06 : 0;
+  const baseSignal = opts.isCorrect
+    ? clamp((opts.prob ?? kNorm) * 0.52 + kNorm * 0.28 + bNorm * 0.22 + cNorm * 0.12 + moodConfDelta + lengthDrag, 0.35, 0.99)
+    : clamp((opts.prob ?? kNorm * 0.55) * 0.32 + bNorm * 0.28 + moodConfDelta - 0.16 + lengthDrag, 0.12, 0.79);
+
+  // Occasional small human variance without giving wrong answers unearned 0.85+ overconfidence often
+  const rawConfidence = clamp(baseSignal + (rng() - 0.5) * 0.12, 0.1, 0.99);
+  const tier: OralConfidenceEvaluation["tier"] =
+    rawConfidence >= 0.82 ? "very_confident" : rawConfidence >= 0.45 ? "steady" : "hesitant";
+  const loudShout = tier === "very_confident";
+
+  const minFloor = Math.max(120, opts.minFloorMs ?? (opts.rapidFire ? 180 : 240));
+  const defaultBudget =
+    opts.round === "veDich" ? 13000 : opts.rapidFire ? 1750 : 4400;
+  const budget = Math.max(minFloor + 120, opts.maxBudgetMs ?? defaultBudget);
+
+  // Multi-factor thinking duration: shaped by speed, composure under pressure, knowledge recall, and confidence
+  const pressureDrag = pressure * (1 - cNorm) * (opts.round === "veDich" ? 1600 : 420);
+  let targetMs: number;
+  if (loudShout) {
+    // Very confident: reacts almost right away once signal/mic opens
+    targetMs =
+      opts.round === "veDich"
+        ? 450 + rng() * 550 - sNorm * 140
+        : 180 + rng() * 240 + (opts.rapidFire ? 40 : 80);
+  } else if (tier === "steady") {
+    const baseMs =
+      opts.round === "veDich"
+        ? 2800 - sNorm * 950 - kNorm * 450 + rng() * 1400
+        : opts.rapidFire
+        ? 680 - sNorm * 160 + rng() * 340
+        : 950 - sNorm * 280 + rng() * 650;
+    targetMs = (baseMs + pressureDrag) * opts.mentalEval.delayMultiplier;
+  } else {
+    // Hesitant / genuinely thinking through uncertain answer
+    const baseMs =
+      opts.round === "veDich"
+        ? 5200 - sNorm * 1100 + rng() * 2600
+        : opts.rapidFire
+        ? 900 + rng() * 480
+        : 1450 + rng() * 1150;
+    targetMs = (baseMs + pressureDrag) * opts.mentalEval.delayMultiplier;
+  }
+
+  const onsetDelayMs = Math.round(clamp(targetMs, minFloor, budget));
+  return {
+    confidence: +rawConfidence.toFixed(3),
+    tier,
+    onsetDelayMs,
+    volumeBoost: loudShout ? 2.2 : tier === "hesitant" ? 1.55 : 1.85,
+    pitchShiftPct: loudShout ? 5 : tier === "hesitant" ? -2 : 0,
+    loudShout,
+  };
+}
+
 export function formatNaturalSpokenAnswer(opts: {
   rawAnswer: string;
   isCorrect: boolean;
   mood: BotMood;
   rapidFire?: boolean;
   hesitant?: boolean;
+  confidence?: number;
   round?: string;
   rng?: () => number;
 }): string {
@@ -1529,38 +2030,45 @@ export function formatNaturalSpokenAnswer(opts: {
 
   const lowerLead = clean.charAt(0).toLowerCase() + clean.slice(1);
   const keepCaseClean = /^[A-ZĐÂĂÊÔƠƯ]{2,}|^[A-ZÀ-Ỹ][a-zà-ỹ]+\s+[A-ZÀ-Ỹ]/.test(clean) ? clean : lowerLead;
+  const conf = typeof opts.confidence === "number" ? opts.confidence : undefined;
+  const isVeryConfident = conf != null ? conf >= 0.82 : opts.mood === "hyped" || opts.mood === "clutch";
+  const isHesitant = Boolean(opts.hesitant || (conf != null && conf < 0.45) || opts.mood === "nervous");
 
-  if (opts.mood === "nervous") {
-    const nervousTemplates = [
+  if (isHesitant && !isVeryConfident) {
+    const hesitantTemplates = [
       `Uhm... ${clean} ạ!`,
       `À... hình như là ${keepCaseClean} ạ!`,
       `Dạ... em nghĩ là ${keepCaseClean} ạ!`,
       `Có phải là ${keepCaseClean} không ạ?`,
       `Dạ... ${clean} ạ!`,
     ];
-    return nervousTemplates[Math.floor(rng() * nervousTemplates.length)];
+    return hesitantTemplates[Math.floor(rng() * hesitantTemplates.length)];
   }
 
-  if (opts.mood === "hyped" || opts.mood === "clutch") {
-    const confidentTemplates = [
-      `Đáp án của em là ${keepCaseClean} ạ!`,
-      `Chắc chắn là ${keepCaseClean} ạ!`,
-      `Dạ, ${clean} ạ!`,
-      `${clean} ạ!`,
+  if (isVeryConfident) {
+    // Bold, punchy studio delivery without "Chắc chắn là" or verbose openings
+    const sharpTemplates = [
       `${clean}!`,
+      `Dạ ${clean}!`,
+      `${clean} ạ!`,
+      `Dạ, ${clean} ạ!`,
     ];
-    return confidentTemplates[Math.floor(rng() * confidentTemplates.length)];
+    return sharpTemplates[Math.floor(rng() * sharpTemplates.length)];
   }
 
-  const calmTemplates = [
-    `Câu trả lời của em là ${keepCaseClean} ạ!`,
-    `Theo em thì đó là ${keepCaseClean} ạ!`,
+  // Về Đích preserves a ~20% chance of formal "Câu trả lời của em là..." while staying clean overall
+  if (opts.round === "veDich" && rng() < 0.2) {
+    return `Câu trả lời của em là ${keepCaseClean} ạ!`;
+  }
+
+  const naturalTemplates = [
     `Dạ, ${clean} ạ!`,
-    `Em xin trả lời là ${keepCaseClean} ạ!`,
     `${clean} ạ!`,
-    `À, ${clean} ạ!`,
+    `Em nghĩ là ${keepCaseClean} ạ!`,
+    `Theo em là ${keepCaseClean} ạ!`,
+    `${clean}!`,
   ];
-  return calmTemplates[Math.floor(rng() * calmTemplates.length)];
+  return naturalTemplates[Math.floor(rng() * naturalTemplates.length)];
 }
 
 /**
@@ -1679,6 +2187,8 @@ export interface BlindGuessOptions {
   vcnvOpenedWords?: string[];
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   allowSkip?: boolean;
+  skipChance?: number;
+  rulesetId?: RulesetId;
   veDichOwnerMode?: boolean;
   forceConcreteGuess?: boolean;
   difficultyTier?: QuestionDifficultyTier;
@@ -1690,7 +2200,12 @@ function extractVisibleOrderingTokens(qRaw: string): string[] {
   const labeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([A-F])\s*[.):-]\s*/g)).map((m) => m[1].toUpperCase());
   const uniqueLabeled = Array.from(new Set(labeled));
   if (uniqueLabeled.length >= 3 && uniqueLabeled.length <= 6) return uniqueLabeled;
-  const compactAlpha = /\b([A-F])(?:[-,\s]+([A-F])){2,5}\b/.exec(qRaw);
+  const romanLabeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])(I|II|III|IV|V|VI)\s*[.):-]\s*/g)).map((m) =>
+    m[1].toUpperCase()
+  );
+  const uniqueRoman = Array.from(new Set(romanLabeled));
+  if (uniqueRoman.length >= 3 && uniqueRoman.length <= 6) return uniqueRoman;
+  const compactAlpha = /\b([A-F])(?:[-,\s/]+([A-F])){2,5}\b/.exec(qRaw);
   if (compactAlpha) {
     const seq = Array.from(new Set(compactAlpha[0].toUpperCase().match(/[A-F]/g) ?? []));
     if (seq.length >= 3 && seq.length <= 6) return seq;
@@ -1698,6 +2213,11 @@ function extractVisibleOrderingTokens(qRaw: string): string[] {
   const numLabeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([1-6])\s*[.):-]\s*/g)).map((m) => m[1]);
   const uniqueNum = Array.from(new Set(numLabeled));
   if (uniqueNum.length >= 3 && uniqueNum.length <= 6) return uniqueNum;
+  const compactNum = /\b([1-6])(?:[-,\s/]+([1-6])){2,5}\b/.exec(qRaw);
+  if (compactNum) {
+    const seq = Array.from(new Set(compactNum[0].match(/[1-6]/g) ?? []));
+    if (seq.length >= 3 && seq.length <= 6) return seq;
+  }
   return [];
 }
 
@@ -1769,8 +2289,15 @@ function inferBlindNumericOrYearGuess(
       ? ["7", "8", "9"]
       : /\b(thanh vien|quoc gia)\b/.test(qNorm)
       ? ["10", "11", "27", "193"]
-      : ["2", "3", "4", "5", "6", "7", "8", "12"];
+      : ["2", "3", "4", "5", "6", "7", "8", "12", "15", "24"];
     const valid = countPool.filter(isAllowed);
+    if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];
+  }
+
+  // General numeric-fill / missing-number prompt fallback (useful for Tăng Tốc number grids & logic puzzles)
+  if (/\b(dien so|con so|gia tri|ket qua|so thich hop|con thieu|so may|tinh tong|tinh hieu|tinh tich|chu vi|dien tich|the tich)\b/.test(qNorm) || /\?\s*$/.test(qLower.trim())) {
+    const generalNums = ["4", "6", "8", "9", "10", "12", "15", "16", "18", "20", "24", "25", "30", "36", "42", "48", "50", "64", "72", "100"];
+    const valid = generalNums.filter(isAllowed);
     if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];
   }
 
@@ -1807,6 +2334,7 @@ export function isBlindAnswerCorrect(
 export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
   const rng = opts.rng ?? Math.random;
   const allowSkip = opts.allowSkip !== false && !opts.forceConcreteGuess && !opts.veDichOwnerMode;
+  const resolvedSkipChance = opts.skipChance ?? getRulesetSkipProbabilityFactor(opts.rulesetId);
   const skipPhrase = () => {
     const skips = ["Bỏ qua ạ!", "Thôi bỏ qua!", "Em quên!", "Em không nhớ ạ!", "Em chịu ạ!", "Cho qua ạ!"];
     return skips[Math.floor(rng() * skips.length)];
@@ -1830,7 +2358,7 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
   const pickNonMatching = (candidates: string[]): string | null => {
     const filtered = candidates.filter((c) => isAllowed(c));
     if (filtered.length === 0) return null;
-    if (allowSkip && opts.mode === "oral" && rng() < 0.22) {
+    if (allowSkip && opts.mode === "oral" && rng() < resolvedSkipChance) {
       return skipPhrase();
     }
     return filtered[Math.floor(rng() * filtered.length)];
@@ -1946,7 +2474,7 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
 
   // 1. Prompt-only Question Entity & Semantic Classification (ZERO peeking at correctAnswer!)
   if (qNorm) {
-    if (opts.mode === "tangToc" && /\b(sap xep|thu tu|theo trinh tu|lan luot)\b/.test(qNorm)) {
+    if (opts.mode === "tangToc" && /\b(sap xep|thu tu|theo trinh tu|trinh tu|lan luot|xep cac|ghep cac|cac buoc|cac o)\b/.test(qNorm)) {
       const tokens = extractVisibleOrderingTokens(qRaw);
       if (tokens.length >= 3) {
         const shuffled = [...tokens];
@@ -2112,19 +2640,104 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       if (picked) return picked;
     }
 
+    // Expanded prompt-reading entity & question-focus matchers (avoid "ngáo / lạc đề" guesses)
+    if (/\b(the tho|bieu dat|bien phap tu tu|nghe thuat|tu tu|ngoi ke)\b/.test(qNorm)) {
+      const candidates = /\bthe tho\b/.test(qNorm)
+        ? ["Lục bát", "Thất ngôn bát cú", "Song thất lục bát", "Thơ tự do", "Ngũ ngôn", "Thơ bốn chữ", "Thơ bảy chữ"]
+        : /\b(bieu dat|ngoi ke)\b/.test(qNorm)
+        ? ["Tự sự", "Biểu cảm", "Nghị luận", "Miêu tả", "Thuyết minh", "Ngôi thứ nhất", "Ngôi thứ ba"]
+        : ["Nhân hóa", "Ẩn dụ", "So sánh", "Hoán dụ", "Điệp ngữ", "Nói quá", "Liệt kê", "Chơi chữ"];
+      const picked = pickNonMatching(candidates);
+      if (picked) return picked;
+    }
+    if (/\b(to chuc nao|to chuc quoc te|viet tat cua|viet tat|hiep hoi nao|lien minh nao)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["UNESCO", "UNICEF", "WHO", "WTO", "ASEAN", "APEC", "UNDP", "Liên Hợp Quốc", "FIFA", "IOC"]);
+      if (picked) return picked;
+    }
+    if (/\b(tien te|don vi tien|dong tien)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Đô la Mỹ", "Euro", "Yên Nhật", "Bảng Anh", "Nhân dân tệ", "Won Hàn Quốc", "Việt Nam đồng", "Bạt Thái Lan", "Rúp Nga"]);
+      if (picked) return picked;
+    }
+    if (/\b(ngon ngu nao|tieng nao|noi tieng gi|ngon ngu chinh thuc)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Tiếng Anh", "Tiếng Pháp", "Tiếng Tây Ban Nha", "Tiếng Trung", "Tiếng Bồ Đào Nha", "Tiếng Ả Rập", "Tiếng Đức", "Tiếng Nhật", "Tiếng Nga"]);
+      if (picked) return picked;
+    }
+    if (/\b(mon the thao|olympic|sea games|world cup|giai dau|van dong vien)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Điền kinh", "Bơi lội", "Bóng đá", "Cầu lông", "Bắn súng", "Cử tạ", "Thể dục dụng cụ", "Taekwondo", "Bóng chuyền"]);
+      if (picked) return picked;
+    }
+    if (/\b(nhac cu|di san|nghe thuat truyen thong|loai hinh|dan ca|hat nao)\b/.test(qNorm)) {
+      const candidates = /\b(nhac cu)\b/.test(qNorm)
+        ? ["Đàn bầu", "Đàn tranh", "Đàn nguyệt", "Đàn nhị", "Sáo trúc", "Cồng chiêng", "Trống đồng"]
+        : ["Quan họ Bắc Ninh", "Ca trù", "Nhã nhạc cung đình Huế", "Cải lương", "Chèo", "Tuồng", "Đờn ca tài tử", "Hát xoan"];
+      const picked = pickNonMatching(candidates);
+      if (picked) return picked;
+    }
+    if (/\b(vuon quoc gia|danh thang|vinh nao|hang dong|di tich|co do)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Vịnh Hạ Long", "Phong Nha - Kẻ Bàng", "Cố đô Huế", "Phố cổ Hội An", "Thánh địa Mỹ Sơn", "Tràng An", "Cúc Phương", "Ba Bể", "Bái Tử Long"]);
+      if (picked) return picked;
+    }
+    if (/\b(loai hoa|hoa gi|hoa nao|loai cay|cay nao|loai qua|qua nao|loai chim|dong vat|loai thu|loai ca|con gi)\b/.test(qNorm)) {
+      const candidates = /\b(hoa gi|hoa nao|loai hoa|cay nao|loai cay|qua nao|loai qua)\b/.test(qNorm)
+        ? ["Hoa sen", "Hoa phượng", "Hoa ban", "Hoa đào", "Cây tre", "Cây lúa", "Cây đa", "Cà phê", "Hồ tiêu"]
+        : ["Sao la", "Voọc chà vá", "Sếu đầu đỏ", "Hổ Đông Dương", "Voi châu Á", "Cá heo", "Chim lạc", "Rùa hồ Gươm"];
+      const picked = pickNonMatching(candidates);
+      if (picked) return picked;
+    }
+    if (/\b(bo phan nao|co quan nao|tuyen nao|te bao mau|vitamin|benh nao|loai benh)\b/.test(qNorm)) {
+      const candidates = /\bvitamin\b/.test(qNorm)
+        ? ["Vitamin A", "Vitamin B1", "Vitamin C", "Vitamin D", "Vitamin E", "Vitamin K"]
+        : /\bbenh\b/.test(qNorm)
+        ? ["Sốt xuất huyết", "Bệnh tiểu đường", "Cúm mùa", "Viêm phổi", "Bệnh bướu cổ", "Thiếu máu"]
+        : ["Gan", "Thận", "Phổi", "Tim", "Tuyến tụy", "Tuyến giáp", "Hồng cầu", "Bạch cầu", "Tiểu cầu"];
+      const picked = pickNonMatching(candidates);
+      if (picked) return picked;
+    }
+    if (/\b(tieng anh|english|dich sang|tu nao trong tieng anh)\b/.test(qNorm) && !/\bkhong phai\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Environment", "Ecosystem", "Democracy", "Technology", "Algorithm", "Photosynthesis", "Constitution", "Revolution"]);
+      if (picked) return picked;
+    }
+    if (/\b(mau gi|mau sac|mau nao)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Màu đỏ", "Màu xanh lam", "Màu vàng", "Màu trắng", "Màu xanh lục", "Màu tím", "Màu cam"]);
+      if (picked) return picked;
+    }
+    if (/\b(huong nao|phuong nao|phia nao)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Hướng Đông", "Hướng Tây", "Hướng Nam", "Hướng Bắc", "Đông Bắc", "Tây Bắc", "Đông Nam", "Tây Nam"]);
+      if (picked) return picked;
+    }
+    if (/\b(dung hay sai|co hay khong|dung hay khong)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Đúng", "Sai", "Có", "Không"]);
+      if (picked) return picked;
+    }
+
     const inferredNum = inferBlindNumericOrYearGuess(qLower, qNorm, isAllowed, rng);
     if (inferredNum) {
       return inferredNum;
     }
   }
 
-  // 2. Public pool ONLY when tokens actually overlap with the visible question (avoid unrelated cross-question blurts)
-  const qWords = new Set(qNorm.split(/[^a-z0-9]+/).filter((w) => w.length >= 3));
+  // 2. Public pool ONLY when significant non-stopword content tokens overlap AND answer type agrees
+  const VI_POOL_STOPWORDS = new Set([
+    "nao", "cua", "cho", "voi", "trong", "khi", "tai", "sau", "truoc", "nhu", "the", "mot", "hai",
+    "nhung", "cac", "nay", "kia", "day", "lam", "duoc", "nhieu", "ten", "goi", "viet", "nam",
+    "nguoi", "nuoc", "hoc", "loai", "phan", "cau", "hoi", "dap", "tinh", "hinh", "chat", "ngay",
+    "thang", "nam", "theo", "bang", "tu", "den", "qua", "ve", "trinh", "thu",
+  ]);
+  const qAsksNumberOrYear = /\b(bao nhieu|nam nao|the ky|so nao|tuoi|phan tram|ty le|diem|gia tri|ket qua|chieu cao|chieu dai|dien tich|van toc)\b/.test(qNorm);
+  const qWords = new Set(
+    qNorm.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !VI_POOL_STOPWORDS.has(w))
+  );
   const coherentPool = (opts.pool ?? [])
     .filter((p) => {
       if (p.domain !== opts.domain || !p.text || !isAllowed(p.text)) return false;
-      const pWords = stripAccentsLower(p.text).split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
-      return pWords.some((pw) => qWords.has(pw));
+      const pIsNumeric = /^\d+(?:[.,]\d+)?(?:\s*%|\s*[a-z]{1,4})?$/i.test(p.text.trim());
+      if (qAsksNumberOrYear !== pIsNumeric) return false;
+      const pWords = stripAccentsLower(p.text)
+        .split(/[^a-z0-9]+/)
+        .filter((w) => w.length >= 3 && !VI_POOL_STOPWORDS.has(w));
+      const strongOverlap = pWords.filter((pw) => pw.length >= 4 && qWords.has(pw)).length;
+      const totalOverlap = pWords.filter((pw) => qWords.has(pw)).length;
+      return strongOverlap >= 1 || totalOverlap >= 2;
     })
     .map((p) => p.text.trim())
     .filter((t) => t.length > 0 && t.length <= 42);
@@ -2161,7 +2774,10 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     if (opts.veDichOwnerMode) {
       return hesitantBlankOral();
     }
-    return allowSkip ? skipPhrase() : hesitantBlankOral();
+    if (allowSkip && rng() < resolvedSkipChance) {
+      return skipPhrase();
+    }
+    return hesitantBlankOral();
   }
   return "";
 }
@@ -2179,6 +2795,8 @@ export function generatePlausibleWrongAnswer(opts: {
   vcnvTargetLength?: number;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   allowSkip?: boolean;
+  skipChance?: number;
+  rulesetId?: RulesetId;
   veDichOwnerMode?: boolean;
   forceConcreteGuess?: boolean;
   difficultyTier?: QuestionDifficultyTier;
@@ -2197,6 +2815,8 @@ export function generatePlausibleWrongAnswer(opts: {
     vcnvTargetLength: inferredVcnvLen,
     pool: opts.pool,
     allowSkip: opts.allowSkip,
+    skipChance: opts.skipChance,
+    rulesetId: opts.rulesetId,
     veDichOwnerMode: opts.veDichOwnerMode,
     forceConcreteGuess: opts.forceConcreteGuess,
     difficultyTier: opts.difficultyTier,
@@ -2384,7 +3004,11 @@ export function planBotTypedAnswer(opts: {
   const knowsAnswer = rng() < prob;
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
   const knowledgeNorm = clamp(opts.profile.knowledge / 100, 0, 1);
-  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
+  const style = resolveEffectivePlaystyle(opts.profile, {
+    round: opts.mode === "tangToc" ? "tangToc" : "vcnv",
+    traits,
+    mood: opts.mentalEval.mental.mood,
+  });
   const isSpeedStyle = style === "toc_do" || style === "but_pha";
   const isStyleAffinity =
     (style === "toc_do" && traits.isShortRecall) ||
@@ -2420,17 +3044,26 @@ export function planBotTypedAnswer(opts: {
     0.095
   );
 
+  const isOrderingOrNumericPrompt =
+    opts.mode === "tangToc" &&
+    (extractVisibleOrderingTokens(opts.questionText ?? "").length >= 3 ||
+      /\b(sap xep|thu tu|trinh tu|lan luot|dien so|con thieu|bao nhieu|gia tri|ket qua|so nao|nam nao|the ky)\b/.test(
+        qNorm
+      ));
+
   if (!knowsAnswer) {
-    const baseBlank =
-      isHardDiff && style !== "cau_kho"
-        ? 0.36
-        : 0.20 + (1 - opts.profile.boldness / 100) * 0.18;
-    const blankChance =
-      diff?.tier === "trivial"
-        ? 0
-        : diff?.tier === "easy"
-        ? clamp(baseBlank + (diff?.blankChanceDelta ?? -0.28), 0, 0.02)
-        : clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.04, 0.78);
+    const baseBlank = isOrderingOrNumericPrompt
+      ? 0.03
+      : isHardDiff && style !== "cau_kho"
+      ? 0.36
+      : 0.20 + (1 - opts.profile.boldness / 100) * 0.18;
+    const blankChance = isOrderingOrNumericPrompt
+      ? 0.03
+      : diff?.tier === "trivial"
+      ? 0
+      : diff?.tier === "easy"
+      ? clamp(baseBlank + (diff?.blankChanceDelta ?? -0.28), 0, 0.02)
+      : clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.04, 0.78);
     if (rng() < blankChance) {
       planShouldSubmit = false;
       initialText = "";
@@ -2443,6 +3076,7 @@ export function planBotTypedAnswer(opts: {
         vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
         pool: opts.pool,
         difficultyTier: diff?.tier,
+        forceConcreteGuess: isOrderingOrNumericPrompt,
         forbiddenAnswers: opts.forbiddenAnswers,
         rng,
       });
@@ -2451,6 +3085,7 @@ export function planBotTypedAnswer(opts: {
         initialText = "";
       } else {
         planWillBeCorrect = isBlindAnswerCorrect(wrongText, opts.correctAnswer, opts.acceptedAnswers);
+        const allowProbeRevise = opts.timerMs >= 14000 && (isOrderingOrNumericPrompt ? rng() < 0.42 : rng() < 0.22);
         if (opts.timerMs >= 10000 && rng() < misclickChance) {
           const slip = createMisclickDraft(wrongText, rng);
           if (slip && slip !== wrongText) {
@@ -2460,7 +3095,7 @@ export function planBotTypedAnswer(opts: {
           } else {
             initialText = wrongText;
           }
-        } else if (opts.timerMs >= 12000 && rng() < 0.18 && !planWillBeCorrect) {
+        } else if (allowProbeRevise && !planWillBeCorrect) {
           const altWrong = generateBlindContestantGuess({
             domain: opts.domain,
             mode: opts.mode,
@@ -2469,13 +3104,16 @@ export function planBotTypedAnswer(opts: {
             vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
             pool: opts.pool,
             difficultyTier: diff?.tier,
+            forceConcreteGuess: isOrderingOrNumericPrompt,
             forbiddenAnswers: [...(opts.forbiddenAnswers ?? []), wrongText],
             rng,
           });
           if (altWrong.trim() && altWrong.trim().toLowerCase() !== wrongText.trim().toLowerCase()) {
+            // Enter initial probe guess early, keep thinking, then submit second candidate
             initialText = altWrong;
             revisedText = wrongText;
             revisionReason = "hesitation";
+            planWillBeCorrect = isBlindAnswerCorrect(wrongText, opts.correctAnswer, opts.acceptedAnswers);
           } else {
             initialText = wrongText;
           }
@@ -2486,13 +3124,16 @@ export function planBotTypedAnswer(opts: {
     }
   } else {
     const canTryRevise = opts.timerMs >= 9000;
+    const enterFirstProbeBoost =
+      opts.mode === "tangToc" && (isOrderingOrNumericPrompt || isCognitivePuzzle) ? 0.14 : 0;
     const hesitationChance = clamp(
       0.16 +
+        enterFirstProbeBoost +
         (prob < 0.76 ? 0.12 : 0) +
         (mood === "nervous" ? 0.07 : 0) +
         (isHardDiff ? 0.08 : 0),
       0.12,
-      0.34
+      0.46
     );
     if (canTryRevise && rng() < misclickChance) {
       const slip = createMisclickDraft(finalCorrect, rng);
@@ -2509,6 +3150,7 @@ export function planBotTypedAnswer(opts: {
             vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
             pool: opts.pool,
             difficultyTier: diff?.tier,
+            forceConcreteGuess: isOrderingOrNumericPrompt,
             forbiddenAnswers: [...(opts.forbiddenAnswers ?? []), finalCorrect],
             rng,
           });
@@ -2520,8 +3162,7 @@ export function planBotTypedAnswer(opts: {
       }
     } else if (
       canTryRevise &&
-      opts.profile.speed >= 45 &&
-      opts.profile.knowledge >= 48 &&
+      ((opts.profile.speed >= 45 && opts.profile.knowledge >= 48) || isOrderingOrNumericPrompt) &&
       rng() < hesitationChance
     ) {
       const draftWrong = generateBlindContestantGuess({
@@ -2532,6 +3173,7 @@ export function planBotTypedAnswer(opts: {
         vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
         pool: opts.pool,
         difficultyTier: diff?.tier,
+        forceConcreteGuess: isOrderingOrNumericPrompt,
         forbiddenAnswers: [...(opts.forbiddenAnswers ?? []), finalCorrect],
         rng,
       });
@@ -2652,7 +3294,11 @@ export function planBotTypedAnswer(opts: {
     baseDelayMs *
     opts.mentalEval.delayMultiplier *
     diffSpeed *
-    (revisionReason === "misclick" ? 0.72 : 1.0);
+    (revisionReason === "misclick"
+      ? 0.72
+      : revisionReason === "hesitation" && isOrderingOrNumericPrompt
+      ? 0.62
+      : 1.0);
   const initialDelayMs = Math.round(clamp(rawDelay, floorMs, easyCeilingMs));
 
   if (!planShouldSubmit) {
@@ -2678,6 +3324,8 @@ export function planBotTypedAnswer(opts: {
     const retypeGap =
       revisionReason === "misclick"
         ? Math.round(850 + rng() * 700)
+        : isOrderingOrNumericPrompt
+        ? Math.round(3200 + rng() * 4200)
         : Math.round(1350 + rng() * 1450);
     const retypeBuffer = retypeGap + Math.round(reviseTyping.typingMs * 0.75);
     const firstRevAt = initialDelayMs + retypeBuffer;
@@ -2773,17 +3421,22 @@ export function planRapidKhoiDongTiming(opts: {
   mentalEval: MentalEvaluation;
   domain: BotSubjectDomain;
   isCorrect: boolean;
+  rulesetId?: RulesetId;
   questionLength?: number;
   remainingClockMs?: number;
   rng?: () => number;
 }): RapidKhoiDongTiming {
   const rng = opts.rng ?? Math.random;
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
-  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
+  const style = resolveEffectivePlaystyle(opts.profile, {
+    round: "khoiDong",
+    mood: opts.mentalEval.mental.mood,
+  });
   const isFastStyle = style === "toc_do" || style === "but_pha";
   const isDeepStyle = style === "cau_kho";
   const isShortQ = (opts.questionLength ?? 60) < 65;
   const lowClock = opts.remainingClockMs != null && opts.remainingClockMs > 0 && opts.remainingClockMs < 15000;
+  const baseSkipFactor = getRulesetSkipProbabilityFactor(opts.rulesetId);
 
   // Dynamic relative tier weights (shift gently by playstyle, mood, and speed — snappy rapid-fire cadence)
   let fastWeight = 0.32 + speedNorm * 0.08 + (isFastStyle ? 0.12 : 0) + (isShortQ ? 0.08 : 0) + (opts.mentalEval.mental.mood === "hyped" ? 0.08 : 0) - (isDeepStyle && isShortQ ? 0.05 : 0);
@@ -2810,8 +3463,12 @@ export function planRapidKhoiDongTiming(opts: {
   }
 
   if (roll > 1 - slowWeight) {
-    // Tier 3: Hesitant / thinking hard (1100-1750ms) or quick skip
-    const skipChance = !opts.isCorrect ? (lowClock ? 0.65 : 0.48) : 0;
+    // Tier 3: Hesitant / thinking hard (1100-1750ms) or ruleset-scaled quick skip
+    const skipChance = !opts.isCorrect
+      ? lowClock
+        ? Math.min(0.68, baseSkipFactor * 1.38)
+        : baseSkipFactor
+      : 0;
     const quickSkip = rng() < skipChance;
     const base = quickSkip ? 1100 + rng() * 350 : 1200 + rng() * 550;
     return {
@@ -2828,7 +3485,7 @@ export function planRapidKhoiDongTiming(opts: {
     delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1050, 1320)),
     waitForMc: rng() < 0.35,
     hesitant: !opts.isCorrect && rng() < 0.25,
-    quickSkip: !opts.isCorrect && lowClock && rng() < 0.3,
+    quickSkip: !opts.isCorrect && lowClock && rng() < Math.min(0.4, baseSkipFactor * 0.7),
   };
 }
 
@@ -2867,6 +3524,7 @@ export function planBotBuzzDecision(opts: {
   isOpponentDominating?: boolean;
   /** Forward-looking match forecast */
   lookahead?: MatchLookaheadContext;
+  rulesetId?: RulesetId;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
   heardWrongAnswers?: string[];
   visibleSubject?: string | null;
@@ -2903,14 +3561,24 @@ export function planBotBuzzDecision(opts: {
   const knows = rng() < prob;
   const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
-  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
+  const style = resolveEffectivePlaystyle(opts.profile, {
+    round: opts.isSteal ? "veDich" : "khoiDong",
+    traits,
+    mood: opts.mentalEval.mental.mood,
+    isTrailing: opts.isOpponentDominating,
+  });
 
   const qPts = opts.questionPoints ?? (opts.isSteal ? 20 : 10);
   const myScore = opts.seatScore ?? 0;
   const diffPenalty = opts.difficulty ? opts.difficulty.accuracyDelta : (opts.difficultyDelta ?? 0);
+  const resolvedRuleset = opts.rulesetId ?? opts.lookahead?.rulesetId;
+  const isO22SharedFast = !opts.isSteal && resolvedRuleset === "O22";
+  // Strictly refuse buzzing blindly when contestant has almost no clue or cannot risk losing score/turn
+  const completelyClueless = !knows && prob < (isO22SharedFast ? 0.14 : 0.18);
 
   let blockingChance = 0;
   let nobodyExpectedToKnow = false;
+  const look = opts.lookahead ? evaluateMatchLookahead(opts.profile, opts.lookahead) : null;
 
   if (opts.opponents && opts.opponents.length > 0) {
     const allScores = [myScore, ...opts.opponents.map((o) => o.score)].sort((a, b) => b - a);
@@ -2956,61 +3624,73 @@ export function planBotBuzzDecision(opts: {
       }
     }
 
-    if (maxOpponentKnowProb < 0.38 || opts.difficulty?.tier === "extreme" && maxOpponentKnowProb < 0.42) {
+    if (maxOpponentKnowProb < 0.38 || (opts.difficulty?.tier === "extreme" && maxOpponentKnowProb < 0.42)) {
       nobodyExpectedToKnow = true;
     }
 
-    // Never blind-buzz on calculation/numeric questions (prevents unfair quantitative skew),
-    // while weighing forward-looking risk: coasting leaders avoid `-pts/2` traps, while
-    // Bots whose own Về Đích turn already finished fight harder on final steal windows!
-    const look = opts.lookahead ? evaluateMatchLookahead(opts.profile, opts.lookahead) : null;
     const isFinalSharedSlice =
       !opts.isSteal &&
       opts.lookahead?.remainingSharedQuestions !== undefined &&
       opts.lookahead.remainingSharedQuestions <= 2;
 
-    if (!nobodyExpectedToKnow && !traits.isCalculation) {
-      const styleAggro = style === "but_pha" ? 0.08 : style === "toc_do" ? 0.03 : 0;
-      const closeDramaBonus = isTightTopRace ? 0.06 : 0;
+    const desperateLateSteal =
+      Boolean(opts.isSteal) &&
+      Boolean(look && !look.selfStillHasVeDichTurn && myScore < top1Score && myScore >= qPts / 2);
+    const unfavorableScoreTrap =
+      (!opts.isSteal && myScore <= 15 && !isO22SharedFast) ||
+      (Boolean(opts.isSteal) && !desperateLateSteal && myScore <= qPts && top1Score - myScore > qPts * 3);
+
+    if (!nobodyExpectedToKnow && !completelyClueless && !unfavorableScoreTrap && !traits.isCalculation) {
+      const styleAggro = style === "but_pha" ? 0.04 : style === "toc_do" ? 0.02 : 0;
+      const closeDramaBonus = isTightTopRace ? 0.03 : 0;
+      const o22Boost = isO22SharedFast ? 1.65 : 1.0;
+
       if (look?.canCoastSafely) {
         // Safely clear of all future threats -> NEVER risk `-pts/2` on an unsure blind buzz!
         blockingChance = 0;
       } else {
-        let urgencyFactor = 1.0;
+        let urgencyFactor = 1.0 * o22Boost;
         if (opts.isSteal && look) {
           if (!look.selfStillHasVeDichTurn) {
             // Own Về Đích turn is over: stealing is the LAST path forward
             urgencyFactor = 1.15 + look.strategicDepth * 0.25;
           } else if (qPts >= 30 && look.strategicDepth >= 0.6) {
             // Still have full own turn ahead: avoid recklessly burning -15đ on blind 30pt steals
-            urgencyFactor = style === "but_pha" ? 0.72 : 0.48;
+            urgencyFactor = style === "but_pha" ? 0.62 : 0.4;
           }
         } else if (isFinalSharedSlice && look && myScore < top1Score && myScore >= top2Score - 15) {
-          urgencyFactor = 1.25;
+          urgencyFactor = 1.2 * o22Boost;
         }
         if (threatensTop1) {
           blockingChance = clamp(
-            (0.14 + boldnessNorm * 0.16 + styleAggro + closeDramaBonus + (bestThreatKnowProb - 0.38) * 0.2) *
+            (0.075 + boldnessNorm * 0.065 + styleAggro + closeDramaBonus + Math.max(0, bestThreatKnowProb - 0.42) * 0.1) *
               urgencyFactor,
-            0.05,
-            0.46
+            0.055,
+            isO22SharedFast ? 0.28 : 0.18
           );
         } else if (threatensTop2) {
           blockingChance = clamp(
-            (0.05 + boldnessNorm * 0.09 + styleAggro * 0.5 + closeDramaBonus) * urgencyFactor,
-            0.02,
-            0.22
+            (0.025 + boldnessNorm * 0.04 + styleAggro * 0.4 + closeDramaBonus * 0.5) * urgencyFactor,
+            0.015,
+            isO22SharedFast ? 0.16 : 0.09
           );
+        } else if (isO22SharedFast && prob >= 0.24 && (opts.profile.boldness >= 58 || style === "but_pha" || style === "toc_do")) {
+          // O22 fast 2s-lock format encourages sharper speculative buzzes when in a non-leading sprint
+          blockingChance = clamp(0.08 + boldnessNorm * 0.08, 0.06, 0.18);
         }
       }
     }
-  } else if (!traits.isCalculation) {
-    const blockingBonus = opts.isOpponentDominating ? 0.14 + boldnessNorm * 0.16 : 0;
-    const baseGamble = opts.isSteal ? 0.04 + boldnessNorm * 0.1 : 0.06 + boldnessNorm * 0.12;
-    blockingChance = clamp(baseGamble + blockingBonus, 0.03, 0.4);
+  } else if (!completelyClueless && !traits.isCalculation && (myScore > 15 || isO22SharedFast)) {
+    const blockingBonus = opts.isOpponentDominating ? 0.06 + boldnessNorm * 0.06 : 0;
+    const baseGamble = isO22SharedFast
+      ? 0.09 + boldnessNorm * 0.1
+      : opts.isSteal
+      ? 0.02 + boldnessNorm * 0.05
+      : 0.03 + boldnessNorm * 0.05;
+    blockingChance = clamp(baseGamble + blockingBonus, 0.02, isO22SharedFast ? 0.22 : 0.12);
   }
 
-  const shouldBuzz = knows || (!nobodyExpectedToKnow && blockingChance > 0 && rng() < blockingChance);
+  const shouldBuzz = knows || (!nobodyExpectedToKnow && !completelyClueless && blockingChance > 0 && rng() < blockingChance);
 
   // Natural 3-tier buzzer reflex distribution calibrated by question difficulty
   const rawFastTier = clamp(
@@ -3080,12 +3760,19 @@ export function planBotBuzzDecision(opts: {
   const effectiveCorrect =
     knows || isBlindAnswerCorrect(spokenAnswer, opts.correctAnswer);
 
-  const hasConcreteAnswer = Boolean(spokenAnswer && spokenAnswer.trim().length > 0);
+  // Never allow buzzing just to utter a non-answer / give-up excuse ("em chưa rõ", "quên", etc.)
+  const isNonAnswerExcuse =
+    !spokenAnswer ||
+    !spokenAnswer.trim() ||
+    /^(?:bỏ qua|thôi bỏ qua|em quên|em không nhớ|em chịu|cho qua|em không chắc|em chưa nhớ|em chưa rõ|nhường)/i.test(
+      spokenAnswer.trim()
+    );
+  const hasConcreteAnswer = !isNonAnswerExcuse;
   return {
     shouldBuzz: shouldBuzz && hasConcreteAnswer,
     delayMs,
     willBeCorrect: effectiveCorrect,
-    spokenAnswer,
+    spokenAnswer: hasConcreteAnswer ? spokenAnswer : "",
   };
 }
 
@@ -3390,7 +4077,11 @@ export function planBotCnvBell(opts: {
 
   const knowledgeNorm = clamp(opts.profile.knowledge / 100, 0, 1);
   const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
-  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
+  const style = resolveEffectivePlaystyle(opts.profile, {
+    round: "vcnv",
+    mood: opts.mentalEval.mental.mood,
+    isTrailing: (opts.leaderScore ?? 0) - (opts.seatScore ?? 0) >= 35,
+  });
   const activeQ = String(opts.activeRowQuestionText ?? "").trim();
   const hasAnyPiece = pieces.some(Boolean);
 
@@ -3605,7 +4296,12 @@ export function chooseBotVeDichPackage(opts: {
     positionBias = 0.22;
   }
 
-  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
+  const style = resolveEffectivePlaystyle(opts.profile, {
+    round: "veDich",
+    mood: opts.mentalEval.mental.mood,
+    isTrailing: scoreGap >= 30,
+    isLeading: leadOverRunnerUp >= 25,
+  });
   const aggression =
     (opts.profile.boldness / 100) * 0.45 +
     (opts.profile.knowledge / 100) * 0.25 +
@@ -3665,7 +4361,7 @@ export function chooseBotVeDichPackage(opts: {
   // Custom per-question points (O20-O27)
   const sortedOpts = [...rs.pointOptions].sort((a, b) => a - b);
   const low = sortedOpts[0] ?? 20;
-  const mid = sortedOpts[Math.floor(sortedOpts.length / 2)] ?? low;
+  const mid = sortedOpts.length <= 2 ? low : (sortedOpts[Math.floor(sortedOpts.length / 2)] ?? low);
   const high = sortedOpts[sortedOpts.length - 1] ?? 30;
   const count = rs.questionsPerSeat;
   const maxGainPossible = count * high + (opts.alreadyUsedHopeStar ? 0 : high);
@@ -3754,7 +4450,13 @@ export function shouldBotUseHopeStar(opts: {
     opts.runnerUpScore !== undefined && opts.seatScore >= opts.leaderScore
       ? Math.max(0, opts.seatScore - opts.runnerUpScore)
       : 0;
-  const style: BotPlaystyleId = opts.profile.playstyle ?? "toan_dien";
+  const style = resolveEffectivePlaystyle(opts.profile, {
+    round: "veDich",
+    traits: opts.traits,
+    mood: opts.mentalEval.mental.mood,
+    isTrailing: gapToLeader >= 30,
+    isLeading: leadOverRunnerUp >= 35,
+  });
   const diffTier = opts.difficulty?.tier;
   const isStyleIdeal =
     (style === "cau_kho" && (opts.questionPoints >= 30 || opts.traits?.isCalculation)) ||

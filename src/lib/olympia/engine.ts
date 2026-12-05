@@ -4584,6 +4584,7 @@ export class OlympiaGame {
         const pkg = vd.packages[owner];
         if (!pkg) return fail("Thí sinh chưa chọn gói");
         if (vd.phase === "thinking" || vd.phase === "stealing") return fail("Câu hỏi đang diễn ra");
+        const prevPhase = vd.phase;
         vd.qIdx += 1;
         if (vd.qIdx >= pkg.length) {
           vd.onStage = false;
@@ -4591,6 +4592,8 @@ export class OlympiaGame {
           vd.phase = "seatDone";
           vd.current = null;
           vd.steal = null;
+          vd.hopeStarActive = false;
+          vd.hopeStarPendingQIdx = null;
           this.cue("4_VeDich/finish_turn");
           return OK;
         }
@@ -4610,9 +4613,13 @@ export class OlympiaGame {
         }
         vd.timer = mkTimer(thinkDuration);
         vd.steal = null;
-        // USER REQUIREMENT: Giữ nguyên Ngôi sao hy vọng nếu thí sinh đã đặt trước khi hiện câu hỏi
-        const preStar = vd.hopeStarActive;
-        vd.hopeStarActive = preStar;
+        // Strict single-question Ngôi sao hy vọng consumption: never carry over a previous question's star
+        const pendingMatches =
+          typeof vd.hopeStarPendingQIdx === "number"
+            ? vd.hopeStarPendingQIdx === vd.qIdx
+            : prevPhase !== "result" && vd.hopeStarActive;
+        vd.hopeStarActive = Boolean(pendingMatches);
+        vd.hopeStarPendingQIdx = null;
         vd.deductedOnSteal = false;
         vd.lastVerdict = null;
         st.studioCameraManual = false;
@@ -4643,11 +4650,18 @@ export class OlympiaGame {
         if (vd.hopeStarUsed.includes(owner)) return fail("Thí sinh đã dùng Ngôi sao hy vọng");
         vd.hopeStarUsed.push(owner);
         vd.hopeStarActive = true;
+        vd.hopeStarPendingQIdx =
+          vd.phase === "thinking"
+            ? vd.qIdx
+            : vd.phase === "packageReady" || vd.phase === "choosing"
+            ? 0
+            : vd.qIdx + 1;
         this.cue("4_VeDich/star_of_hope");
         return OK;
       }
       case "vd:declineHopeStar": {
         vd.hopeStarActive = false;
+        vd.hopeStarPendingQIdx = null;
         this.logMsg(`🚫 ${this.seatName(owner)} không chọn Ngôi sao hy vọng`);
         return OK;
       }

@@ -19,6 +19,11 @@
 import type { CustomTtsScriptConfig, McVoiceCloneConfig, McVoiceCustomization, RulesetId } from "./types";
 import { RULESETS, tangTocCentiseconds, tangTocTierPoints } from "./rulesets";
 import {
+  resolveContestantVoiceSpec,
+  type BotMood,
+  type ContestantVoicePersonaId,
+} from "./bot-engine";
+import {
   applyChannelRoutingGraph,
   createChannelRoutingGraph,
   getStoredOlympiaAudioChannel,
@@ -1211,7 +1216,7 @@ const STRONG_ENGLISH_WORDS = new Set([
 ]);
 
 const ENGLISH_ONLY_MORPH_RE =
-  /(?:tion|sion|ment|ness|ance|ence|able|ible|ious|eous|ight|ough|augh|logy|graphy|metry|sis|ism|ist|ity|ize|ise|[jwzf]|^wh|^sh|^sc|^sk|^sl|^sm|^sn|^sp|^st|^sw|^bl|^cl|^fl|^gl|^pl|^br|^cr|^dr|^fr|^gr|^pr|^wr|^kn|ck$|[bdefjklrsvwxz]{1}$)/i;
+  /(?:tion|sion|ment|ness|ance|ence|able|ible|ious|eous|ight|ough|augh|logy|graphy|metry|sis|ism|ist|ity|ize|ise|[jwzf]|^wh|^sh|^sc|^sk|^sl|^sm|^sn|^sp|^st|^sw|^bl|^cl|^fl|^gl|^pl|^br|^cr|^dr|^fr|^gr|^pr|^wr|^kn|ck$)$/i;
 
 const DOTTED_INITIAL_RE =
   /^(?:\p{Lu}\.)+\p{Lu}\.?$|^(?:TS|T\.S)\.(?:\p{Lu}\.?)?$/u;
@@ -1229,7 +1234,9 @@ function isStrongEnglishToken(rawToken: string): boolean {
   if (/^(?:km\/h|m\/s|cm\/s|mm\/s|rad\/s|kg\/m3|g\/cm3)$/i.test(clean)) return false;
   if (/^\d+$/.test(clean)) return false;
   if (STRONG_ENGLISH_WORDS.has(lower)) return true;
-  if (clean.length >= 4 && ENGLISH_ONLY_MORPH_RE.test(clean)) return true;
+  // Never misclassify single TitleCase proper names/brands (e.g. Newton, Faraday, Sandbox, Tracking) inside VI sentences as English triggers
+  if (/^[A-Z]/.test(clean) && !STRONG_ENGLISH_WORDS.has(lower)) return false;
+  if (clean.length >= 5 && ENGLISH_ONLY_MORPH_RE.test(clean)) return true;
   return false;
 }
 
@@ -1335,7 +1342,8 @@ export function segmentMixedLanguageText(text: string): LanguageSpeechSegment[] 
     const academicEnSuffixRe =
       /(?:tion|sion|ment|ness|ance|ence|able|ible|ious|eous|logy|graphy|metry|sis|ism|ist|ity|ize|ise)$/i;
     const singleLongUnmistakableEn =
-      wordOnly.length >= 8 &&
+      wordOnly.length >= 10 &&
+      /^[a-z]/.test(wordOnly) &&
       isStrongEn[i] &&
       !PROTECTED_VI_TOKENS.has(wordOnly.toLowerCase()) &&
       academicEnSuffixRe.test(wordOnly);
@@ -1364,7 +1372,7 @@ export function segmentMixedLanguageText(text: string): LanguageSpeechSegment[] 
 
       const runLen = end - start + 1;
       const strongCount = isStrongEn.slice(start, end + 1).filter(Boolean).length;
-      if (runLen >= 2 || strongCount >= 2 || singleLongUnmistakableEn) {
+      if ((strongCount >= 2 && runLen >= 2) || singleLongUnmistakableEn) {
         for (let k = start; k <= end; k++) {
           tokenLangs[k] = "en";
         }
@@ -3030,7 +3038,10 @@ async function fetchServerTtsAudio(
       lang: seg.lang,
       rate,
     };
-    const effectivePitch = options?.pitch ?? customCfg?.pitch;
+    const effectivePitch =
+      options?.pitch ??
+      customCfg?.pitch ??
+      (seg.lang === "en" ? (role === "khanh_vy" ? "+4%" : "+2%") : undefined);
     if (effectivePitch !== undefined && effectivePitch !== null) {
       payload.pitch = effectivePitch;
     }
@@ -7448,6 +7459,10 @@ export async function playContestantVoiceAsync(
     gender?: "male" | "female";
     rapidFire?: boolean;
     chorus?: boolean;
+    voicePersona?: ContestantVoicePersonaId;
+    mood?: BotMood;
+    confidence?: number;
+    loudShout?: boolean;
   } = {}
 ): Promise<boolean> {
   if (typeof window === "undefined") return false;
@@ -7465,16 +7480,16 @@ export async function playContestantVoiceAsync(
 
     const seatIdNum = typeof opts.seatId === "number" ? opts.seatId : null;
     const seatIdx = seatIdNum ?? 0;
-    const role: DualMcRole = opts.gender === "female" ? "khanh_vy" : "ngoc_huy";
-
-    // Distinct per-seat timbre within a crisp, completely intelligible rate range (snappier in rapidFire Khởi Động)
-    const seatRates = [1.08, 1.13, 1.16, 1.07];
-    const seatPlaybackRates = [1.0, 1.05, 1.08, 0.99];
-    const baseRate = seatRates[seatIdx % seatRates.length];
-    const rate = opts.rapidFire ? Math.min(1.42, baseRate + 0.24) : baseRate;
-    const playbackRate = opts.rapidFire
-      ? Math.min(1.18, seatPlaybackRates[seatIdx % seatPlaybackRates.length] + 0.1)
-      : seatPlaybackRates[seatIdx % seatPlaybackRates.length];
+    const voiceSpec = resolveContestantVoiceSpec({
+      seatId: seatIdx,
+      gender: opts.gender,
+      voicePersona: opts.voicePersona,
+      mood: opts.mood,
+      rapidFire: opts.rapidFire,
+      confidence: opts.confidence,
+      loudShout: opts.loudShout,
+    });
+    const { role, rate, pitchStr, playbackRate, volumeBoost, webPitch, voiceProfile } = voiceSpec;
 
     activeContestantVoiceCount += 1;
     if (activeContestantVoiceCount === 1) {
@@ -7485,10 +7500,11 @@ export async function playContestantVoiceAsync(
     }
 
     try {
+      const resolvedLang = detectTextLanguage(clean);
       const resp = await fetch("/api/olympia/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: clean, role, rate }),
+        body: JSON.stringify({ text: clean, role, lang: resolvedLang, rate, pitch: pitchStr, voiceProfile }),
       });
 
       if (resp.ok) {
@@ -7502,19 +7518,41 @@ export async function playContestantVoiceAsync(
             const decoded = await ctx.decodeAudioData(arrayBuf.slice(0));
             await new Promise<void>((resolve) => {
               const src = ctx.createBufferSource();
+              const warmthFilter = ctx.createBiquadFilter();
+              warmthFilter.type = "lowshelf";
+              warmthFilter.frequency.value = 220;
+              warmthFilter.gain.value = voiceProfile.warmthDb;
+
+              const presenceFilter = ctx.createBiquadFilter();
+              presenceFilter.type = "peaking";
+              presenceFilter.frequency.value = 2400;
+              presenceFilter.Q.value = 1.1;
+              presenceFilter.gain.value = voiceProfile.presenceDb;
+
+              const brightFilter = ctx.createBiquadFilter();
+              brightFilter.type = "highshelf";
+              brightFilter.frequency.value = 4200;
+              brightFilter.gain.value = voiceProfile.brightnessDb;
+
               const gain = ctx.createGain();
               src.buffer = decoded;
               src.playbackRate.value = playbackRate;
-              // Boost contestant voice clearly above ducked BGM (~1.85x)
-              const vol = Math.min(2.4, Math.max(1.35, getOlympiaTtsVolume() * 1.85));
+              // Scale contestant loudness dynamically by confidence (loud shout ~2.2x, standard ~1.85x, hesitant ~1.55x)
+              const vol = Math.min(2.6, Math.max(1.25, getOlympiaTtsVolume() * volumeBoost));
               gain.gain.setValueAtTime(opts.chorus ? vol * 0.72 : vol, ctx.currentTime);
-              src.connect(gain);
+              src.connect(warmthFilter);
+              warmthFilter.connect(presenceFilter);
+              presenceFilter.connect(brightFilter);
+              brightFilter.connect(gain);
               gain.connect(getTtsOutputDestination(ctx));
               let done = false;
               const finish = () => {
                 if (done) return;
                 done = true;
                 try { src.disconnect(); } catch {}
+                try { warmthFilter.disconnect(); } catch {}
+                try { presenceFilter.disconnect(); } catch {}
+                try { brightFilter.disconnect(); } catch {}
                 try { gain.disconnect(); } catch {}
                 resolve();
               };
@@ -7534,14 +7572,19 @@ export async function playContestantVoiceAsync(
         }
       }
 
-      // Fallback to Web Speech API so contestant voice is NEVER silently dropped
+      // Fallback to Web Speech API with per-persona pitch/rate/voice separation so contestant voice never drops
       if (typeof window.speechSynthesis !== "undefined") {
         await new Promise<void>((resolve) => {
           const u = new SpeechSynthesisUtterance(clean);
           u.lang = "vi-VN";
+          const voices = window.speechSynthesis.getVoices?.() ?? [];
+          const viVoices = voices.filter((v) => /vi/i.test(v.lang));
+          if (viVoices.length > 0) {
+            u.voice = viVoices[seatIdx % viVoices.length];
+          }
           u.rate = rate;
-          u.pitch = role === "khanh_vy" ? 1.15 : 0.88;
-          u.volume = 1.0;
+          u.pitch = webPitch;
+          u.volume = opts.loudShout ? 1.0 : 0.92;
           let done = false;
           const finish = () => {
             if (done) return;

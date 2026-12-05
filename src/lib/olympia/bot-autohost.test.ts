@@ -659,3 +659,24 @@ test("Khởi Động low remaining time cuts back to stage cam without advancing
   const finishStep = planNextAutoHostAction(g14.state, bots, t14 + 5400).step;
   assert.equal(finishStep?.actionType, "kd:finishTurn", "Already-graded question after kd:returnToStage must finish turn directly on expiry");
 });
+
+test("Classic Arial CSS override, Tăng Tốc XX.XX format without s, and frozen GPU Ve Dich steal bar", () => {
+  const cssSrc = fs.readFileSync(path.resolve(process.cwd(), "src/app/globals.css"), "utf8");
+  assert.ok(cssSrc.includes(".font-classic-arial") && cssSrc.includes("!important"), "globals.css must enforce Arial across all Classic descendants");
+
+  const gfxSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/Vtv3BroadcastGraphics.tsx"), "utf8");
+  assert.ok(gfxSrc.includes('.padStart(5, "0")') && !gfxSrc.includes('${sec}s'), "Tăng Tốc Classic time formatting must pad XX.XX without trailing s");
+  assert.ok(gfxSrc.includes("scaleX(") && gfxSrc.includes("translate3d("), "Broadcast timer bars & pearls must animate via GPU transform scaleX + translate3d");
+
+  const displaySrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf8");
+  assert.ok(
+    !displaySrc.includes("vd.steal?.timer") && displaySrc.includes("? vd.timer"),
+    "Về Đích Classic & V3 must keep main vd.timer frozen during 5s steal instead of running vd.steal.timer"
+  );
+  assert.ok(
+    displaySrc.includes('state.currentRound === "khoiDong" || state.currentRound === "veDich"') &&
+      displaySrc.includes("vdVerdictTimerRef"),
+    "DisplayScreen must queue Về Đích questions after active MC speech and stabilize verdict timers via ref"
+  );
+  assert.ok(displaySrc.includes("scaleX(") && displaySrc.includes("translate3d("), "DisplayTimerBar must use GPU scaleX + translate3d");
+});

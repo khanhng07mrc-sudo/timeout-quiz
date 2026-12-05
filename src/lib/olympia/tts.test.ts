@@ -4030,7 +4030,10 @@ test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech
   assert.ok(gfxSrc.includes("(!isPlaying || hasError)"), "BroadcastRoundIntroOverlay must render broadcast backdrop beneath video until playing");
   assert.ok(gfxSrc.includes("showClassicVdScoreBox") && gfxSrc.includes("ĐIỂM HIỆN TẠI"), "Classic Về Đích must show rounded-square main contestant score box next to shortened question card");
   assert.equal(gfxSrc.includes("from-[#78350f] via-[#d97706] to-[#fde047]"), false, "Classic name badge must avoid glaring #fde047 highlight behind white text");
-  assert.ok(displaySrc.includes("vd.steal?.timer"), "Về Đích graphics must bind steal timer during stealing/post-steal result");
+  assert.ok(
+    !displaySrc.includes("vd.steal?.timer") && displaySrc.includes("? vd.timer"),
+    "Về Đích graphics must freeze main vd.timer bar & circle during 5s steal (never swap to vd.steal?.timer)"
+  );
   assert.ok(gfxSrc.includes("finishedRunKeyRef") && gfxSrc.includes("timer.finishedAt != null"), "Timer pearl/handle dots must latch hidden once paused or finished across camera cuts");
   assert.equal(
     camSrc.includes("camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),\n        transitionMode: \"CUT\",\n        isOverlayHidden: true"),
@@ -4039,4 +4042,57 @@ test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech
   );
   const { TANG_TOC_VIDEO_POOL } = await import("./tangtoc-video-pool");
   assert.ok(TANG_TOC_VIDEO_POOL.every((e) => Array.isArray(e.beats) && e.beats.length >= 14), "All Tăng Tốc video pool entries must provide >= 14 kinetic visual beats");
+});
+
+test("Mixed EN/VI loanword protection & distinct voiceProfile DSP/cache isolation", async () => {
+  // Single loanwords or Vietnamese proper nouns must NEVER trigger mid-sentence English TTS switch
+  const eyeSegs = segmentMixedLanguageText("Phương pháp dùng kỹ thuật Eye Tracking để đo chuyển động mắt.");
+  assert.equal(eyeSegs.length, 1, `Expected single VI segment for 'Eye Tracking' in VI sentence, got ${JSON.stringify(eyeSegs)}`);
+  assert.equal(eyeSegs[0].lang, "vi");
+
+  const newtonSegs = segmentMixedLanguageText("Định luật vạn vật hấp dẫn của Newton được công bố năm 1687.");
+  assert.equal(newtonSegs.length, 1, "Single proper noun 'Newton' must stay inside VI segment");
+  assert.equal(newtonSegs[0].lang, "vi");
+
+  const nameSegs = segmentMixedLanguageText("Thí sinh Nguyen Van A giành chiến thắng chung cuộc.");
+  assert.equal(nameSegs.length, 1, "Unaccented Vietnamese name 'Nguyen Van A' must stay VI");
+  assert.equal(nameSegs[0].lang, "vi");
+
+  assert.equal(detectTtsLanguage("Nguyễn Văn A và Trần Thị B sử dụng Eye Tracking"), "vi");
+  assert.equal(detectTtsLanguage("What is the boiling point of water at standard atmospheric pressure?"), "en");
+
+  // True English phrases >= 2 strong English words still segment to English cleanly
+  const genuineMixed = segmentMixedLanguageText("Hãy dịch cụm từ The quick brown fox sang tiếng Việt.");
+  assert.ok(genuineMixed.some((s) => s.lang === "en"), "Multi-word genuine English clause must still switch to EN");
+
+  // Voice profile cache keys isolate distinct personas even under same role & rate
+  const { buildVoiceProfileCacheKey, buildTtsCacheKey } = await import("./server-tts");
+  const pWarm = validateAndNormalizeTtsInput({
+    text: "Xin chào",
+    role: "ngoc_huy",
+    voiceProfile: { preset: "nam_tram_am", pitchMul: 0.94, warmthDb: 3.5, presenceDb: 0.5, brightnessDb: 0.2 },
+  }).voiceProfile;
+  const pCrisp = validateAndNormalizeTtsInput({
+    text: "Xin chào",
+    role: "khanh_vy",
+    voiceProfile: { preset: "nu_thanh_sang", pitchMul: 1.07, warmthDb: -1.0, presenceDb: 3.0, brightnessDb: 2.0 },
+  }).voiceProfile;
+  assert.notEqual(buildVoiceProfileCacheKey(pWarm), buildVoiceProfileCacheKey(pCrisp));
+  const key1 = buildTtsCacheKey({
+    cleanText: "Trần Hưng Đạo",
+    role: "ngoc_huy",
+    rateStr: "+8%",
+    voice: "vi-VN-NamMinhNeural",
+    pitch: "+0Hz",
+    voiceProfile: pWarm,
+  });
+  const key2 = buildTtsCacheKey({
+    cleanText: "Trần Hưng Đạo",
+    role: "khanh_vy",
+    rateStr: "+8%",
+    voice: "vi-VN-NamMinhNeural",
+    pitch: "+0Hz",
+    voiceProfile: pCrisp,
+  });
+  assert.notEqual(key1, key2, "Different voiceProfile specs must produce separate server TTS cache keys");
 });

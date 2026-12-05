@@ -781,6 +781,10 @@ export default function DisplayScreen({ code }: { code: string }) {
               gender: d.gender === "female" ? "female" : "male",
               rapidFire: Boolean(d.rapidFire),
               chorus: Boolean(d.chorus),
+              voicePersona: d.voicePersona,
+              mood: d.mood,
+              confidence: typeof d.confidence === "number" ? d.confidence : undefined,
+              loudShout: Boolean(d.loudShout),
             });
           } finally {
             if (speechId) {
@@ -2123,7 +2127,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             : undefined,
         rowIdx: state.currentRound === "vcnv" ? state.vcnv?.currentRow : undefined,
         queueAfterActive:
-          state.currentRound === "khoiDong"
+          state.currentRound === "khoiDong" || state.currentRound === "veDich"
             ? true
             : undefined,
       });
@@ -2788,6 +2792,15 @@ export default function DisplayScreen({ code }: { code: string }) {
 
   // Vocalize result confirmation ("Chính xác!") or concise summarized answer + VCNV/Tăng Tốc grouped points
   const prevVerdictRef = useRef<string | null>(null);
+  const vdVerdictTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    return () => {
+      if (vdVerdictTimerRef.current != null) {
+        window.clearTimeout(vdVerdictTimerRef.current);
+        vdVerdictTimerRef.current = null;
+      }
+    };
+  }, []);
   const prevVcnvRowGradeSeqRef = useRef<number>(0);
   const prevTtGradedKeyRef = useRef<string | null>(null);
   const spokenTtGradeKeysRef = useRef<Set<string>>(new Set());
@@ -3015,7 +3028,11 @@ export default function DisplayScreen({ code }: { code: string }) {
           !spokenBridgeKeysRef.current.has(askNextStarKey);
 
         const suspenseDelayMs = verdict === "wrong" ? 1300 : 1150;
-        const vdVerdictTimer = window.setTimeout(() => {
+        if (vdVerdictTimerRef.current != null) {
+          window.clearTimeout(vdVerdictTimerRef.current);
+        }
+        vdVerdictTimerRef.current = window.setTimeout(() => {
+          vdVerdictTimerRef.current = null;
           if (canPromptNextStar) {
             spokenBridgeKeysRef.current.add(askNextStarKey);
             const starPrompt = buildVeDichHopeStarPrompt({
@@ -3029,7 +3046,7 @@ export default function DisplayScreen({ code }: { code: string }) {
                 { role: detailed.role, kind: "narration", pauseAfterMs: 100, text: detailed.text },
                 { role: starPrompt.role, kind: "breather", pauseAfterMs: 0, text: starPrompt.text },
               ],
-              { season: effectiveAudioSeason, preferServer: true }
+              { season: effectiveAudioSeason, preferServer: true, queueAfterActive: true }
             );
           } else {
             speakOlympiaTTS(detailed.text, {
@@ -3037,10 +3054,10 @@ export default function DisplayScreen({ code }: { code: string }) {
               segment: "result",
               round: "veDich",
               season: effectiveAudioSeason,
+              queueAfterActive: true,
             });
           }
         }, suspenseDelayMs);
-        return () => window.clearTimeout(vdVerdictTimer);
       }
     }
 
@@ -3635,14 +3652,39 @@ function DisplayTimerBar({ timer, serverNow }: { timer: any; serverNow: () => nu
   const barRef = useRef<HTMLDivElement>(null);
   const pinRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
-  const skewRef = useRef<{ runKey: string; skewMs: number }>({ runKey: "", skewMs: 0 });
+  const skewRef = useRef<{ runKey: string; skewMs: number; anchorPerfMs?: number }>({ runKey: "", skewMs: 0 });
   const serverNowRef = useRef(serverNow);
   serverNowRef.current = serverNow;
 
   useLayoutEffect(() => {
-    if (!timer || timer.startedAt == null) return;
-    let active = true;
+    const applyState = (pct: number, remaining: number, activeGlow: boolean) => {
+      const clamped = Math.max(0, Math.min(100, pct));
+      if (barRef.current) {
+        barRef.current.style.transform = `scaleX(${(clamped / 100).toFixed(5)})`;
+        const isEnd = remaining <= 3000;
+        barRef.current.style.background = isEnd
+          ? "linear-gradient(90deg, #dc2626, #f43f5e, #fbbf24)"
+          : "linear-gradient(90deg, #7c3aed, #38bdf8, #fcd34d)";
+      }
+      if (pinRef.current) {
+        pinRef.current.style.display = activeGlow || clamped > 0 ? "block" : "none";
+        pinRef.current.style.transform = `translate3d(${clamped.toFixed(4)}%, 0, 0)`;
+      }
+    };
+
+    if (!timer) {
+      applyState(0, 0, false);
+      return;
+    }
     const total = timer.totalMs || 60000;
+    if (timer.startedAt == null) {
+      const rem = Math.max(0, Math.min(total, timer.remainingMs ?? total));
+      const frozenPct = rem >= total ? 0 : Math.max(0, Math.min(100, ((total - rem) / total) * 100));
+      applyState(frozenPct, rem, false);
+      return;
+    }
+
+    let active = true;
     const runKey = `${total}:${timer.startedAt}`;
 
     const loop = () => {
@@ -3656,20 +3698,7 @@ function DisplayTimerBar({ timer, serverNow }: { timer: any; serverNow: () => nu
         runKey
       );
       const displayPct = elapsedPct < 100 && remaining > 0 ? Math.max(0.4, elapsedPct) : elapsedPct;
-
-      if (barRef.current) {
-        barRef.current.style.width = `${displayPct}%`;
-        const isEnd = remaining <= 3000;
-        barRef.current.className = `h-full rounded-full will-change-[width] ${
-          isEnd
-            ? "bg-gradient-to-r from-red-600 via-rose-500 to-amber-400 shadow-[0_0_12px_rgba(239,68,68,0.9)]"
-            : "bg-gradient-to-r from-violet-600 via-sky-400 to-amber-300 shadow-[0_0_10px_rgba(56,189,248,0.6)]"
-        }`;
-      }
-      if (pinRef.current) {
-        pinRef.current.style.left = `${displayPct}%`;
-        pinRef.current.style.display = elapsedPct >= 0 && elapsedPct < 100 && remaining > 0 ? "block" : "none";
-      }
+      applyState(displayPct, remaining, remaining > 0);
 
       if (remaining > 0) {
         rafRef.current = requestAnimationFrame(loop);
@@ -3683,21 +3712,30 @@ function DisplayTimerBar({ timer, serverNow }: { timer: any; serverNow: () => nu
     };
   }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs]);
 
-  const running = timer?.startedAt != null;
-  if (!running || !timer) return null;
+  const total = timer?.totalMs || 60000;
+  const rem = timer ? Math.max(0, Math.min(total, timer.remainingMs ?? total)) : total;
+  const visible = Boolean(timer && (timer.startedAt != null || rem < total));
+  if (!visible) return null;
 
   return (
     <div className="w-full relative py-1 flex items-center">
       <div className="w-full h-2 rounded-full bg-violet-950/80 border border-violet-500/30 overflow-hidden shadow-inner relative">
         <div
           ref={barRef}
-          className="h-full rounded-full will-change-[width] bg-gradient-to-r from-violet-600 via-sky-400 to-amber-300 shadow-[0_0_10px_rgba(56,189,248,0.6)]"
+          className="w-full h-full rounded-full origin-left will-change-transform"
+          style={{
+            transform: "scaleX(0)",
+            background: "linear-gradient(90deg, #7c3aed, #38bdf8, #fcd34d)",
+          }}
         />
       </div>
       <div
         ref={pinRef}
-        className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none rounded-full border will-change-[left] w-3 h-3 bg-amber-300 border-amber-100 shadow-[0_0_8px_#f59e0b]"
-      />
+        className="absolute inset-y-0 left-0 right-0 pointer-events-none will-change-transform"
+        style={{ display: "none", transform: "translate3d(0%, 0, 0)" }}
+      >
+        <div className="absolute left-0 top-1/2 -translate-y-1/2 -translate-x-1/2 rounded-full border w-3 h-3 bg-amber-300 border-amber-100 shadow-[0_0_8px_#f59e0b]" />
+      </div>
     </div>
   );
 }
@@ -4080,9 +4118,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             }
             timer={
               cur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result")
-                ? (vd.phase === "stealing" || (vd.phase === "result" && vd.steal)) && vd.steal?.timer
-                  ? vd.steal.timer
-                  : vd.timer
+                ? vd.timer
                 : null
             }
             serverNow={serverNow}
@@ -4111,9 +4147,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             }
             timer={
               renderCur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result")
-                ? (vd.phase === "stealing" || (vd.phase === "result" && vd.steal)) && vd.steal?.timer
-                  ? vd.steal.timer
-                  : vd.timer
+                ? vd.timer
                 : null
             }
             hopeStarActive={vd.hopeStarActive}

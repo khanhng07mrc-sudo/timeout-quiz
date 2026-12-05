@@ -111712,6 +111712,7 @@ var OlympiaGame = class _OlympiaGame {
         const pkg = vd.packages[owner];
         if (!pkg) return fail("Th\xED sinh ch\u01B0a ch\u1ECDn g\xF3i");
         if (vd.phase === "thinking" || vd.phase === "stealing") return fail("C\xE2u h\u1ECFi \u0111ang di\u1EC5n ra");
+        const prevPhase = vd.phase;
         vd.qIdx += 1;
         if (vd.qIdx >= pkg.length) {
           vd.onStage = false;
@@ -111719,6 +111720,8 @@ var OlympiaGame = class _OlympiaGame {
           vd.phase = "seatDone";
           vd.current = null;
           vd.steal = null;
+          vd.hopeStarActive = false;
+          vd.hopeStarPendingQIdx = null;
           this.cue("4_VeDich/finish_turn");
           return OK;
         }
@@ -111738,8 +111741,9 @@ var OlympiaGame = class _OlympiaGame {
         }
         vd.timer = mkTimer(thinkDuration);
         vd.steal = null;
-        const preStar = vd.hopeStarActive;
-        vd.hopeStarActive = preStar;
+        const pendingMatches = typeof vd.hopeStarPendingQIdx === "number" ? vd.hopeStarPendingQIdx === vd.qIdx : prevPhase !== "result" && vd.hopeStarActive;
+        vd.hopeStarActive = Boolean(pendingMatches);
+        vd.hopeStarPendingQIdx = null;
         vd.deductedOnSteal = false;
         vd.lastVerdict = null;
         st.studioCameraManual = false;
@@ -111768,11 +111772,13 @@ var OlympiaGame = class _OlympiaGame {
         if (vd.hopeStarUsed.includes(owner)) return fail("Th\xED sinh \u0111\xE3 d\xF9ng Ng\xF4i sao hy v\u1ECDng");
         vd.hopeStarUsed.push(owner);
         vd.hopeStarActive = true;
+        vd.hopeStarPendingQIdx = vd.phase === "thinking" ? vd.qIdx : vd.phase === "packageReady" || vd.phase === "choosing" ? 0 : vd.qIdx + 1;
         this.cue("4_VeDich/star_of_hope");
         return OK;
       }
       case "vd:declineHopeStar": {
         vd.hopeStarActive = false;
+        vd.hopeStarPendingQIdx = null;
         this.logMsg(`\u{1F6AB} ${this.seatName(owner)} kh\xF4ng ch\u1ECDn Ng\xF4i sao hy v\u1ECDng`);
         return OK;
       }

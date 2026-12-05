@@ -630,9 +630,10 @@ const PlayerPad = memo(function PlayerPad({
         compactUi ? "p-1 gap-1" : "p-2 sm:p-3 gap-2"
       } flex flex-col justify-between select-none relative ${
         isClassic
-          ? "bg-gradient-to-b from-[#24272c] via-[#1a1c20] to-[#101114]"
+          ? "bg-gradient-to-b from-[#24272c] via-[#1a1c20] to-[#101114] font-classic-arial"
           : "bg-gradient-to-b from-[#070b1e] via-[#0c1433] to-[#040611]"
       }`}
+      style={isClassic ? { fontFamily: "Arial, 'Helvetica Neue', Helvetica, sans-serif" } : undefined}
     >
       {/* Subtle radial warmth / gold sheen when in Classic Mode */}
       {isClassic && (

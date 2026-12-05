@@ -37,6 +37,14 @@ export const VOICES_UPLOAD_DIR = path.resolve(
   "olympia-voices"
 );
 
+export interface TtsVoiceProfile {
+  preset?: string;
+  pitchMul?: number;
+  warmthDb?: number;
+  presenceDb?: number;
+  brightnessDb?: number;
+}
+
 export interface SynthesizeTtsInput {
   text: string;
   role?: TtsRole;
@@ -45,6 +53,7 @@ export interface SynthesizeTtsInput {
   pitch?: number | string;
   voice?: string;
   clone?: McVoiceCloneConfig;
+  voiceProfile?: TtsVoiceProfile;
 }
 
 export type TtsEngine =
@@ -437,6 +446,9 @@ const UNACCENTED_VI_KEYWORDS_RE =
 const OLYMPIA_ACRONYM_RE =
   /^(?:VTV|VTV3|THPT|THCS|CNV|VCNV|MC|TS\d+|O\d{2}(?:-\d{2})?|PTNK|KHTN|KHXH|XHNV|BKHN|CNTT|UBND|TPHCM|TP|VN|TS|ĐTV|DTV|NBTV|QRT|ĐH|DH|CĐ|CD|ĐHQG|ĐHBK|ĐHSP|HBC|LHP|NTMK|HTV|THVL|BTV|PTV|GDP|GNP|WTO|UNESCO|ASEAN|WHO|DNA|RNA|ATP|CO2|H2O|CH4|SO2|HTTP|HTTPS|HTML|CSS|CPU|RAM|URL|USB)$/i;
 
+const VI_SURNAME_TOKENS_RE =
+  /^(?:nguyen|tran|le|pham|hoang|huynh|phan|vu|vo|dang|bui|do|ho|ngo|duong|ly|van|thi|minh|anh|khanh|quynh|phuong|tuan|huy|duc|hoai|nam|bao|ngoc|linh|thao|trung|khoa|hieu|hoang|an|vy|ha)$/i;
+
 export function detectTtsLanguage(text: string): TtsLang {
   const trimmed = text.trim();
   if (!trimmed) return "vi";
@@ -454,9 +466,16 @@ export function detectTtsLanguage(text: string): TtsLang {
     (w) =>
       /[A-Za-z]{2,}/.test(w) &&
       !OLYMPIA_ACRONYM_RE.test(w) &&
+      !VI_SURNAME_TOKENS_RE.test(w) &&
       !/^[BCDFGHJKLMNPQRSTVWXZ]{2,6}$/.test(w)
   );
-  if (englishCandidateWords.length > 0) {
+  // Require at least 2 strong non-Vietnamese English words (or 1 unmistakable >=8 char academic word) so single names/loanwords don't flip voice to Andrew/Jenny
+  if (
+    englishCandidateWords.length >= 2 ||
+    (englishCandidateWords.length === 1 &&
+      englishCandidateWords[0].length >= 9 &&
+      /(?:tion|sion|ment|ness|ance|ence|able|ible|ology|graphy|metry|sis|ism|ity)$/i.test(englishCandidateWords[0]))
+  ) {
     return "en";
   }
   return "vi";
@@ -571,6 +590,28 @@ function normalizeCloneConfig(raw: unknown): McVoiceCloneConfig | undefined {
   };
 }
 
+function normalizeVoiceProfile(raw: unknown): TtsVoiceProfile | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const v = raw as Record<string, unknown>;
+  const out: TtsVoiceProfile = {};
+  if (typeof v.preset === "string" && /^[a-zA-Z0-9_-]{1,48}$/.test(v.preset.trim())) {
+    out.preset = v.preset.trim();
+  }
+  if (typeof v.pitchMul === "number" && Number.isFinite(v.pitchMul)) {
+    out.pitchMul = Math.min(1.45, Math.max(0.55, +v.pitchMul.toFixed(3)));
+  }
+  if (typeof v.warmthDb === "number" && Number.isFinite(v.warmthDb)) {
+    out.warmthDb = Math.min(6, Math.max(-6, +v.warmthDb.toFixed(2)));
+  }
+  if (typeof v.presenceDb === "number" && Number.isFinite(v.presenceDb)) {
+    out.presenceDb = Math.min(6, Math.max(-6, +v.presenceDb.toFixed(2)));
+  }
+  if (typeof v.brightnessDb === "number" && Number.isFinite(v.brightnessDb)) {
+    out.brightnessDb = Math.min(6, Math.max(-6, +v.brightnessDb.toFixed(2)));
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 export interface NormalizedTtsInput {
   cleanText: string;
   role: TtsRole;
@@ -580,6 +621,7 @@ export interface NormalizedTtsInput {
   rateStr: string;
   pitch: string;
   clone?: McVoiceCloneConfig;
+  voiceProfile?: TtsVoiceProfile;
 }
 
 export function validateAndNormalizeTtsInput(input: unknown): NormalizedTtsInput {
@@ -621,6 +663,7 @@ export function validateAndNormalizeTtsInput(input: unknown): NormalizedTtsInput
   const rateStr = mapRateToProsody(rate);
   const pitch = normalizePitch(obj.pitch as number | string | undefined);
   const clone = normalizeCloneConfig(obj.clone);
+  const voiceProfile = normalizeVoiceProfile(obj.voiceProfile);
 
   let voice: string;
   if (obj.voice !== undefined && obj.voice !== null && obj.voice !== "") {
@@ -641,6 +684,7 @@ export function validateAndNormalizeTtsInput(input: unknown): NormalizedTtsInput
     rateStr,
     pitch,
     clone,
+    voiceProfile,
   };
 }
 
@@ -759,6 +803,17 @@ export function buildCloneCacheKey(clone?: McVoiceCloneConfig): string {
   return crypto.createHash("sha256").update(payload).digest("hex").slice(0, 16);
 }
 
+export function buildVoiceProfileCacheKey(voiceProfile?: TtsVoiceProfile): string {
+  if (!voiceProfile) return "std";
+  return [
+    voiceProfile.preset ?? "",
+    voiceProfile.pitchMul ?? "",
+    voiceProfile.warmthDb ?? "",
+    voiceProfile.presenceDb ?? "",
+    voiceProfile.brightnessDb ?? "",
+  ].join(",");
+}
+
 export function buildTtsCacheKey(normalized: {
   role: TtsRole;
   voice: string;
@@ -766,9 +821,11 @@ export function buildTtsCacheKey(normalized: {
   pitch: string;
   cleanText: string;
   clone?: McVoiceCloneConfig;
+  voiceProfile?: TtsVoiceProfile;
 }): string {
   const cloneKey = buildCloneCacheKey(normalized.clone);
-  return `${normalized.role}|${normalized.voice}|${normalized.rateStr}|${normalized.pitch}|${cloneKey}|${normalized.cleanText}`;
+  const vpKey = buildVoiceProfileCacheKey(normalized.voiceProfile);
+  return `${normalized.role}|${normalized.voice}|${normalized.rateStr}|${normalized.pitch}|${cloneKey}|${vpKey}|${normalized.cleanText}`;
 }
 
 export function sanitizeSecretText(
@@ -1477,12 +1534,24 @@ async function applyFfmpegDsp(
     pitchMul: number;
     tempoMul: number;
     role: TtsRole;
+    voiceProfile?: TtsVoiceProfile;
   }
 ): Promise<Buffer> {
   const safePitchMul = Math.min(1.8, Math.max(0.5, opts.pitchMul));
   const atempoChain = buildAtempoFilterChain(opts.tempoMul);
   const { roleEq } = getRoleFilterSettings(opts.role);
-  const filterGraph = `aresample=48000,asetrate=48000*${safePitchMul.toFixed(4)},aresample=24000,${atempoChain.join(",")},${roleEq}`;
+  const vpParts: string[] = [];
+  if (opts.voiceProfile?.warmthDb) {
+    vpParts.push(`equalizer=f=220:width_type=o:width=1.3:g=${opts.voiceProfile.warmthDb.toFixed(1)}`);
+  }
+  if (opts.voiceProfile?.presenceDb) {
+    vpParts.push(`equalizer=f=2400:width_type=o:width=1.4:g=${opts.voiceProfile.presenceDb.toFixed(1)}`);
+  }
+  if (opts.voiceProfile?.brightnessDb) {
+    vpParts.push(`treble=g=${opts.voiceProfile.brightnessDb.toFixed(1)}:f=4200`);
+  }
+  const extraEq = vpParts.length > 0 ? `,${vpParts.join(",")}` : "";
+  const filterGraph = `aresample=48000,asetrate=48000*${safePitchMul.toFixed(4)},aresample=24000,${atempoChain.join(",")},${roleEq}${extraEq}`;
   const args = [
     "-hide_banner",
     "-loglevel",
@@ -1903,6 +1972,7 @@ export function applyRoleDspToWavBuffer(
     rate?: number;
     pitchMul?: number;
     targetPitchHz?: number;
+    voiceProfile?: TtsVoiceProfile;
   }
 ): Buffer {
   const { sampleRate, samples } = parseWavBuffer(wavBuf);
@@ -1911,6 +1981,8 @@ export function applyRoleDspToWavBuffer(
   const rawPitchMul =
     typeof options.pitchMul === "number" && Number.isFinite(options.pitchMul)
       ? options.pitchMul
+      : typeof options.voiceProfile?.pitchMul === "number" && Number.isFinite(options.voiceProfile.pitchMul)
+        ? options.voiceProfile.pitchMul
       : typeof options.targetPitchHz === "number" && Number.isFinite(options.targetPitchHz)
         ? options.targetPitchHz / 210
         : rolePitchMul;
@@ -1927,6 +1999,15 @@ export function applyRoleDspToWavBuffer(
     eq = applyShelfBiquad(eq, sampleRate, 2800, 2.5, "high");
   } else {
     eq = applyShelfBiquad(eq, sampleRate, 3200, 1.8, "high");
+  }
+  if (options.voiceProfile?.warmthDb) {
+    eq = applyShelfBiquad(eq, sampleRate, 220, options.voiceProfile.warmthDb, "low");
+  }
+  if (options.voiceProfile?.brightnessDb || options.voiceProfile?.presenceDb) {
+    const hiBoost = (options.voiceProfile.brightnessDb ?? 0) * 0.65 + (options.voiceProfile.presenceDb ?? 0) * 0.35;
+    if (Math.abs(hiBoost) > 0.1) {
+      eq = applyShelfBiquad(eq, sampleRate, 3200, hiBoost, "high");
+    }
   }
   for (let i = 0; i < eq.length; i++) {
     if (eq[i] > 0.99) eq[i] = 0.99;
@@ -2165,6 +2246,7 @@ async function synthesizeGoogleWithRoleAndRate(params: {
   role: TtsRole;
   rate: number;
   pitch: string;
+  voiceProfile?: TtsVoiceProfile;
 }): Promise<{
   audio: Buffer;
   voice: string;
@@ -2176,9 +2258,10 @@ async function synthesizeGoogleWithRoleAndRate(params: {
   const dspAvailable = await isFfmpegDspAvailable();
   if (dspAvailable) {
     const { rolePitchMul } = getRoleFilterSettings(params.role);
+    const baseMul = params.voiceProfile?.pitchMul ?? rolePitchMul;
     const pitchMul = Math.min(
       1.65,
-      Math.max(0.52, rolePitchMul * parsePitchMultiplier(params.pitch))
+      Math.max(0.52, baseMul * parsePitchMultiplier(params.pitch))
     );
     const tempoMul = params.rate / pitchMul;
     try {
@@ -2187,6 +2270,7 @@ async function synthesizeGoogleWithRoleAndRate(params: {
         pitchMul,
         tempoMul,
         role: params.role,
+        voiceProfile: params.voiceProfile,
       });
       return {
         audio: processed,
@@ -2734,6 +2818,7 @@ async function synthesizeWithSkewRetry(normalized: NormalizedTtsInput): Promise<
       role: normalized.role,
       rate: normalized.rate,
       pitch: normalized.pitch,
+      voiceProfile: normalized.voiceProfile,
     });
     return {
       audio: googleRes.audio,
@@ -3146,6 +3231,7 @@ async function synthesizeWithSkewRetryStream(
       role: normalized.role,
       rate: normalized.rate,
       pitch: normalized.pitch,
+      voiceProfile: normalized.voiceProfile,
     });
     const combinedReason = fallbackReason ?? googleRes.fallbackReason;
     onTurnEnd?.({

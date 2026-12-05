@@ -5332,3 +5332,21 @@ test("Về Đích 5s steal expiry (tick -> noSteal) clears hopeStarActive so con
   act(g, "vd:startQuestion", {}, 5600);
   assert.equal(g.state.veDich!.hopeStarActive, false, "Next question must start without carried-over Hope Star");
 });
+
+test("Về Đích enforces strict single Ngôi sao hy vọng per contestant turn even if vd:startQuestion skips openSteal", () => {
+  const g = game("O26", ["khoiDong", "vcnv", "tangToc", "veDich"], 4);
+  act(g, "game:start", {}, 100);
+  act(g, "round:force", { round: "veDich" }, 120);
+  act(g, "banner:skip", {}, 140);
+  act(g, "vd:showPackageGraphic", {}, 160);
+  act(g, "vd:confirmPackage", { points: [20, 20, 20] }, 180);
+  act(g, "vd:startQuestion", {}, 200);
+  act(g, "vd:hopeStar", {}, 220);
+  assert.equal(g.state.veDich!.hopeStarActive, true);
+  act(g, "vd:timer", {}, 240);
+  act(g, "vd:wrong", {}, 300);
+  // Directly advance to next question without openSteal: NSHV MUST NOT carry over!
+  act(g, "vd:startQuestion", {}, 400);
+  assert.equal(g.state.veDich!.hopeStarActive, false, "NSHV must clear when advancing past wrong question");
+  assert.equal(g.hostAction({ type: "vd:hopeStar" }, 420).ok, false, "Contestant cannot activate NSHV twice in one turn");
+});

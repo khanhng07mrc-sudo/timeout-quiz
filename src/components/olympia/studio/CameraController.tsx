@@ -567,22 +567,26 @@ export function CameraController({
   const isContestantCam =
     (camAngle >= 5 && camAngle <= 8) ||
     (camAngle >= 25 && camAngle <= 28);
-  const targetPreset = isContestantCam
-    ? getContestantCameraPreset(
-        camAngle >= 25 ? camAngle - 25 + 4 : camAngle - 5,
-        effectiveTotalSeats
-      )
-    : camAngle === 1
-    ? getWideStageCameraPreset(effectiveTotalSeats)
-    : camAngle === 10
-    ? getWidePodiumsCameraPreset(effectiveTotalSeats)
-    : camAngle === 16
-    ? getContestantScreenCameraPreset(activeSeat, effectiveTotalSeats)
-    : camAngle === 18
-    ? getContestantCameraPreset(activeSeat, effectiveTotalSeats, "wide_with_podium")
-    : camAngle === 29
-    ? getWideStageLeftTiltedPreset(effectiveTotalSeats)
-    : (OLYMPIA_CAM_PRESETS[camAngle] || getWideStageCameraPreset(effectiveTotalSeats));
+  const targetPreset = useMemo(
+    () =>
+      isContestantCam
+        ? getContestantCameraPreset(
+            camAngle >= 25 ? camAngle - 25 + 4 : camAngle - 5,
+            effectiveTotalSeats
+          )
+        : camAngle === 1
+        ? getWideStageCameraPreset(effectiveTotalSeats)
+        : camAngle === 10
+        ? getWidePodiumsCameraPreset(effectiveTotalSeats)
+        : camAngle === 16
+        ? getContestantScreenCameraPreset(activeSeat, effectiveTotalSeats)
+        : camAngle === 18
+        ? getContestantCameraPreset(activeSeat, effectiveTotalSeats, "wide_with_podium")
+        : camAngle === 29
+        ? getWideStageLeftTiltedPreset(effectiveTotalSeats)
+        : (OLYMPIA_CAM_PRESETS[camAngle] || getWideStageCameraPreset(effectiveTotalSeats)),
+    [camAngle, activeSeat, effectiveTotalSeats, isContestantCam]
+  );
   const targetPos = useMemo(
     () => {
       if (isIdleLobby && camAngle === 3) return _mcTightPos.clone();
@@ -605,6 +609,7 @@ export function CameraController({
   const prevRevealedRef = useRef<boolean>(questionRevealed ?? false);
   const questionZoomStartRef = useRef<number>(0);
   const kdZoomActiveRef = useRef<number | null>(null);
+  const completedKdOrbitCooldownRef = useRef<number | null>(null);
   const morphAnimRef = useRef<{
     active: boolean;
     startPos: THREE.Vector3;
@@ -773,8 +778,16 @@ export function CameraController({
     // the stage center), giving the feeling of a crane/dolly swinging around the contestant arc rather
     // than a cheap linear cross-stage slide.
     if (!isContestantCam) {
+      if (kdZoomActiveRef.current != null) {
+        completedKdOrbitCooldownRef.current = kdZoomActiveRef.current;
+      }
       kdZoomActiveRef.current = null;
-    } else if (prevCamAngleRef.current === 14 && camAngle !== 14 && kdStartCooldownUntil) {
+    } else if (
+      prevCamAngleRef.current === 14 &&
+      camAngle !== 14 &&
+      kdStartCooldownUntil &&
+      completedKdOrbitCooldownRef.current !== kdStartCooldownUntil
+    ) {
       kdZoomActiveRef.current = kdStartCooldownUntil;
     }
 
@@ -851,6 +864,7 @@ export function CameraController({
         prevActiveSeatRef.current = activeSeat;
         return;
       } else {
+        completedKdOrbitCooldownRef.current = kdZoomActiveRef.current;
         kdZoomActiveRef.current = null;
       }
     }

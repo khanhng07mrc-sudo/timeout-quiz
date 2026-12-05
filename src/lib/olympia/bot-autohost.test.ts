@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { OlympiaGame } from "./engine";
 import { SAMPLE_QUESTION_SET } from "./sample-questions";
 import { estimateReadingMs, planNextAutoHostAction } from "./bot-autohost";
+import { evaluateVeDichCameraState } from "../../components/olympia/studio/useOlympiaCamera";
 import {
   chooseBotVeDichPackage,
   createBotProfile,
@@ -528,4 +529,31 @@ test("Auto-Host waits ~2s after 'Câu tiếp' unlocks (post-cooldown & O26 resul
   const sOpenSteal = planNextAutoHostAction(gVd.state, botSeats, nowVd + 6100);
   assert.equal(sOpenSteal.step?.actionType, "vd:openSteal");
   assert.ok((sOpenSteal.step?.delayMs ?? 9999) <= 900, `Expected prompt Về Đích vd:openSteal (<=900ms), got ${sOpenSteal.step?.delayMs}`);
+});
+
+test("Auto-Host & camera sync eliminate Về Đích onStage/steal and Khởi Động orbit/segmentDone jitter", () => {
+  const botSeats = new Set([0, 1, 2, 3]);
+
+  // 1. Về Đích: vd:showPackageGraphic waits >= 4600ms (minDelayMs) so 4.5s CAM 1 -> CAM 17 sweep finishes cleanly
+  const { g: gVd, now: tVd } = makeActiveRoundGame("O26", "veDich");
+  assert.equal(gVd.hostAction({ type: "vd:onStage" }, tVd).ok, true);
+  const pkgStep = planNextAutoHostAction(gVd.state, botSeats, tVd + 500).step;
+  assert.equal(pkgStep?.actionType, "vd:showPackageGraphic");
+  assert.ok((pkgStep?.minDelayMs ?? 0) >= 4000, `Expected vd:showPackageGraphic minDelayMs >= 4000ms, got ${pkgStep?.minDelayMs}`);
+
+  // While lastVerdict === "wrong" && !steal, camera stays on CAM 17 up to 3.5s instead of 2.0s CAM 3 flash
+  const wrongPendingSteal = { phase: "result", lastVerdict: "wrong", turnIdx: 0 } as any;
+  assert.equal(evaluateVeDichCameraState(wrongPendingSteal, 22400, 20000, 10000, 4).camAngle, 17);
+
+  // 2. Khởi Động solo: Q1 reveal waits through 3.5s CAM 14 + 2.5s curved orbit; segmentDone waits >= 4600ms for CAM 18 -> MORPH CAM 1
+  const { g: gKd, now: tKd } = makeActiveRoundGame("O26", "khoiDong");
+  assert.equal(gKd.hostAction({ type: "kd:start" }, tKd).ok, true);
+  const kdRev = planNextAutoHostAction(gKd.state, botSeats, tKd + 200).step;
+  assert.equal(kdRev?.actionType, "kd:next");
+  assert.ok((kdRev?.minDelayMs ?? 0) >= 5800, `Expected solo kd:next minDelayMs >= 5800ms across 3.5s+2.5s orbit, got ${kdRev?.minDelayMs}`);
+
+  gKd.state.khoiDong!.phase = "segmentDone";
+  const kdNextSeg = planNextAutoHostAction(gKd.state, botSeats, tKd + 10000).step;
+  assert.equal(kdNextSeg?.actionType, "kd:selectSegment");
+  assert.ok((kdNextSeg?.minDelayMs ?? 0) >= 4600, `Expected segmentDone kd:selectSegment minDelayMs >= 4600ms, got ${kdNextSeg?.minDelayMs}`);
 });

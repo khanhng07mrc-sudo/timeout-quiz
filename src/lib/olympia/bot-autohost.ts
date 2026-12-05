@@ -11,6 +11,8 @@ export interface AutoHostStep {
   payload?: Record<string, unknown>;
   /** Dynamic rhythm-driven pacing delay in ms before dispatching */
   delayMs: number;
+  /** Hard minimum delay floor in ms (prevents human-like jitter from cutting 3D camera choreography short) */
+  minDelayMs?: number;
   /** Human-readable status text shown in the Sandbox Auto-Host pill */
   statusText: string;
   /** Optional round key to mark summary completed once this action fires */
@@ -256,8 +258,8 @@ export function planNextAutoHostAction(
     return { step: null, statusLabel: "Đang chạy Intro vòng thi...", waitingForHuman: false };
   }
 
-  // Post-banner MC lead-in breather so round never starts abruptly right as banner fades
-  if (state.roundIntroDoneAt && now - state.roundIntroDoneAt < (ttsEnabled ? 3200 : 1800)) {
+  // Post-banner MC lead-in breather so round never starts abruptly or interrupts 3.0s post-intro orbit
+  if (state.roundIntroDoneAt && now - state.roundIntroDoneAt < 3100) {
     return {
       step: null,
       statusLabel: "MC đang dẫn dắt vào vòng thi...",
@@ -278,14 +280,20 @@ export function planNextAutoHostAction(
           ? ttsEnabled
             ? 6500
             : 2400
+          : round === "khoiDong"
+          ? ttsEnabled
+            ? 4600
+            : 4400
           : ttsEnabled
           ? 3200
           : 2200;
+      const summaryMinDelayMs = round === "khoiDong" ? 4200 : undefined;
       return {
         step: {
           key: `ah:summary:start:${summaryRoundKey}`,
           actionType: "summary:start",
           delayMs: summaryDelayMs,
+          minDelayMs: summaryMinDelayMs,
           statusText: `Mở Tổng kết điểm sau vòng ${roundLabel}`,
         },
         statusLabel: `Đợi MC đọc xong rồi tổng kết điểm sau ${roundLabel}...`,
@@ -347,12 +355,20 @@ export function planNextAutoHostAction(
     // Always evaluate segmentDone BEFORE !kd.started so finished segments advance or trigger round:finish
     if (kd.phase === "segmentDone") {
       if (kd.segIdx + 1 < kd.segments.length) {
+        // Align next-segment transition with 3D segmentDone camera choreography:
+        // - Solo: 1.5s CAM 18 zoom + 0.25s CAM 10 + 2.8s MORPH CAM 1 (~4.55s)
+        // - Shared non-final multi-turn (O22/O23): N * 0.85s CAM 18 arc pan + 0.35s CAM 10 + 2.8s MORPH CAM 1
+        const isSharedMulti = seg.kind !== "solo" && kd.segments.length > 1;
+        const minSegDoneWaitMs = isSharedMulti
+          ? Math.max(6200, state.seats.length * 850 + 2800)
+          : 4600;
         return {
           step: {
             key: `ah:kd:nextSeg:${kd.segIdx}`,
             actionType: "kd:selectSegment",
             payload: { segIdx: kd.segIdx + 1 },
-            delayMs: ttsEnabled ? 2800 : 1800,
+            delayMs: Math.max(minSegDoneWaitMs, ttsEnabled ? 4800 : 4600),
+            minDelayMs: minSegDoneWaitMs,
             statusText: `Chuyển sang ${kd.segments[kd.segIdx + 1].label}`,
           },
           statusLabel: "MC dẫn chuyển lượt Khởi Động kế tiếp...",
@@ -365,7 +381,8 @@ export function planNextAutoHostAction(
           step: {
             key: "ah:kd:finishRound",
             actionType: "round:finish",
-            delayMs: 1800,
+            delayMs: 4400,
+            minDelayMs: 4200,
             statusText: "Chốt vòng Khởi Động để Tổng kết điểm",
           },
           statusLabel: "Hoàn tất Khởi Động — Chuẩn bị Tổng kết điểm...",
@@ -401,13 +418,17 @@ export function planNextAutoHostAction(
     }
 
     if (kd.phase === "question" && !kd.questionRevealed) {
-      const waitCooldown = kd.startCooldownUntil ? Math.max(0, kd.startCooldownUntil - now) : 0;
+      // Wait for BOTH the 3.5s CAM 14 laurel floor sweep AND (if solo) the 2.5s CAM 10 -> CAM 5..8 curved orbit!
+      const orbitOffsetMs = seg.kind === "solo" ? 2650 : 1200;
+      const waitCooldown = kd.startCooldownUntil ? Math.max(0, kd.startCooldownUntil + orbitOffsetMs - now) : 0;
+      const minRevealWaitMs = seg.kind === "solo" ? Math.max(2700, waitCooldown) : Math.max(2000, waitCooldown);
       return {
         step: {
           key: `ah:kd:reveal:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs: Math.max(2000, waitCooldown + 2000),
-          statusText: "Nghỉ ngắn ~2s — Mở câu hỏi tiếp theo",
+          delayMs: minRevealWaitMs,
+          minDelayMs: minRevealWaitMs,
+          statusText: "Nghỉ ngắn — Mở câu hỏi tiếp theo",
         },
         statusLabel: "Chuẩn bị câu hỏi Khởi Động...",
         waitingForHuman: false,
@@ -560,7 +581,7 @@ export function planNextAutoHostAction(
       const isTurnEnd =
         (kd.globalTimer && isTimerExpired(kd.globalTimer, now)) ||
         kd.qIdx >= (seg.questions || 6) - 1;
-      const delayMs =
+      const totalDelayMs =
         isTurnEnd && ttsEnabled
           ? 2400
           : isRapidTimed && kd.lastVerdict === "wrong"
@@ -573,12 +594,13 @@ export function planNextAutoHostAction(
             : 450
           : ttsEnabled
           ? 2800
-          : 2200;
+          : 2400;
       return {
         step: {
           key: `ah:kd:nextAfterResult:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs,
+          delayMs: totalDelayMs,
+          minDelayMs: !isRapidTimed ? 2200 : undefined,
           statusText: isTurnEnd ? "Đợi MC công bố xong — Kết thúc lượt" : "Chuyển câu Khởi Động tiếp theo",
         },
         statusLabel: isTurnEnd
@@ -960,11 +982,13 @@ export function planNextAutoHostAction(
           waitingForHuman: false,
         };
       }
+      const onStageRemMs = vd.onStageAt ? Math.max(0, vd.onStageAt + 4700 - now) : 4700;
       return {
         step: {
           key: `ah:vd:showPkg:${vd.turnIdx}:${ownerSeat}`,
           actionType: "vd:showPackageGraphic",
-          delayMs: ttsEnabled ? 2900 : 1700,
+          delayMs: Math.max(onStageRemMs, ttsEnabled ? 4700 : 4650),
+          minDelayMs: Math.max(onStageRemMs, 4600),
           statusText: "Mở bảng chọn gói câu hỏi",
         },
         statusLabel: "MC giới thiệu thể thức & mở bảng chọn gói câu hỏi...",
@@ -1067,7 +1091,8 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:openSteal:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:openSteal",
-            delayMs: ttsEnabled ? 700 : 400,
+            delayMs: ttsEnabled ? 850 : 650,
+            minDelayMs: 600,
             statusText: "Mở 5 giây cướp điểm",
           },
           statusLabel: "MC mời các thí sinh còn lại bấm chuông cướp điểm (5s)...",

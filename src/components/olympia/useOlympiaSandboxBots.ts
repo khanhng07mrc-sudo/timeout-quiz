@@ -37,6 +37,7 @@ import {
   type BotPlaystyleId,
   type BotTierId,
   type OlympiaBotProfile,
+  type PriorWrongCnvAttempt,
 } from "@/lib/olympia/bot-engine";
 import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
 import { RULESETS, cnvPointsFor } from "@/lib/olympia/rulesets";
@@ -559,6 +560,7 @@ export function useOlympiaSandboxBots(opts: {
   const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const executedKeysRef = useRef<Set<string>>(new Set());
   const triedWrongCnvKeywordsRef = useRef<string[]>([]);
+  const triedWrongCnvAttemptsRef = useRef<PriorWrongCnvAttempt[]>([]);
   const cnvBellAttemptCountRef = useRef<number>(0);
   const cnvSessionKeyRef = useRef<string>("");
   const vdOwnerWrongAnswersRef = useRef<Record<string, string[]>>({});
@@ -727,7 +729,7 @@ export function useOlympiaSandboxBots(opts: {
             s.tangToc.qIdx >= s.tangToc.questions.length - 1;
 
           let effectiveDelayMs = Math.max(
-            350,
+            step.minDelayMs ?? 350,
             Math.round(step.delayMs * (0.78 + Math.random() * 0.44))
           );
           if (isTimerStartStep && ttsEnabled) {
@@ -827,7 +829,12 @@ export function useOlympiaSandboxBots(opts: {
           scheduleTtsAware(
             () => {
               const latest = liveStateRef.current;
-              if (!latest || !autoHostRef.current || !botsMasterEnabledRef.current) {
+              if (
+                !latest ||
+                !autoHostRef.current ||
+                !botsMasterEnabledRef.current ||
+                (step.actionType === "vd:startQuestion" && Date.now() < pendingVdHopeStarUntilRef.current)
+              ) {
                 executedKeysRef.current.delete(step.key);
                 return;
               }
@@ -1523,6 +1530,7 @@ export function useOlympiaSandboxBots(opts: {
             if (cnvSessionKeyRef.current !== curVcnvSession) {
               cnvSessionKeyRef.current = curVcnvSession;
               triedWrongCnvKeywordsRef.current = [];
+              triedWrongCnvAttemptsRef.current = [];
               cnvBellAttemptCountRef.current = 0;
             }
             const allRowAnswers = [
@@ -1618,6 +1626,16 @@ export function useOlympiaSandboxBots(opts: {
 
                 const isEarlyBuzz = liveOpenedRowsCount <= 2;
                 const answerLine = `Dạ, câu trả lời của em là ${bellPlan.spokenKeyword} ạ!`;
+                const humanPriorAttempts: PriorWrongCnvAttempt[] = (latestV.bells || [])
+                  .filter((b) => Boolean((b as any).judgedWrong) && b.seat !== bot.seatId)
+                  .map((b) => ({
+                    seatName: getSeatName(b.seat),
+                    keyword: "phương án trước đó",
+                  }));
+                const mergedWrongAttempts: PriorWrongCnvAttempt[] =
+                  triedWrongCnvAttemptsRef.current.length > 0
+                    ? triedWrongCnvAttemptsRef.current
+                    : humanPriorAttempts;
                 const reasoningLine = buildRealisticCnvReasoning({
                   spokenKeyword: bellPlan.spokenKeyword,
                   openedRowAnswers: liveOpenedRowTexts.length > 0 ? liveOpenedRowTexts : openedRowTexts,
@@ -1629,6 +1647,7 @@ export function useOlympiaSandboxBots(opts: {
                   cornerLabels,
                   pieceDescriptions: latestV.pieceDescriptions,
                   piecesRevealed: latestV.piecesRevealed,
+                  prevWrongAttempts: mergedWrongAttempts,
                 });
                 const shouldAutoGradeBell = autoJudgeRef.current && autoHostRef.current;
 
@@ -1710,6 +1729,15 @@ export function useOlympiaSandboxBots(opts: {
                                 triedWrongCnvKeywordsRef.current = [
                                   ...triedWrongCnvKeywordsRef.current,
                                   bellPlan.spokenKeyword,
+                                ];
+                                triedWrongCnvAttemptsRef.current = [
+                                  ...triedWrongCnvAttemptsRef.current,
+                                  {
+                                    seatName: botName,
+                                    keyword: bellPlan.spokenKeyword,
+                                    openedRowsCount: (checkV.rows || []).filter((r) => r.opened).length,
+                                    piecesRevealedCount: (checkV.piecesRevealed || []).filter(Boolean).length,
+                                  },
                                 ];
                               }
                               sendOlympiaAction(isWin ? "vcnv:correctCNV" : "vcnv:wrongCNV", {

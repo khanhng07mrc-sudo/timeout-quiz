@@ -157,7 +157,11 @@ export function evaluateVeDichCameraState(
 ): OlympiaCameraState {
   if (vd.phase === "result") {
     const resultElapsed = Math.max(0, (now - phaseEnteredAt) / 1000);
-    if (resultElapsed < 2.0) {
+    // When main contestant was wrong and steal hasn't opened yet, hold CAM 17 up to 4.0s
+    // so Auto-Host / Host can open 5s steal cleanly (CAM 17 -> CAM 10) without a 1-beat CAM 3 flash at 2.0s.
+    const pendingStealOpen = vd.lastVerdict === "wrong" && !vd.steal;
+    const reactionHoldSec = pendingStealOpen ? 4.0 : 2.0;
+    if (resultElapsed < reactionHoldSec) {
       const reactionCam =
         vd.steal?.buzzedSeat != null
           ? getCameraForSeat(vd.steal.buzzedSeat, activeCount)
@@ -255,12 +259,11 @@ export function evaluateVeDichCameraState(
   }
 
   if (vd.phase === "packageReady") {
-    const readyElapsed = vd.packageReadyAt ? Math.max(0, (now - vd.packageReadyAt) / 1000) : 0;
     return {
       camAngle: 17,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: Math.min(0.12, readyElapsed / 25.0),
+      pushInProgress: 0,
     };
   }
 
@@ -337,6 +340,7 @@ export function useOlympiaCameraState(
   const kdIntroCam1LockedRef = useRef<boolean>(false);
   const lastKdBuzzedSeatRef = useRef<number | null>(null);
   const kdBuzzedAtRef = useRef<number>(0);
+  const kdBuzzHoldDoneRef = useRef<boolean>(false);
   const lastVcnvBuzzedSeatRef = useRef<number | null>(null);
   const vcnvBuzzedAtRef = useRef<number>(0);
   const lastVdBuzzedSeatRef = useRef<number | null>(null);
@@ -737,18 +741,6 @@ export function useOlympiaCameraState(
     if (round === "khoiDong" && state.khoiDong) {
       const kd = state.khoiDong;
 
-      // 3.1. Khi nhấn Đúng / Sai:
-      // USER REQUIREMENT: "mỗi khi nhấn đúng/sai, hệ thống chuyển sang góc quay thẳng bục MC và chỉ hiện đáp án Khởi động, đồ hoạ câu hỏi tạm gác"
-      // (Never override segmentDone — end-of-turn 0.75x->1.25x contestant zoom takes priority!)
-      if (kd.phase !== "segmentDone" && (kd.phase === "result" || kd.lastVerdict != null)) {
-        return {
-          camAngle: 3, // Góc quay thẳng bục MC
-          transitionMode: "CUT",
-          isOverlayHidden: false, // Hiển thị thanh đáp án trên màn hình
-          pushInProgress: 0,
-        };
-      }
-
       const seg = kd.segments?.[kd.segIdx];
       const isSolo = seg?.kind === "solo";
       const seatId = isSolo ? (seg?.seat ?? 0) : (kd.buzzedSeat ?? 0);
@@ -756,6 +748,37 @@ export function useOlympiaCameraState(
       const targetContestantCam = isSolo
         ? (validSeat ? getCameraForSeat(seatId, activeCount) : 1)
         : (kd.buzzedSeat != null ? getCameraForSeat(kd.buzzedSeat, activeCount) : 10);
+
+      // 3.1. Khi nhấn Đúng / Sai:
+      // In regular paced Khởi Động (!globalTimer) or on final/turn-end question, cut straight to MC Desk (CAM 3) for answer readout.
+      // During 60s/90s rapid-timed streak (globalTimer active before turn-end), stay steady on the contestant/podiums
+      // so fast Auto-Host progression (~0.5s per question) never strobes violently between contestant cam and CAM 3.
+      if (kd.phase !== "segmentDone" && (kd.phase === "result" || kd.lastVerdict != null)) {
+        const gt = kd.globalTimer;
+        const globalExpired = Boolean(
+          gt &&
+            (gt.remainingMs <= 0 ||
+              (gt.startedAt != null && now - gt.startedAt >= gt.remainingMs))
+        );
+        const isRapidActiveStreak =
+          Boolean(gt) &&
+          !globalExpired &&
+          kd.qIdx < ((seg?.questions || 6) - 1);
+        if (isRapidActiveStreak) {
+          return {
+            camAngle: isSolo ? targetContestantCam : 10,
+            transitionMode: "CUT",
+            isOverlayHidden: false,
+            pushInProgress: 0,
+          };
+        }
+        return {
+          camAngle: 3, // Góc quay thẳng bục MC
+          transitionMode: "CUT",
+          isOverlayHidden: false, // Hiển thị đáp án trên màn hình
+          pushInProgress: 0,
+        };
+      }
 
       // 3.2. Khi chưa nhấn Bắt đầu (màn chờ Khởi Động):
       // Giữ zoom in bục MC 2.8s để MC dẫn trọn lời trước khi CUT sang toàn cảnh (CAM 1)
@@ -793,7 +816,9 @@ export function useOlympiaCameraState(
 
       if (
         isSolo &&
-        kd.phase !== "segmentDone" &&
+        kd.phase === "question" &&
+        kd.qIdx <= 0 &&
+        kd.lastVerdict == null &&
         kd.startCooldownUntil &&
         now < kd.startCooldownUntil + 2500
       ) {
@@ -861,10 +886,13 @@ export function useOlympiaCameraState(
             if (lastKdBuzzedSeatRef.current !== kd.buzzedSeat) {
               lastKdBuzzedSeatRef.current = kd.buzzedSeat;
               kdBuzzedAtRef.current = now;
+              kdBuzzHoldDoneRef.current = false;
             }
-            const holdActive = kd.buzzHoldUntil
-              ? now < kd.buzzHoldUntil
-              : (now - kdBuzzedAtRef.current) / 1000 < 0.5;
+            const holdActive =
+              !kdBuzzHoldDoneRef.current &&
+              (kd.buzzHoldUntil
+                ? now < kd.buzzHoldUntil
+                : (now - kdBuzzedAtRef.current) / 1000 < 0.5);
             if (holdActive) {
               return {
                 camAngle: 10,
@@ -873,6 +901,7 @@ export function useOlympiaCameraState(
                 pushInProgress: 0,
               };
             }
+            kdBuzzHoldDoneRef.current = true;
             return {
               camAngle: getCameraForSeat(kd.buzzedSeat, activeCount),
               transitionMode: "CUT",
@@ -882,6 +911,7 @@ export function useOlympiaCameraState(
           } else {
             lastKdBuzzedSeatRef.current = null;
             kdBuzzedAtRef.current = 0;
+            kdBuzzHoldDoneRef.current = false;
             return {
               camAngle: 10,
               transitionMode: "CUT",

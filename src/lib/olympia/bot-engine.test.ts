@@ -1461,3 +1461,28 @@ test("AI forward-looking lookahead weighs unplayed rival turns, finished leader 
   });
   assert.equal(safeStealBuzz.shouldBuzz, false, "Coasting leader must never blind-buzz 30pt steal (-15đ risk)");
 });
+
+test("VCNV CNV reasoning after a prior wrong contestant states shared ground and specific difference", () => {
+  const withNewEvidence = buildRealisticCnvReasoning({
+    spokenKeyword: "QUANG HỢP",
+    openedRowAnswers: ["DIỆP LỤC", "MẶT TRỜI"],
+    keywordLength: 8,
+    piecesRevealedCount: 2,
+    willBeCorrect: true,
+    pieceDescriptions: ["lá xanh"],
+    piecesRevealed: [true, true, false, false, false],
+    prevWrongAttempts: [
+      {
+        seatName: "Khánh An",
+        keyword: "HÔ HẤP",
+        openedRowsCount: 1,
+        piecesRevealedCount: 1,
+      },
+    ],
+    rng: () => 0.25,
+  });
+  assert.ok(withNewEvidence.includes("Khánh An"), `Should acknowledge prior contestant name: ${withNewEvidence}`);
+  assert.ok(/chung|đồng tình/i.test(withNewEvidence), `Should state shared reasoning: ${withNewEvidence}`);
+  assert.ok(withNewEvidence.includes("HÔ HẤP") && withNewEvidence.includes("QUANG HỢP"), `Should contrast prior wrong vs new keyword: ${withNewEvidence}`);
+  assert.ok(/tuy nhiên|nhưng|khác/i.test(withNewEvidence), `Should explain difference leading to new pick: ${withNewEvidence}`);
+});

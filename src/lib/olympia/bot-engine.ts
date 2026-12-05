@@ -1187,6 +1187,13 @@ export function buildDynamicCnvMcFollowUp(opts: {
   return midLateTemplates[Math.floor(rng() * midLateTemplates.length)];
 }
 
+export interface PriorWrongCnvAttempt {
+  seatName?: string;
+  keyword: string;
+  openedRowsCount?: number;
+  piecesRevealedCount?: number;
+}
+
 export function buildRealisticCnvReasoning(opts: {
   spokenKeyword: string;
   openedRowAnswers: string[];
@@ -1198,6 +1205,7 @@ export function buildRealisticCnvReasoning(opts: {
   cornerLabels?: string[];
   pieceDescriptions?: string[];
   piecesRevealed?: boolean[];
+  prevWrongAttempts?: PriorWrongCnvAttempt[];
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
@@ -1225,6 +1233,50 @@ export function buildRealisticCnvReasoning(opts: {
         piecesRevealed: opts.piecesRevealed,
       })
     : "";
+
+  const prevAttempts = (opts.prevWrongAttempts ?? []).filter(
+    (a) => a && String(a.keyword || "").trim().length > 0 && a.keyword.trim().toUpperCase() !== kw
+  );
+  if (prevAttempts.length > 0) {
+    const prev = prevAttempts[prevAttempts.length - 1];
+    const prevName = prev.seatName ? `bạn ${prev.seatName}` : "bạn thi trước";
+    const prevKw = prev.keyword.trim().toUpperCase();
+    const sharedRows =
+      rowSummaries.length >= 2
+        ? `${rowSummaries[0]} và ${rowSummaries[1]}`
+        : rowSummaries.length === 1
+        ? `${rowSummaries[0]}`
+        : imagery || "mạch chủ đề gợi ý";
+    const hadNewRow =
+      prev.openedRowsCount != null && rows.length > prev.openedRowsCount && rowSummaries.length > 0;
+    const hadNewPiece =
+      prev.piecesRevealedCount != null && (opts.piecesRevealedCount ?? 0) > prev.piecesRevealedCount && Boolean(imagery);
+    const newestRow = rowSummaries[rowSummaries.length - 1];
+    const pivotEvidence = hadNewRow && hadNewPiece
+      ? `dữ kiện hàng ngang mới ${newestRow} cùng ${imagery}`
+      : hadNewRow
+      ? `dữ kiện hàng ngang mới ${newestRow}`
+      : hadNewPiece
+      ? `góc ảnh vừa mở (${imagery})`
+      : rowSummaries.length >= 2 && imagery
+      ? `mối liên kết chặt hơn giữa ${rowSummaries[rowSummaries.length - 1]} với ${imagery}`
+      : rowSummaries.length >= 1
+      ? `trọng tâm trực tiếp hơn từ ${rowSummaries[0]}${imagery ? ` kết hợp ${imagery}` : ""}`
+      : imagery || `góc tiếp cận trực diện ${lenText}`;
+
+    const commonGround = imagery && sharedRows !== imagery
+      ? `${sharedRows}, chi tiết ${imagery} và cùng ${lenText}`
+      : `${sharedRows} và cùng ${lenText}`;
+
+    if (hadNewRow || hadNewPiece) {
+      return `Dạ, em có chung suy nghĩ với ${prevName} ở chỗ ${commonGround} đều gợi mở về lĩnh vực này; tuy nhiên khi có thêm ${pivotEvidence}, em thấy ${prevKw} chưa khớp trọn vẹn chi tiết mới mà từ khóa ${kw} mới bao quát đúng bản chất nhất nên em chọn ${kw} ạ!`;
+    }
+    const templates = [
+      `Dạ, em đồng tình với ${prevName} ở mạch liên hệ từ ${commonGround}; nhưng sự khác biệt khiến em chọn ${kw} thay vì ${prevKw} là khi đối chiếu kỹ ${pivotEvidence}, ${kw} mới là đáp án gắn trực tiếp nhất với cốt lõi gợi ý ạ!`,
+      `Dạ, em cũng có chung hướng suy luận ban đầu với ${prevName} qua ${commonGround}, nhưng khác ở chỗ em bám sát ${pivotEvidence} hơn thay vì rẽ sang ${prevKw}, nên em quyết định chốt phương án ${kw} ạ!`,
+    ];
+    return templates[Math.floor(rng() * templates.length)];
+  }
 
   if (!opts.willBeCorrect) {
     if (!hasImagePieces) {

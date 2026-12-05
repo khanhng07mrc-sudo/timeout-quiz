@@ -2806,6 +2806,29 @@ export class OlympiaGame {
     const rs = this.ruleset.khoiDong;
 
     switch (type) {
+      case "kd:returnToStage": {
+        if (!kd || !kd.started || kd.phase !== "result") {
+          return fail("Chỉ có thể về cam sân khấu khi đang công bố đáp án");
+        }
+        // Cut camera from MC (CAM 3) back to stage/contestant cam WITHOUT advancing qIdx or changing question
+        kd.phase = "question";
+        kd.lastVerdict = null;
+        kd.buzzedSeat = null;
+        kd.buzzOpen = false;
+        kd.buzzUnlockAt = undefined;
+        kd.buzzHoldUntil = undefined;
+        kd.noBuzzWrongUnlockAt = undefined;
+        if (seg.globalMs && kd.globalTimer && !timerRunning(kd.globalTimer) && kd.globalTimer.remainingMs > 0) {
+          const hadStartedGlobal =
+            kd.globalTimer.remainingMs < (seg.globalMs || 60000) && Boolean(kd.currentBgmTrack);
+          startTimer(kd.globalTimer, now);
+          if (hadStartedGlobal) {
+            this.cue("__resume_bgm__", "resume_bgm" as any);
+          }
+        }
+        this.setGraphicsOnAir(true, "auto");
+        return OK;
+      }
       case "kd:next": {
         st.manualMediaState = undefined;
         st.studioCameraManual = false;

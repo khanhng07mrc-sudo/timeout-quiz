@@ -441,7 +441,16 @@ export function planNextAutoHostAction(
     // - O22 shared: finish turn smoothly after any buzzed contestant is graded & gong finishes.
     if (kd.phase === "question" && kd.globalTimer && isTimerExpired(kd.globalTimer, now)) {
       const isO13Solo = seg.kind === "solo" && /^O(1[3-9]|2[01])$/.test(state.rulesetId);
-      if (isO13Solo) {
+      const qAlreadyGraded = Boolean(
+        kd.current?.q &&
+          state.transcript?.some(
+            (e) =>
+              e.round === "khoiDong" &&
+              e.entryKind === "question" &&
+              e.questionText === kd.current?.q
+          )
+      );
+      if (isO13Solo && !qAlreadyGraded) {
         const segSeatIsBot = typeof seg.seat === "number" && botSeatIds.has(seg.seat);
         if (!segSeatIsBot) {
           return {
@@ -591,9 +600,40 @@ export function planNextAutoHostAction(
       // O13-O22 timed Khởi Động & O24+ Khởi Động: brisk flow between questions,
       // but wait for MC answer announcement + inter-turn transition when clock is expired or at last question.
       const isRapidTimed = Boolean(kd.globalTimer);
+      const remainingGlobalMs = kd.globalTimer
+        ? kd.globalTimer.startedAt != null
+          ? Math.max(0, kd.globalTimer.remainingMs - Math.max(0, now - kd.globalTimer.startedAt))
+          : Math.max(0, kd.globalTimer.remainingMs)
+        : Infinity;
       const isTurnEnd =
         (kd.globalTimer && isTimerExpired(kd.globalTimer, now)) ||
         kd.qIdx >= (seg.questions || 6) - 1;
+      const isO22Rule = state.rulesetId === "O22";
+      const isO13To21Rule = /^O(1[3-9]|2[01])$/.test(state.rulesetId);
+      // Low remaining global clock cutback without changing question:
+      // - O22: < 1.5s remaining -> ALWAYS cut back from MC cam to stage/contestant cam
+      // - O13-O21: < 0.5s remaining -> probabilistic (~65%) cut back without opening a doomed new question
+      const pseudoRoll = (((kd.segIdx + 1) * 37 + (kd.qIdx + 1) * 19 + Math.floor(remainingGlobalMs / 25)) % 100) / 100;
+      const shouldCutBackNoNewQuestion =
+        !isTurnEnd &&
+        isRapidTimed &&
+        remainingGlobalMs > 0 &&
+        ((isO22Rule && remainingGlobalMs < 1500) ||
+          (isO13To21Rule && remainingGlobalMs < 500 && pseudoRoll < 0.65));
+
+      if (shouldCutBackNoNewQuestion) {
+        return {
+          step: {
+            key: `ah:kd:returnToStage:${kd.segIdx}:${kd.qIdx}`,
+            actionType: "kd:returnToStage",
+            delayMs: ttsEnabled ? 550 : 350,
+            statusText: "Thời gian lượt còn rất ít — Về cam sân khấu (giữ nguyên câu)",
+          },
+          statusLabel: "Còn rất ít giờ — Về cam sân khấu...",
+          waitingForHuman: false,
+        };
+      }
+
       // When turn ends (60s expired or final question of turn): wait generously across BOTH TTS & silent modes
       // so MC completes the final answer + inter-turn score readout instead of chopping off `segmentDone` early.
       // Mid-turn O13-O22 stays brisk with slight dual-MC overlap while still letting CAM 3 MC reaction register.

@@ -620,3 +620,42 @@ test("Khởi Động protects against early turn-end while keeping CAM 3 MC verd
   assert.ok(!gfxSrc.includes("if (safePct > 0 && safePct < 100") && !gfxSrc.includes("if (pct > 0 && pct < 100") && !gfxSrc.includes("if (elapsedPct > 0 && elapsedPct < 100"), "Timer circle/pearl must show immediately on pct >= 0 at run start, never hidden until pct > 0");
   assert.ok(displaySrc.includes("computeZeroLagElapsedMs") && displaySrc.includes("useLayoutEffect(() => {"), "DisplayTimerBar must use useLayoutEffect and computeZeroLagElapsedMs with zero fade-in delay");
 });
+
+test("Khởi Động low remaining time cuts back to stage cam without advancing question (O22 < 1.5s always, O13-O21 < 0.5s probabilistic)", () => {
+  const bots = new Set([0, 1, 2, 3]);
+
+  // 1. O22 with 1100ms remaining (< 1.5s) ALWAYS selects kd:returnToStage
+  const { g: g22, now: t22 } = makeActiveRoundGame("O22", "khoiDong");
+  assert.equal(g22.hostAction({ type: "kd:start" }, t22).ok, true);
+  assert.equal(g22.hostAction({ type: "kd:next" }, t22 + 3600).ok, true);
+  assert.equal(g22.hostAction({ type: "kd:wrong" }, t22 + 7000).ok, true);
+  assert.equal(g22.state.khoiDong!.phase, "result");
+  g22.state.khoiDong!.globalTimer!.startedAt = t22 + 7000;
+  g22.state.khoiDong!.globalTimer!.remainingMs = 1100;
+  const o22Step = planNextAutoHostAction(g22.state, bots, t22 + 7000).step;
+  assert.equal(o22Step?.actionType, "kd:returnToStage", "O22 < 1.5s must always cut back via kd:returnToStage");
+
+  // 2. O14 with < 500ms remaining selects kd:returnToStage probabilistically across qIdx variations
+  const { g: g14, now: t14 } = makeActiveRoundGame("O14", "khoiDong");
+  assert.equal(g14.hostAction({ type: "kd:start" }, t14).ok, true);
+  assert.equal(g14.hostAction({ type: "kd:next" }, t14 + 3600).ok, true);
+  assert.equal(g14.hostAction({ type: "kd:correct" }, t14 + 5000).ok, true);
+  let sawReturn = false;
+  let sawNext = false;
+  for (let qi = 0; qi < 10; qi++) {
+    g14.state.khoiDong!.qIdx = qi;
+    g14.state.khoiDong!.globalTimer!.startedAt = t14 + 5000;
+    g14.state.khoiDong!.globalTimer!.remainingMs = 320;
+    const act = planNextAutoHostAction(g14.state, bots, t14 + 5000).step?.actionType;
+    if (act === "kd:returnToStage") sawReturn = true;
+    if (act === "kd:next") sawNext = true;
+  }
+  assert.ok(sawReturn && sawNext, "O14 < 500ms should probabilistically pick kd:returnToStage without advancing every time");
+
+  // 3. After kd:returnToStage on already-graded O14 question, globalTimer expiry goes directly to kd:finishTurn (not duplicate kd:wrong)
+  assert.equal(g14.hostAction({ type: "kd:returnToStage" }, t14 + 5100).ok, true);
+  g14.state.khoiDong!.globalTimer!.remainingMs = 0;
+  g14.state.khoiDong!.globalTimer!.startedAt = null;
+  const finishStep = planNextAutoHostAction(g14.state, bots, t14 + 5400).step;
+  assert.equal(finishStep?.actionType, "kd:finishTurn", "Already-graded question after kd:returnToStage must finish turn directly on expiry");
+});

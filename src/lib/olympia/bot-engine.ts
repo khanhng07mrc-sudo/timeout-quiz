@@ -2026,8 +2026,28 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       if (picked) return picked;
     }
 
-    if (/\b(?:r-squared|r2|r bình phương|hệ số xác định|hồi quy|phương sai|độ lệch chuẩn|p-value|t-statistic|biến phụ thuộc|biến độc lập|sai số chuẩn)\b/iu.test(qLower)) {
-      const picked = pickNonMatching(["Hệ số góc β", "Phương sai tổng thể", "Độ lệch chuẩn", "Giá trị p-value", "Sai số chuẩn", "Hệ số tương quan r"]);
+    if (/\b(?:r-squared|r2|r bình phương|hệ số xác định|hồi quy|phương sai|độ lệch chuẩn|p-value|t-statistic|biến phụ thuộc|biến độc lập|sai số chuẩn|tứ phân vị|trung bình cộng|ngoại lai|phân phối dữ liệu|độ phân tán|trung vị)\b/iu.test(qLower)) {
+      const picked = pickNonMatching(["Phương sai", "Độ lệch chuẩn", "Trung vị", "Mốt", "Khoảng biến thiên", "Hệ số tương quan r", "Giá trị p-value", "Sai số chuẩn"]);
+      if (picked) return picked;
+    }
+    if (/\b(tam giac|duong tron|hinh hoc|truc tam|trong tam|phan giac|trung truc|dien tich|the tich|da giac)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Tam giác đều", "Hình thoi", "Hình thang cân", "Trọng tâm", "Trực tâm", "Đường trung trực", "Đường phân giác", "Định lý Pythagore"]);
+      if (picked) return picked;
+    }
+    if (/\b(te bao|enzim|hocmon|nhiem sac the|nguyen phan|giam phan|phien ma|dich ma|adn|arn|quang hop|ho hap)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Quang hợp", "Hô hấp tế bào", "Nguyên phân", "Giảm phân", "Phiên mã", "Dịch mã", "Enzim", "Insulin", "ADN"]);
+      if (picked) return picked;
+    }
+    if (/\b(dong nang|the nang|co nang|dong dien|tu truong|luc ma sat|song co|khuc xa|giao thoa)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Động năng", "Thế năng", "Cơ năng", "Công cơ học", "Cảm ứng điện từ", "Định luật Ôm", "Lực ma sát", "Sóng dừng"]);
+      if (picked) return picked;
+    }
+    if (/\b(thuat toan|cau truc du lieu|giao thuc|mang may tinh|he dieu hanh|lap trinh|nhi phan)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Ngăn xếp", "Hàng đợi", "Cây nhị phân", "Tìm kiếm nhị phân", "QuickSort", "TCP/IP", "HTTP"]);
+      if (picked) return picked;
+    }
+    if (/\b(lam phat|cung cau|chinh sach tien te|chinh sach tai khoa|gdp|gia tri thang du|quy luat gia tri)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Quy luật giá trị", "Quy luật cung - cầu", "Lạm phát", "Chính sách tài khóa", "Chính sách tiền tệ", "GDP danh nghĩa"]);
       if (picked) return picked;
     }
 
@@ -2098,19 +2118,24 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     }
   }
 
-  // 2. Same-domain already-revealed public pool
-  const domainPool = (opts.pool ?? [])
-    .filter((p) => p.domain === opts.domain && p.text && isAllowed(p.text))
+  // 2. Public pool ONLY when tokens actually overlap with the visible question (avoid unrelated cross-question blurts)
+  const qWords = new Set(qNorm.split(/[^a-z0-9]+/).filter((w) => w.length >= 3));
+  const coherentPool = (opts.pool ?? [])
+    .filter((p) => {
+      if (p.domain !== opts.domain || !p.text || !isAllowed(p.text)) return false;
+      const pWords = stripAccentsLower(p.text).split(/[^a-z0-9]+/).filter((w) => w.length >= 3);
+      return pWords.some((pw) => qWords.has(pw));
+    })
     .map((p) => p.text.trim())
     .filter((t) => t.length > 0 && t.length <= 42);
-  if (domainPool.length > 0 && (opts.forceConcreteGuess || rng() < 0.45)) {
-    return domainPool[Math.floor(rng() * domainPool.length)];
+  if (coherentPool.length > 0 && (opts.forceConcreteGuess || rng() < 0.45)) {
+    return coherentPool[Math.floor(rng() * coherentPool.length)];
   }
 
-  // 3. Domain-specific fallback only when coherent (never blurt unrelated "Bóng đá" / "Lúa nước")
+  // 3. Only use broad domain fallback when forced (e.g. mandatory steal buzz); otherwise stay coherent or admit uncertainty!
   const allowBroadDomainFallback = !isManagementOrEconQ || opts.domain !== "hieu_biet_chung";
   if (opts.mode === "tangToc") {
-    if (allowBroadDomainFallback && (opts.forceConcreteGuess || rng() < 0.55)) {
+    if (opts.forceConcreteGuess && allowBroadDomainFallback) {
       const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(isAllowed);
       if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
     }
@@ -2134,11 +2159,7 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       return hesitantBlankOral();
     }
     if (opts.veDichOwnerMode) {
-      if (allowBroadDomainFallback && rng() < 0.35) {
-        const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(isAllowed);
-        if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
-      }
-      return "";
+      return hesitantBlankOral();
     }
     return allowSkip ? skipPhrase() : hesitantBlankOral();
   }
@@ -2430,17 +2451,7 @@ export function planBotTypedAnswer(opts: {
         initialText = "";
       } else {
         planWillBeCorrect = isBlindAnswerCorrect(wrongText, opts.correctAnswer, opts.acceptedAnswers);
-        if (
-          mood === "nervous" &&
-          opts.profile.knowledge >= 60 &&
-          rng() < 0.16 &&
-          !planWillBeCorrect
-        ) {
-          // Indecisive flip: typed the right answer first, then overthought into blind wrong guess
-          initialText = finalCorrect;
-          revisedText = wrongText;
-          revisionReason = "hesitation";
-        } else if (opts.timerMs >= 10000 && rng() < misclickChance) {
+        if (opts.timerMs >= 10000 && rng() < misclickChance) {
           const slip = createMisclickDraft(wrongText, rng);
           if (slip && slip !== wrongText) {
             initialText = slip;

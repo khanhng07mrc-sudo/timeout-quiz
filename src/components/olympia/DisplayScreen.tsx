@@ -3710,13 +3710,29 @@ function KhoiDong({ state, serverNow, isFullscreen }: P) {
   const qNum = Math.max(1, kd.qIdx + 1);
   const questionBadge = `Câu ${qNum}${totalQ}`;
 
+  const turnKey = `${kd.segIdx ?? 0}`;
+  const openedTurnKeysRef = useRef<Set<string>>(new Set());
+  const hasRevealedQ = Boolean(kd.questionRevealed && kd.current);
+  const hasAlreadyOpenedTurn =
+    openedTurnKeysRef.current.has(turnKey) || kd.qIdx > 0 || hasRevealedQ;
+
+  useEffect(() => {
+    if (
+      kd.started &&
+      kd.phase !== "segmentDone" &&
+      kd.phase !== "intro" &&
+      kd.phase !== "result"
+    ) {
+      openedTurnKeysRef.current.add(turnKey);
+    }
+  }, [kd.started, kd.phase, turnKey]);
+
   if (!kd.started || kd.phase === "segmentDone" || kd.phase === "intro") {
     return null;
   }
 
   const currentBuzzedSeat = kd.buzzedSeat;
   const currentSoloSeat = isSolo ? (seg.seat ?? null) : null;
-  const hasRevealedQ = Boolean(kd.questionRevealed && kd.current);
   const isGlobalClockRule = Boolean(seg.globalMs && kd.globalTimer);
   const isO23ToO26 = !isGlobalClockRule;
   const kdActiveTimer = isGlobalClockRule ? kd.globalTimer : null;
@@ -3770,6 +3786,7 @@ function KhoiDong({ state, serverNow, isFullscreen }: P) {
           timer={kdActiveTimer}
           timerBadge={kdSecondsBadgeTimer}
           serverNow={serverNow}
+          skipEntranceAnim={hasAlreadyOpenedTurn}
           answerReveal={null}
         />
       </div>
@@ -3801,7 +3818,7 @@ function KhoiDong({ state, serverNow, isFullscreen }: P) {
           timerBadge={null}
           showTimerClock={isGlobalClockRule}
           showScoreTab={true}
-          runAnim={kd.started && kd.qIdx <= 0 && !hasRevealedQ}
+          runAnim={kd.started && !hasAlreadyOpenedTurn && kd.qIdx <= 0 && !hasRevealedQ}
         />
     </div>
   );
@@ -3918,7 +3935,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
   if (!overlayVisible && (isChoosing || isPackageReady || cur)) {
     arrowSettledTurnRef.current = true;
   }
-  if (vd.phase === "stealing" || vd.phase === "result") {
+  if (vd.phase === "stealing" || vd.phase === "result" || vd.qIdx >= 1) {
     arrowSettledTurnRef.current = true;
   }
 
@@ -4067,6 +4084,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
                 : null
             }
             serverNow={serverNow}
+            skipEntranceAnim={arrowSettledTurnRef.current || vd.qIdx >= 1}
             answerReveal={null}
           />
         ) : null
@@ -4144,6 +4162,7 @@ function Chp({ state, serverNow, isFullscreen }: P) {
             questionText={q?.q || readyPrompt}
             timer={q ? cp.timer : null}
             serverNow={serverNow}
+            skipEntranceAnim={cp.qIdx >= 1}
             answerReveal={null}
           />
         ) : null

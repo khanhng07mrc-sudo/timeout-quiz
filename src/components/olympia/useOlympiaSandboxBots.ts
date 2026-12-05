@@ -1174,8 +1174,8 @@ export function useOlympiaSandboxBots(opts: {
               });
               const isCorrect = Math.random() < prob;
               const isRapidTimed = Boolean(kd.globalTimer); // O13-O21 60s personal clock
-              // O24+ solo (5s per question): ~30% of misses stay silent to hit the real 5s timeout rule!
-              const staySilentTimeout = !isCorrect && !isRapidTimed && Math.random() < 0.3;
+              // O24+ solo (5s per question): think hard until near the 5s limit (~35% run out of time; ~65% try a late guess near 3.4s-4.65s)
+              const staySilentTimeout = !isCorrect && !isRapidTimed && Math.random() < 0.35;
               if (!staySilentTimeout) {
                 const remainingClockMs =
                   kd.globalTimer?.startedAt != null
@@ -1206,6 +1206,7 @@ export function useOlympiaSandboxBots(opts: {
                       questionText: cur.q,
                       visibleSubject: getVisibleSubject(cur.subject),
                       pool,
+                      allowSkip: isRapidTimed ? true : Math.random() < 0.2,
                       forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
                     });
                 const evalCorrect =
@@ -1229,6 +1230,8 @@ export function useOlympiaSandboxBots(opts: {
                 const speedNorm = bot.speed / 100;
                 const delayMs = rapidPlan
                   ? rapidPlan.delayMs
+                  : !evalCorrect
+                  ? Math.round(3400 + Math.random() * 1250)
                   : Math.round(
                       Math.min(
                         4100,
@@ -1421,7 +1424,11 @@ export function useOlympiaSandboxBots(opts: {
                   hesitant: !evalSharedCorrect && Math.random() < 0.4,
                 });
                 const baseKdDelayMs = isO22Rapid
-                  ? Math.round(280 + Math.random() * 260)
+                  ? !evalSharedCorrect
+                    ? Math.round(850 + Math.random() * 1000)
+                    : Math.round(280 + Math.random() * 260)
+                  : !evalSharedCorrect
+                  ? Math.round(1600 + Math.random() * 1150)
                   : Math.round(520 + Math.random() * 420);
                 const kdHoldRemMs = kd.buzzHoldUntil
                   ? Math.max(0, kd.buzzHoldUntil - Date.now())

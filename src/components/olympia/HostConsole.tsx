@@ -3495,21 +3495,35 @@ function KhoiDongDeck({
                 <span>KẾT THÚC LƯỢT</span>
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => call("kd:next")}
-                disabled={!kd.started || inCooldown}
-                className={`py-2.5 rounded-xl text-xs font-black shadow-lg flex items-center justify-center gap-1.5 uppercase tracking-wider transition ${
-                  !kd.started
-                    ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-white/5 opacity-40 pointer-events-none"
-                    : inCooldown
-                    ? "bg-gradient-to-r from-sky-500 to-teal-400 text-slate-950 opacity-50 cursor-not-allowed"
-                    : "bg-gradient-to-r from-sky-500 to-teal-400 hover:from-sky-400 hover:to-teal-300 text-slate-950 shadow-sky-500/20 cursor-pointer"
-                }`}
-              >
-                <span>{inCooldown ? `CÂU TIẾP (${cdSec}s)` : (!kd.questionRevealed ? "CÂU TIẾP (MỞ CÂU 1)" : "CÂU TIẾP (N)")}</span>
-                <span>⏭</span>
-              </button>
+              <div className="flex items-stretch gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => call("kd:next")}
+                  disabled={!kd.started || inCooldown}
+                  className={`flex-1 py-2.5 rounded-xl text-xs font-black shadow-lg flex items-center justify-center gap-1.5 uppercase tracking-wider transition ${
+                    !kd.started
+                      ? "bg-slate-800 text-slate-500 cursor-not-allowed border border-white/5 opacity-40 pointer-events-none"
+                      : inCooldown
+                      ? "bg-gradient-to-r from-sky-500 to-teal-400 text-slate-950 opacity-50 cursor-not-allowed"
+                      : "bg-gradient-to-r from-sky-500 to-teal-400 hover:from-sky-400 hover:to-teal-300 text-slate-950 shadow-sky-500/20 cursor-pointer"
+                  }`}
+                >
+                  <span>{inCooldown ? `CÂU TIẾP (${cdSec}s)` : (!kd.questionRevealed ? "CÂU TIẾP (MỞ CÂU 1)" : "CÂU TIẾP (N)")}</span>
+                  <span>⏭</span>
+                </button>
+                {kd.started && kd.phase === "result" && (
+                  <button
+                    type="button"
+                    onClick={() => call("kd:returnToStage")}
+                    disabled={inCooldown}
+                    className="px-2.5 py-2.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/45 text-amber-200 text-[11px] font-black shadow flex items-center justify-center gap-1 cursor-pointer uppercase tracking-wide shrink-0"
+                    title="Chuyển cảnh từ cam MC về cam toàn cảnh / thí sinh mà không đổi câu hỏi"
+                  >
+                    <span>🎥</span>
+                    <span>Về cam</span>
+                  </button>
+                )}
+              </div>
             )}
 
             {/* ⏱ TÍNH GIỜ (T) */}

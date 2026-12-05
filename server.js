@@ -110026,6 +110026,27 @@ var OlympiaGame = class _OlympiaGame {
     const isSolo = seg.kind === "solo";
     const rs = this.ruleset.khoiDong;
     switch (type) {
+      case "kd:returnToStage": {
+        if (!kd || !kd.started || kd.phase !== "result") {
+          return fail("Ch\u1EC9 c\xF3 th\u1EC3 v\u1EC1 cam s\xE2n kh\u1EA5u khi \u0111ang c\xF4ng b\u1ED1 \u0111\xE1p \xE1n");
+        }
+        kd.phase = "question";
+        kd.lastVerdict = null;
+        kd.buzzedSeat = null;
+        kd.buzzOpen = false;
+        kd.buzzUnlockAt = void 0;
+        kd.buzzHoldUntil = void 0;
+        kd.noBuzzWrongUnlockAt = void 0;
+        if (seg.globalMs && kd.globalTimer && !timerRunning(kd.globalTimer) && kd.globalTimer.remainingMs > 0) {
+          const hadStartedGlobal = kd.globalTimer.remainingMs < (seg.globalMs || 6e4) && Boolean(kd.currentBgmTrack);
+          startTimer(kd.globalTimer, now);
+          if (hadStartedGlobal) {
+            this.cue("__resume_bgm__", "resume_bgm");
+          }
+        }
+        this.setGraphicsOnAir(true, "auto");
+        return OK;
+      }
       case "kd:next": {
         st.manualMediaState = void 0;
         st.studioCameraManual = false;

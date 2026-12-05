@@ -5271,3 +5271,22 @@ test("Tăng Tốc tt:grade cues 3_TangToc/wrong when 0 valid answers (no contest
   assert.deepEqual(scores(g), [0, 0, 0, 0]);
   assert.equal(g.state.cue?.sound, "3_TangToc/wrong", "tt:grade must cue 3_TangToc/wrong when 0 answers are valid");
 });
+
+test("Khởi Động kd:returnToStage cuts from result back to question without advancing qIdx or changing question", () => {
+  const g = game("O22", ["khoiDong"], 4);
+  act(g, "game:start", {}, 100);
+  act(g, "banner:skip", {}, 200);
+  act(g, "kd:start", {}, 500);
+  act(g, "kd:next", {}, 4200); // Q1 opened, 30s global timer running
+  const qIdxBefore = g.state.khoiDong!.qIdx;
+  const qTextBefore = g.state.khoiDong!.current!.q;
+  act(g, "kd:wrong", {}, 33000); // globalTimer has ~1200ms left
+  assert.equal(g.state.khoiDong!.phase, "result");
+  assert.equal(g.state.khoiDong!.lastVerdict, "wrong");
+
+  act(g, "kd:returnToStage", {}, 33400);
+  assert.equal(g.state.khoiDong!.phase, "question", "phase returns to question for stage cam cutback");
+  assert.equal(g.state.khoiDong!.lastVerdict, null, "lastVerdict cleared so CAM 3 returns to stage cam");
+  assert.equal(g.state.khoiDong!.qIdx, qIdxBefore, "qIdx must NOT advance");
+  assert.equal(g.state.khoiDong!.current?.q, qTextBefore, "Question text must stay unchanged");
+});

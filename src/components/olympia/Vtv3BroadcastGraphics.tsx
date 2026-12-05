@@ -1705,6 +1705,7 @@ export interface ClassicUnifiedLowerThirdProps {
   timerBadge?: TimerState | null;
   tiedSeats?: number[];
   isFullscreen?: boolean;
+  skipEntranceAnim?: boolean;
   children?: React.ReactNode;
 }
 
@@ -1921,12 +1922,17 @@ export function ClassicUnifiedLowerThird({
   timerBadge,
   tiedSeats,
   isFullscreen = false,
+  skipEntranceAnim = false,
   children,
 }: ClassicUnifiedLowerThirdProps) {
-  const hasOpenedRef = useRef(false);
+  const hasOpenedRef = useRef(skipEntranceAnim);
+  if (skipEntranceAnim) {
+    hasOpenedRef.current = true;
+  }
   useEffect(() => {
     hasOpenedRef.current = true;
   }, []);
+  const skipOpen = Boolean(skipEntranceAnim || hasOpenedRef.current);
 
   const allSeats = activeSeats(state);
   const seatsToDisplay =
@@ -1949,7 +1955,7 @@ export function ClassicUnifiedLowerThird({
 
   return (
     <motion.div
-      initial={{ opacity: 0 }}
+      initial={skipOpen ? false : { opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.25 }}
@@ -1978,7 +1984,7 @@ export function ClassicUnifiedLowerThird({
       <div className="relative z-10 w-full flex items-stretch gap-2.5 sm:gap-3.5 overflow-visible">
       {/* ── 2. 6-SIDED 3D VOLUMETRIC PRISM (Rotates 3D around center wooden rod axis: rotateX 90° -> 0°) ── */}
       <motion.div
-        initial={hasOpenedRef.current ? false : { rotateX: 90, opacity: 0 }}
+        initial={skipOpen ? false : { rotateX: 90, opacity: 0 }}
         animate={{ rotateX: 0, opacity: 1 }}
         exit={{ rotateX: -90, opacity: 0 }}
         transition={{

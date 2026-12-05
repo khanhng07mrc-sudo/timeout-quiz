@@ -2402,6 +2402,25 @@ test("TTS: Context-aware Opening Duo greeting handles Sandbox + team counts with
   );
 });
 
+test("TTS: Vietnamese abbreviations (CLB, HLV, VĐV, LHQ, GD&ĐT, GS. Name) expand to full words instead of letter spelling", () => {
+  const cases: Array<[string, RegExp]> = [
+    ["CLB bóng đá nào vô địch World Cup?", /^Câu lạc bộ bóng đá/],
+    ["HLV Park Hang-seo dẫn dắt đội tuyển nào?", /^Huấn luyện viên Park/],
+    ["VĐV nào giành HCV SEA Games?", /^Vận động viên nào/],
+    ["Trụ sở LHQ đặt tại thành phố nào?", /Liên Hợp Quốc đặt tại/],
+    ["Bộ GD&ĐT ban hành quy chế nào?", /Giáo dục và Đào tạo ban hành/],
+    ["GS. Ngô Bảo Châu nhận giải thưởng nào?", /^Giáo sư Ngô Bảo Châu/],
+    ["TNHH một thành viên là loại hình nào?", /^Trách nhiệm hữu hạn một thành viên/],
+  ];
+  for (const [input, expected] of cases) {
+    const out = normalizeVietnameseTTS(input);
+    assert.ok(expected.test(out), `Expected expansion for "${input}", got "${out}"`);
+    assert.ok(!/Xê Lờ|Hát Lờ|Vê Đê Vê/i.test(out), `Must not letter-spell: ${out}`);
+  }
+  // Lowercase ordinary words must stay untouched
+  assert.equal(normalizeVietnameseTTS("Sinh viên và học sinh"), "Sinh viên và học sinh");
+});
+
 test("TTS: Client fetch populates prefetch cache for 0ms repeat & server-tts disables perMessageDeflate with IPv4", async () => {
   const fs = await import("node:fs");
   const path = await import("node:path");

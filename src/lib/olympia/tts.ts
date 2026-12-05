@@ -451,6 +451,63 @@ const SKIP_ACRONYM_EXPANSION = new Set([
   "DC",
 ]);
 
+// Table-driven Vietnamese abbreviation expansion (uppercase-only, Unicode-boundary safe).
+// Runs BEFORE the generic consonant-acronym spelling fallback so "CLB" is read "Câu lạc bộ", never "Xê Lờ Bê".
+const VI_ABBREVIATION_TABLE: ReadonlyArray<readonly [string, string]> = [
+  ["CLB", "Câu lạc bộ"],
+  ["HLV", "Huấn luyện viên"],
+  ["VĐV", "Vận động viên"],
+  ["LHQ", "Liên Hợp Quốc"],
+  ["ĐBQH", "Đại biểu Quốc hội"],
+  ["QH", "Quốc hội"],
+  ["NXB", "Nhà xuất bản"],
+  ["THPTQG", "Trung học phổ thông Quốc gia"],
+  ["TNHH", "Trách nhiệm hữu hạn"],
+  ["CSGT", "Cảnh sát giao thông"],
+  ["PCCC", "Phòng cháy chữa cháy"],
+  ["BHYT", "Bảo hiểm y tế"],
+  ["BHXH", "Bảo hiểm xã hội"],
+  ["HĐND", "Hội đồng nhân dân"],
+  ["HĐQT", "Hội đồng quản trị"],
+  ["TTXVN", "Thông tấn xã Việt Nam"],
+  ["ĐBSCL", "Đồng bằng sông Cửu Long"],
+  ["ĐBSH", "Đồng bằng sông Hồng"],
+  ["CHXHCN", "Cộng hòa xã hội chủ nghĩa"],
+  ["XHCN", "Xã hội chủ nghĩa"],
+  ["ĐCSVN", "Đảng Cộng sản Việt Nam"],
+  ["ĐTNCSHCM", "Đoàn Thanh niên Cộng sản Hồ Chí Minh"],
+  ["NSND", "Nghệ sĩ nhân dân"],
+  ["NSƯT", "Nghệ sĩ ưu tú"],
+  ["PGS", "Phó giáo sư"],
+  ["BCH", "Ban chấp hành"],
+  ["BGH", "Ban giám hiệu"],
+  ["BTC", "Ban tổ chức"],
+  ["BGK", "Ban giám khảo"],
+  ["KCN", "Khu công nghiệp"],
+  ["KTX", "Ký túc xá"],
+  ["NHNN", "Ngân hàng Nhà nước"],
+  ["TGĐ", "Tổng giám đốc"],
+  ["PGĐ", "Phó giám đốc"],
+  ["GĐ", "Giám đốc"],
+  ["ĐHQGHN", "Đại học Quốc gia Hà Nội"],
+  ["TW", "Trung ương"],
+  ["SV", "Sinh viên"],
+  ["HS", "Học sinh"],
+  ["GV", "Giáo viên"],
+  ["DN", "Doanh nghiệp"],
+];
+
+function expandVietnameseAbbreviations(input: string): string {
+  let t = input;
+  t = t.replace(/(?<![\p{L}\p{N}])GD\s*&\s*ĐT(?![\p{L}\p{N}])/gu, "Giáo dục và Đào tạo");
+  t = t.replace(/(?<![\p{L}\p{N}])GS\.?(?=\s+\p{Lu}\p{Ll}+)/gu, "Giáo sư");
+  t = t.replace(/(?<![\p{L}\p{N}])ThS\.?(?=\s+\p{Lu}\p{Ll}+)/gu, "Thạc sĩ");
+  for (const [abbr, full] of VI_ABBREVIATION_TABLE) {
+    t = t.replace(new RegExp(`(?<![\\p{L}\\p{N}])${abbr}(?![\\p{L}\\p{N}])`, "gu"), full);
+  }
+  return t;
+}
+
 export function normalizeVietnameseTTS(rawText: string): string {
   if (!rawText) return "";
   let t = rawText;
@@ -458,6 +515,7 @@ export function normalizeVietnameseTTS(rawText: string): string {
   t = t.replace(/\*\*(.*?)\*\*/g, "$1").replace(/\*(.*?)\*/g, "$1");
   // Remove parenthetical stage cues or points: (10 điểm), (5 chữ cái), (30 giây), etc.
   t = t.replace(/\(\s*\d+\s*(điểm|chữ cái|ký tự|giây)\s*\)/gi, "");
+  t = expandVietnameseAbbreviations(t);
   // Expand TP.HCM / TPHCM / TpHCM before generic TP.
   t = t.replace(/(?<![\p{L}\p{N}])TP\.?\s*HCM(?![\p{L}\p{N}])/giu, "Thành phố Hồ Chí Minh");
   t = t.replace(/(?<![\p{L}\p{N}])TP\.\s*/giu, "Thành phố ");
@@ -6542,6 +6600,8 @@ const CHEMICAL_FORMULA_RE =
   /^(?:[A-Z][a-z]?\d*|\((?:[A-Z][a-z]?\d*)+\)\d*|\[(?:[A-Z][a-z]?\d*|\((?:[A-Z][a-z]?\d*)+\)\d*)+\]\d*){1,10}(?:[·.]\d*(?:[A-Z][a-z]?\d*|\((?:[A-Z][a-z]?\d*)+\)\d*){1,6})*(?:[+-]\d*|\^\d*[+-])?$/;
 
 const KNOWN_VALID_ACRONYMS = new Set([
+  ...VI_ABBREVIATION_TABLE.map(([abbr]) => abbr),
+  "GS",
   "THPT",
   "THCS",
   "TPHCM",

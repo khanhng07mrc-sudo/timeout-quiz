@@ -7346,7 +7346,7 @@ export function buildVeDichDetailedVerdict(options: {
     const actor = stealer || "bạn";
     const stealWrongScenarios = [
       `Cơ hội ${pts} điểm dành cho bạn ${actor}... Rất hồi hộp chờ xem... Ôi, rất tiếc, chưa chính xác rồi!${expPart} ${ansClause} Bạn ${actor} bị trừ ${lost} điểm.`,
-      `Bạn ${actor} rất tự tin nhấn chuông giành quyền... Nhưng thật đáng tiếc!${expPart} ${ansClause} Bạn ${actor} mất ${lost} điểm ở câu hỏi này.`,
+      `Bạn ${actor} rất tự tin nhấn chuông giành quyền... Nhưng thật đáng tiếc!${expPart} ${ansClause} Bạn ${actor} bị trừ ${lost} điểm ở câu hỏi này.`,
     ];
     return {
       role,

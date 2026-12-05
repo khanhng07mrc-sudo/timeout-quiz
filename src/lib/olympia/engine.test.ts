@@ -5311,3 +5311,24 @@ test("Về Đích view('player') & view('display') NEVER leak q.a or ttsAnswer w
   const displayView = g.view("display");
   assert.equal(displayView.veDich!.ttsAnswer, undefined, "Display must NOT receive ttsAnswer before 5s steal");
 });
+
+test("Về Đích 5s steal expiry (tick -> noSteal) clears hopeStarActive so contestant cannot carry Hope Star into next question", () => {
+  const g = game("O26", ["khoiDong", "vcnv", "tangToc", "veDich"], 4);
+  act(g, "game:start", {}, 100);
+  act(g, "round:force", { round: "veDich" }, 120);
+  act(g, "banner:skip", {}, 140);
+  act(g, "vd:showPackageGraphic", {}, 160);
+  act(g, "vd:confirmPackage", { points: [20, 20, 20] }, 180);
+  act(g, "vd:startQuestion", {}, 200);
+  act(g, "vd:hopeStar", {}, 220);
+  assert.equal(g.state.veDich!.hopeStarActive, true);
+  act(g, "vd:timer", {}, 240);
+  act(g, "vd:wrong", {}, 300);
+  act(g, "vd:openSteal", {}, 400);
+  // Let 5s steal timer expire automatically via tick()
+  g.tick(5500);
+  assert.equal(g.state.veDich!.lastVerdict, "noSteal");
+  assert.equal(g.state.veDich!.hopeStarActive, false, "hopeStarActive MUST clear on automatic 5s steal expiry");
+  act(g, "vd:startQuestion", {}, 5600);
+  assert.equal(g.state.veDich!.hopeStarActive, false, "Next question must start without carried-over Hope Star");
+});

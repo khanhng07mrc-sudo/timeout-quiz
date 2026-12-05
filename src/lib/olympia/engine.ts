@@ -969,6 +969,7 @@ export class OlympiaGame {
           if (vd.steal.buzzedSeat == null) {
             vd.phase = "result";
             vd.lastVerdict = "noSteal";
+            vd.hopeStarActive = false;
           }
         }
       }

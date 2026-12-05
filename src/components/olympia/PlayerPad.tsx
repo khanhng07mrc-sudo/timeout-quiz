@@ -1424,7 +1424,7 @@ function QuestionBoxContent({
               className={`${isSandbox ? "max-h-14" : "max-h-[clamp(72px,18vh,144px)]"} rounded-xl mx-auto`}
             />
           )}
-          {vd.phase === "result" && vd.current.q.a && (
+          {vd.phase === "result" && vd.lastVerdict !== "wrong" && vd.current.q.a && (
             <div className={`mt-1 inline-block px-3 py-1 rounded-xl font-black text-xs sm:text-sm text-left ${
               isClassic
                 ? "bg-gradient-to-r from-[#064e3b] to-[#042f2e] border-2 border-emerald-400/80 text-emerald-200 shadow-md"

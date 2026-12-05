@@ -1148,17 +1148,18 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:openSteal:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:openSteal",
-            delayMs: ttsEnabled ? 850 : 650,
-            minDelayMs: 600,
-            statusText: "Mở 5 giây cướp điểm",
+            delayMs: ttsEnabled ? 4600 : 1100,
+            minDelayMs: ttsEnabled ? 3800 : 850,
+            statusText: "Đợi MC dẫn hồi hộp rồi mở 5 giây cướp điểm",
           },
-          statusLabel: "MC mời các thí sinh còn lại bấm chuông cướp điểm (5s)...",
+          statusLabel: "MC dẫn hồi hộp & mời các thí sinh còn lại (5s)...",
           waitingForHuman: false,
         };
       }
       const totalQs = vd.packages?.[ownerSeat]?.length ?? 3;
       const expText = vd.current?.q?.explanation?.trim();
-      const expDelay = (expText ? estimateReadingMs(expText, ttsEnabled) + 1400 : 2400) + 2000;
+      const ttsSuspensePad = ttsEnabled ? 2200 : 0;
+      const expDelay = (expText ? estimateReadingMs(expText, ttsEnabled) + 1400 : 2400) + 2000 + ttsSuspensePad;
       if (vd.qIdx + 1 < totalQs) {
         return {
           step: {

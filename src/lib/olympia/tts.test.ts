@@ -3906,8 +3906,10 @@ test("Về Đích noSteal & stealWrong verdicts read full detailed answer and ex
     ownerName: "An Khánh",
     points: 20,
     qIdx: 0,
+    rng: () => 0.1,
   });
-  assert.ok(wrongPreSteal.text.startsWith("Mời các bạn còn lại bấm chuông"), wrongPreSteal.text);
+  assert.ok(/(?:mời|cơ hội).*(?:còn lại|bấm chuông)/i.test(wrongPreSteal.text), wrongPreSteal.text);
+  assert.ok(!wrongPreSteal.text.includes("Đáp án đúng là"), `Pre-steal wrong verdict must not leak answer: ${wrongPreSteal.text}`);
 
   // Về Đích verdict NEVER reads the answer twice when explanation is omitted or starts with "Đáp án đúng là X..."
   const noExpVerdict = buildVeDichDetailedVerdict({

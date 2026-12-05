@@ -7252,7 +7252,10 @@ export function buildVeDichDetailedVerdict(options: {
   stealerScoreAfter?: number;
   hasMoreQuestions?: boolean;
   qIdx?: number;
+  rng?: () => number;
 }): { role: DualMcRole; text: string } {
+  const rng = options.rng ?? Math.random;
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length) % arr.length];
   const role: DualMcRole = (options.qIdx ?? 0) % 2 === 0 ? "ngoc_huy" : "khanh_vy";
   const owner = getContestantSpokenName(options.ownerName || "") || "bạn";
   const stealer = options.stealerName ? getContestantSpokenName(options.stealerName) : "";
@@ -7300,9 +7303,22 @@ export function buildVeDichDetailedVerdict(options: {
     const starPart = options.hopeStarActive ? " với Ngôi sao hy vọng" : "";
     const answerLead = cleanAns ? `Đáp án chính xác là ${cleanAns}!` : "Câu trả lời hoàn toàn chính xác!";
     const expSentence = expClean ? ` ${expClean}.` : "";
+    const scoreOutro = `Bạn ${owner} ghi thêm ${gained} điểm${starPart}${scorePart}.`;
+
+    const scenarios: string[] = [
+      // 1. MC hỏi lại thí sinh / xác nhận sự tự tin rồi mới chốt đúng
+      `Bạn ${owner} trả lời khá nhanh ở câu hỏi ${pts} điểm này... Không biết lúc nãy bạn có chút phân vân nào không nhỉ? ... Thật tuyệt vời! ${answerLead}${expSentence} ${scoreOutro}`,
+      `Chà, bạn ${owner} đưa ra phương án rất dứt khoát! Bạn có chắc chắn với câu trả lời vừa rồi không ạ? ... Và xin chúc mừng! ${answerLead}${expSentence} ${scoreOutro}`,
+      // 2. Câu giờ bằng giải thích / nhận định trước khi công bố đúng
+      expClean
+        ? `Chúng ta hãy cùng kiểm tra lại dữ kiện của câu hỏi này nhé... ${expClean}. Và như vậy, ${cleanAns || "câu trả lời vừa rồi"} hoàn toàn chính xác! ${scoreOutro}`
+        : `Một câu hỏi ${pts} điểm đầy bản lĩnh dành cho bạn ${owner}... Hãy cùng chờ xem đáp án của chương trình là gì... Xin chúc mừng! ${answerLead} ${scoreOutro}`,
+      // 3. Tạo cao trào giữ nhịp trường quay
+      `Rất hồi hộp ở câu hỏi ${pts} điểm${starPart}... Bạn ${owner} đã giữ được sự bình tĩnh rất tốt! ${answerLead}${expSentence} ${scoreOutro}`,
+    ];
     return {
       role,
-      text: `${answerLead}${expSentence} Bạn ${owner} ghi thêm ${gained} điểm${starPart}${scorePart}.`.trim(),
+      text: pick(scenarios).replace(/\s+/g, " ").trim(),
     };
   }
 
@@ -7311,37 +7327,59 @@ export function buildVeDichDetailedVerdict(options: {
       typeof options.stealerScoreAfter === "number" ? `, đạt ${options.stealerScoreAfter} điểm` : "";
     const answerLead = cleanAns ? `Đáp án chính xác là ${cleanAns}!` : "Câu trả lời hoàn toàn chính xác!";
     const expSentence = expClean ? ` ${expClean}.` : "";
+    const actor = stealer || "bạn";
+    const stealCorrectScenarios = [
+      `Cơ hội ${pts} điểm dành cho bạn ${actor}... Không biết bạn có chắc chắn với lựa chọn vừa rồi không? ... Quá xuất sắc! ${answerLead}${expSentence} Chúc mừng bạn ${actor} giành ${pts} điểm${scorePart}.`,
+      expClean
+        ? `Bạn ${actor} rất nhanh tay nhấn chuông giành quyền trả lời... ${expClean}. Và ${answerLead} Chúc mừng bạn ${actor} ghi thêm ${pts} điểm${scorePart}.`
+        : `Một pha bấm chuông cực kỳ quyết đoán của bạn ${actor}... Liệu có điểm số hay không? ... Xin chúc mừng! ${answerLead} Bạn ${actor} giành thêm ${pts} điểm${scorePart}.`,
+    ];
     return {
       role,
-      text: `${answerLead}${expSentence} Chúc mừng bạn ${stealer || "cướp điểm"} giành ${pts} điểm${scorePart}.`.trim(),
+      text: pick(stealCorrectScenarios).replace(/\s+/g, " ").trim(),
     };
   }
 
   if (options.verdict === "stealWrong") {
     const lost = Math.floor(pts / 2);
     const ansClause = cleanAns ? `Đáp án đúng là ${cleanAns}.` : "Câu trả lời chưa chính xác.";
+    const actor = stealer || "bạn";
+    const stealWrongScenarios = [
+      `Cơ hội ${pts} điểm dành cho bạn ${actor}... Rất hồi hộp chờ xem... Ôi, rất tiếc, chưa chính xác rồi!${expPart} ${ansClause} Bạn ${actor} bị trừ ${lost} điểm.`,
+      `Bạn ${actor} rất tự tin nhấn chuông giành quyền... Nhưng thật đáng tiếc!${expPart} ${ansClause} Bạn ${actor} mất ${lost} điểm ở câu hỏi này.`,
+    ];
     return {
       role,
-      text: `${ansClause}${expPart} Rất tiếc bạn ${stealer || "cướp điểm"} chưa chính xác và bị trừ ${lost} điểm.`.trim(),
+      text: pick(stealWrongScenarios).replace(/\s+/g, " ").trim(),
     };
   }
 
   if (options.verdict === "noSteal") {
     const ansClause = cleanAns ? ` Đáp án đúng là: ${cleanAns}.` : "";
     const starPenalty = options.hopeStarActive ? ` Bạn ${owner} bị trừ ${pts} điểm.` : "";
+    const noStealScenarios = [
+      `5 giây giành quyền trả lời đã trôi qua nhưng chưa có tín hiệu chuông nào.${ansClause}${expPart}${starPenalty}`,
+      `Hết 5 giây giành quyền trả lời, ba bạn còn lại đều chưa nhấn chuông.${ansClause}${expPart}${starPenalty}`,
+    ];
     return {
       role,
-      text: `Hết 5 giây giành quyền trả lời.${ansClause}${expPart}${starPenalty}`.trim(),
+      text: pick(noStealScenarios).replace(/\s+/g, " ").trim(),
     };
   }
 
-  // Wrong before steal window: prompt remaining contestants immediately with minimal filler
+  // Wrong before steal window: dramatic pause/commentary BEFORE inviting remaining contestants
   const starNote = options.hopeStarActive
     ? ` Chưa chính xác, bạn ${owner} bị trừ ${pts} điểm.`
     : "";
+  const wrongScenarios = [
+    `Bạn ${owner} vừa đưa ra câu trả lời cho câu hỏi ${pts} điểm... Có lẽ vẫn thiếu một chút may mắn rồi, rất tiếc đó chưa phải đáp án đúng!${starNote} Xin mời các bạn còn lại bấm chuông!`,
+    `Một câu hỏi không hề đơn giản với bạn ${owner}... Rất tiếc câu trả lời chưa chính xác!${starNote} Cơ hội đang mở ra, xin mời các bạn còn lại giành quyền trả lời!`,
+    `Hết thời gian suy nghĩ cho bạn ${owner}... Tiếc quá, chưa phải phương án của chương trình!${starNote} Xin mời ba bạn thí sinh còn lại nhanh tay bấm chuông!`,
+    `Bạn ${owner} đã rất nỗ lực ở câu hỏi này, nhưng rất tiếc câu trả lời chưa đúng!${starNote} Mời các bạn còn lại bấm chuông!`,
+  ];
   return {
     role,
-    text: `Mời các bạn còn lại bấm chuông!${starNote}`.trim(),
+    text: pick(wrongScenarios).replace(/\s+/g, " ").trim(),
   };
 }
 

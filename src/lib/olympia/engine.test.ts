@@ -5290,3 +5290,24 @@ test("Khởi Động kd:returnToStage cuts from result back to question without 
   assert.equal(g.state.khoiDong!.qIdx, qIdxBefore, "qIdx must NOT advance");
   assert.equal(g.state.khoiDong!.current?.q, qTextBefore, "Question text must stay unchanged");
 });
+
+test("Về Đích view('player') & view('display') NEVER leak q.a or ttsAnswer when lastVerdict === 'wrong' before steal", () => {
+  const g = game("O26", ["khoiDong", "vcnv", "tangToc", "veDich"], 4);
+  act(g, "game:start", {}, 100);
+  act(g, "round:force", { round: "veDich" }, 120);
+  act(g, "banner:skip", {}, 140);
+  act(g, "vd:showPackageGraphic", {}, 160);
+  act(g, "vd:confirmPackage", { points: [20, 20, 20] }, 180);
+  act(g, "vd:startQuestion", {}, 200);
+  act(g, "vd:timer", {}, 220);
+  act(g, "vd:wrong", {}, 300);
+
+  const playerView = g.view("player", 1);
+  assert.equal(playerView.veDich!.phase, "result");
+  assert.equal(playerView.veDich!.lastVerdict, "wrong");
+  assert.equal(playerView.veDich!.current!.q.a, "", "Player pad must NOT receive correct answer before 5s steal");
+  assert.equal(playerView.veDich!.ttsAnswer, undefined, "Player pad must NOT receive ttsAnswer before 5s steal");
+
+  const displayView = g.view("display");
+  assert.equal(displayView.veDich!.ttsAnswer, undefined, "Display must NOT receive ttsAnswer before 5s steal");
+});

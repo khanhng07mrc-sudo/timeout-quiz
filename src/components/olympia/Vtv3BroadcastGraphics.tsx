@@ -732,14 +732,26 @@ export function computeZeroLagElapsedMs(
   startedAt: number,
   remainingMs: number,
   totalMs: number,
-  skewRef: { current: { runKey: string; skewMs: number } },
+  skewRef: { current: { runKey: string; skewMs: number; anchorPerfMs?: number } },
   runKey: string
 ): { elapsedMs: number; remMs: number; pct: number } {
-  const rawDelta = serverNowMs - startedAt;
+  const perfNow =
+    typeof performance !== "undefined" && typeof performance.now === "function"
+      ? performance.now()
+      : Date.now();
   if (skewRef.current.runKey !== runKey) {
-    skewRef.current = { runKey, skewMs: rawDelta < 0 ? -rawDelta : 0 };
+    const rawDelta = serverNowMs - startedAt;
+    // Clamp abnormal clock skew so a fresh 5s/15s timer never starts ahead or insta-finishes at 100%
+    const safeInitialElapsed =
+      rawDelta < 0 || rawDelta > Math.min(totalMs * 0.45, 2500) ? 0 : rawDelta;
+    skewRef.current = {
+      runKey,
+      skewMs: safeInitialElapsed,
+      anchorPerfMs: perfNow - safeInitialElapsed,
+    };
   }
-  const elapsedMs = Math.max(0, rawDelta + skewRef.current.skewMs);
+  const anchor = skewRef.current.anchorPerfMs ?? perfNow;
+  const elapsedMs = Math.max(0, perfNow - anchor);
   const remMs = Math.max(0, remainingMs - elapsedMs);
   const elapsedTotal = Math.max(0, totalMs - remMs);
   const pct = Math.max(0, Math.min(100, (elapsedTotal / Math.max(1, totalMs)) * 100));
@@ -882,7 +894,6 @@ function Vtv3BottomEdgeTimerBar({
           ref={fillRef}
           className="h-full rounded-full will-change-[width]"
           style={{
-            width: "0%",
             background: "linear-gradient(90deg, #d97706, #f59e0b, #ef4444)",
             boxShadow: "0 0 8px #f59e0b",
           }}
@@ -892,8 +903,6 @@ function Vtv3BottomEdgeTimerBar({
           ref={pearlRef}
           className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full border-2 border-white shadow-[0_0_12px_#ef4444] pointer-events-none will-change-[left]"
           style={{
-            display: "none",
-            left: "0%",
             background: "radial-gradient(circle at 35% 30%, #f87171 0%, #dc2626 50%, #991b1b 100%)",
           }}
         />
@@ -1095,7 +1104,6 @@ export function EconovaSpecializedTimerBar({
             position: "absolute",
             top: 0,
             left: 0,
-            width: "0%",
             height: "100%",
             background: "#ff0000",
             borderRadius: "4px",
@@ -1104,7 +1112,6 @@ export function EconovaSpecializedTimerBar({
           <div
             ref={handleRef}
             style={{
-              display: "none",
               position: "absolute",
               right: "-7px",
               top: "-3px",
@@ -2223,7 +2230,7 @@ export function ClassicUnifiedLowerThird({
       {/* ── CLASSIC VỀ ĐÍCH ROUNDED-SQUARE ACTIVE SCORE BOX (3/4 Question Package Strip Top Header) ── */}
       {showClassicVdScoreBox && activeSeatObj && (
         <motion.div
-          initial={hasOpenedRef.current ? false : { rotateX: 90, opacity: 0 }}
+          initial={skipOpen ? false : { rotateX: 90, opacity: 0 }}
           animate={{ rotateX: 0, opacity: 1 }}
           exit={{ rotateX: -90, opacity: 0 }}
           transition={{
@@ -2946,7 +2953,6 @@ export function VcnvCountdownGraphic({
                   ref={fillRef}
                   className="h-full rounded-full will-change-[width]"
                   style={{
-                    width: "0%",
                     background: !isV3Arrow
                       ? "linear-gradient(90deg, #d4af37, #fef08a, #f59e0b)"
                       : "linear-gradient(90deg, #d97706, #f59e0b, #ef4444)",
@@ -2956,8 +2962,6 @@ export function VcnvCountdownGraphic({
                   ref={pearlRef}
                   className={`absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full border-2 ${!isV3Arrow ? "border-amber-200 shadow-[0_0_12px_#f59e0b]" : "border-white shadow-[0_0_12px_#ef4444]"} pointer-events-none will-change-[left] z-30`}
                   style={{
-                    display: "none",
-                    left: "0%",
                     background: !isV3Arrow
                       ? "radial-gradient(circle at 35% 30%, #fef08a 0%, #f59e0b 50%, #b45309 100%)"
                       : "radial-gradient(circle at 35% 30%, #f87171 0%, #dc2626 50%, #991b1b 100%)",

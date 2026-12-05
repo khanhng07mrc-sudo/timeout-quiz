@@ -530,7 +530,7 @@ test("Auto-Host waits ~2s after 'Câu tiếp' unlocks (post-cooldown & O26 resul
   assert.equal(gVd.hostAction({ type: "vd:wrong" }, nowVd + 6000).ok, true);
   const sOpenSteal = planNextAutoHostAction(gVd.state, botSeats, nowVd + 6100);
   assert.equal(sOpenSteal.step?.actionType, "vd:openSteal");
-  assert.ok((sOpenSteal.step?.delayMs ?? 9999) <= 900, `Expected prompt Về Đích vd:openSteal (<=900ms), got ${sOpenSteal.step?.delayMs}`);
+  assert.ok((sOpenSteal.step?.delayMs ?? 0) >= 3800, `Expected suspenseful Về Đích vd:openSteal (>= 3800ms with TTS), got ${sOpenSteal.step?.delayMs}`);
 });
 
 test("Auto-Host & camera sync eliminate Về Đích onStage/steal and Khởi Động orbit/segmentDone jitter", () => {

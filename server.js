@@ -112620,9 +112620,10 @@ var OlympiaGame = class _OlympiaGame {
     }
     if (s.veDich) {
       const vd = s.veDich;
-      const showAns = vd.phase === "result" && role !== "display";
+      const isFinalSettledResult = vd.phase === "result" && vd.lastVerdict != null && vd.lastVerdict !== "wrong";
+      const showAns = isFinalSettledResult && role !== "display";
       delete s.veDich.usedKeys;
-      if (vd.phase === "result" && this.state.veDich?.current?.q?.a) {
+      if (isFinalSettledResult && this.state.veDich?.current?.q?.a) {
         vd.ttsAnswer = this.state.veDich.current.q.a;
       } else {
         delete vd.ttsAnswer;
@@ -112652,7 +112653,7 @@ var OlympiaGame = class _OlympiaGame {
             vdZone: real?.q?.vdZone
           }
         };
-        if (role === "player" && vd.phase !== "result") {
+        if (role === "player" && !isFinalSettledResult) {
           delete vd.current.q.explanation;
           delete vd.current.q.hint;
         }

@@ -3014,29 +3014,33 @@ export default function DisplayScreen({ code }: { code: string }) {
           (nextQIdx >= pkg.length - 1 || nextPts >= 30) &&
           !spokenBridgeKeysRef.current.has(askNextStarKey);
 
-        if (canPromptNextStar) {
-          spokenBridgeKeysRef.current.add(askNextStarKey);
-          const starPrompt = buildVeDichHopeStarPrompt({
-            ownerName,
-            points: nextPts,
-            qIdx: nextQIdx,
-            role: detailed.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy",
-          });
-          void speakDualMcScriptAsync(
-            [
-              { role: detailed.role, kind: "narration", pauseAfterMs: 100, text: detailed.text },
-              { role: starPrompt.role, kind: "breather", pauseAfterMs: 0, text: starPrompt.text },
-            ],
-            { season: effectiveAudioSeason, preferServer: true }
-          );
-        } else {
-          speakOlympiaTTS(detailed.text, {
-            role: detailed.role,
-            segment: "result",
-            round: "veDich",
-            season: effectiveAudioSeason,
-          });
-        }
+        const suspenseDelayMs = verdict === "wrong" ? 1300 : 1150;
+        const vdVerdictTimer = window.setTimeout(() => {
+          if (canPromptNextStar) {
+            spokenBridgeKeysRef.current.add(askNextStarKey);
+            const starPrompt = buildVeDichHopeStarPrompt({
+              ownerName,
+              points: nextPts,
+              qIdx: nextQIdx,
+              role: detailed.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy",
+            });
+            void speakDualMcScriptAsync(
+              [
+                { role: detailed.role, kind: "narration", pauseAfterMs: 100, text: detailed.text },
+                { role: starPrompt.role, kind: "breather", pauseAfterMs: 0, text: starPrompt.text },
+              ],
+              { season: effectiveAudioSeason, preferServer: true }
+            );
+          } else {
+            speakOlympiaTTS(detailed.text, {
+              role: detailed.role,
+              segment: "result",
+              round: "veDich",
+              season: effectiveAudioSeason,
+            });
+          }
+        }, suspenseDelayMs);
+        return () => window.clearTimeout(vdVerdictTimer);
       }
     }
 
@@ -3688,13 +3692,11 @@ function DisplayTimerBar({ timer, serverNow }: { timer: any; serverNow: () => nu
         <div
           ref={barRef}
           className="h-full rounded-full will-change-[width] bg-gradient-to-r from-violet-600 via-sky-400 to-amber-300 shadow-[0_0_10px_rgba(56,189,248,0.6)]"
-          style={{ width: "0.4%" }}
         />
       </div>
       <div
         ref={pinRef}
         className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 pointer-events-none rounded-full border will-change-[left] w-3 h-3 bg-amber-300 border-amber-100 shadow-[0_0_8px_#f59e0b]"
-        style={{ left: "0.4%", display: "block" }}
       />
     </div>
   );

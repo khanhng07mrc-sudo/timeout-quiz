@@ -1975,19 +1975,6 @@ export function ClassicUnifiedLowerThird({
       {/* ── HANGING BRASS SUBJECT PLACARD (Top Center-Left) ── */}
       {subjectBadge && <HangingBrassSubjectPlacard subject={subjectBadge} />}
 
-      {/* Floating Hope Star Badge rising above question board — parity 164px across Classic & V3 */}
-      {hopeStarActive && (
-        <div
-          className="absolute right-4 sm:right-8 z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
-          style={{
-            top: "-116px",
-            filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
-          }}
-        >
-          <HopeStarBadge size={164} />
-        </div>
-      )}
-
       <div className="relative z-10 w-full flex items-stretch gap-2.5 sm:gap-3.5 overflow-visible">
       {/* ── 2. 6-SIDED 3D VOLUMETRIC PRISM (Rotates 3D around center wooden rod axis: rotateX 90° -> 0°) ── */}
       <motion.div
@@ -2004,6 +1991,18 @@ export function ClassicUnifiedLowerThird({
           transformStyle: "preserve-3d",
         }}
       >
+        {/* Floating Hope Star Badge rising above top-right corner of the Classic question box — parity 164px */}
+        {hopeStarActive && (
+          <div
+            className="absolute right-2 sm:right-4 z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
+            style={{
+              top: "-116px",
+              filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
+            }}
+          >
+            <HopeStarBadge size={164} />
+          </div>
+        )}
         {/* ── 3D PRISM BACK FACE (Z = -12px, rotateY: 180deg) - Solid dark polished mahogany with embossed seal ── */}
         <div
           className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none shadow-2xl flex items-center justify-center border-4 border-amber-600/70"

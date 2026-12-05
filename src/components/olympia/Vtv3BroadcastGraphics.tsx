@@ -477,38 +477,10 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black overflow-hidden select-none pointer-events-none">
-      {!hasError ? (
-        <video
-          key={`round-intro-video-${state.bannerSeq ?? 0}-${forceDirectUrl ? "direct" : "cached"}`}
-          autoPlay
-          playsInline
-          muted
-          loop={false}
-          className={`relative z-20 w-full h-full object-cover pointer-events-none transition-opacity duration-300 ${
-            isPlaying ? "opacity-100" : "opacity-0"
-          }`}
-          onPlaying={() => {
-            isPlayingRef.current = true;
-            setIsPlaying(true);
-          }}
-          onEnded={() => handleDismiss()}
-          onError={() => {
-            const usingBlob = (mp4Src && mp4Src.startsWith("blob:")) || (webmSrc && webmSrc.startsWith("blob:"));
-            if (!forceDirectUrl && usingBlob) {
-              console.warn("[BroadcastRoundIntroOverlay] Blob video decode failed, retrying direct server URL");
-              setForceDirectUrl(true);
-              return;
-            }
-            console.warn("[BroadcastRoundIntroOverlay] Video decode error detected, engaging broadcast title card fallback");
-            setHasError(true);
-          }}
-        >
-          {mp4Src && <source src={mp4Src} type="video/mp4" />}
-          {webmSrc && <source src={webmSrc} type="video/webm" />}
-        </video>
-      ) : (
-        <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-[#020b22] via-[#010410] to-[#000000] z-10 text-center px-4 overflow-hidden pointer-events-none">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#020b22] overflow-hidden select-none pointer-events-none">
+      {/* Broadcast standby visual layer rendered immediately beneath video while decoding first frame (eliminates black flash) */}
+      {(!isPlaying || hasError) && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-[#031233] via-[#020a1f] to-[#010510] z-10 text-center px-4 overflow-hidden pointer-events-none">
           {/* Ambient luminous aura */}
           <div className="absolute w-[600px] h-[600px] rounded-full bg-amber-500/10 blur-[120px] pointer-events-none animate-pulse" />
           <div className="absolute w-[400px] h-[400px] rounded-full bg-cyan-500/10 blur-[100px] pointer-events-none" />
@@ -554,6 +526,50 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
             />
           </div>
         </div>
+      )}
+
+      {!hasError && (
+        <video
+          key={`round-intro-video-${state.bannerSeq ?? 0}-${forceDirectUrl ? "direct" : "cached"}`}
+          autoPlay
+          playsInline
+          muted
+          preload="auto"
+          loop={false}
+          className={`relative z-20 w-full h-full object-cover pointer-events-none transition-opacity duration-200 ${
+            isPlaying ? "opacity-100" : "opacity-0"
+          }`}
+          onLoadedData={(e) => {
+            if (e.currentTarget.paused) {
+              void e.currentTarget.play().catch(() => {});
+            }
+          }}
+          onCanPlay={(e) => {
+            isPlayingRef.current = true;
+            setIsPlaying(true);
+            if (e.currentTarget.paused) {
+              void e.currentTarget.play().catch(() => {});
+            }
+          }}
+          onPlaying={() => {
+            isPlayingRef.current = true;
+            setIsPlaying(true);
+          }}
+          onEnded={() => handleDismiss()}
+          onError={() => {
+            const usingBlob = (mp4Src && mp4Src.startsWith("blob:")) || (webmSrc && webmSrc.startsWith("blob:"));
+            if (!forceDirectUrl && usingBlob) {
+              console.warn("[BroadcastRoundIntroOverlay] Blob video decode failed, retrying direct server URL");
+              setForceDirectUrl(true);
+              return;
+            }
+            console.warn("[BroadcastRoundIntroOverlay] Video decode error detected, engaging broadcast title card fallback");
+            setHasError(true);
+          }}
+        >
+          {mp4Src && <source src={mp4Src} type="video/mp4" />}
+          {webmSrc && <source src={webmSrc} type="video/webm" />}
+        </video>
       )}
 
       {/* Explicit skip button for operators / testing without accidental clicks */}
@@ -612,22 +628,24 @@ function Vtv3BottomEdgeTimerBar({
   const fillRef = useRef<HTMLDivElement>(null);
   const pearlRef = useRef<HTMLDivElement>(null);
   const lastPctRef = useRef<number>(0);
-  const lastStartRef = useRef<number | null>(null);
+  const lastRunKeyRef = useRef<string>("");
+  const serverNowRef = useRef(serverNow);
+  serverNowRef.current = serverNow;
 
   useEffect(() => {
     if (!timer) {
-      lastStartRef.current = null;
+      lastRunKeyRef.current = "";
       lastPctRef.current = 0;
       if (fillRef.current) fillRef.current.style.width = "0%";
       if (pearlRef.current) pearlRef.current.style.display = "none";
       return;
     }
 
-    const total = timer.totalMs || 15000;
+    const total = Math.max(1, timer.totalMs || 15000);
 
     // Timer is paused (buzzer pressed by contestant in CHP or Solo KD)
     if (timer.startedAt == null) {
-      lastStartRef.current = null;
+      lastRunKeyRef.current = `paused:${total}`;
       const remMs = Math.max(0, timer.remainingMs ?? 0);
       // Unstarted timer
       if (remMs >= total) {
@@ -660,11 +678,12 @@ function Vtv3BottomEdgeTimerBar({
       return;
     }
 
-    if (lastStartRef.current !== timer.startedAt) {
-      lastStartRef.current = timer.startedAt;
-      const remMs = Math.max(0, timer.remainingMs ?? total);
-      const totalElapsed = Math.max(0, total - remMs);
-      lastPctRef.current = Math.max(0, Math.min(100, (totalElapsed / total) * 100));
+    const runKey = `${total}:${timer.startedAt}`;
+    const remAtReset = Math.max(0, timer.remainingMs ?? total);
+    const resetPct = Math.max(0, Math.min(100, ((total - remAtReset) / total) * 100));
+    if (lastRunKeyRef.current !== runKey || resetPct + 2 < lastPctRef.current) {
+      lastRunKeyRef.current = runKey;
+      lastPctRef.current = resetPct;
     }
 
     let rafId: number;
@@ -672,7 +691,7 @@ function Vtv3BottomEdgeTimerBar({
 
     const tick = () => {
       if (!active) return;
-      const elapsedSinceStart = Math.max(0, serverNow() - (timer.startedAt ?? 0));
+      const elapsedSinceStart = Math.max(0, serverNowRef.current() - (timer.startedAt ?? 0));
       const remMs = Math.max(0, (timer.remainingMs ?? total) - elapsedSinceStart);
       const remSec = Math.ceil(remMs / 1000);
       const totalElapsed = Math.max(0, total - remMs);
@@ -708,7 +727,7 @@ function Vtv3BottomEdgeTimerBar({
       active = false;
       cancelAnimationFrame(rafId);
     };
-  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, serverNow]);
+  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs]);
 
   return (
     <div className="relative z-30 w-full px-2 pb-0 pt-0 m-0 flex items-center">
@@ -796,6 +815,10 @@ export function EconovaSpecializedTimerBar({
 }) {
   const fillRef = useRef<HTMLDivElement>(null);
   const handleRef = useRef<HTMLDivElement>(null);
+  const serverNowRef = useRef(serverNow);
+  serverNowRef.current = serverNow;
+  const clockRefPtr = useRef(clockRef);
+  clockRefPtr.current = clockRef;
 
   useEffect(() => {
     const formatClock = (remMs: number) => {
@@ -812,7 +835,7 @@ export function EconovaSpecializedTimerBar({
       const pct = timer ? Math.max(0, Math.min(100, ((total - rem) / total) * 100)) : 0;
       if (fillRef.current) fillRef.current.style.width = `${pct}%`;
       if (handleRef.current) handleRef.current.style.display = pct > 0 && rem > 0 ? "block" : "none";
-      if (clockRef?.current) clockRef.current.textContent = formatClock(rem);
+      if (clockRefPtr.current?.current) clockRefPtr.current.current.textContent = formatClock(rem);
       return;
     }
 
@@ -822,7 +845,7 @@ export function EconovaSpecializedTimerBar({
     const tick = () => {
       if (!active) return;
       const total = Math.max(1, timer.totalMs || defaultTotalMs);
-      const elapsed = Math.max(0, serverNow() - (timer.startedAt ?? 0));
+      const elapsed = Math.max(0, serverNowRef.current() - (timer.startedAt ?? 0));
       const rem = Math.max(0, timer.remainingMs - elapsed);
       const pct = Math.max(0, Math.min(100, ((total - rem) / total) * 100));
 
@@ -832,10 +855,10 @@ export function EconovaSpecializedTimerBar({
       if (handleRef.current) {
         handleRef.current.style.display = pct > 0 && rem > 0 ? "block" : "none";
       }
-      if (clockRef?.current) {
+      if (clockRefPtr.current?.current) {
         const nextText = formatClock(rem);
-        if (clockRef.current.textContent !== nextText) {
-          clockRef.current.textContent = nextText;
+        if (clockRefPtr.current.current.textContent !== nextText) {
+          clockRefPtr.current.current.textContent = nextText;
         }
       }
 
@@ -849,7 +872,7 @@ export function EconovaSpecializedTimerBar({
       active = false;
       cancelAnimationFrame(rafId);
     };
-  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, defaultTotalMs, serverNow, clockRef, clockFormat]);
+  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, defaultTotalMs, clockFormat]);
 
   return (
     <div
@@ -922,11 +945,13 @@ export function EconovaSecondsBadge({
   className?: string;
 }) {
   const spanRef = useRef<HTMLSpanElement>(null);
+  const serverNowRef = useRef(serverNow);
+  serverNowRef.current = serverNow;
   const getSeconds = useCallback(() => {
-    const now = serverNow ? serverNow() : Date.now();
+    const now = serverNowRef.current ? serverNowRef.current() : Date.now();
     const rem = timer.startedAt != null ? Math.max(0, timer.remainingMs - (now - timer.startedAt)) : timer.remainingMs;
     return Math.ceil(rem / 1000);
-  }, [timer, serverNow]);
+  }, [timer?.startedAt, timer?.remainingMs]);
 
   useEffect(() => {
     let animId: number;
@@ -943,7 +968,7 @@ export function EconovaSecondsBadge({
     return () => {
       if (animId) cancelAnimationFrame(animId);
     };
-  }, [timer, getSeconds]);
+  }, [timer?.startedAt, timer?.remainingMs, getSeconds]);
 
   // Only display when active timer is running ("Tính giờ" pressed)
   if (timer.startedAt == null) {

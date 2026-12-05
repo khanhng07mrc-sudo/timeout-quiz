@@ -565,17 +565,17 @@ export function runOlympiaM2TrajectoriesSuite(): M2SuiteResults {
       assert.equal(s13, s14, `VCNV N=${totalSeats}: must NOT execute short sliver cut between 13.0s and 14.5s`);
     }
 
-    // 2. Về Đích: onStage idle & choosing hold wide CAM 1 laurel->contestant sweep for 4.5s while contestant walks to podium, then cut to CAM 17 (front 3/4 contestant face); packageReady cuts to CAM 15 (OTS looking at 16:9 LED Screen)
+    // 2. Về Đích: onStage idle holds wide CAM 1 laurel->contestant sweep for 4.5s while contestant walks to podium, then cut to CAM 17 (front 3/4 contestant face); choosing & packageReady hold steady CAM 17 (anti-flicker)
     const vdIdleOnStage = { phase: "idle", onStage: true, turnIdx: 0 } as any;
     assert.equal(evaluateVeDichCameraState(vdIdleOnStage, 11500, 10000, 10000, 4).camAngle, 1, "VeDich onStage idle t=1.5s holds wide CAM 1 laurel sweep");
     assert.equal(evaluateVeDichCameraState(vdIdleOnStage, 14600, 10000, 10000, 4).camAngle, 17, "VeDich onStage idle t=4.6s frames CAM 17 front 3/4");
 
     const vdChoosing = { phase: "choosing", onStage: true, turnIdx: 0 } as any;
-    assert.equal(evaluateVeDichCameraState(vdChoosing, 11500, 10000, 10000, 4).camAngle, 1, "VeDich choosing t=1.5s still frames wide CAM 1 laurel sweep");
-    assert.equal(evaluateVeDichCameraState(vdChoosing, 14600, 10000, 10000, 4).camAngle, 17, "VeDich choosing t=4.6s frames CAM 17 front 3/4");
+    assert.equal(evaluateVeDichCameraState(vdChoosing, 11500, 10000, 10000, 4).camAngle, 17, "VeDich choosing frames steady CAM 17 front 3/4");
+    assert.equal(evaluateVeDichCameraState(vdChoosing, 14600, 10000, 10000, 4).camAngle, 17, "VeDich choosing t=4.6s holds steady CAM 17 front 3/4");
 
     const vdPkgReady = { phase: "packageReady", onStage: true, turnIdx: 0 } as any;
-    assert.equal(evaluateVeDichCameraState(vdPkgReady, 15000, 14500, 10000, 4).camAngle, 15, "VeDich packageReady frames CAM 15 OTS toward 16:9 LED screen");
+    assert.equal(evaluateVeDichCameraState(vdPkgReady, 15000, 14500, 10000, 4).camAngle, 17, "VeDich packageReady holds steady CAM 17 (zero CAM 15 <-> CAM 17 flicker)");
 
     // 2b. Về Đích trajectory ends facing the Stage Right 16:9 LED screen [6.65, 3.25, -2.10], NOT back wall/MC
     const arrivedVd = evaluateVeDichWalkTrajectory(1.0, 0, getDeskConfig(0, 4).pos, getDeskConfig(0, 4).rotY, 4, false);

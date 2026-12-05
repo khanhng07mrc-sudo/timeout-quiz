@@ -106,6 +106,29 @@ const PlayerPad = memo(function PlayerPad({
       (window.location.search.includes("sandbox=1") ||
         window.location.search.includes("variant=sandbox") ||
         (token.startsWith("sandbox_") && window.self !== window.top)));
+  const padObserverRef = useRef<ResizeObserver | null>(null);
+  const [padSize, setPadSize] = useState<{ width: number; height: number }>({ width: 0, height: 0 });
+  const padRootRef = useCallback((el: HTMLDivElement | null) => {
+    padObserverRef.current?.disconnect();
+    padObserverRef.current = null;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const updateSize = () => {
+      const rect = el.getBoundingClientRect();
+      const nextW = Math.round(rect.width);
+      const nextH = Math.round(rect.height);
+      setPadSize((prev) =>
+        Math.abs(prev.width - nextW) >= 2 || Math.abs(prev.height - nextH) >= 2
+          ? { width: nextW, height: nextH }
+          : prev
+      );
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    padObserverRef.current = ro;
+  }, []);
+  useEffect(() => () => padObserverRef.current?.disconnect(), []);
+
   const [selectedSeat, setSelectedSeat] = useState<number>(initialSeat ?? 0);
   const [school, setSchool] = useState<string>("");
   const [name, setName] = useState<string | null>(
@@ -601,11 +624,19 @@ const PlayerPad = memo(function PlayerPad({
     (state.stage === "playing" && state.currentRound === "cauHoiPhu" && state.cauHoiPhu?.phase === "question");
 
   const isClassic = state?.themeMode === "o26_classic";
+  const compactUi = Boolean(isSandboxMode || (padSize.height > 0 && padSize.height < 460));
+  const isTinyHeight = padSize.height > 0 && padSize.height < 300;
+  const isCompactWidth = padSize.width > 0 && padSize.width < 440;
 
   return (
     <div
-      className={`${mainViewportPosClass} overflow-hidden text-white ${
-        isSandboxMode ? "p-1.5 gap-1" : "p-2 sm:p-3 gap-2"
+      ref={padRootRef}
+      className={`${mainViewportPosClass} ${
+        isTinyHeight
+          ? "overflow-y-auto overflow-x-hidden [scrollbar-width:thin] [scrollbar-color:rgba(251,191,36,0.35)_transparent]"
+          : "overflow-hidden"
+      } text-white ${
+        compactUi ? "p-1 gap-1" : "p-2 sm:p-3 gap-2"
       } flex flex-col justify-between select-none relative ${
         isClassic
           ? "bg-gradient-to-b from-[#24272c] via-[#1a1c20] to-[#101114]"
@@ -625,11 +656,15 @@ const PlayerPad = memo(function PlayerPad({
       {/* ═══════════════════════════════════════════════════════════════════════
           TOP DISPLAY AREA (Header + 4-Contestant Score Cards + Question Box)
          ═══════════════════════════════════════════════════════════════════════ */}
-      <div className={`flex-1 min-h-0 flex flex-col ${isSandboxMode ? "gap-1" : "gap-2"} overflow-hidden relative z-10`}>
+      <div
+        className={`${
+          isTinyHeight ? "shrink-0 min-h-[168px]" : "flex-1 min-h-0 overflow-hidden"
+        } flex flex-col ${compactUi ? "gap-1" : "gap-2"} relative z-10`}
+      >
         {/* 1. Round Header + Sub-status + Bell Test Mode Indicator */}
         <div
           className={`shrink-0 flex items-center justify-between gap-1.5 transition-all ${
-            isSandboxMode ? "rounded-lg px-2 py-0.5" : "rounded-xl px-3 py-1.5"
+            compactUi ? "rounded-lg px-2 py-0.5" : "rounded-xl px-3 py-1.5"
           } ${
             isClassic
               ? "bg-gradient-to-r from-[#1c1e22] via-[#26292f] to-[#1c1e22] border border-[#d4af37]/60 shadow-[0_2px_8px_rgba(0,0,0,0.7)]"
@@ -639,7 +674,7 @@ const PlayerPad = memo(function PlayerPad({
           <div className="flex items-center gap-1.5 min-w-0">
             <span
               className={`rounded-lg uppercase tracking-wider shrink-0 transition-all ${
-                isSandboxMode
+                compactUi
                   ? "px-1.5 py-0.2 text-[10px] sm:text-[11px] font-black"
                   : "px-2.5 py-0.5 text-xs sm:text-sm font-black"
               }`}
@@ -653,7 +688,7 @@ const PlayerPad = memo(function PlayerPad({
             >
               {state.currentRound ? ROUND_LABELS[state.currentRound] : state.stage === "lobby" ? "PHÒNG CHỜ" : "KẾT THÚC"}
             </span>
-            <span className={`${isSandboxMode ? "text-[11px]" : "text-xs sm:text-sm"} font-bold truncate ${isClassic ? "text-amber-200" : "text-slate-300"}`}>
+            <span className={`${compactUi ? "text-[11px]" : "text-xs sm:text-sm"} font-bold truncate ${isClassic ? "text-amber-200" : "text-slate-300"}`}>
               {getSubRoundLabel(state)}
             </span>
           </div>
@@ -662,17 +697,17 @@ const PlayerPad = memo(function PlayerPad({
             {state.bellTestMode && (
               <span
                 className={`rounded-full font-black animate-pulse ${
-                  isSandboxMode ? "px-1.5 py-0.2 text-[9.5px]" : "px-2.5 py-0.5 text-[11px] sm:text-xs"
+                  compactUi ? "px-1.5 py-0.2 text-[9.5px]" : "px-2.5 py-0.5 text-[11px] sm:text-xs"
                 } ${
                   isClassic
                     ? "bg-amber-500/25 border border-[#d4af37] text-amber-200 shadow-[0_0_10px_rgba(212,175,55,0.4)]"
                     : "bg-amber-500/25 border border-amber-400 text-amber-300"
                 }`}
               >
-                🔔 {isSandboxMode ? "THỬ CHUÔNG" : `CHẾ ĐỘ THỬ CHUÔNG ${myTestLog ? `(Lượt ${myTestLog.order})` : ""}`}
+                🔔 {compactUi ? "THỬ CHUÔNG" : `CHẾ ĐỘ THỬ CHUÔNG ${myTestLog ? `(Lượt ${myTestLog.order})` : ""}`}
               </span>
             )}
-            <span className={`${isSandboxMode ? "text-[10px]" : "text-[11px] sm:text-xs"} font-bold ${isClassic ? "text-amber-300/80" : "text-slate-400"}`}>
+            <span className={`${compactUi ? "text-[10px]" : "text-[11px] sm:text-xs"} font-bold ${isClassic ? "text-amber-300/80" : "text-slate-400"}`}>
               Ghế {me.id + 1} {connected ? "🟢" : "🔴"}
             </span>
             {activeTimer && (
@@ -680,7 +715,7 @@ const PlayerPad = memo(function PlayerPad({
                 timer={activeTimer}
                 serverNow={serverNow}
                 isClassic={isClassic}
-                isSandbox={isSandboxMode}
+                isSandbox={compactUi}
                 inline
               />
             )}
@@ -689,7 +724,7 @@ const PlayerPad = memo(function PlayerPad({
 
         {/* 2. All Contestant Score Cards Bar: Strictly 1 Single Line for all shapes */}
         <div
-          className={`shrink-0 grid ${isSandboxMode ? "gap-1" : "gap-1 sm:gap-1.5"} w-full items-center`}
+          className={`shrink-0 grid ${compactUi ? "gap-1" : "gap-1 sm:gap-1.5"} w-full items-center`}
           style={{
             gridTemplateColumns: `repeat(${Math.max(1, seats.length)}, minmax(0, 1fr))`,
           }}
@@ -751,17 +786,17 @@ const PlayerPad = memo(function PlayerPad({
               <div
                 key={s.id}
                 className={`${
-                  isSandboxMode ? "h-8 rounded-lg px-1.5 py-0.5" : "h-8 sm:h-9 md:h-10 rounded-lg sm:rounded-xl px-1.5 sm:px-2 py-0.5"
+                  compactUi ? "h-7 rounded-lg px-1.5 py-0.5" : "h-8 sm:h-9 md:h-10 rounded-lg sm:rounded-xl px-1.5 sm:px-2 py-0.5"
                 } flex items-center justify-between gap-1 transition-all relative overflow-hidden min-w-0 ${cardClass}`}
                 style={{
-                  borderLeftWidth: isSandboxMode ? "3px" : "4px",
+                  borderLeftWidth: compactUi ? "3px" : "4px",
                   borderLeftColor,
                 }}
               >
                 <div className="flex items-center gap-1 min-w-0 overflow-hidden flex-1 py-0.5">
                   <span
                     className={`${
-                      isSandboxMode ? "text-[9.5px]" : "text-[10px] sm:text-xs"
+                      compactUi ? "text-[9.5px]" : "text-[10px] sm:text-xs"
                     } font-extrabold uppercase truncate tracking-tight text-left leading-normal ${nameColor}`}
                     style={{
                       fontStretch: "condensed",
@@ -776,7 +811,7 @@ const PlayerPad = memo(function PlayerPad({
                   {isMe && (
                     <span
                       className={`px-1 py-0.2 rounded ${
-                        isSandboxMode ? "text-[7px]" : "text-[8px] sm:text-[8.5px]"
+                        compactUi ? "text-[7px]" : "text-[8px] sm:text-[8.5px]"
                       } font-black uppercase shrink-0 ${
                         isClassic
                           ? "bg-gradient-to-b from-[#b91c1c] to-[#7f1d1d] border border-[#fef08a] text-amber-100 shadow"
@@ -786,10 +821,10 @@ const PlayerPad = memo(function PlayerPad({
                       BẠN
                     </span>
                   )}
-                  {isBuzzed && <span className={`${isSandboxMode ? "text-[9px]" : "text-[10px] sm:text-xs"} animate-bounce shrink-0`}>🔔</span>}
-                  {isLocked && <span className={`${isSandboxMode ? "text-[9px]" : "text-[10px] sm:text-xs"} text-rose-400 shrink-0`}>🔒</span>}
+                  {isBuzzed && <span className={`${compactUi ? "text-[9px]" : "text-[10px] sm:text-xs"} animate-bounce shrink-0`}>🔔</span>}
+                  {isLocked && <span className={`${compactUi ? "text-[9px]" : "text-[10px] sm:text-xs"} text-rose-400 shrink-0`}>🔒</span>}
                 </div>
-                <span className={`${isSandboxMode ? "text-xs" : "text-xs sm:text-sm md:text-base"} font-black font-mono tabular-nums leading-none shrink-0 ml-1 ${scoreColor}`}>
+                <span className={`${compactUi ? "text-xs" : "text-xs sm:text-sm md:text-base"} font-black font-mono tabular-nums leading-none shrink-0 ml-1 ${scoreColor}`}>
                   {s.score}
                 </span>
               </div>
@@ -800,7 +835,11 @@ const PlayerPad = memo(function PlayerPad({
         {/* 3. Fixed Question & Media Box */}
         <div
           className={`flex-1 ${
-            isSandboxMode ? "min-h-0 rounded-xl p-1.5 sm:p-2" : "min-h-[90px] rounded-2xl p-2 sm:p-3"
+            isTinyHeight
+              ? "min-h-[104px] rounded-xl p-1.5"
+              : compactUi
+              ? "min-h-0 rounded-xl p-1.5 sm:p-2"
+              : "min-h-[90px] rounded-2xl p-2 sm:p-3"
           } flex flex-col justify-between relative overflow-hidden transition-all ${
             isClassic
               ? "bg-gradient-to-b from-[#181b22] via-[#121418] to-[#0a0b0e] border-2 sm:border-[3px] border-[#d4af37] shadow-[0_8px_30px_rgba(0,0,0,0.9),0_0_15px_rgba(212,175,55,0.25)] outline outline-1 outline-[#78350f] outline-offset-[-3px]"
@@ -810,7 +849,9 @@ const PlayerPad = memo(function PlayerPad({
           {/* VCNV sub-tabs inside Question Box strictly on 1 single line with Lock Status */}
           {state.stage === "playing" && state.currentRound === "vcnv" && state.vcnv && (
             <div
-              className={`shrink-0 flex items-center justify-between gap-1 mb-1.5 pb-1.5 border-b flex-nowrap w-full overflow-hidden ${
+              className={`shrink-0 flex items-center justify-between gap-1 ${
+                compactUi ? "mb-1 pb-1" : "mb-1.5 pb-1.5"
+              } border-b flex-nowrap w-full overflow-hidden ${
                 isClassic ? "border-[#d4af37]/30" : "border-white/10"
               }`}
             >
@@ -819,7 +860,7 @@ const PlayerPad = memo(function PlayerPad({
                   type="button"
                   onClick={() => setVcnvTab("question")}
                   className={`px-2 py-0.5 rounded-lg font-black shrink-0 whitespace-nowrap ${
-                    isSandboxMode ? "text-[9.5px]" : "text-[11px] sm:text-xs"
+                    compactUi ? "text-[9.5px]" : "text-[11px] sm:text-xs"
                   } border transition cursor-pointer ${
                     isClassic
                       ? vcnvTab === "question"
@@ -836,7 +877,7 @@ const PlayerPad = memo(function PlayerPad({
                   type="button"
                   onClick={() => setVcnvTab("pieces")}
                   className={`px-2 py-0.5 rounded-lg font-black truncate shrink min-w-0 ${
-                    isSandboxMode ? "text-[9.5px]" : "text-[11px] sm:text-xs"
+                    compactUi ? "text-[9.5px]" : "text-[11px] sm:text-xs"
                   } border transition cursor-pointer ${
                     isClassic
                       ? vcnvTab === "pieces"
@@ -854,7 +895,7 @@ const PlayerPad = memo(function PlayerPad({
               {state.vcnv.eliminatedSeats.includes(me.id) && (
                 <span
                   className={`${
-                    isSandboxMode ? "text-[9.5px] px-1.5 py-0.5" : "text-xs px-2 py-0.5"
+                    compactUi ? "text-[9.5px] px-1.5 py-0.5" : "text-xs px-2 py-0.5"
                   } font-black rounded-lg border shrink-0 whitespace-nowrap ml-1 ${
                     isClassic
                       ? "text-rose-300 bg-rose-950/70 border-rose-500/50 shadow"
@@ -868,7 +909,7 @@ const PlayerPad = memo(function PlayerPad({
           )}
 
           {/* Main Question / Content Area - top-left aligned across all rounds & themes (timer moved to top-right header) */}
-          <div className="flex-1 min-h-0 flex flex-col items-start justify-start text-left overflow-y-auto no-scrollbar px-2 py-1 w-full">
+          <div className="flex-1 min-h-0 flex flex-col items-start justify-start text-left overflow-y-auto [scrollbar-width:thin] [scrollbar-color:rgba(251,191,36,0.35)_transparent] px-1.5 py-0.5 w-full">
             <div className="w-full flex flex-col items-start justify-start py-0.5 text-left">
               <QuestionBoxContent
                 state={state}
@@ -877,7 +918,8 @@ const PlayerPad = memo(function PlayerPad({
                 serverNow={serverNow}
                 vcnvTab={vcnvTab}
                 isClassic={isClassic}
-                isSandbox={isSandboxMode}
+                isSandbox={compactUi}
+                isCompactWidth={isCompactWidth}
               />
             </div>
           </div>
@@ -888,17 +930,17 @@ const PlayerPad = memo(function PlayerPad({
           BOTTOM FIXED INTERACTION AREA (Buzzer / Answer Input / CNV Bell)
          ═══════════════════════════════════════════════════════════════════════ */}
       <div
-        className={`shrink-0 ${
-          isSandboxMode ? "rounded-xl px-2.5 py-1" : "rounded-2xl px-3 sm:px-6 py-1.5"
-        } flex items-center justify-center relative overflow-hidden shadow-2xl relative z-10 transition-all ${
+        className={`shrink-0 ${isTinyHeight ? "sticky bottom-0 z-20" : "relative z-10"} ${
+          compactUi ? "rounded-xl px-2 py-1" : "rounded-2xl px-3 sm:px-6 py-1.5"
+        } flex items-center justify-center overflow-hidden shadow-2xl transition-all ${
           isClassic
             ? "bg-gradient-to-r from-[#1c1e22] via-[#26292f] to-[#1c1e22] border-2 border-[#d4af37]/60 shadow-[0_6px_20px_rgba(0,0,0,0.8)]"
             : "bg-slate-950/95 border-2 border-white/15"
         } ${
-          isSandboxMode
+          compactUi
             ? isBuzzerRound
-              ? "h-auto min-h-[54px] max-h-[72px]"
-              : "h-auto min-h-[40px] max-h-[58px]"
+              ? "h-auto min-h-[48px] max-h-[66px]"
+              : "h-auto min-h-[38px] max-h-[54px]"
             : isBuzzerRound
             ? "h-auto min-h-[96px] sm:min-h-[110px] max-h-[140px]"
             : "h-auto min-h-[46px] sm:min-h-[52px] max-h-[76px]"
@@ -912,7 +954,7 @@ const PlayerPad = memo(function PlayerPad({
           serverNow={serverNow}
           optimisticBuzzPending={optimisticBuzzPending}
           isClassic={isClassic}
-          isSandbox={isSandboxMode}
+          isSandbox={compactUi}
         />
       </div>
     </div>
@@ -989,6 +1031,7 @@ function QuestionBoxContent({
   vcnvTab,
   isClassic,
   isSandbox,
+  isCompactWidth = false,
 }: {
   state: OlympiaState;
   seatId: number;
@@ -997,6 +1040,7 @@ function QuestionBoxContent({
   vcnvTab: "question" | "pieces";
   isClassic?: boolean;
   isSandbox?: boolean;
+  isCompactWidth?: boolean;
 }) {
   if (state.stage === "lobby") {
     return (
@@ -1073,7 +1117,11 @@ function QuestionBoxContent({
             {kd.current.q}
           </div>
           {kd.current.media && (
-            <MediaView url={kd.current.media} type={kd.current.mediaType} className={`${isSandbox ? "max-h-16" : "max-h-24 sm:max-h-36"} rounded-xl mx-auto`} />
+            <MediaView
+              url={kd.current.media}
+              type={kd.current.mediaType}
+              className={`${isSandbox ? "max-h-14" : "max-h-[clamp(72px,18vh,144px)]"} rounded-xl mx-auto`}
+            />
           )}
           {kd.phase === "result" && kd.current.a && (
             <div className={`mt-1 inline-block px-3 py-1 rounded-xl font-black text-xs sm:text-sm ${
@@ -1097,21 +1145,29 @@ function QuestionBoxContent({
       const activeRowObj = v.currentRow >= 0 && v.currentRow < 4 ? v.rows[v.currentRow] : null;
       const activeRowLc = activeRowObj ? activeRowObj.letterCount || activeRowObj.answer?.length || "?" : "";
 
-      const renderPuzzleVisual = (compact: boolean) => (
-        <div className="w-full space-y-1">
-          <div className="flex items-center justify-between gap-1">
-            <span className={`${compact ? "text-[9.5px]" : "text-[11px]"} font-black uppercase tracking-wider ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
+      const renderPuzzleVisual = (compact: boolean, tallMode = false) => (
+        <div className="w-full space-y-0.5 flex flex-col items-center">
+          <div className="w-full flex items-center justify-between gap-1">
+            <span className={`${compact ? "text-[9px]" : "text-[11px]"} font-black uppercase tracking-wider truncate ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
               🧩 Ảnh CNV ({kwLen} {kwUnit})
             </span>
-            <span className={`${compact ? "text-[9px]" : "text-[10px]"} font-bold ${isClassic ? "text-amber-200/70" : "text-slate-400"}`}>
+            <span className={`${compact ? "text-[9px]" : "text-[10px]"} font-bold shrink-0 ${isClassic ? "text-amber-200/70" : "text-slate-400"}`}>
               Mở {(v.piecesRevealed || []).filter(Boolean).length}/5 ô
             </span>
           </div>
-          <div className="relative w-full aspect-video rounded-lg overflow-hidden border border-amber-400/40 bg-[#071127]">
+          <div
+            className={`relative aspect-video rounded-lg overflow-hidden border border-amber-400/40 bg-[#071127] mx-auto ${
+              compact
+                ? tallMode
+                  ? "h-[84px] sm:h-[96px] max-w-full w-auto"
+                  : "h-[74px] sm:h-[84px] max-w-full w-auto"
+                : "max-h-[clamp(96px,22vh,168px)] max-w-full w-auto"
+            }`}
+          >
             {v.mysteryImage ? (
               <img src={v.mysteryImage} alt="Hình ảnh CNV" className="w-full h-full object-cover" />
             ) : (
-              <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400">Chưa có ảnh CNV</div>
+              <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400 px-2">Chưa có ảnh CNV</div>
             )}
             {/* 4 Corner Covers: 0=TL(#1), 1=TR(#2), 2=BR(#3), 3=BL(#4) */}
             {(
@@ -1126,7 +1182,7 @@ function QuestionBoxContent({
                 <div
                   key={p.idx}
                   className={`absolute ${p.cls} bg-[#0e1a36]/95 border border-amber-400/50 flex items-center justify-center font-black ${
-                    compact ? "text-xs" : "text-sm sm:text-base"
+                    compact ? "text-[11px]" : "text-sm sm:text-base"
                   } text-amber-200`}
                 >
                   {p.num}
@@ -1137,7 +1193,7 @@ function QuestionBoxContent({
             {!v.piecesRevealed?.[4] && (
               <div
                 className={`absolute top-1/4 left-1/4 w-1/2 h-1/2 bg-[#132347] border-2 border-amber-400/80 flex items-center justify-center font-black ${
-                  compact ? "text-xs" : "text-sm sm:text-base"
+                  compact ? "text-[11px]" : "text-sm sm:text-base"
                 } text-amber-300 shadow-lg`}
               >
                 5
@@ -1154,10 +1210,13 @@ function QuestionBoxContent({
             const lc = row?.letterCount || row?.answer?.length || "?";
             const isSolved = Boolean(row?.opened && !row?.wrong);
             const isCurrent = v.currentRow === rIdx;
+            const statusText = isSolved ? row?.answer || "Đã mở" : row?.opened ? "Đã mở (Sai)" : "🔒 Chưa mở";
             return (
               <div
                 key={rIdx}
-                className={`rounded-lg ${compact ? "px-1.5 py-1" : "p-2"} border transition-all ${
+                className={`rounded-lg border transition-all min-w-0 ${
+                  compact ? "px-1.5 py-0.5 flex items-center justify-between gap-1" : "p-1.5 sm:p-2"
+                } ${
                   isCurrent
                     ? "ring-1 ring-amber-300 border-amber-300 bg-amber-950/40"
                     : isSolved
@@ -1168,12 +1227,13 @@ function QuestionBoxContent({
                     ? "bg-[#202226] border-[#d4af37]/40 text-amber-100"
                     : "bg-slate-900/80 border-white/10 text-slate-300"
                 }`}
+                title={`HN ${rIdx + 1} (${lc}): ${statusText}`}
               >
-                <div className={`${compact ? "text-[9px]" : "text-[10px]"} font-black uppercase ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
+                <div className={`${compact ? "text-[9px] shrink-0" : "text-[10px]"} font-black uppercase ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
                   HN {rIdx + 1} ({lc})
                 </div>
-                <div className={`${compact ? "text-[10.5px]" : "text-xs sm:text-sm"} font-bold truncate`}>
-                  {isSolved ? row?.answer || "Đã mở" : row?.opened ? "Đã mở (Sai)" : "🔒 Chưa mở"}
+                <div className={`${compact ? "text-[10px] min-w-0" : "text-xs sm:text-sm"} font-bold truncate`}>
+                  {statusText}
                 </div>
               </div>
             );
@@ -1183,10 +1243,14 @@ function QuestionBoxContent({
 
       if (vcnvTab === "pieces") {
         return (
-          <div className="w-full grid grid-cols-1 sm:grid-cols-[1.05fr_1fr] gap-2 items-start text-left">
-            {renderPuzzleVisual(Boolean(isSandbox))}
-            <div className="w-full space-y-1.5">
-              <div className={`${isSandbox ? "text-[9.5px]" : "text-[11px]"} font-black uppercase tracking-wider ${isClassic ? "text-amber-300" : "text-sky-300"}`}>
+          <div
+            className={`w-full grid ${
+              isCompactWidth ? "grid-cols-1 gap-1.5" : "grid-cols-[auto_1fr] gap-2"
+            } items-start text-left`}
+          >
+            {renderPuzzleVisual(Boolean(isSandbox), true)}
+            <div className="w-full space-y-1 min-w-0">
+              <div className={`${isSandbox ? "text-[9px]" : "text-[11px]"} font-black uppercase tracking-wider ${isClassic ? "text-amber-300" : "text-sky-300"}`}>
                 📋 Các hàng ngang & Ô trung tâm
               </div>
               {renderRowsList(Boolean(isSandbox))}
@@ -1196,27 +1260,31 @@ function QuestionBoxContent({
       }
 
       return (
-        <div className={`w-full grid ${isSandbox ? "grid-cols-[0.88fr_1.32fr] gap-2" : "grid-cols-1 md:grid-cols-[0.95fr_1.35fr] gap-2.5"} items-start text-left`}>
-          <div className="w-full space-y-1.5">
+        <div
+          className={`w-full grid ${
+            isCompactWidth ? "grid-cols-1 gap-1.5" : "grid-cols-[auto_1fr] gap-2 sm:gap-2.5"
+          } items-start text-left`}
+        >
+          <div className="w-full space-y-1">
             {renderPuzzleVisual(Boolean(isSandbox))}
           </div>
-          <div className="w-full space-y-1.5 min-w-0">
+          <div className="w-full space-y-1 min-w-0">
             {v.currentRow < 0 ? (
-              <div className={`rounded-lg px-2.5 py-2 border border-white/10 bg-slate-900/50 ${isClassic ? "text-amber-200/80" : "text-slate-300"} ${isSandbox ? "text-[11px]" : "text-xs sm:text-sm"} font-semibold`}>
+              <div className={`rounded-lg ${isSandbox ? "px-2 py-1 text-[10.5px]" : "px-2.5 py-1.5 text-xs sm:text-sm"} border border-white/10 bg-slate-900/50 ${isClassic ? "text-amber-200/80" : "text-slate-300"} font-semibold`}>
                 Đang đợi MC chọn hàng ngang…
               </div>
             ) : v.phase === "selecting" ? (
-              <div className="rounded-lg px-2.5 py-1.5 border border-amber-400/40 bg-amber-950/30 space-y-0.5">
-                <div className={`${isSandbox ? "text-[11px]" : "text-sm sm:text-base"} font-black uppercase ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
+              <div className="rounded-lg px-2 py-1 border border-amber-400/40 bg-amber-950/30 space-y-0.5">
+                <div className={`${isSandbox ? "text-[10.5px]" : "text-sm sm:text-base"} font-black uppercase ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
                   {v.currentRow < 4 ? `HÀNG NGANG SỐ ${v.currentRow + 1} (${activeRowLc} ${getVcnvUnit(activeRowObj?.answer || "").toUpperCase()})` : "⭐ Ô TRUNG TÂM"}
                 </div>
-                <div className={`${isSandbox ? "text-[10px]" : "text-xs"} text-amber-200/75`}>
+                <div className={`${isSandbox ? "text-[9.5px]" : "text-xs"} text-amber-200/75`}>
                   Đã chọn hàng ngang. Đang đợi mở câu hỏi…
                 </div>
               </div>
             ) : hasActiveRowQ ? (
-              <div className="rounded-lg px-2.5 py-1.5 border border-sky-400/35 bg-slate-900/70 space-y-0.5">
-                <div className={`${isSandbox ? "text-[10px]" : "text-xs"} font-black uppercase tracking-wider ${isClassic ? "text-[#fbbf24]" : "text-sky-300"}`}>
+              <div className="rounded-lg px-2 py-1 border border-sky-400/35 bg-slate-900/70 space-y-0.5">
+                <div className={`${isSandbox ? "text-[9.5px]" : "text-xs"} font-black uppercase tracking-wider ${isClassic ? "text-[#fbbf24]" : "text-sky-300"}`}>
                   {v.currentRow < 4
                     ? `Hàng ngang số ${v.currentRow + 1} (${activeRowLc} ${getVcnvUnit(activeRowObj?.answer || "")})`
                     : "⭐ CÂU HỎI Ô TRUNG TÂM"}
@@ -1224,7 +1292,7 @@ function QuestionBoxContent({
                 <div
                   className={`select-text text-left ${
                     isSandbox
-                      ? "text-xs font-bold leading-snug text-white"
+                      ? "text-[11px] font-bold leading-snug text-white"
                       : isClassic
                       ? "text-sm sm:text-base md:text-lg font-black text-white leading-snug"
                       : "text-white text-sm sm:text-base font-bold leading-snug"
@@ -1236,7 +1304,7 @@ function QuestionBoxContent({
                 </div>
               </div>
             ) : null}
-            {renderRowsList(true)}
+            {renderRowsList(Boolean(isSandbox || !isCompactWidth))}
           </div>
         </div>
       );
@@ -1271,7 +1339,7 @@ function QuestionBoxContent({
                   timer={tt.timer}
                   serverNow={serverNow}
                   clueLimitSec={q.videoClueEndSec ?? Math.round((tt.timer?.totalMs ?? 30000) / 1000)}
-                  className={`${isSandbox ? "max-h-16" : "max-h-24 sm:max-h-36"} rounded-xl mx-auto`}
+                  className={`${isSandbox ? "max-h-14" : "max-h-[clamp(72px,18vh,144px)]"} rounded-xl mx-auto`}
                 />
               ) : (
                 <div className={`px-3 py-1.5 rounded-lg border text-center font-semibold ${
@@ -1285,7 +1353,7 @@ function QuestionBoxContent({
                 </div>
               )
             ) : (
-              <MediaView url={q.media} className={`${isSandbox ? "max-h-16" : "max-h-24 sm:max-h-36"} rounded-xl mx-auto`} />
+              <MediaView url={q.media} className={`${isSandbox ? "max-h-14" : "max-h-[clamp(72px,18vh,144px)]"} rounded-xl mx-auto`} />
             )
           )}
         </div>
@@ -1378,7 +1446,11 @@ function QuestionBoxContent({
             {vd.current.q.q}
           </div>
           {vd.current.q.media && (
-            <MediaView url={vd.current.q.media} type={vd.current.q.mediaType} className={`${isSandbox ? "max-h-16" : "max-h-24 sm:max-h-36"} rounded-xl mx-auto`} />
+            <MediaView
+              url={vd.current.q.media}
+              type={vd.current.q.mediaType}
+              className={`${isSandbox ? "max-h-14" : "max-h-[clamp(72px,18vh,144px)]"} rounded-xl mx-auto`}
+            />
           )}
           {vd.phase === "result" && vd.current.q.a && (
             <div className={`mt-1 inline-block px-3 py-1 rounded-xl font-black text-xs sm:text-sm text-left ${
@@ -2123,10 +2195,10 @@ function HorizontalAnswerBar({
         </button>
       </div>
 
-      <div className={`flex items-center justify-between gap-1.5 ${isSandbox ? "text-[10px] min-h-[16px]" : "text-xs sm:text-sm min-h-[24px]"}`}>
+      <div className={`flex items-center justify-between gap-1.5 ${isSandbox ? "text-[10px] min-h-[14px]" : "text-xs sm:text-sm min-h-[20px]"}`}>
         {displaySubmitted ? (
           <div
-            className={`font-bold rounded-lg ${isSandbox ? "py-0.2 px-1.5 text-[9.5px]" : "py-1 px-3"} truncate ${
+            className={`font-bold rounded-lg ${isSandbox ? "py-0.2 px-1.5 text-[9.5px]" : "py-0.5 px-2.5"} truncate ${
               isClassic
                 ? "text-amber-200 bg-[#1e2025] border border-[#d4af37]/60 shadow"
                 : "text-emerald-300 bg-emerald-950/50 border border-emerald-500/40"
@@ -2135,7 +2207,7 @@ function HorizontalAnswerBar({
             Đáp án đã gửi: <span className="text-white font-black uppercase">{displaySubmitted}</span>
           </div>
         ) : (
-          <div className={isClassic ? "text-amber-200/40 text-xs" : "text-slate-500 text-xs"}>
+          <div className={`${isSandbox ? "text-[9.5px]" : "text-xs"} ${isClassic ? "text-amber-200/40" : "text-slate-500"}`}>
             Chưa gửi đáp án ở lượt này
           </div>
         )}

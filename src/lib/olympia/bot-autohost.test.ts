@@ -493,15 +493,39 @@ test("Auto-Host waits ~2s after 'Câu tiếp' unlocks (post-cooldown & O26 resul
     `Expected O26 kd:next breather >= 2200ms, got ${sNextO26.step?.delayMs}`
   );
 
-  // 3. O14 60s globalTimer expired while in question -> defaults to kd:wrong (does NOT finishTurn immediately!)
+  // 3. O14 mid-clock kd:wrong advances briskly & balanced (<= 1000ms) while post-60s turn-end waits cleanly (>= 2000ms)
   const { g: gO14, now: now14 } = makeActiveRoundGame("O14", "khoiDong");
   gO14.hostAction({ type: "kd:start" }, now14);
   gO14.hostAction({ type: "kd:next" }, now14 + 4000);
-  const sTimeout = planNextAutoHostAction(gO14.state, botSeats, now14 + 66_000);
+  gO14.hostAction({ type: "kd:wrong" }, now14 + 5500);
+  const sMidWrong = planNextAutoHostAction(gO14.state, botSeats, now14 + 5700);
+  assert.equal(sMidWrong.step?.actionType, "kd:next");
+  assert.ok(
+    (sMidWrong.step?.delayMs ?? 0) >= 550 && (sMidWrong.step?.delayMs ?? 0) <= 1000,
+    `Expected balanced fast O14 mid-clock kd:next (550-1000ms), got ${sMidWrong.step?.delayMs}`
+  );
+
+  // When 60s globalTimer expires while in question -> defaults to kd:wrong, and after kd:wrong waits for MC answer before ending turn
+  const gO14Exp = makeActiveRoundGame("O14", "khoiDong").g;
+  gO14Exp.hostAction({ type: "kd:start" }, now14);
+  gO14Exp.hostAction({ type: "kd:next" }, now14 + 4000);
+  const sTimeout = planNextAutoHostAction(gO14Exp.state, botSeats, now14 + 66_000);
   assert.equal(sTimeout.step?.actionType, "kd:wrong");
   // After kd:wrong enters result phase -> Auto-Host waits for MC to read answer, then advances/finishes turn
-  gO14.hostAction({ type: "kd:wrong" }, now14 + 67_000);
-  const sAfterWrong = planNextAutoHostAction(gO14.state, botSeats, now14 + 67_200);
+  gO14Exp.hostAction({ type: "kd:wrong" }, now14 + 67_000);
+  const sAfterWrong = planNextAutoHostAction(gO14Exp.state, botSeats, now14 + 67_200);
   assert.equal(sAfterWrong.step?.actionType, "kd:next");
-  assert.ok((sAfterWrong.step?.delayMs ?? 0) >= 900, `Expected >= 900ms after kd:wrong, got ${sAfterWrong.step?.delayMs}`);
+  assert.ok((sAfterWrong.step?.delayMs ?? 0) >= 2000, `Expected >= 2000ms at turn-end after kd:wrong, got ${sAfterWrong.step?.delayMs}`);
+
+  // Về Đích openSteal invites remaining contestants promptly (<= 900ms)
+  const { g: gVd, now: nowVd } = makeActiveRoundGame("O26", "veDich");
+  assert.equal(gVd.hostAction({ type: "vd:onStage" }, nowVd).ok, true);
+  assert.equal(gVd.hostAction({ type: "vd:showPackageGraphic" }, nowVd + 500).ok, true);
+  assert.equal(gVd.hostAction({ type: "vd:confirmPackage", points: [20, 20, 30] }, nowVd + 1000).ok, true);
+  assert.equal(gVd.hostAction({ type: "vd:startQuestion" }, nowVd + 2000).ok, true);
+  assert.equal(gVd.hostAction({ type: "vd:timer" }, nowVd + 3000).ok, true);
+  assert.equal(gVd.hostAction({ type: "vd:wrong" }, nowVd + 6000).ok, true);
+  const sOpenSteal = planNextAutoHostAction(gVd.state, botSeats, nowVd + 6100);
+  assert.equal(sOpenSteal.step?.actionType, "vd:openSteal");
+  assert.ok((sOpenSteal.step?.delayMs ?? 9999) <= 900, `Expected prompt Về Đích vd:openSteal (<=900ms), got ${sOpenSteal.step?.delayMs}`);
 });

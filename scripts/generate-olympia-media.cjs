@@ -7,11 +7,12 @@ if (!fs.existsSync(mediaDir)) {
   fs.mkdirSync(mediaDir, { recursive: true });
 }
 
-// Helper to create an SVG card with VTV3 broadcast style
+// Helper to create an SVG card with VTV3 broadcast style (header/tag free for Tăng Tốc)
 function svgWrapper(title, subtitle, contentSvg) {
-    const safeTitle = title.toUpperCase().replace(/&/g, "&amp;");
-    const safeSubtitle = subtitle.replace(/&/g, "&amp;");
-    const safeContent = contentSvg.replace(/&(?!(amp|lt|gt|quot|apos);)/gi, "&amp;");
+  const safeContent = contentSvg.replace(/&(?!(amp|lt|gt|quot|apos);)/gi, "&amp;");
+  const isTangToc = /TĂNG TỐC/i.test(title);
+  const safeTitle = title.toUpperCase().replace(/&/g, "&amp;");
+  const safeSubtitle = subtitle.replace(/&/g, "&amp;");
   return `
   <svg width="1280" height="720" viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg">
     <defs>
@@ -53,6 +54,7 @@ function svgWrapper(title, subtitle, contentSvg) {
       ${Array.from({ length: 8 }, (_, i) => `<line x1="0" y1="${i * 90}" x2="1280" y2="${i * 90}"/>`).join("")}
     </g>
 
+    ${isTangToc ? "" : `
     <!-- Top Gold Brass Bar Header -->
     <rect x="140" y="24" width="1000" height="64" rx="16" fill="#0f172a" stroke="url(#goldGrad)" stroke-width="3" filter="url(#shadow)"/>
     <text x="640" y="54" font-family="Arial, Helvetica, sans-serif" font-weight="900" font-size="22" fill="url(#goldGrad)" text-anchor="middle" letter-spacing="2">
@@ -61,18 +63,13 @@ function svgWrapper(title, subtitle, contentSvg) {
     <text x="640" y="74" font-family="Arial, Helvetica, sans-serif" font-weight="700" font-size="13" fill="#94a3b8" text-anchor="middle" letter-spacing="1">
       ${safeSubtitle}
     </text>
+    `}
 
     <!-- Main Content Stage Area -->
-    <rect x="80" y="106" width="1120" height="570" rx="20" fill="url(#cardGrad)" stroke="#334155" stroke-width="2" filter="url(#shadow)"/>
+    <rect x="80" y="${isTangToc ? "56" : "106"}" width="1120" height="${isTangToc ? "610" : "570"}" rx="20" fill="url(#cardGrad)" stroke="#334155" stroke-width="2" filter="url(#shadow)"/>
 
     <!-- Inner Content -->
     ${safeContent}
-
-    <!-- Bottom Left Tag -->
-    <rect x="100" y="636" width="220" height="26" rx="6" fill="#0284c7" opacity="0.9"/>
-    <text x="210" y="654" font-family="Arial, Helvetica, sans-serif" font-weight="800" font-size="11" fill="#ffffff" text-anchor="middle" letter-spacing="1">
-      OLYMPIA 26 · NHÓM 9
-    </text>
   </svg>
   `;
 }

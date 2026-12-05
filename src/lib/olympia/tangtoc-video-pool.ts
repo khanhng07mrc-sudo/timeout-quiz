@@ -1,6 +1,13 @@
 import { RULESETS } from "./rulesets";
 import type { QuestionSet, RulesetId, TangTocQuestion } from "./types";
 
+export interface TangTocVideoBeat {
+  step: number;
+  keyword: string;
+  detail: string;
+  visual: "road" | "orbit" | "chart" | "gear" | "dna" | "map" | "wave" | "mirror" | "spark" | "network";
+}
+
 export interface TangTocVideoPoolEntry {
   id: string;
   title: string;
@@ -18,6 +25,8 @@ export interface TangTocVideoPoolEntry {
     label: string;
     detail: string;
   }>;
+  /** 14-15 rich progressive beats (renderer picks 11 beats for 30s and 14 beats for 40s) */
+  beats: TangTocVideoBeat[];
   /** Accent hex colors for video card preview badges */
   accentColor: string;
 }
@@ -43,6 +52,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 3, label: "Phép thử 1950", detail: "Đặt câu hỏi kinh điển: 'Máy móc có thể tư duy không?' bằng trò chơi bắt chước" },
       { step: 4, label: "Giải thưởng danh giá", detail: "Tên ông được đặt cho giải thưởng được ví như 'Nobel của ngành Tin học'" },
     ],
+    beats: [
+      { step: 1, keyword: "Luân Đôn 1912", detail: "Sinh ngày 23/6 tại Maida Vale, bộc lộ năng khiếu toán học từ nhỏ", visual: "road" },
+      { step: 2, keyword: "King's College", detail: "Hoàn thành xuất sắc luận án về Định lý Giới hạn Trung tâm ở Cambridge", visual: "orbit" },
+      { step: 3, keyword: "Băng giấy vô hạn", detail: "Hình dung dải băng gồm vô số ô ký hiệu 0 và 1 chuyển động từng bước", visual: "gear" },
+      { step: 4, keyword: "Đầu đọc – ghi (1936)", detail: "Chuyển trạng thái hữu hạn để giải bài toán Entscheidungsproblem", visual: "network" },
+      { step: 5, keyword: "Số tính được", detail: "Định nghĩa nền tảng lý thuyết cho mọi bộ xử lý phần mềm hiện đại", visual: "chart" },
+      { step: 6, keyword: "Bletchley Park", detail: "Gia nhập Trạm X mật mã của Anh năm 1939 trong Thế chiến II", visual: "map" },
+      { step: 7, keyword: "Cỗ máy Enigma", detail: "Đối đầu 159 tỷ tỷ cấu hình khóa đổi mới mỗi nửa đêm", visual: "gear" },
+      { step: 8, keyword: "Thiết kế Bombe", detail: "Chế tạo hệ thống rô-to quay song song loại trừ giả thuyết sai", visual: "gear" },
+      { step: 9, keyword: "Mật mã Hải quân", detail: "Phá vỡ liên lạc tàu ngầm U-boat cứu sống hàng triệu người", visual: "wave" },
+      { step: 10, keyword: "ACE & Manchester", detail: "Tham gia thiết kế máy tính điện tử lưu trữ chương trình đầu tiên", visual: "spark" },
+      { step: 11, keyword: "Tạp chí Mind 1950", detail: "Đặt câu hỏi nổi tiếng: 'Liệu máy móc có thể tư duy không?'", visual: "network" },
+      { step: 12, keyword: "Trò chơi bắt chước", detail: "Người thẩm vấn phân biệt đối thoại giữa người thật và máy", visual: "orbit" },
+      { step: 13, keyword: "Sinh học toán học", detail: "Giải thích quy luật tạo vằn ngựa vằn bằng phương trình phản ứng–khuếch tán", visual: "dna" },
+      { step: 14, keyword: "'Nobel ngành Tin học'", detail: "Tên ông được ACM chọn đặt cho giải thưởng danh giá nhất từ năm 1966", visual: "spark" },
+    ],
   },
   {
     id: "ttv_mrc_brand_positioning",
@@ -63,6 +88,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 2, label: "Bản đồ 2 trục", detail: "Dùng Perceptual Map tìm khoảng trống giữa Giá trị cảm nhận và Điểm khác biệt" },
       { step: 3, label: "Chữ P thứ ba trong STP", detail: "Nối tiếp Phân khúc (Segmentation) và Nhắm mục tiêu (Targeting)" },
       { step: 4, label: "Al Ries & Jack Trout", detail: "Khái niệm gắn liền với tuyên ngôn 'Chiếm giữ một vị trí độc tôn trong tâm trí'" },
+    ],
+    beats: [
+      { step: 1, keyword: "Kệ hàng quá tải", detail: "Hàng nghìn sản phẩm tương đồng cạnh tranh sự chú ý mỗi ngày", visual: "road" },
+      { step: 2, keyword: "Bội thực thông điệp", detail: "Người tiêu dùng chỉ nhớ tối đa 1–3 cái tên nổi bật trong một ngành", visual: "wave" },
+      { step: 3, keyword: "Cuộc chiến tâm trí", detail: "Trận địa thật sự nằm trong nhận thức chứ không chỉ ở nhà máy", visual: "orbit" },
+      { step: 4, keyword: "Bậc thang trí nhớ", detail: "Ai đứng bậc đầu tiên gần như nắm lợi thế bền vững lâu dài", visual: "chart" },
+      { step: 5, keyword: "Phân khúc (S)", detail: "Chia nhỏ thị trường theo nhu cầu, hành vi và nhân khẩu học", visual: "network" },
+      { step: 6, keyword: "Nhắm mục tiêu (T)", detail: "Chọn ra nhóm khách hàng tiềm năng phù hợp nhất để phục vụ", visual: "orbit" },
+      { step: 7, keyword: "Chữ P thứ 3 (STP)", detail: "Bước hoàn tất chiến lược trước khi triển khai 4P cụ thể", visual: "road" },
+      { step: 8, keyword: "Perceptual Map", detail: "Vẽ bản đồ nhận thức hai trục Giá cả – Chất lượng hoặc Lợi ích", visual: "chart" },
+      { step: 9, keyword: "Khoảng trống cạnh tranh", detail: "Tìm tọa độ riêng nơi đối thủ lớn chưa kịp chiếm lĩnh", visual: "map" },
+      { step: 10, keyword: "Điểm tương đồng (POP)", detail: "Đáp ứng tiêu chuẩn tối thiểu mà ngành hàng bắt buộc phải có", visual: "gear" },
+      { step: 11, keyword: "Điểm khác biệt (POD)", detail: "Lý do thuyết phục nhất khiến khách hàng chọn ta thay vì đối thủ", visual: "spark" },
+      { step: 12, keyword: "Al Ries & Jack Trout", detail: "Hệ thống hóa từ bài báo 1969 và cuốn sách kinh điển năm 1981", visual: "orbit" },
+      { step: 13, keyword: "Tuyên ngôn nhất quán", detail: "Biến một thuộc tính sắc bén thành dấu ấn không thể nhầm lẫn", visual: "mirror" },
+      { step: 14, keyword: "Vị trí độc tôn", detail: "Khắc sâu hình ảnh giá trị khác biệt trong tâm trí khách hàng mục tiêu", visual: "spark" },
     ],
   },
   {
@@ -85,6 +126,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 3, label: "Vòng quay PDCA", detail: "Chuẩn hóa xong lại tiếp tục Plan – Do – Check – Act không có điểm dừng" },
       { step: 4, label: "Hai Hán tự Nhật Bản", detail: "Kết hợp 'Kai' (Thay đổi) và 'Zen' (Tốt đẹp hơn), gắn với Hệ thống Sản xuất Toyota" },
     ],
+    beats: [
+      { step: 1, keyword: "Sau Thế chiến II", detail: "Ngành công nghiệp Nhật Bản tìm cách phục hồi năng suất với nguồn lực hạn chế", visual: "road" },
+      { step: 2, keyword: "Học từ Deming", detail: "Áp dụng kiểm soát chất lượng thống kê vào từng phân xưởng nhỏ", visual: "chart" },
+      { step: 3, keyword: "Cải tiến 1% mỗi ngày", detail: "Đặt niềm tin vào sức mạnh cộng hưởng của vô số bước tiến nhỏ", visual: "chart" },
+      { step: 4, keyword: "Hiện trường Gemba", detail: "Mọi ý tưởng hay nhất sinh ra ngay tại nơi công việc thực sự diễn ra", visual: "map" },
+      { step: 5, keyword: "Diệt lãng phí Muda", detail: "Cắt bỏ thao tác thừa, chờ đợi, tồn kho và sản phẩm lỗi", visual: "gear" },
+      { step: 6, keyword: "Mura & Muri", detail: "Loại bỏ sự mất cân đối nhịp độ và tình trạng quá tải dây chuyền", visual: "wave" },
+      { step: 7, keyword: "Chu trình PDCA", detail: "Quay tròn liên tục: Lập kế hoạch – Thực hiện – Kiểm tra – Điều chỉnh", visual: "orbit" },
+      { step: 8, keyword: "Nền tảng 5S", detail: "Sàng lọc, Sắp xếp, Sạch sẽ, Săn sóc, Sẵn sàng giữ nơi làm việc chuẩn mực", visual: "network" },
+      { step: 9, keyword: "Dây kéo Andon", detail: "Trao quyền cho từng công nhân dừng chuyền ngay khi phát hiện lỗi nhỏ", visual: "spark" },
+      { step: 10, keyword: "Hỏi 5 lần 'Tại sao'", detail: "Truy tìm tận gốc nguyên nhân sự cố thay vì chỉ sửa phần ngọn", visual: "mirror" },
+      { step: 11, keyword: "Chuẩn hóa rồi đổi mới", detail: "Không có chuẩn mực thì không thể đo lường bước tiến tiếp theo", visual: "gear" },
+      { step: 12, keyword: "Toyota (TPS)", detail: "Trụ cột tạo nên danh tiếng bền bỉ và tinh gọn toàn cầu của hãng xe Nhật", visual: "road" },
+      { step: 13, keyword: "Masaaki Imai (1986)", detail: "Tác giả đưa khái niệm quản trị này lan rộng sang phương Tây", visual: "orbit" },
+      { step: 14, keyword: "Kai (Thay đổi) + Zen (Tốt)", detail: "Hai chữ Hán ghép lại mang nghĩa đổi mới liên tục hướng tới hoàn thiện", visual: "spark" },
+    ],
   },
   {
     id: "ttv_bacai_pumped_storage",
@@ -105,6 +162,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 2, label: "Hai hồ chênh cao độ", detail: "Cần một hồ chứa trên núi cao và một hồ điều tiết ở thung lũng phía dưới" },
       { step: 3, label: "Tuabin thuận nghịch", detail: "Đảo chiều quay: ban ngày làm máy bơm nước lên núi, cao điểm hóa máy phát điện" },
       { step: 4, label: "Siêu ắc quy khổng lồ", detail: "Công trình trọng điểm 1.200 MW tại Bác Ái (Khánh Hòa/Ninh Thuận cũ) tiên phong ở Việt Nam" },
+    ],
+    beats: [
+      { step: 1, keyword: "Đỉnh nắng dư thừa", detail: "Ban trưa công suất điện mặt trời tăng vọt vượt nhu cầu sử dụng", visual: "wave" },
+      { step: 2, keyword: "Giờ cao điểm tối", detail: "Phụ tải vọt tăng lúc 18h–21h khi bức xạ mặt trời bằng không", visual: "chart" },
+      { step: 3, keyword: "Bẫy cắt giảm lưới", detail: "Thiếu lưu trữ khiến lưới điện khó hấp thụ nguồn tái tạo biến động", visual: "network" },
+      { step: 4, keyword: "Hồ trên núi cao", detail: "Hồ chứa đặt ở cao trình lớn để tối ưu hóa cột áp thế năng trọng trường", visual: "map" },
+      { step: 5, keyword: "Hồ dưới thung lũng", detail: "Đóng vai trò bể dự phòng tuần hoàn lượng nước khép kín", visual: "map" },
+      { step: 6, keyword: "Đường hầm áp lực", detail: "Giếng đứng và đường ống thép dẫn dòng chảy chênh cao hàng trăm mét", visual: "road" },
+      { step: 7, keyword: "Chế độ bơm (Nạp)", detail: "Giờ thấp điểm lấy điện dư bơm ngược nước từ hồ dưới lên hồ trên", visual: "gear" },
+      { step: 8, keyword: "Tích trữ thế năng", detail: "Biến điện năng dư thành thế năng dòng nước bền bỉ hàng chục năm", visual: "orbit" },
+      { step: 9, keyword: "Đảo chiều quay", detail: "Tổ máy chuyển trạng thái sang phát điện chỉ trong vài chục giây", visual: "gear" },
+      { step: 10, keyword: "Tuabin thuận nghịch", detail: "Vừa là máy bơm vừa là tuabin phát điện nằm sâu trong nhà máy ngầm", visual: "gear" },
+      { step: 11, keyword: "Cân bằng tần số 50Hz", detail: "Phản ứng siêu nhanh giúp lưới điện quốc gia ổn định tức thì", visual: "wave" },
+      { step: 12, keyword: "Hiệu suất 75–80%", detail: "Vòng nạp–xả thu hồi phần lớn điện năng với tuổi thọ trên nửa thế kỷ", visual: "chart" },
+      { step: 13, keyword: "Siêu ắc quy nước", detail: "Dự án tiên phong Bác Ái quy mô 4×300 MW = 1.200 MW tại Việt Nam", visual: "spark" },
+      { step: 14, keyword: "Chu trình khép kín", detail: "Hoạt động tuần hoàn giữa hai hồ cao – thấp ổn định hệ thống điện", visual: "orbit" },
     ],
   },
   {
@@ -127,6 +200,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 3, label: "18 gương lục giác vàng", detail: "Cấu trúc tổ ong đường kính 6,5m từ Beryllium phủ lớp vàng siêu mỏng phản xạ hồng ngoại" },
       { step: 4, label: "Người kế nhiệm Hubble", detail: "Phóng cuối năm 2021, mang tên vị cựu Giám đốc NASA thời kỳ chương trình Apollo" },
     ],
+    beats: [
+      { step: 1, keyword: "Giáng sinh 2021", detail: "Tên lửa Ariane 5 rời bệ phóng Kourou đưa đài quan sát lên không gian", visual: "road" },
+      { step: 2, keyword: "Gấp gọn như origami", detail: "Phải xếp gọn trong khoang mũi tên lửa rồi tự bung mở ngoài quỹ đạo", visual: "gear" },
+      { step: 3, keyword: "1,5 triệu km", detail: "Bay xa gấp gần 4 lần khoảng cách từ Trái Đất tới Mặt Trăng", visual: "road" },
+      { step: 4, keyword: "Điểm Lagrange L2", detail: "Quay đồng bộ theo Trái Đất tại vùng cân bằng hấp dẫn ở phía tối", visual: "orbit" },
+      { step: 5, keyword: "Tấm chắn 5 lớp Kapton", detail: "Kích thước bằng sân tennis cản bức xạ nhiệt từ Mặt Trời & Trái Đất", visual: "mirror" },
+      { step: 6, keyword: "Chênh nhiệt 300°C", detail: "Mặt nóng trên 100°C còn cụm cảm biến sau tấm chắn lạnh dưới -220°C", visual: "wave" },
+      { step: 7, keyword: "18 mảnh lục giác", detail: "Khớp ghép hình tổ ong đường kính 6,5m lớn hơn gương Hubble nhiều lần", visual: "mirror" },
+      { step: 8, keyword: "Hợp kim Beryllium", detail: "Kim loại siêu nhẹ không biến dạng ở nhiệt độ gần không tuyệt đối", visual: "gear" },
+      { step: 9, keyword: "Phủ vàng nguyên chất", detail: "Lớp vàng mỏng 100 nm giúp phản xạ tối đa bức xạ hồng ngoại", visual: "mirror" },
+      { step: 10, keyword: "Dịch chuyển đỏ vũ trụ", detail: "Nhìn xuyên qua lớp bụi dày đặc để thu ánh sáng từ các thiên hà cổ nhất", visual: "wave" },
+      { step: 11, keyword: "Phổ khí quyển ngoại hành tinh", detail: "Phát hiện dấu vết hơi nước, CO₂ và mêtan cách hàng trăm năm ánh sáng", visual: "chart" },
+      { step: 12, keyword: "3 cơ quan vũ trụ", detail: "Sản phẩm hợp tác giữa NASA, ESA và Cơ quan Vũ trụ Canada (CSA)", visual: "network" },
+      { step: 13, keyword: "Hậu duệ Hubble", detail: "Chuyên săn phổ hồng ngoại sâu thay cho dải ánh sáng khả kiến cũ", visual: "orbit" },
+      { step: 14, keyword: "Tên cựu Giám đốc NASA", detail: "Vinh danh nhà lãnh đạo điều hành cơ quan hàng không vũ trụ thập niên 1960", visual: "spark" },
+    ],
   },
   {
     id: "ttv_extra_suez_canal",
@@ -147,6 +236,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 2, label: "Không có âu tàu", detail: "Hai đầu thông trực tiếp cùng mực nước biển, đào xuyên sa mạc qua các hồ Đắng" },
       { step: 3, label: "Ferdinand de Lesseps 1869", detail: "Công trình hoàn thành sau 10 năm đào đắp nối liền Địa Trung Hải và Biển Đỏ" },
       { step: 4, label: "Tuyến 12% thương mại cầu", detail: "Đi qua eo đất Ai Cập ngăn cách hai lục địa Á – Phi, từng tắc nghẽn chấn động năm 2021" },
+    ],
+    beats: [
+      { step: 1, keyword: "Đường vòng Nam Phi", detail: "Tàu buôn xưa phải vượt Mũi Hảo Vọng bão tố kéo dài hành trình hàng tuần", visual: "map" },
+      { step: 2, keyword: "Eo đất hẹp 120–193 km", detail: "Dải cát nối châu Á và châu Phi ngăn cách hai đại dương lớn", visual: "map" },
+      { step: 3, keyword: "Khởi công 1859", detail: "Hàng trăm nghìn nhân công đào xuyên sa mạc suốt đúng một thập kỷ", visual: "road" },
+      { step: 4, keyword: "Ferdinand de Lesseps", detail: "Nhà ngoại giao Pháp thúc đẩy dự án xuyên eo biển thành hiện thực", visual: "orbit" },
+      { step: 5, keyword: "Thông biển năm 1869", detail: "Lễ khánh thành rầm rộ đón đoàn tàu quốc tế đi qua lần đầu", visual: "spark" },
+      { step: 6, keyword: "Địa Trung Hải ↔ Biển Đỏ", detail: "Nối Port Said ở phía bắc tới vịnh ở đầu phía nam Ấn Độ Dương", visual: "map" },
+      { step: 7, keyword: "Không cần âu tàu", detail: "Nước biển chảy thông suốt vì hai đầu có mực nước ngang bằng nhau", visual: "wave" },
+      { step: 8, keyword: "Chuỗi Hồ Đắng", detail: "Tận dụng lòng hồ muối tự nhiên dọc hành lang giảm khối lượng đào", visual: "map" },
+      { step: 9, keyword: "Tiết kiệm 7.000 km", detail: "Cắt giảm gần nửa quãng đường vận tải biển từ châu Âu sang châu Á", visual: "road" },
+      { step: 10, keyword: "12% thương mại toàn cầu", detail: "Hơn một phần mười hàng hóa container quốc tế đi qua nút cổ chai này", visual: "chart" },
+      { step: 11, keyword: "Quốc hữu hóa 1956", detail: "Tổng thống Nasser tiếp quản quyền kiểm soát chủ quyền tại Ai Cập", visual: "network" },
+      { step: 12, keyword: "Mở rộng làn kép 2015", detail: "Đào thêm luồng song song giúp tàu hai chiều lưu thông nhanh hơn", visual: "road" },
+      { step: 13, keyword: "Sự cố Ever Given 2021", detail: "Siêu tàu mắc cạn xoay ngang làm tê liệt chuỗi cung ứng suốt 6 ngày", visual: "gear" },
+      { step: 14, keyword: "Yết hầu hàng hải Ai Cập", detail: "Tuyến thủy nhân tạo huyết mạch bậc nhất nối liền hai lục địa Á–Âu", visual: "spark" },
     ],
   },
   {
@@ -169,6 +274,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 3, label: "Kéo cắt phân tử Cas9", detail: "Cắt đứt mạch kép DNA ngay cạnh trình tự PAM để xóa, sửa hoặc chèn đoạn gen mới" },
       { step: 4, label: "Nobel Hóa học 2020", detail: "Thành tựu của hai nữ khoa học gia Emmanuelle Charpentier và Jennifer Doudna" },
     ],
+    beats: [
+      { step: 1, keyword: "Vi khuẩn chống thực khuẩn thể", detail: "Sinh vật đơn bào phải tự vệ liên tục trước các đợt tấn công của virus", visual: "dna" },
+      { step: 2, keyword: "Cụm lặp lại ngắn (1987)", detail: "Phát hiện các đoạn DNA lặp cách đều kỳ lạ trong bộ gen vi khuẩn E. coli", visual: "dna" },
+      { step: 3, keyword: "Kho lưu trữ ký ức", detail: "Chèn đoạn mã kẻ thù cũ vào bộ gen như bộ sưu tập dấu vân tay", visual: "network" },
+      { step: 4, keyword: "Bản sao RNA dẫn đường", detail: "Tạo mảnh ngắn khớp bổ sung 20 nucleotit làm kim chỉ nam dò tìm", visual: "dna" },
+      { step: 5, keyword: "Tín hiệu nhận diện PAM", detail: "Quét dọc chuỗi xoắn kép đến khi gặp bộ ba chữ cái định vị đặc trưng", visual: "mirror" },
+      { step: 6, keyword: "Phân tử Cas9 vào vị trí", detail: "Enzyme mở khóa xoắn kép tại đúng tọa độ đã lập trình sẵn", visual: "gear" },
+      { step: 7, keyword: "Lưỡi kéo cắt mạch kép", detail: "Hai miền cắt HNH và RuvC cắt đứt đồng thời cả hai sợi DNA", visual: "spark" },
+      { step: 8, keyword: "Sửa lỗi hay chèn mã mới", detail: "Tế bào tự vá mạch đứt để vô hiệu hóa hoặc thay thế đoạn gen bệnh", visual: "dna" },
+      { step: 9, keyword: "Bước ngoặt sgRNA (2012)", detail: "Gộp tracrRNA và crRNA thành một sợi dẫn duy nhất dễ lập trình", visual: "network" },
+      { step: 10, keyword: "Emmanuelle Charpentier", detail: "Nhà vi sinh học Pháp giải mã cơ chế tracrRNA ở liên cầu khuẩn", visual: "orbit" },
+      { step: 11, keyword: "Jennifer Doudna", detail: "Nhà hóa sinh Mỹ cùng hợp tác biến cơ chế tự nhiên thành công cụ chỉnh sửa", visual: "orbit" },
+      { step: 12, keyword: "Ứng dụng y học & nông nghiệp", detail: "Điều trị thiếu máu hồng cầu hình liềm và tạo cây trồng kháng sâu bệnh", visual: "chart" },
+      { step: 13, keyword: "Nobel Hóa học 2020", detail: "Cột mốc lịch sử khi hai nữ khoa học gia cùng chia sẻ giải thưởng cao quý", visual: "spark" },
+      { step: 14, keyword: "'Cây kéo cắt sửa gen'", detail: "Tên viết tắt ghép giữa cụm lặp DNA và protein liên kết số 9", visual: "dna" },
+    ],
   },
   {
     id: "ttv_extra_silk_road",
@@ -189,6 +310,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 2, label: "Giao thoa văn minh", detail: "Không chỉ trao đổi hàng hóa xa xỉ mà còn truyền bá giấy, thuốc súng, la bàn và tôn giáo" },
       { step: 3, label: "Trường An → Địa Trung Hải", detail: "Mạng lưới bộ lộ nối kinh đô phương Đông thời Hán–Đường với đế chế La Mã & Ba Tư" },
       { step: 4, label: "Thuật ngữ năm 1877", detail: "Nhà địa lý Đức Richthofen đặt tên theo loại vải dệt quý giá nhất từng đi qua tuyến đường này" },
+    ],
+    beats: [
+      { step: 1, keyword: "Chuyến sứ Trương Khiên", detail: "Thế kỷ II TCN triều Hán cử sứ giả tiến về Tây Vực mở lối liên thông", visual: "road" },
+      { step: 2, keyword: "Kinh đô Trường An", detail: "Điểm xuất phát của hàng vạn đoàn thương buôn hướng về phương Tây", visual: "map" },
+      { step: 3, keyword: "Lạc đà hai bướu", detail: "Chở nặng hàng hóa băng qua cái lạnh đêm và cát nóng ban ngày", visual: "road" },
+      { step: 4, keyword: "Sa mạc Taklamakan", detail: "Các trạm dừng men theo rìa bắc–nam 'biển cát không lối về'", visual: "map" },
+      { step: 5, keyword: "Chuỗi ốc đảo Đôn Hoàng", detail: "Phố chợ, hang đá và kho dự trữ nước quý giá giữa thảo nguyên khô cằn", visual: "orbit" },
+      { step: 6, keyword: "Đỉnh Pamir hùng vĩ", detail: "Đoàn thồ vượt những đèo cao trên bốn nghìn mét sang Trung Á", visual: "road" },
+      { step: 7, keyword: "Samarkand & Bukhara", detail: "Những đô thị ngã ba rực rỡ giao dịch ngọc, hương liệu và gốm sứ", visual: "network" },
+      { step: 8, keyword: "Đế chế Ba Tư – La Mã", detail: "Vải quý phương Đông trở thành món xa xỉ phẩm tại thành Rome cổ đại", visual: "map" },
+      { step: 9, keyword: "Tuyến hàng hải song hành", detail: "Mở rộng thêm nhánh đường biển qua Ấn Độ Dương & Đông Nam Á", visual: "wave" },
+      { step: 10, keyword: "Tứ đại phát minh", detail: "Kỹ thuật làm giấy, thuốc súng, in ấn và la bàn theo thương nhân lan tỏa", visual: "spark" },
+      { step: 11, keyword: "Giao lưu tôn giáo", detail: "Phật giáo, Hồi giáo và văn hóa Ba Tư hòa quyện dọc hành lang", visual: "orbit" },
+      { step: 12, keyword: "Hơn 1.500 năm hưng thịnh", detail: "Nối liền Đông – Tây qua nhiều triều đại trước kỷ nguyên Đại phát kiến địa lý", visual: "chart" },
+      { step: 13, keyword: "Ferdinand von Richthofen", detail: "Nhà địa lý Đức lần đầu đặt tên 'Seidenstraße' vào năm 1877", visual: "mirror" },
+      { step: 14, keyword: "Mặt hàng dệt quý hiếm", detail: "Gắn với chất liệu sợi óng ánh mềm nhẹ làm nên tên gọi tuyến đường", visual: "spark" },
     ],
   },
   {
@@ -211,6 +348,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 3, label: "Phương trình truyền nhiệt 1822", detail: "Được đề xuất bởi một nhà toán học–vật lý người Pháp từng theo Napoléon sang Ai Cập" },
       { step: 4, label: "Nền tảng nén FFT hiện đại", detail: "Thuật toán Cooley–Tukey (FFT) vận hành mọi định dạng JPEG, MP3, máy chụp MRI và mạng Wi-Fi" },
     ],
+    beats: [
+      { step: 1, keyword: "Hợp âm rối rắm", detail: "Một dao động thực tế là chồng chất của hàng chục sóng đơn cùng lúc", visual: "wave" },
+      { step: 2, keyword: "Lăng kính quang học", detail: "Ví như ánh sáng trắng tách ra bảy sắc cầu vồng khi đi qua lăng kính", visual: "mirror" },
+      { step: 3, keyword: "Tổng sóng Sin & Cosin", detail: "Mọi hàm tuần hoàn phức tạp đều ghép lại được từ các sóng hình sin thuần", visual: "wave" },
+      { step: 4, keyword: "Vòng tròn xoay đơn vị", detail: "Quấn tín hiệu quanh gốc tọa độ với tốc độ góc thay đổi e^{-iωt}", visual: "orbit" },
+      { step: 5, keyword: "Tìm trọng tâm cộng hưởng", detail: "Khi tần số quấn trùng tần số ẩn, tâm hình vọt lệch ra thành đỉnh phổ", visual: "orbit" },
+      { step: 6, keyword: "Thời gian → Tần số", detail: "Đổi góc nhìn từ biến số t sang trục biên độ theo từng tần số f", visual: "chart" },
+      { step: 7, keyword: "Phép biến đổi ngược", detail: "Tổng hợp từ phổ tần số để khôi phục nguyên vẹn tín hiệu ban đầu", visual: "gear" },
+      { step: 8, keyword: "Truyền nhiệt năm 1822", detail: "Ra đời từ công trình Théorie analytique de la chaleur ở Pháp", visual: "road" },
+      { step: 9, keyword: "Nhà toán học theo Napoléon", detail: "Tác giả từng làm Thống đốc Hạ Ai Cập trước khi viết kiệt tác giải tích", visual: "map" },
+      { step: 10, keyword: "Thuật toán FFT (1965)", detail: "Cooley và Tukey giảm độ phức tạp từ N² xuống N·log₂N siêu nhanh", visual: "network" },
+      { step: 11, keyword: "Âm thanh MP3 & lọc nhiễu", detail: "Cắt bỏ tần số tai người không nghe thấy giúp giảm dung lượng gấp 10 lần", visual: "wave" },
+      { step: 12, keyword: "Ảnh JPEG & y tế MRI", detail: "Biến đổi không gian sóng từ trường thành lát cắt cơ thể sắc nét", visual: "chart" },
+      { step: 13, keyword: "Mạng Wi-Fi & 5G (OFDM)", detail: "Chia phổ vô tuyến thành hàng trăm sóng mang con trực giao chống nhiễu", visual: "network" },
+      { step: 14, keyword: "Công cụ phân tích phổ", detail: "Mang họ vị bác học Joseph người Pháp, đặt nền móng xử lý tín hiệu số", visual: "spark" },
+    ],
   },
   {
     id: "ttv_extra_circular_economy",
@@ -231,6 +384,22 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 2, label: "Rác thải là tài nguyên", detail: "Phụ phẩm của ngành công nghiệp này trở thành đầu vào nguyên liệu của chu trình khác" },
       { step: 3, label: "Hai chu trình Sinh–Kỹ thuật", detail: "Minh họa nổi tiếng qua 'Sơ đồ Cánh bướm' của Quỹ Ellen MacArthur" },
       { step: 4, label: "Thiết kế lại – Tái sử dụng", detail: "Mở rộng 3R truyền thống thành mô hình tăng trưởng khép kín vòng đời sản phẩm" },
+    ],
+    beats: [
+      { step: 1, keyword: "Lối mòn một chiều", detail: "Khai thác tài nguyên → Sản xuất dùng ngắn → Vứt bỏ thành rác thải", visual: "road" },
+      { step: 2, keyword: "Cạn kiệt nguyên liệu thô", detail: "Núi rác thải và khí thải tăng vọt vượt sức chịu tải của hệ sinh thái", visual: "chart" },
+      { step: 3, keyword: "Bẻ cong thành vòng tròn", detail: "Xóa bỏ điểm cuối 'rác thải' để nối quay trở lại điểm đầu sản xuất", visual: "orbit" },
+      { step: 4, keyword: "Thiết kế cho độ bền", detail: "Module tháo rời dễ dàng ngay từ bản vẽ thay vì gắn keo bỏ đi", visual: "gear" },
+      { step: 5, keyword: "Chia sẻ & Thuê dịch vụ", detail: "Tối ưu tần suất sử dụng thay vì mỗi người sở hữu thiết bị nằm không", visual: "network" },
+      { step: 6, keyword: "Sửa chữa & Tân trang", detail: "Thay linh kiện hao mòn giúp kéo dài vòng đời sản phẩm gấp nhiều lần", visual: "gear" },
+      { step: 7, keyword: "Tái sản xuất chuẩn gốc", detail: "Phục hồi máy móc cũ đạt tiêu chuẩn chất lượng tương đương mới", visual: "orbit" },
+      { step: 8, keyword: "Phụ phẩm thành đầu vào", detail: "Chất thải của nhà máy này trở thành nguyên liệu cho dây chuyền khác", visual: "network" },
+      { step: 9, keyword: "Chu trình Sinh học", detail: "Vật chất hữu cơ tự phân hủy hoàn lại dưỡng chất tái tạo cho đất", visual: "dna" },
+      { step: 10, keyword: "Chu trình Kỹ thuật", detail: "Kim loại, nhựa, linh kiện được thu hồi quay vòng liên tục không mất chất", visual: "gear" },
+      { step: 11, keyword: "Sơ đồ Cánh bướm", detail: "Biểu đồ hai cánh nổi tiếng hệ thống hóa hai luồng vật chất song song", visual: "mirror" },
+      { step: 12, keyword: "Quỹ Ellen MacArthur", detail: "Tổ chức thúc đẩy khung lý thuyết và chuẩn mực đo lường toàn cầu", visual: "orbit" },
+      { step: 13, keyword: "Năng lượng tái tạo", detail: "Toàn bộ chuỗi vận hành chuyển sang điện sạch giảm dấu chân carbon", visual: "wave" },
+      { step: 14, keyword: "Tăng trưởng khép kín", detail: "Hệ thống phát triển kinh tế giữ tài nguyên lưu thông tối đa không bỏ phí", visual: "spark" },
     ],
   },
 ];

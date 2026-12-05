@@ -595,7 +595,7 @@ export function useOlympiaSandboxBots(opts: {
         return;
       }
       const startEpoch = Date.now();
-      const extraInitial = 950;
+      const extraInitial = Math.min(950, Math.max(120, minQuietMs));
       const checkAndRun = () => {
         if (!activeRef.current || !botsMasterEnabledRef.current) return;
         const now = Date.now();
@@ -686,12 +686,20 @@ export function useOlympiaSandboxBots(opts: {
           const step = ahEval.step;
           executedKeysRef.current.add(step.key);
 
-          // Allow Khởi Động next-question flow to overlap ONLY on O13-O22 rapid CORRECT verdicts;
-          // NEVER overlap on "wrong" so MC always finishes announcing the correct answer!
+          // On O13-O22 timed clock (before turn-end/clock-0), allow smooth early screen advance for BOTH correct and wrong;
+          // DisplayScreen queues next question behind active MC verdict speech (`queueAfterActive: true`) so voice never clips.
+          const kdSeg = s.khoiDong?.segments?.[s.khoiDong.segIdx ?? 0];
+          const kdIsTurnEnd = Boolean(
+            s.khoiDong?.globalTimer &&
+              (s.khoiDong.globalTimer.remainingMs <= 0 ||
+                (s.khoiDong.globalTimer.startedAt != null &&
+                  Date.now() - s.khoiDong.globalTimer.startedAt >= s.khoiDong.globalTimer.remainingMs) ||
+                (kdSeg && s.khoiDong.qIdx >= (kdSeg.questions || 6) - 1))
+          );
           const allowKdOverlap =
             step.key.startsWith("ah:kd:nextAfterResult:") &&
-            s.khoiDong?.lastVerdict === "correct" &&
-            Boolean(s.khoiDong?.globalTimer);
+            Boolean(s.khoiDong?.globalTimer) &&
+            !kdIsTurnEnd;
           // Timer-start steps MUST NEVER fire before MC finishes reading the question!
           const isTimerStartStep =
             step.actionType === "vcnv:timer" ||
@@ -1080,7 +1088,7 @@ export function useOlympiaSandboxBots(opts: {
                   delayMs,
                   shouldWaitMc,
                   7000,
-                  isRapidTimed ? 200 : 500
+                  isRapidTimed ? 120 : 500
                 );
               }
             }
@@ -1724,7 +1732,11 @@ export function useOlympiaSandboxBots(opts: {
             executedKeysRef.current.add(key);
             const domain = classifyQuestionDomain(undefined, ttCur.q);
             const totalMs = tt.timer.totalMs || 30000;
-            const hasVideoClue = Boolean((ttCur as any).video || (ttCur as any).videoUrl);
+            const hasVideoClue = Boolean(
+              (ttCur as any).video ||
+                (ttCur as any).videoUrl ||
+                (ttCur.media && /\.(mp4|webm|mov|m4v)(\?|$)/i.test(ttCur.media))
+            );
             const hasProgressiveVisual = Boolean(
               (ttCur.clueImages && ttCur.clueImages.length > 1) || hasVideoClue
             );
@@ -2109,8 +2121,8 @@ export function useOlympiaSandboxBots(opts: {
                   pool,
                   veDichOwnerMode: true,
                 });
-            // ~20% of the time in Về Đích, owner Bot thinks aloud & revises to final answer (final answer counts!)
-            const didReviseAloud = Math.random() < 0.2;
+            // ~18% of the time in Về Đích, owner Bot hazards an early concrete guess then revises cleanly (no skip before answer!)
+            const didReviseAloud = Math.random() < 0.18;
             const firstGuess = didReviseAloud
               ? generatePlausibleWrongAnswer({
                   correctAnswer: rawFinal,
@@ -2119,17 +2131,18 @@ export function useOlympiaSandboxBots(opts: {
                   questionText: vd.current.q.q,
                   pool,
                   allowSkip: false,
+                  forceConcreteGuess: true,
                 })
               : "";
             const totalMs = vd.timer.totalMs || 15000;
             const speedNorm = ownerBot.speed / 100;
+            const hasSkipLikePhrase = (txt: string) =>
+              !txt.trim() || /(?:bỏ qua|nhường|quên|không nhớ|em chịu)/i.test(txt);
             const canTwoStepRevise =
               didReviseAloud &&
               totalMs >= 12000 &&
-              Boolean(firstGuess) &&
-              !/^em xin bỏ qua/i.test(firstGuess) &&
-              !/^em xin bỏ qua/i.test(rawFinal) &&
-              !/nhường các bạn/i.test(rawFinal);
+              !hasSkipLikePhrase(firstGuess) &&
+              !hasSkipLikePhrase(rawFinal);
 
             // Helper to schedule final grading strictly AFTER thinking timer fully expires
             const scheduleFinalVdGrade = (spId: string) => {
@@ -2244,6 +2257,19 @@ export function useOlympiaSandboxBots(opts: {
                 ttsEnabled,
                 6500
               );
+            } else if (!rawFinal.trim()) {
+              // Quiet thinking to timeout in Về Đích (realistic when contestant does not know rather than blurting "bỏ qua")
+              if (autoJudgeRef.current) {
+                const remainWaitMs =
+                  vd.timer?.startedAt != null
+                    ? Math.max(400, vd.timer.remainingMs - (Date.now() - vd.timer.startedAt) + 350)
+                    : totalMs + 350;
+                schedule(() => {
+                  const finalVd = liveStateRef.current?.veDich;
+                  if (!finalVd || finalVd.phase !== "thinking" || finalVd.qIdx !== vd.qIdx) return;
+                  sendOlympiaAction("vd:wrong");
+                }, remainWaitMs);
+              }
             } else {
               const spoken = formatNaturalSpokenAnswer({
                 rawAnswer: rawFinal,
@@ -2459,7 +2485,7 @@ export function useOlympiaSandboxBots(opts: {
         }
       }
 
-      // Về Đích explanation narration after result (when not waiting to open steal)
+      // Về Đích explanation subtitle sync (TTS already explains with verdict via DisplayScreen.buildVeDichDetailedVerdict)
       if (
         round === "veDich" &&
         s.veDich?.phase === "result" &&
@@ -2472,23 +2498,12 @@ export function useOlympiaSandboxBots(opts: {
         if (!executedKeysRef.current.has(expKey)) {
           executedKeysRef.current.add(expKey);
           const expText = vd.current!.q.explanation!.trim();
-          scheduleTtsAware(
-            () => {
-              const latestState = liveStateRef.current;
-              if (!latestState || latestState.veDich?.phase !== "result") return;
-              addLog(`💡 Giải thích Về Đích: ${expText}`);
-              broadcastSubtitle({
-                kind: "explanation",
-                roundLabel: "Giải thích Về Đích",
-                text: expText,
-                ttsEnabled: Boolean(latestState.ttsSettings?.enabled),
-              });
-              emitOptionalMcLine(latestState, `Giải thích đáp án: ${expText}`, "veDich", "ngoc_huy", true);
-            },
-            700,
-            ttsEnabled,
-            5500
-          );
+          broadcastSubtitle({
+            kind: "explanation",
+            roundLabel: "Giải thích Về Đích",
+            text: expText,
+            ttsEnabled: Boolean(s.ttsSettings?.enabled),
+          });
         }
       }
 

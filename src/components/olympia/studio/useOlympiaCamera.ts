@@ -204,7 +204,7 @@ export function evaluateVeDichCameraState(
       return {
         camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),
         transitionMode: "CUT",
-        isOverlayHidden: true,
+        isOverlayHidden: false,
         pushInProgress: 0.12,
       };
     }

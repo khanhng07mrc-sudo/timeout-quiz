@@ -1976,12 +1976,18 @@ export default function DisplayScreen({ code }: { code: string }) {
       if (state.khoiDong.current?.a && state.khoiDong.questionRevealed) {
         const cleanAns = formatFullOlympiaAnswer(state.khoiDong.current.a);
         if (cleanAns) {
-          prefetchOlympiaTtsAudio(cleanAns, {
-            season: effectiveTtsSeason,
-            round: "khoiDong",
-            segment: "result",
-            seatId,
-          });
+          const isRapidKdSeason = /^(?:O13-21|O1[3-9]|O2[0-2])$/i.test(String(effectiveTtsSeason || ""));
+          prefetchOlympiaTtsAudio(
+            isRapidKdSeason ? `Đáp án: ${cleanAns}` : cleanAns,
+            {
+              season: effectiveTtsSeason,
+              round: "khoiDong",
+              segment: "result",
+              seatId,
+              segIdx: state.khoiDong.segIdx,
+              speedCategory: isRapidKdSeason ? "question" : undefined,
+            }
+          );
         }
       }
     } else if (state.currentRound === "vcnv" && state.vcnv) {
@@ -3879,7 +3885,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             }
             timer={
               cur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result")
-                ? vd.timer
+                ? (vd.phase === "stealing" && vd.steal?.timer ? vd.steal.timer : vd.timer)
                 : null
             }
             serverNow={serverNow}
@@ -3907,7 +3913,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             }
             timer={
               renderCur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result")
-                ? vd.timer
+                ? (vd.phase === "stealing" && vd.steal?.timer ? vd.steal.timer : vd.timer)
                 : null
             }
             hopeStarActive={vd.hopeStarActive}

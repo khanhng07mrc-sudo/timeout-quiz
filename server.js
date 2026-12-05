@@ -103613,6 +103613,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "Bletchley Park", detail: "Thi\u1EBFt k\u1EBF c\u1ED7 m\xE1y Bombe ph\xE1 v\u1EE1 m\u1EADt m\xE3 xoay 3\u20134 r\xF4-to c\u1EE7a \u0110\u1EE9c Qu\u1ED1c x\xE3" },
       { step: 3, label: "Ph\xE9p th\u1EED 1950", detail: "\u0110\u1EB7t c\xE2u h\u1ECFi kinh \u0111i\u1EC3n: 'M\xE1y m\xF3c c\xF3 th\u1EC3 t\u01B0 duy kh\xF4ng?' b\u1EB1ng tr\xF2 ch\u01A1i b\u1EAFt ch\u01B0\u1EDBc" },
       { step: 4, label: "Gi\u1EA3i th\u01B0\u1EDFng danh gi\xE1", detail: "T\xEAn \xF4ng \u0111\u01B0\u1EE3c \u0111\u1EB7t cho gi\u1EA3i th\u01B0\u1EDFng \u0111\u01B0\u1EE3c v\xED nh\u01B0 'Nobel c\u1EE7a ng\xE0nh Tin h\u1ECDc'" }
+    ],
+    beats: [
+      { step: 1, keyword: "Lu\xE2n \u0110\xF4n 1912", detail: "Sinh ng\xE0y 23/6 t\u1EA1i Maida Vale, b\u1ED9c l\u1ED9 n\u0103ng khi\u1EBFu to\xE1n h\u1ECDc t\u1EEB nh\u1ECF", visual: "road" },
+      { step: 2, keyword: "King's College", detail: "Ho\xE0n th\xE0nh xu\u1EA5t s\u1EAFc lu\u1EADn \xE1n v\u1EC1 \u0110\u1ECBnh l\xFD Gi\u1EDBi h\u1EA1n Trung t\xE2m \u1EDF Cambridge", visual: "orbit" },
+      { step: 3, keyword: "B\u0103ng gi\u1EA5y v\xF4 h\u1EA1n", detail: "H\xECnh dung d\u1EA3i b\u0103ng g\u1ED3m v\xF4 s\u1ED1 \xF4 k\xFD hi\u1EC7u 0 v\xE0 1 chuy\u1EC3n \u0111\u1ED9ng t\u1EEBng b\u01B0\u1EDBc", visual: "gear" },
+      { step: 4, keyword: "\u0110\u1EA7u \u0111\u1ECDc \u2013 ghi (1936)", detail: "Chuy\u1EC3n tr\u1EA1ng th\xE1i h\u1EEFu h\u1EA1n \u0111\u1EC3 gi\u1EA3i b\xE0i to\xE1n Entscheidungsproblem", visual: "network" },
+      { step: 5, keyword: "S\u1ED1 t\xEDnh \u0111\u01B0\u1EE3c", detail: "\u0110\u1ECBnh ngh\u0129a n\u1EC1n t\u1EA3ng l\xFD thuy\u1EBFt cho m\u1ECDi b\u1ED9 x\u1EED l\xFD ph\u1EA7n m\u1EC1m hi\u1EC7n \u0111\u1EA1i", visual: "chart" },
+      { step: 6, keyword: "Bletchley Park", detail: "Gia nh\u1EADp Tr\u1EA1m X m\u1EADt m\xE3 c\u1EE7a Anh n\u0103m 1939 trong Th\u1EBF chi\u1EBFn II", visual: "map" },
+      { step: 7, keyword: "C\u1ED7 m\xE1y Enigma", detail: "\u0110\u1ED1i \u0111\u1EA7u 159 t\u1EF7 t\u1EF7 c\u1EA5u h\xECnh kh\xF3a \u0111\u1ED5i m\u1EDBi m\u1ED7i n\u1EEDa \u0111\xEAm", visual: "gear" },
+      { step: 8, keyword: "Thi\u1EBFt k\u1EBF Bombe", detail: "Ch\u1EBF t\u1EA1o h\u1EC7 th\u1ED1ng r\xF4-to quay song song lo\u1EA1i tr\u1EEB gi\u1EA3 thuy\u1EBFt sai", visual: "gear" },
+      { step: 9, keyword: "M\u1EADt m\xE3 H\u1EA3i qu\xE2n", detail: "Ph\xE1 v\u1EE1 li\xEAn l\u1EA1c t\xE0u ng\u1EA7m U-boat c\u1EE9u s\u1ED1ng h\xE0ng tri\u1EC7u ng\u01B0\u1EDDi", visual: "wave" },
+      { step: 10, keyword: "ACE & Manchester", detail: "Tham gia thi\u1EBFt k\u1EBF m\xE1y t\xEDnh \u0111i\u1EC7n t\u1EED l\u01B0u tr\u1EEF ch\u01B0\u01A1ng tr\xECnh \u0111\u1EA7u ti\xEAn", visual: "spark" },
+      { step: 11, keyword: "T\u1EA1p ch\xED Mind 1950", detail: "\u0110\u1EB7t c\xE2u h\u1ECFi n\u1ED5i ti\u1EBFng: 'Li\u1EC7u m\xE1y m\xF3c c\xF3 th\u1EC3 t\u01B0 duy kh\xF4ng?'", visual: "network" },
+      { step: 12, keyword: "Tr\xF2 ch\u01A1i b\u1EAFt ch\u01B0\u1EDBc", detail: "Ng\u01B0\u1EDDi th\u1EA9m v\u1EA5n ph\xE2n bi\u1EC7t \u0111\u1ED1i tho\u1EA1i gi\u1EEFa ng\u01B0\u1EDDi th\u1EADt v\xE0 m\xE1y", visual: "orbit" },
+      { step: 13, keyword: "Sinh h\u1ECDc to\xE1n h\u1ECDc", detail: "Gi\u1EA3i th\xEDch quy lu\u1EADt t\u1EA1o v\u1EB1n ng\u1EF1a v\u1EB1n b\u1EB1ng ph\u01B0\u01A1ng tr\xECnh ph\u1EA3n \u1EE9ng\u2013khu\u1EBFch t\xE1n", visual: "dna" },
+      { step: 14, keyword: "'Nobel ng\xE0nh Tin h\u1ECDc'", detail: "T\xEAn \xF4ng \u0111\u01B0\u1EE3c ACM ch\u1ECDn \u0111\u1EB7t cho gi\u1EA3i th\u01B0\u1EDFng danh gi\xE1 nh\u1EA5t t\u1EEB n\u0103m 1966", visual: "spark" }
     ]
   },
   {
@@ -103633,6 +103649,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "B\u1EA3n \u0111\u1ED3 2 tr\u1EE5c", detail: "D\xF9ng Perceptual Map t\xECm kho\u1EA3ng tr\u1ED1ng gi\u1EEFa Gi\xE1 tr\u1ECB c\u1EA3m nh\u1EADn v\xE0 \u0110i\u1EC3m kh\xE1c bi\u1EC7t" },
       { step: 3, label: "Ch\u1EEF P th\u1EE9 ba trong STP", detail: "N\u1ED1i ti\u1EBFp Ph\xE2n kh\xFAc (Segmentation) v\xE0 Nh\u1EAFm m\u1EE5c ti\xEAu (Targeting)" },
       { step: 4, label: "Al Ries & Jack Trout", detail: "Kh\xE1i ni\u1EC7m g\u1EAFn li\u1EC1n v\u1EDBi tuy\xEAn ng\xF4n 'Chi\u1EBFm gi\u1EEF m\u1ED9t v\u1ECB tr\xED \u0111\u1ED9c t\xF4n trong t\xE2m tr\xED'" }
+    ],
+    beats: [
+      { step: 1, keyword: "K\u1EC7 h\xE0ng qu\xE1 t\u1EA3i", detail: "H\xE0ng ngh\xECn s\u1EA3n ph\u1EA9m t\u01B0\u01A1ng \u0111\u1ED3ng c\u1EA1nh tranh s\u1EF1 ch\xFA \xFD m\u1ED7i ng\xE0y", visual: "road" },
+      { step: 2, keyword: "B\u1ED9i th\u1EF1c th\xF4ng \u0111i\u1EC7p", detail: "Ng\u01B0\u1EDDi ti\xEAu d\xF9ng ch\u1EC9 nh\u1EDB t\u1ED1i \u0111a 1\u20133 c\xE1i t\xEAn n\u1ED5i b\u1EADt trong m\u1ED9t ng\xE0nh", visual: "wave" },
+      { step: 3, keyword: "Cu\u1ED9c chi\u1EBFn t\xE2m tr\xED", detail: "Tr\u1EADn \u0111\u1ECBa th\u1EADt s\u1EF1 n\u1EB1m trong nh\u1EADn th\u1EE9c ch\u1EE9 kh\xF4ng ch\u1EC9 \u1EDF nh\xE0 m\xE1y", visual: "orbit" },
+      { step: 4, keyword: "B\u1EADc thang tr\xED nh\u1EDB", detail: "Ai \u0111\u1EE9ng b\u1EADc \u0111\u1EA7u ti\xEAn g\u1EA7n nh\u01B0 n\u1EAFm l\u1EE3i th\u1EBF b\u1EC1n v\u1EEFng l\xE2u d\xE0i", visual: "chart" },
+      { step: 5, keyword: "Ph\xE2n kh\xFAc (S)", detail: "Chia nh\u1ECF th\u1ECB tr\u01B0\u1EDDng theo nhu c\u1EA7u, h\xE0nh vi v\xE0 nh\xE2n kh\u1EA9u h\u1ECDc", visual: "network" },
+      { step: 6, keyword: "Nh\u1EAFm m\u1EE5c ti\xEAu (T)", detail: "Ch\u1ECDn ra nh\xF3m kh\xE1ch h\xE0ng ti\u1EC1m n\u0103ng ph\xF9 h\u1EE3p nh\u1EA5t \u0111\u1EC3 ph\u1EE5c v\u1EE5", visual: "orbit" },
+      { step: 7, keyword: "Ch\u1EEF P th\u1EE9 3 (STP)", detail: "B\u01B0\u1EDBc ho\xE0n t\u1EA5t chi\u1EBFn l\u01B0\u1EE3c tr\u01B0\u1EDBc khi tri\u1EC3n khai 4P c\u1EE5 th\u1EC3", visual: "road" },
+      { step: 8, keyword: "Perceptual Map", detail: "V\u1EBD b\u1EA3n \u0111\u1ED3 nh\u1EADn th\u1EE9c hai tr\u1EE5c Gi\xE1 c\u1EA3 \u2013 Ch\u1EA5t l\u01B0\u1EE3ng ho\u1EB7c L\u1EE3i \xEDch", visual: "chart" },
+      { step: 9, keyword: "Kho\u1EA3ng tr\u1ED1ng c\u1EA1nh tranh", detail: "T\xECm t\u1ECDa \u0111\u1ED9 ri\xEAng n\u01A1i \u0111\u1ED1i th\u1EE7 l\u1EDBn ch\u01B0a k\u1ECBp chi\u1EBFm l\u0129nh", visual: "map" },
+      { step: 10, keyword: "\u0110i\u1EC3m t\u01B0\u01A1ng \u0111\u1ED3ng (POP)", detail: "\u0110\xE1p \u1EE9ng ti\xEAu chu\u1EA9n t\u1ED1i thi\u1EC3u m\xE0 ng\xE0nh h\xE0ng b\u1EAFt bu\u1ED9c ph\u1EA3i c\xF3", visual: "gear" },
+      { step: 11, keyword: "\u0110i\u1EC3m kh\xE1c bi\u1EC7t (POD)", detail: "L\xFD do thuy\u1EBFt ph\u1EE5c nh\u1EA5t khi\u1EBFn kh\xE1ch h\xE0ng ch\u1ECDn ta thay v\xEC \u0111\u1ED1i th\u1EE7", visual: "spark" },
+      { step: 12, keyword: "Al Ries & Jack Trout", detail: "H\u1EC7 th\u1ED1ng h\xF3a t\u1EEB b\xE0i b\xE1o 1969 v\xE0 cu\u1ED1n s\xE1ch kinh \u0111i\u1EC3n n\u0103m 1981", visual: "orbit" },
+      { step: 13, keyword: "Tuy\xEAn ng\xF4n nh\u1EA5t qu\xE1n", detail: "Bi\u1EBFn m\u1ED9t thu\u1ED9c t\xEDnh s\u1EAFc b\xE9n th\xE0nh d\u1EA5u \u1EA5n kh\xF4ng th\u1EC3 nh\u1EA7m l\u1EABn", visual: "mirror" },
+      { step: 14, keyword: "V\u1ECB tr\xED \u0111\u1ED9c t\xF4n", detail: "Kh\u1EAFc s\xE2u h\xECnh \u1EA3nh gi\xE1 tr\u1ECB kh\xE1c bi\u1EC7t trong t\xE2m tr\xED kh\xE1ch h\xE0ng m\u1EE5c ti\xEAu", visual: "spark" }
     ]
   },
   {
@@ -103653,6 +103685,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "Hi\u1EC7n tr\u01B0\u1EDDng Gemba", detail: "Xu\u1EA5t ph\xE1t t\u1EEB ch\xEDnh ng\u01B0\u1EDDi lao \u0111\u1ED9ng tr\u1EF1c ti\u1EBFp quan s\xE1t v\xE0 tri\u1EC7t ti\xEAu 3M (Muda, Mura, Muri)" },
       { step: 3, label: "V\xF2ng quay PDCA", detail: "Chu\u1EA9n h\xF3a xong l\u1EA1i ti\u1EBFp t\u1EE5c Plan \u2013 Do \u2013 Check \u2013 Act kh\xF4ng c\xF3 \u0111i\u1EC3m d\u1EEBng" },
       { step: 4, label: "Hai H\xE1n t\u1EF1 Nh\u1EADt B\u1EA3n", detail: "K\u1EBFt h\u1EE3p 'Kai' (Thay \u0111\u1ED5i) v\xE0 'Zen' (T\u1ED1t \u0111\u1EB9p h\u01A1n), g\u1EAFn v\u1EDBi H\u1EC7 th\u1ED1ng S\u1EA3n xu\u1EA5t Toyota" }
+    ],
+    beats: [
+      { step: 1, keyword: "Sau Th\u1EBF chi\u1EBFn II", detail: "Ng\xE0nh c\xF4ng nghi\u1EC7p Nh\u1EADt B\u1EA3n t\xECm c\xE1ch ph\u1EE5c h\u1ED3i n\u0103ng su\u1EA5t v\u1EDBi ngu\u1ED3n l\u1EF1c h\u1EA1n ch\u1EBF", visual: "road" },
+      { step: 2, keyword: "H\u1ECDc t\u1EEB Deming", detail: "\xC1p d\u1EE5ng ki\u1EC3m so\xE1t ch\u1EA5t l\u01B0\u1EE3ng th\u1ED1ng k\xEA v\xE0o t\u1EEBng ph\xE2n x\u01B0\u1EDFng nh\u1ECF", visual: "chart" },
+      { step: 3, keyword: "C\u1EA3i ti\u1EBFn 1% m\u1ED7i ng\xE0y", detail: "\u0110\u1EB7t ni\u1EC1m tin v\xE0o s\u1EE9c m\u1EA1nh c\u1ED9ng h\u01B0\u1EDFng c\u1EE7a v\xF4 s\u1ED1 b\u01B0\u1EDBc ti\u1EBFn nh\u1ECF", visual: "chart" },
+      { step: 4, keyword: "Hi\u1EC7n tr\u01B0\u1EDDng Gemba", detail: "M\u1ECDi \xFD t\u01B0\u1EDFng hay nh\u1EA5t sinh ra ngay t\u1EA1i n\u01A1i c\xF4ng vi\u1EC7c th\u1EF1c s\u1EF1 di\u1EC5n ra", visual: "map" },
+      { step: 5, keyword: "Di\u1EC7t l\xE3ng ph\xED Muda", detail: "C\u1EAFt b\u1ECF thao t\xE1c th\u1EEBa, ch\u1EDD \u0111\u1EE3i, t\u1ED3n kho v\xE0 s\u1EA3n ph\u1EA9m l\u1ED7i", visual: "gear" },
+      { step: 6, keyword: "Mura & Muri", detail: "Lo\u1EA1i b\u1ECF s\u1EF1 m\u1EA5t c\xE2n \u0111\u1ED1i nh\u1ECBp \u0111\u1ED9 v\xE0 t\xECnh tr\u1EA1ng qu\xE1 t\u1EA3i d\xE2y chuy\u1EC1n", visual: "wave" },
+      { step: 7, keyword: "Chu tr\xECnh PDCA", detail: "Quay tr\xF2n li\xEAn t\u1EE5c: L\u1EADp k\u1EBF ho\u1EA1ch \u2013 Th\u1EF1c hi\u1EC7n \u2013 Ki\u1EC3m tra \u2013 \u0110i\u1EC1u ch\u1EC9nh", visual: "orbit" },
+      { step: 8, keyword: "N\u1EC1n t\u1EA3ng 5S", detail: "S\xE0ng l\u1ECDc, S\u1EAFp x\u1EBFp, S\u1EA1ch s\u1EBD, S\u0103n s\xF3c, S\u1EB5n s\xE0ng gi\u1EEF n\u01A1i l\xE0m vi\u1EC7c chu\u1EA9n m\u1EF1c", visual: "network" },
+      { step: 9, keyword: "D\xE2y k\xE9o Andon", detail: "Trao quy\u1EC1n cho t\u1EEBng c\xF4ng nh\xE2n d\u1EEBng chuy\u1EC1n ngay khi ph\xE1t hi\u1EC7n l\u1ED7i nh\u1ECF", visual: "spark" },
+      { step: 10, keyword: "H\u1ECFi 5 l\u1EA7n 'T\u1EA1i sao'", detail: "Truy t\xECm t\u1EADn g\u1ED1c nguy\xEAn nh\xE2n s\u1EF1 c\u1ED1 thay v\xEC ch\u1EC9 s\u1EEDa ph\u1EA7n ng\u1ECDn", visual: "mirror" },
+      { step: 11, keyword: "Chu\u1EA9n h\xF3a r\u1ED3i \u0111\u1ED5i m\u1EDBi", detail: "Kh\xF4ng c\xF3 chu\u1EA9n m\u1EF1c th\xEC kh\xF4ng th\u1EC3 \u0111o l\u01B0\u1EDDng b\u01B0\u1EDBc ti\u1EBFn ti\u1EBFp theo", visual: "gear" },
+      { step: 12, keyword: "Toyota (TPS)", detail: "Tr\u1EE5 c\u1ED9t t\u1EA1o n\xEAn danh ti\u1EBFng b\u1EC1n b\u1EC9 v\xE0 tinh g\u1ECDn to\xE0n c\u1EA7u c\u1EE7a h\xE3ng xe Nh\u1EADt", visual: "road" },
+      { step: 13, keyword: "Masaaki Imai (1986)", detail: "T\xE1c gi\u1EA3 \u0111\u01B0a kh\xE1i ni\u1EC7m qu\u1EA3n tr\u1ECB n\xE0y lan r\u1ED9ng sang ph\u01B0\u01A1ng T\xE2y", visual: "orbit" },
+      { step: 14, keyword: "Kai (Thay \u0111\u1ED5i) + Zen (T\u1ED1t)", detail: "Hai ch\u1EEF H\xE1n gh\xE9p l\u1EA1i mang ngh\u0129a \u0111\u1ED5i m\u1EDBi li\xEAn t\u1EE5c h\u01B0\u1EDBng t\u1EDBi ho\xE0n thi\u1EC7n", visual: "spark" }
     ]
   },
   {
@@ -103673,6 +103721,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "Hai h\u1ED3 ch\xEAnh cao \u0111\u1ED9", detail: "C\u1EA7n m\u1ED9t h\u1ED3 ch\u1EE9a tr\xEAn n\xFAi cao v\xE0 m\u1ED9t h\u1ED3 \u0111i\u1EC1u ti\u1EBFt \u1EDF thung l\u0169ng ph\xEDa d\u01B0\u1EDBi" },
       { step: 3, label: "Tuabin thu\u1EADn ngh\u1ECBch", detail: "\u0110\u1EA3o chi\u1EC1u quay: ban ng\xE0y l\xE0m m\xE1y b\u01A1m n\u01B0\u1EDBc l\xEAn n\xFAi, cao \u0111i\u1EC3m h\xF3a m\xE1y ph\xE1t \u0111i\u1EC7n" },
       { step: 4, label: "Si\xEAu \u1EAFc quy kh\u1ED5ng l\u1ED3", detail: "C\xF4ng tr\xECnh tr\u1ECDng \u0111i\u1EC3m 1.200 MW t\u1EA1i B\xE1c \xC1i (Kh\xE1nh H\xF2a/Ninh Thu\u1EADn c\u0169) ti\xEAn phong \u1EDF Vi\u1EC7t Nam" }
+    ],
+    beats: [
+      { step: 1, keyword: "\u0110\u1EC9nh n\u1EAFng d\u01B0 th\u1EEBa", detail: "Ban tr\u01B0a c\xF4ng su\u1EA5t \u0111i\u1EC7n m\u1EB7t tr\u1EDDi t\u0103ng v\u1ECDt v\u01B0\u1EE3t nhu c\u1EA7u s\u1EED d\u1EE5ng", visual: "wave" },
+      { step: 2, keyword: "Gi\u1EDD cao \u0111i\u1EC3m t\u1ED1i", detail: "Ph\u1EE5 t\u1EA3i v\u1ECDt t\u0103ng l\xFAc 18h\u201321h khi b\u1EE9c x\u1EA1 m\u1EB7t tr\u1EDDi b\u1EB1ng kh\xF4ng", visual: "chart" },
+      { step: 3, keyword: "B\u1EABy c\u1EAFt gi\u1EA3m l\u01B0\u1EDBi", detail: "Thi\u1EBFu l\u01B0u tr\u1EEF khi\u1EBFn l\u01B0\u1EDBi \u0111i\u1EC7n kh\xF3 h\u1EA5p th\u1EE5 ngu\u1ED3n t\xE1i t\u1EA1o bi\u1EBFn \u0111\u1ED9ng", visual: "network" },
+      { step: 4, keyword: "H\u1ED3 tr\xEAn n\xFAi cao", detail: "H\u1ED3 ch\u1EE9a \u0111\u1EB7t \u1EDF cao tr\xECnh l\u1EDBn \u0111\u1EC3 t\u1ED1i \u01B0u h\xF3a c\u1ED9t \xE1p th\u1EBF n\u0103ng tr\u1ECDng tr\u01B0\u1EDDng", visual: "map" },
+      { step: 5, keyword: "H\u1ED3 d\u01B0\u1EDBi thung l\u0169ng", detail: "\u0110\xF3ng vai tr\xF2 b\u1EC3 d\u1EF1 ph\xF2ng tu\u1EA7n ho\xE0n l\u01B0\u1EE3ng n\u01B0\u1EDBc kh\xE9p k\xEDn", visual: "map" },
+      { step: 6, keyword: "\u0110\u01B0\u1EDDng h\u1EA7m \xE1p l\u1EF1c", detail: "Gi\u1EBFng \u0111\u1EE9ng v\xE0 \u0111\u01B0\u1EDDng \u1ED1ng th\xE9p d\u1EABn d\xF2ng ch\u1EA3y ch\xEAnh cao h\xE0ng tr\u0103m m\xE9t", visual: "road" },
+      { step: 7, keyword: "Ch\u1EBF \u0111\u1ED9 b\u01A1m (N\u1EA1p)", detail: "Gi\u1EDD th\u1EA5p \u0111i\u1EC3m l\u1EA5y \u0111i\u1EC7n d\u01B0 b\u01A1m ng\u01B0\u1EE3c n\u01B0\u1EDBc t\u1EEB h\u1ED3 d\u01B0\u1EDBi l\xEAn h\u1ED3 tr\xEAn", visual: "gear" },
+      { step: 8, keyword: "T\xEDch tr\u1EEF th\u1EBF n\u0103ng", detail: "Bi\u1EBFn \u0111i\u1EC7n n\u0103ng d\u01B0 th\xE0nh th\u1EBF n\u0103ng d\xF2ng n\u01B0\u1EDBc b\u1EC1n b\u1EC9 h\xE0ng ch\u1EE5c n\u0103m", visual: "orbit" },
+      { step: 9, keyword: "\u0110\u1EA3o chi\u1EC1u quay", detail: "T\u1ED5 m\xE1y chuy\u1EC3n tr\u1EA1ng th\xE1i sang ph\xE1t \u0111i\u1EC7n ch\u1EC9 trong v\xE0i ch\u1EE5c gi\xE2y", visual: "gear" },
+      { step: 10, keyword: "Tuabin thu\u1EADn ngh\u1ECBch", detail: "V\u1EEBa l\xE0 m\xE1y b\u01A1m v\u1EEBa l\xE0 tuabin ph\xE1t \u0111i\u1EC7n n\u1EB1m s\xE2u trong nh\xE0 m\xE1y ng\u1EA7m", visual: "gear" },
+      { step: 11, keyword: "C\xE2n b\u1EB1ng t\u1EA7n s\u1ED1 50Hz", detail: "Ph\u1EA3n \u1EE9ng si\xEAu nhanh gi\xFAp l\u01B0\u1EDBi \u0111i\u1EC7n qu\u1ED1c gia \u1ED5n \u0111\u1ECBnh t\u1EE9c th\xEC", visual: "wave" },
+      { step: 12, keyword: "Hi\u1EC7u su\u1EA5t 75\u201380%", detail: "V\xF2ng n\u1EA1p\u2013x\u1EA3 thu h\u1ED3i ph\u1EA7n l\u1EDBn \u0111i\u1EC7n n\u0103ng v\u1EDBi tu\u1ED5i th\u1ECD tr\xEAn n\u1EEDa th\u1EBF k\u1EF7", visual: "chart" },
+      { step: 13, keyword: "Si\xEAu \u1EAFc quy n\u01B0\u1EDBc", detail: "D\u1EF1 \xE1n ti\xEAn phong B\xE1c \xC1i quy m\xF4 4\xD7300 MW = 1.200 MW t\u1EA1i Vi\u1EC7t Nam", visual: "spark" },
+      { step: 14, keyword: "Chu tr\xECnh kh\xE9p k\xEDn", detail: "Ho\u1EA1t \u0111\u1ED9ng tu\u1EA7n ho\xE0n gi\u1EEFa hai h\u1ED3 cao \u2013 th\u1EA5p \u1ED5n \u0111\u1ECBnh h\u1EC7 th\u1ED1ng \u0111i\u1EC7n", visual: "orbit" }
     ]
   },
   {
@@ -103693,6 +103757,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "T\u1EA5m ch\u1EAFn nhi\u1EC7t 5 l\u1EDBp", detail: "C\u0103ng l\u1EDBp m\xE0ng Kapton gi\u1EEF ph\xEDa c\u1EA3m bi\u1EBFn l\u1EA1nh d\u01B0\u1EDBi -220\xB0C trong khi ph\xEDa \u0111\xF3n n\u1EAFng >100\xB0C" },
       { step: 3, label: "18 g\u01B0\u01A1ng l\u1EE5c gi\xE1c v\xE0ng", detail: "C\u1EA5u tr\xFAc t\u1ED5 ong \u0111\u01B0\u1EDDng k\xEDnh 6,5m t\u1EEB Beryllium ph\u1EE7 l\u1EDBp v\xE0ng si\xEAu m\u1ECFng ph\u1EA3n x\u1EA1 h\u1ED3ng ngo\u1EA1i" },
       { step: 4, label: "Ng\u01B0\u1EDDi k\u1EBF nhi\u1EC7m Hubble", detail: "Ph\xF3ng cu\u1ED1i n\u0103m 2021, mang t\xEAn v\u1ECB c\u1EF1u Gi\xE1m \u0111\u1ED1c NASA th\u1EDDi k\u1EF3 ch\u01B0\u01A1ng tr\xECnh Apollo" }
+    ],
+    beats: [
+      { step: 1, keyword: "Gi\xE1ng sinh 2021", detail: "T\xEAn l\u1EEDa Ariane 5 r\u1EDDi b\u1EC7 ph\xF3ng Kourou \u0111\u01B0a \u0111\xE0i quan s\xE1t l\xEAn kh\xF4ng gian", visual: "road" },
+      { step: 2, keyword: "G\u1EA5p g\u1ECDn nh\u01B0 origami", detail: "Ph\u1EA3i x\u1EBFp g\u1ECDn trong khoang m\u0169i t\xEAn l\u1EEDa r\u1ED3i t\u1EF1 bung m\u1EDF ngo\xE0i qu\u1EF9 \u0111\u1EA1o", visual: "gear" },
+      { step: 3, keyword: "1,5 tri\u1EC7u km", detail: "Bay xa g\u1EA5p g\u1EA7n 4 l\u1EA7n kho\u1EA3ng c\xE1ch t\u1EEB Tr\xE1i \u0110\u1EA5t t\u1EDBi M\u1EB7t Tr\u0103ng", visual: "road" },
+      { step: 4, keyword: "\u0110i\u1EC3m Lagrange L2", detail: "Quay \u0111\u1ED3ng b\u1ED9 theo Tr\xE1i \u0110\u1EA5t t\u1EA1i v\xF9ng c\xE2n b\u1EB1ng h\u1EA5p d\u1EABn \u1EDF ph\xEDa t\u1ED1i", visual: "orbit" },
+      { step: 5, keyword: "T\u1EA5m ch\u1EAFn 5 l\u1EDBp Kapton", detail: "K\xEDch th\u01B0\u1EDBc b\u1EB1ng s\xE2n tennis c\u1EA3n b\u1EE9c x\u1EA1 nhi\u1EC7t t\u1EEB M\u1EB7t Tr\u1EDDi & Tr\xE1i \u0110\u1EA5t", visual: "mirror" },
+      { step: 6, keyword: "Ch\xEAnh nhi\u1EC7t 300\xB0C", detail: "M\u1EB7t n\xF3ng tr\xEAn 100\xB0C c\xF2n c\u1EE5m c\u1EA3m bi\u1EBFn sau t\u1EA5m ch\u1EAFn l\u1EA1nh d\u01B0\u1EDBi -220\xB0C", visual: "wave" },
+      { step: 7, keyword: "18 m\u1EA3nh l\u1EE5c gi\xE1c", detail: "Kh\u1EDBp gh\xE9p h\xECnh t\u1ED5 ong \u0111\u01B0\u1EDDng k\xEDnh 6,5m l\u1EDBn h\u01A1n g\u01B0\u01A1ng Hubble nhi\u1EC1u l\u1EA7n", visual: "mirror" },
+      { step: 8, keyword: "H\u1EE3p kim Beryllium", detail: "Kim lo\u1EA1i si\xEAu nh\u1EB9 kh\xF4ng bi\u1EBFn d\u1EA1ng \u1EDF nhi\u1EC7t \u0111\u1ED9 g\u1EA7n kh\xF4ng tuy\u1EC7t \u0111\u1ED1i", visual: "gear" },
+      { step: 9, keyword: "Ph\u1EE7 v\xE0ng nguy\xEAn ch\u1EA5t", detail: "L\u1EDBp v\xE0ng m\u1ECFng 100 nm gi\xFAp ph\u1EA3n x\u1EA1 t\u1ED1i \u0111a b\u1EE9c x\u1EA1 h\u1ED3ng ngo\u1EA1i", visual: "mirror" },
+      { step: 10, keyword: "D\u1ECBch chuy\u1EC3n \u0111\u1ECF v\u0169 tr\u1EE5", detail: "Nh\xECn xuy\xEAn qua l\u1EDBp b\u1EE5i d\xE0y \u0111\u1EB7c \u0111\u1EC3 thu \xE1nh s\xE1ng t\u1EEB c\xE1c thi\xEAn h\xE0 c\u1ED5 nh\u1EA5t", visual: "wave" },
+      { step: 11, keyword: "Ph\u1ED5 kh\xED quy\u1EC3n ngo\u1EA1i h\xE0nh tinh", detail: "Ph\xE1t hi\u1EC7n d\u1EA5u v\u1EBFt h\u01A1i n\u01B0\u1EDBc, CO\u2082 v\xE0 m\xEAtan c\xE1ch h\xE0ng tr\u0103m n\u0103m \xE1nh s\xE1ng", visual: "chart" },
+      { step: 12, keyword: "3 c\u01A1 quan v\u0169 tr\u1EE5", detail: "S\u1EA3n ph\u1EA9m h\u1EE3p t\xE1c gi\u1EEFa NASA, ESA v\xE0 C\u01A1 quan V\u0169 tr\u1EE5 Canada (CSA)", visual: "network" },
+      { step: 13, keyword: "H\u1EADu du\u1EC7 Hubble", detail: "Chuy\xEAn s\u0103n ph\u1ED5 h\u1ED3ng ngo\u1EA1i s\xE2u thay cho d\u1EA3i \xE1nh s\xE1ng kh\u1EA3 ki\u1EBFn c\u0169", visual: "orbit" },
+      { step: 14, keyword: "T\xEAn c\u1EF1u Gi\xE1m \u0111\u1ED1c NASA", detail: "Vinh danh nh\xE0 l\xE3nh \u0111\u1EA1o \u0111i\u1EC1u h\xE0nh c\u01A1 quan h\xE0ng kh\xF4ng v\u0169 tr\u1EE5 th\u1EADp ni\xEAn 1960", visual: "spark" }
     ]
   },
   {
@@ -103713,6 +103793,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "Kh\xF4ng c\xF3 \xE2u t\xE0u", detail: "Hai \u0111\u1EA7u th\xF4ng tr\u1EF1c ti\u1EBFp c\xF9ng m\u1EF1c n\u01B0\u1EDBc bi\u1EC3n, \u0111\xE0o xuy\xEAn sa m\u1EA1c qua c\xE1c h\u1ED3 \u0110\u1EAFng" },
       { step: 3, label: "Ferdinand de Lesseps 1869", detail: "C\xF4ng tr\xECnh ho\xE0n th\xE0nh sau 10 n\u0103m \u0111\xE0o \u0111\u1EAFp n\u1ED1i li\u1EC1n \u0110\u1ECBa Trung H\u1EA3i v\xE0 Bi\u1EC3n \u0110\u1ECF" },
       { step: 4, label: "Tuy\u1EBFn 12% th\u01B0\u01A1ng m\u1EA1i c\u1EA7u", detail: "\u0110i qua eo \u0111\u1EA5t Ai C\u1EADp ng\u0103n c\xE1ch hai l\u1EE5c \u0111\u1ECBa \xC1 \u2013 Phi, t\u1EEBng t\u1EAFc ngh\u1EBDn ch\u1EA5n \u0111\u1ED9ng n\u0103m 2021" }
+    ],
+    beats: [
+      { step: 1, keyword: "\u0110\u01B0\u1EDDng v\xF2ng Nam Phi", detail: "T\xE0u bu\xF4n x\u01B0a ph\u1EA3i v\u01B0\u1EE3t M\u0169i H\u1EA3o V\u1ECDng b\xE3o t\u1ED1 k\xE9o d\xE0i h\xE0nh tr\xECnh h\xE0ng tu\u1EA7n", visual: "map" },
+      { step: 2, keyword: "Eo \u0111\u1EA5t h\u1EB9p 120\u2013193 km", detail: "D\u1EA3i c\xE1t n\u1ED1i ch\xE2u \xC1 v\xE0 ch\xE2u Phi ng\u0103n c\xE1ch hai \u0111\u1EA1i d\u01B0\u01A1ng l\u1EDBn", visual: "map" },
+      { step: 3, keyword: "Kh\u1EDFi c\xF4ng 1859", detail: "H\xE0ng tr\u0103m ngh\xECn nh\xE2n c\xF4ng \u0111\xE0o xuy\xEAn sa m\u1EA1c su\u1ED1t \u0111\xFAng m\u1ED9t th\u1EADp k\u1EF7", visual: "road" },
+      { step: 4, keyword: "Ferdinand de Lesseps", detail: "Nh\xE0 ngo\u1EA1i giao Ph\xE1p th\xFAc \u0111\u1EA9y d\u1EF1 \xE1n xuy\xEAn eo bi\u1EC3n th\xE0nh hi\u1EC7n th\u1EF1c", visual: "orbit" },
+      { step: 5, keyword: "Th\xF4ng bi\u1EC3n n\u0103m 1869", detail: "L\u1EC5 kh\xE1nh th\xE0nh r\u1EA7m r\u1ED9 \u0111\xF3n \u0111o\xE0n t\xE0u qu\u1ED1c t\u1EBF \u0111i qua l\u1EA7n \u0111\u1EA7u", visual: "spark" },
+      { step: 6, keyword: "\u0110\u1ECBa Trung H\u1EA3i \u2194 Bi\u1EC3n \u0110\u1ECF", detail: "N\u1ED1i Port Said \u1EDF ph\xEDa b\u1EAFc t\u1EDBi v\u1ECBnh \u1EDF \u0111\u1EA7u ph\xEDa nam \u1EA4n \u0110\u1ED9 D\u01B0\u01A1ng", visual: "map" },
+      { step: 7, keyword: "Kh\xF4ng c\u1EA7n \xE2u t\xE0u", detail: "N\u01B0\u1EDBc bi\u1EC3n ch\u1EA3y th\xF4ng su\u1ED1t v\xEC hai \u0111\u1EA7u c\xF3 m\u1EF1c n\u01B0\u1EDBc ngang b\u1EB1ng nhau", visual: "wave" },
+      { step: 8, keyword: "Chu\u1ED7i H\u1ED3 \u0110\u1EAFng", detail: "T\u1EADn d\u1EE5ng l\xF2ng h\u1ED3 mu\u1ED1i t\u1EF1 nhi\xEAn d\u1ECDc h\xE0nh lang gi\u1EA3m kh\u1ED1i l\u01B0\u1EE3ng \u0111\xE0o", visual: "map" },
+      { step: 9, keyword: "Ti\u1EBFt ki\u1EC7m 7.000 km", detail: "C\u1EAFt gi\u1EA3m g\u1EA7n n\u1EEDa qu\xE3ng \u0111\u01B0\u1EDDng v\u1EADn t\u1EA3i bi\u1EC3n t\u1EEB ch\xE2u \xC2u sang ch\xE2u \xC1", visual: "road" },
+      { step: 10, keyword: "12% th\u01B0\u01A1ng m\u1EA1i to\xE0n c\u1EA7u", detail: "H\u01A1n m\u1ED9t ph\u1EA7n m\u01B0\u1EDDi h\xE0ng h\xF3a container qu\u1ED1c t\u1EBF \u0111i qua n\xFAt c\u1ED5 chai n\xE0y", visual: "chart" },
+      { step: 11, keyword: "Qu\u1ED1c h\u1EEFu h\xF3a 1956", detail: "T\u1ED5ng th\u1ED1ng Nasser ti\u1EBFp qu\u1EA3n quy\u1EC1n ki\u1EC3m so\xE1t ch\u1EE7 quy\u1EC1n t\u1EA1i Ai C\u1EADp", visual: "network" },
+      { step: 12, keyword: "M\u1EDF r\u1ED9ng l\xE0n k\xE9p 2015", detail: "\u0110\xE0o th\xEAm lu\u1ED3ng song song gi\xFAp t\xE0u hai chi\u1EC1u l\u01B0u th\xF4ng nhanh h\u01A1n", visual: "road" },
+      { step: 13, keyword: "S\u1EF1 c\u1ED1 Ever Given 2021", detail: "Si\xEAu t\xE0u m\u1EAFc c\u1EA1n xoay ngang l\xE0m t\xEA li\u1EC7t chu\u1ED7i cung \u1EE9ng su\u1ED1t 6 ng\xE0y", visual: "gear" },
+      { step: 14, keyword: "Y\u1EBFt h\u1EA7u h\xE0ng h\u1EA3i Ai C\u1EADp", detail: "Tuy\u1EBFn th\u1EE7y nh\xE2n t\u1EA1o huy\u1EBFt m\u1EA1ch b\u1EADc nh\u1EA5t n\u1ED1i li\u1EC1n hai l\u1EE5c \u0111\u1ECBa \xC1\u2013\xC2u", visual: "spark" }
     ]
   },
   {
@@ -103733,6 +103829,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "RNA d\u1EABn \u0111\u01B0\u1EDDng (sgRNA)", detail: "Chu\u1ED7i \u0111\u01A1n 20 nucleotit \u0111\xF3ng vai tr\xF2 'GPS ph\xE2n t\u1EED' d\xF2 t\xECm \u0111\xFAng \u0111\u1ECBa ch\u1EC9 DNA m\u1EE5c ti\xEAu" },
       { step: 3, label: "K\xE9o c\u1EAFt ph\xE2n t\u1EED Cas9", detail: "C\u1EAFt \u0111\u1EE9t m\u1EA1ch k\xE9p DNA ngay c\u1EA1nh tr\xECnh t\u1EF1 PAM \u0111\u1EC3 x\xF3a, s\u1EEDa ho\u1EB7c ch\xE8n \u0111o\u1EA1n gen m\u1EDBi" },
       { step: 4, label: "Nobel H\xF3a h\u1ECDc 2020", detail: "Th\xE0nh t\u1EF1u c\u1EE7a hai n\u1EEF khoa h\u1ECDc gia Emmanuelle Charpentier v\xE0 Jennifer Doudna" }
+    ],
+    beats: [
+      { step: 1, keyword: "Vi khu\u1EA9n ch\u1ED1ng th\u1EF1c khu\u1EA9n th\u1EC3", detail: "Sinh v\u1EADt \u0111\u01A1n b\xE0o ph\u1EA3i t\u1EF1 v\u1EC7 li\xEAn t\u1EE5c tr\u01B0\u1EDBc c\xE1c \u0111\u1EE3t t\u1EA5n c\xF4ng c\u1EE7a virus", visual: "dna" },
+      { step: 2, keyword: "C\u1EE5m l\u1EB7p l\u1EA1i ng\u1EAFn (1987)", detail: "Ph\xE1t hi\u1EC7n c\xE1c \u0111o\u1EA1n DNA l\u1EB7p c\xE1ch \u0111\u1EC1u k\u1EF3 l\u1EA1 trong b\u1ED9 gen vi khu\u1EA9n E. coli", visual: "dna" },
+      { step: 3, keyword: "Kho l\u01B0u tr\u1EEF k\xFD \u1EE9c", detail: "Ch\xE8n \u0111o\u1EA1n m\xE3 k\u1EBB th\xF9 c\u0169 v\xE0o b\u1ED9 gen nh\u01B0 b\u1ED9 s\u01B0u t\u1EADp d\u1EA5u v\xE2n tay", visual: "network" },
+      { step: 4, keyword: "B\u1EA3n sao RNA d\u1EABn \u0111\u01B0\u1EDDng", detail: "T\u1EA1o m\u1EA3nh ng\u1EAFn kh\u1EDBp b\u1ED5 sung 20 nucleotit l\xE0m kim ch\u1EC9 nam d\xF2 t\xECm", visual: "dna" },
+      { step: 5, keyword: "T\xEDn hi\u1EC7u nh\u1EADn di\u1EC7n PAM", detail: "Qu\xE9t d\u1ECDc chu\u1ED7i xo\u1EAFn k\xE9p \u0111\u1EBFn khi g\u1EB7p b\u1ED9 ba ch\u1EEF c\xE1i \u0111\u1ECBnh v\u1ECB \u0111\u1EB7c tr\u01B0ng", visual: "mirror" },
+      { step: 6, keyword: "Ph\xE2n t\u1EED Cas9 v\xE0o v\u1ECB tr\xED", detail: "Enzyme m\u1EDF kh\xF3a xo\u1EAFn k\xE9p t\u1EA1i \u0111\xFAng t\u1ECDa \u0111\u1ED9 \u0111\xE3 l\u1EADp tr\xECnh s\u1EB5n", visual: "gear" },
+      { step: 7, keyword: "L\u01B0\u1EE1i k\xE9o c\u1EAFt m\u1EA1ch k\xE9p", detail: "Hai mi\u1EC1n c\u1EAFt HNH v\xE0 RuvC c\u1EAFt \u0111\u1EE9t \u0111\u1ED3ng th\u1EDDi c\u1EA3 hai s\u1EE3i DNA", visual: "spark" },
+      { step: 8, keyword: "S\u1EEDa l\u1ED7i hay ch\xE8n m\xE3 m\u1EDBi", detail: "T\u1EBF b\xE0o t\u1EF1 v\xE1 m\u1EA1ch \u0111\u1EE9t \u0111\u1EC3 v\xF4 hi\u1EC7u h\xF3a ho\u1EB7c thay th\u1EBF \u0111o\u1EA1n gen b\u1EC7nh", visual: "dna" },
+      { step: 9, keyword: "B\u01B0\u1EDBc ngo\u1EB7t sgRNA (2012)", detail: "G\u1ED9p tracrRNA v\xE0 crRNA th\xE0nh m\u1ED9t s\u1EE3i d\u1EABn duy nh\u1EA5t d\u1EC5 l\u1EADp tr\xECnh", visual: "network" },
+      { step: 10, keyword: "Emmanuelle Charpentier", detail: "Nh\xE0 vi sinh h\u1ECDc Ph\xE1p gi\u1EA3i m\xE3 c\u01A1 ch\u1EBF tracrRNA \u1EDF li\xEAn c\u1EA7u khu\u1EA9n", visual: "orbit" },
+      { step: 11, keyword: "Jennifer Doudna", detail: "Nh\xE0 h\xF3a sinh M\u1EF9 c\xF9ng h\u1EE3p t\xE1c bi\u1EBFn c\u01A1 ch\u1EBF t\u1EF1 nhi\xEAn th\xE0nh c\xF4ng c\u1EE5 ch\u1EC9nh s\u1EEDa", visual: "orbit" },
+      { step: 12, keyword: "\u1EE8ng d\u1EE5ng y h\u1ECDc & n\xF4ng nghi\u1EC7p", detail: "\u0110i\u1EC1u tr\u1ECB thi\u1EBFu m\xE1u h\u1ED3ng c\u1EA7u h\xECnh li\u1EC1m v\xE0 t\u1EA1o c\xE2y tr\u1ED3ng kh\xE1ng s\xE2u b\u1EC7nh", visual: "chart" },
+      { step: 13, keyword: "Nobel H\xF3a h\u1ECDc 2020", detail: "C\u1ED9t m\u1ED1c l\u1ECBch s\u1EED khi hai n\u1EEF khoa h\u1ECDc gia c\xF9ng chia s\u1EBB gi\u1EA3i th\u01B0\u1EDFng cao qu\xFD", visual: "spark" },
+      { step: 14, keyword: "'C\xE2y k\xE9o c\u1EAFt s\u1EEDa gen'", detail: "T\xEAn vi\u1EBFt t\u1EAFt gh\xE9p gi\u1EEFa c\u1EE5m l\u1EB7p DNA v\xE0 protein li\xEAn k\u1EBFt s\u1ED1 9", visual: "dna" }
     ]
   },
   {
@@ -103753,6 +103865,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "Giao thoa v\u0103n minh", detail: "Kh\xF4ng ch\u1EC9 trao \u0111\u1ED5i h\xE0ng h\xF3a xa x\u1EC9 m\xE0 c\xF2n truy\u1EC1n b\xE1 gi\u1EA5y, thu\u1ED1c s\xFAng, la b\xE0n v\xE0 t\xF4n gi\xE1o" },
       { step: 3, label: "Tr\u01B0\u1EDDng An \u2192 \u0110\u1ECBa Trung H\u1EA3i", detail: "M\u1EA1ng l\u01B0\u1EDBi b\u1ED9 l\u1ED9 n\u1ED1i kinh \u0111\xF4 ph\u01B0\u01A1ng \u0110\xF4ng th\u1EDDi H\xE1n\u2013\u0110\u01B0\u1EDDng v\u1EDBi \u0111\u1EBF ch\u1EBF La M\xE3 & Ba T\u01B0" },
       { step: 4, label: "Thu\u1EADt ng\u1EEF n\u0103m 1877", detail: "Nh\xE0 \u0111\u1ECBa l\xFD \u0110\u1EE9c Richthofen \u0111\u1EB7t t\xEAn theo lo\u1EA1i v\u1EA3i d\u1EC7t qu\xFD gi\xE1 nh\u1EA5t t\u1EEBng \u0111i qua tuy\u1EBFn \u0111\u01B0\u1EDDng n\xE0y" }
+    ],
+    beats: [
+      { step: 1, keyword: "Chuy\u1EBFn s\u1EE9 Tr\u01B0\u01A1ng Khi\xEAn", detail: "Th\u1EBF k\u1EF7 II TCN tri\u1EC1u H\xE1n c\u1EED s\u1EE9 gi\u1EA3 ti\u1EBFn v\u1EC1 T\xE2y V\u1EF1c m\u1EDF l\u1ED1i li\xEAn th\xF4ng", visual: "road" },
+      { step: 2, keyword: "Kinh \u0111\xF4 Tr\u01B0\u1EDDng An", detail: "\u0110i\u1EC3m xu\u1EA5t ph\xE1t c\u1EE7a h\xE0ng v\u1EA1n \u0111o\xE0n th\u01B0\u01A1ng bu\xF4n h\u01B0\u1EDBng v\u1EC1 ph\u01B0\u01A1ng T\xE2y", visual: "map" },
+      { step: 3, keyword: "L\u1EA1c \u0111\xE0 hai b\u01B0\u1EDBu", detail: "Ch\u1EDF n\u1EB7ng h\xE0ng h\xF3a b\u0103ng qua c\xE1i l\u1EA1nh \u0111\xEAm v\xE0 c\xE1t n\xF3ng ban ng\xE0y", visual: "road" },
+      { step: 4, keyword: "Sa m\u1EA1c Taklamakan", detail: "C\xE1c tr\u1EA1m d\u1EEBng men theo r\xECa b\u1EAFc\u2013nam 'bi\u1EC3n c\xE1t kh\xF4ng l\u1ED1i v\u1EC1'", visual: "map" },
+      { step: 5, keyword: "Chu\u1ED7i \u1ED1c \u0111\u1EA3o \u0110\xF4n Ho\xE0ng", detail: "Ph\u1ED1 ch\u1EE3, hang \u0111\xE1 v\xE0 kho d\u1EF1 tr\u1EEF n\u01B0\u1EDBc qu\xFD gi\xE1 gi\u1EEFa th\u1EA3o nguy\xEAn kh\xF4 c\u1EB1n", visual: "orbit" },
+      { step: 6, keyword: "\u0110\u1EC9nh Pamir h\xF9ng v\u0129", detail: "\u0110o\xE0n th\u1ED3 v\u01B0\u1EE3t nh\u1EEFng \u0111\xE8o cao tr\xEAn b\u1ED1n ngh\xECn m\xE9t sang Trung \xC1", visual: "road" },
+      { step: 7, keyword: "Samarkand & Bukhara", detail: "Nh\u1EEFng \u0111\xF4 th\u1ECB ng\xE3 ba r\u1EF1c r\u1EE1 giao d\u1ECBch ng\u1ECDc, h\u01B0\u01A1ng li\u1EC7u v\xE0 g\u1ED1m s\u1EE9", visual: "network" },
+      { step: 8, keyword: "\u0110\u1EBF ch\u1EBF Ba T\u01B0 \u2013 La M\xE3", detail: "V\u1EA3i qu\xFD ph\u01B0\u01A1ng \u0110\xF4ng tr\u1EDF th\xE0nh m\xF3n xa x\u1EC9 ph\u1EA9m t\u1EA1i th\xE0nh Rome c\u1ED5 \u0111\u1EA1i", visual: "map" },
+      { step: 9, keyword: "Tuy\u1EBFn h\xE0ng h\u1EA3i song h\xE0nh", detail: "M\u1EDF r\u1ED9ng th\xEAm nh\xE1nh \u0111\u01B0\u1EDDng bi\u1EC3n qua \u1EA4n \u0110\u1ED9 D\u01B0\u01A1ng & \u0110\xF4ng Nam \xC1", visual: "wave" },
+      { step: 10, keyword: "T\u1EE9 \u0111\u1EA1i ph\xE1t minh", detail: "K\u1EF9 thu\u1EADt l\xE0m gi\u1EA5y, thu\u1ED1c s\xFAng, in \u1EA5n v\xE0 la b\xE0n theo th\u01B0\u01A1ng nh\xE2n lan t\u1ECFa", visual: "spark" },
+      { step: 11, keyword: "Giao l\u01B0u t\xF4n gi\xE1o", detail: "Ph\u1EADt gi\xE1o, H\u1ED3i gi\xE1o v\xE0 v\u0103n h\xF3a Ba T\u01B0 h\xF2a quy\u1EC7n d\u1ECDc h\xE0nh lang", visual: "orbit" },
+      { step: 12, keyword: "H\u01A1n 1.500 n\u0103m h\u01B0ng th\u1ECBnh", detail: "N\u1ED1i li\u1EC1n \u0110\xF4ng \u2013 T\xE2y qua nhi\u1EC1u tri\u1EC1u \u0111\u1EA1i tr\u01B0\u1EDBc k\u1EF7 nguy\xEAn \u0110\u1EA1i ph\xE1t ki\u1EBFn \u0111\u1ECBa l\xFD", visual: "chart" },
+      { step: 13, keyword: "Ferdinand von Richthofen", detail: "Nh\xE0 \u0111\u1ECBa l\xFD \u0110\u1EE9c l\u1EA7n \u0111\u1EA7u \u0111\u1EB7t t\xEAn 'Seidenstra\xDFe' v\xE0o n\u0103m 1877", visual: "mirror" },
+      { step: 14, keyword: "M\u1EB7t h\xE0ng d\u1EC7t qu\xFD hi\u1EBFm", detail: "G\u1EAFn v\u1EDBi ch\u1EA5t li\u1EC7u s\u1EE3i \xF3ng \xE1nh m\u1EC1m nh\u1EB9 l\xE0m n\xEAn t\xEAn g\u1ECDi tuy\u1EBFn \u0111\u01B0\u1EDDng", visual: "spark" }
     ]
   },
   {
@@ -103773,6 +103901,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "Mi\u1EC1n th\u1EDDi gian \u2192 T\u1EA7n s\u1ED1", detail: "Chuy\u1EC3n h\xE0m f(t) th\xE0nh t\u1ED5ng t\xEDch ph\xE2n c\u1EE7a c\xE1c h\xE0m \u0111i\u1EC1u h\xF2a e^{-i\u03C9t}" },
       { step: 3, label: "Ph\u01B0\u01A1ng tr\xECnh truy\u1EC1n nhi\u1EC7t 1822", detail: "\u0110\u01B0\u1EE3c \u0111\u1EC1 xu\u1EA5t b\u1EDFi m\u1ED9t nh\xE0 to\xE1n h\u1ECDc\u2013v\u1EADt l\xFD ng\u01B0\u1EDDi Ph\xE1p t\u1EEBng theo Napol\xE9on sang Ai C\u1EADp" },
       { step: 4, label: "N\u1EC1n t\u1EA3ng n\xE9n FFT hi\u1EC7n \u0111\u1EA1i", detail: "Thu\u1EADt to\xE1n Cooley\u2013Tukey (FFT) v\u1EADn h\xE0nh m\u1ECDi \u0111\u1ECBnh d\u1EA1ng JPEG, MP3, m\xE1y ch\u1EE5p MRI v\xE0 m\u1EA1ng Wi-Fi" }
+    ],
+    beats: [
+      { step: 1, keyword: "H\u1EE3p \xE2m r\u1ED1i r\u1EAFm", detail: "M\u1ED9t dao \u0111\u1ED9ng th\u1EF1c t\u1EBF l\xE0 ch\u1ED3ng ch\u1EA5t c\u1EE7a h\xE0ng ch\u1EE5c s\xF3ng \u0111\u01A1n c\xF9ng l\xFAc", visual: "wave" },
+      { step: 2, keyword: "L\u0103ng k\xEDnh quang h\u1ECDc", detail: "V\xED nh\u01B0 \xE1nh s\xE1ng tr\u1EAFng t\xE1ch ra b\u1EA3y s\u1EAFc c\u1EA7u v\u1ED3ng khi \u0111i qua l\u0103ng k\xEDnh", visual: "mirror" },
+      { step: 3, keyword: "T\u1ED5ng s\xF3ng Sin & Cosin", detail: "M\u1ECDi h\xE0m tu\u1EA7n ho\xE0n ph\u1EE9c t\u1EA1p \u0111\u1EC1u gh\xE9p l\u1EA1i \u0111\u01B0\u1EE3c t\u1EEB c\xE1c s\xF3ng h\xECnh sin thu\u1EA7n", visual: "wave" },
+      { step: 4, keyword: "V\xF2ng tr\xF2n xoay \u0111\u01A1n v\u1ECB", detail: "Qu\u1EA5n t\xEDn hi\u1EC7u quanh g\u1ED1c t\u1ECDa \u0111\u1ED9 v\u1EDBi t\u1ED1c \u0111\u1ED9 g\xF3c thay \u0111\u1ED5i e^{-i\u03C9t}", visual: "orbit" },
+      { step: 5, keyword: "T\xECm tr\u1ECDng t\xE2m c\u1ED9ng h\u01B0\u1EDFng", detail: "Khi t\u1EA7n s\u1ED1 qu\u1EA5n tr\xF9ng t\u1EA7n s\u1ED1 \u1EA9n, t\xE2m h\xECnh v\u1ECDt l\u1EC7ch ra th\xE0nh \u0111\u1EC9nh ph\u1ED5", visual: "orbit" },
+      { step: 6, keyword: "Th\u1EDDi gian \u2192 T\u1EA7n s\u1ED1", detail: "\u0110\u1ED5i g\xF3c nh\xECn t\u1EEB bi\u1EBFn s\u1ED1 t sang tr\u1EE5c bi\xEAn \u0111\u1ED9 theo t\u1EEBng t\u1EA7n s\u1ED1 f", visual: "chart" },
+      { step: 7, keyword: "Ph\xE9p bi\u1EBFn \u0111\u1ED5i ng\u01B0\u1EE3c", detail: "T\u1ED5ng h\u1EE3p t\u1EEB ph\u1ED5 t\u1EA7n s\u1ED1 \u0111\u1EC3 kh\xF4i ph\u1EE5c nguy\xEAn v\u1EB9n t\xEDn hi\u1EC7u ban \u0111\u1EA7u", visual: "gear" },
+      { step: 8, keyword: "Truy\u1EC1n nhi\u1EC7t n\u0103m 1822", detail: "Ra \u0111\u1EDDi t\u1EEB c\xF4ng tr\xECnh Th\xE9orie analytique de la chaleur \u1EDF Ph\xE1p", visual: "road" },
+      { step: 9, keyword: "Nh\xE0 to\xE1n h\u1ECDc theo Napol\xE9on", detail: "T\xE1c gi\u1EA3 t\u1EEBng l\xE0m Th\u1ED1ng \u0111\u1ED1c H\u1EA1 Ai C\u1EADp tr\u01B0\u1EDBc khi vi\u1EBFt ki\u1EC7t t\xE1c gi\u1EA3i t\xEDch", visual: "map" },
+      { step: 10, keyword: "Thu\u1EADt to\xE1n FFT (1965)", detail: "Cooley v\xE0 Tukey gi\u1EA3m \u0111\u1ED9 ph\u1EE9c t\u1EA1p t\u1EEB N\xB2 xu\u1ED1ng N\xB7log\u2082N si\xEAu nhanh", visual: "network" },
+      { step: 11, keyword: "\xC2m thanh MP3 & l\u1ECDc nhi\u1EC5u", detail: "C\u1EAFt b\u1ECF t\u1EA7n s\u1ED1 tai ng\u01B0\u1EDDi kh\xF4ng nghe th\u1EA5y gi\xFAp gi\u1EA3m dung l\u01B0\u1EE3ng g\u1EA5p 10 l\u1EA7n", visual: "wave" },
+      { step: 12, keyword: "\u1EA2nh JPEG & y t\u1EBF MRI", detail: "Bi\u1EBFn \u0111\u1ED5i kh\xF4ng gian s\xF3ng t\u1EEB tr\u01B0\u1EDDng th\xE0nh l\xE1t c\u1EAFt c\u01A1 th\u1EC3 s\u1EAFc n\xE9t", visual: "chart" },
+      { step: 13, keyword: "M\u1EA1ng Wi-Fi & 5G (OFDM)", detail: "Chia ph\u1ED5 v\xF4 tuy\u1EBFn th\xE0nh h\xE0ng tr\u0103m s\xF3ng mang con tr\u1EF1c giao ch\u1ED1ng nhi\u1EC5u", visual: "network" },
+      { step: 14, keyword: "C\xF4ng c\u1EE5 ph\xE2n t\xEDch ph\u1ED5", detail: "Mang h\u1ECD v\u1ECB b\xE1c h\u1ECDc Joseph ng\u01B0\u1EDDi Ph\xE1p, \u0111\u1EB7t n\u1EC1n m\xF3ng x\u1EED l\xFD t\xEDn hi\u1EC7u s\u1ED1", visual: "spark" }
     ]
   },
   {
@@ -103793,6 +103937,22 @@ var TANG_TOC_VIDEO_POOL = [
       { step: 2, label: "R\xE1c th\u1EA3i l\xE0 t\xE0i nguy\xEAn", detail: "Ph\u1EE5 ph\u1EA9m c\u1EE7a ng\xE0nh c\xF4ng nghi\u1EC7p n\xE0y tr\u1EDF th\xE0nh \u0111\u1EA7u v\xE0o nguy\xEAn li\u1EC7u c\u1EE7a chu tr\xECnh kh\xE1c" },
       { step: 3, label: "Hai chu tr\xECnh Sinh\u2013K\u1EF9 thu\u1EADt", detail: "Minh h\u1ECDa n\u1ED5i ti\u1EBFng qua 'S\u01A1 \u0111\u1ED3 C\xE1nh b\u01B0\u1EDBm' c\u1EE7a Qu\u1EF9 Ellen MacArthur" },
       { step: 4, label: "Thi\u1EBFt k\u1EBF l\u1EA1i \u2013 T\xE1i s\u1EED d\u1EE5ng", detail: "M\u1EDF r\u1ED9ng 3R truy\u1EC1n th\u1ED1ng th\xE0nh m\xF4 h\xECnh t\u0103ng tr\u01B0\u1EDFng kh\xE9p k\xEDn v\xF2ng \u0111\u1EDDi s\u1EA3n ph\u1EA9m" }
+    ],
+    beats: [
+      { step: 1, keyword: "L\u1ED1i m\xF2n m\u1ED9t chi\u1EC1u", detail: "Khai th\xE1c t\xE0i nguy\xEAn \u2192 S\u1EA3n xu\u1EA5t d\xF9ng ng\u1EAFn \u2192 V\u1EE9t b\u1ECF th\xE0nh r\xE1c th\u1EA3i", visual: "road" },
+      { step: 2, keyword: "C\u1EA1n ki\u1EC7t nguy\xEAn li\u1EC7u th\xF4", detail: "N\xFAi r\xE1c th\u1EA3i v\xE0 kh\xED th\u1EA3i t\u0103ng v\u1ECDt v\u01B0\u1EE3t s\u1EE9c ch\u1ECBu t\u1EA3i c\u1EE7a h\u1EC7 sinh th\xE1i", visual: "chart" },
+      { step: 3, keyword: "B\u1EBB cong th\xE0nh v\xF2ng tr\xF2n", detail: "X\xF3a b\u1ECF \u0111i\u1EC3m cu\u1ED1i 'r\xE1c th\u1EA3i' \u0111\u1EC3 n\u1ED1i quay tr\u1EDF l\u1EA1i \u0111i\u1EC3m \u0111\u1EA7u s\u1EA3n xu\u1EA5t", visual: "orbit" },
+      { step: 4, keyword: "Thi\u1EBFt k\u1EBF cho \u0111\u1ED9 b\u1EC1n", detail: "Module th\xE1o r\u1EDDi d\u1EC5 d\xE0ng ngay t\u1EEB b\u1EA3n v\u1EBD thay v\xEC g\u1EAFn keo b\u1ECF \u0111i", visual: "gear" },
+      { step: 5, keyword: "Chia s\u1EBB & Thu\xEA d\u1ECBch v\u1EE5", detail: "T\u1ED1i \u01B0u t\u1EA7n su\u1EA5t s\u1EED d\u1EE5ng thay v\xEC m\u1ED7i ng\u01B0\u1EDDi s\u1EDF h\u1EEFu thi\u1EBFt b\u1ECB n\u1EB1m kh\xF4ng", visual: "network" },
+      { step: 6, keyword: "S\u1EEDa ch\u1EEFa & T\xE2n trang", detail: "Thay linh ki\u1EC7n hao m\xF2n gi\xFAp k\xE9o d\xE0i v\xF2ng \u0111\u1EDDi s\u1EA3n ph\u1EA9m g\u1EA5p nhi\u1EC1u l\u1EA7n", visual: "gear" },
+      { step: 7, keyword: "T\xE1i s\u1EA3n xu\u1EA5t chu\u1EA9n g\u1ED1c", detail: "Ph\u1EE5c h\u1ED3i m\xE1y m\xF3c c\u0169 \u0111\u1EA1t ti\xEAu chu\u1EA9n ch\u1EA5t l\u01B0\u1EE3ng t\u01B0\u01A1ng \u0111\u01B0\u01A1ng m\u1EDBi", visual: "orbit" },
+      { step: 8, keyword: "Ph\u1EE5 ph\u1EA9m th\xE0nh \u0111\u1EA7u v\xE0o", detail: "Ch\u1EA5t th\u1EA3i c\u1EE7a nh\xE0 m\xE1y n\xE0y tr\u1EDF th\xE0nh nguy\xEAn li\u1EC7u cho d\xE2y chuy\u1EC1n kh\xE1c", visual: "network" },
+      { step: 9, keyword: "Chu tr\xECnh Sinh h\u1ECDc", detail: "V\u1EADt ch\u1EA5t h\u1EEFu c\u01A1 t\u1EF1 ph\xE2n h\u1EE7y ho\xE0n l\u1EA1i d\u01B0\u1EE1ng ch\u1EA5t t\xE1i t\u1EA1o cho \u0111\u1EA5t", visual: "dna" },
+      { step: 10, keyword: "Chu tr\xECnh K\u1EF9 thu\u1EADt", detail: "Kim lo\u1EA1i, nh\u1EF1a, linh ki\u1EC7n \u0111\u01B0\u1EE3c thu h\u1ED3i quay v\xF2ng li\xEAn t\u1EE5c kh\xF4ng m\u1EA5t ch\u1EA5t", visual: "gear" },
+      { step: 11, keyword: "S\u01A1 \u0111\u1ED3 C\xE1nh b\u01B0\u1EDBm", detail: "Bi\u1EC3u \u0111\u1ED3 hai c\xE1nh n\u1ED5i ti\u1EBFng h\u1EC7 th\u1ED1ng h\xF3a hai lu\u1ED3ng v\u1EADt ch\u1EA5t song song", visual: "mirror" },
+      { step: 12, keyword: "Qu\u1EF9 Ellen MacArthur", detail: "T\u1ED5 ch\u1EE9c th\xFAc \u0111\u1EA9y khung l\xFD thuy\u1EBFt v\xE0 chu\u1EA9n m\u1EF1c \u0111o l\u01B0\u1EDDng to\xE0n c\u1EA7u", visual: "orbit" },
+      { step: 13, keyword: "N\u0103ng l\u01B0\u1EE3ng t\xE1i t\u1EA1o", detail: "To\xE0n b\u1ED9 chu\u1ED7i v\u1EADn h\xE0nh chuy\u1EC3n sang \u0111i\u1EC7n s\u1EA1ch gi\u1EA3m d\u1EA5u ch\xE2n carbon", visual: "wave" },
+      { step: 14, keyword: "T\u0103ng tr\u01B0\u1EDFng kh\xE9p k\xEDn", detail: "H\u1EC7 th\u1ED1ng ph\xE1t tri\u1EC3n kinh t\u1EBF gi\u1EEF t\xE0i nguy\xEAn l\u01B0u th\xF4ng t\u1ED1i \u0111a kh\xF4ng b\u1ECF ph\xED", visual: "spark" }
     ]
   }
 ];

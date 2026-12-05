@@ -565,10 +565,12 @@ export function planNextAutoHostAction(
           ? 2400
           : isRapidTimed && kd.lastVerdict === "wrong"
           ? ttsEnabled
-            ? 1800
-            : 900
+            ? 850
+            : 550
           : isRapidTimed
-          ? 450
+          ? ttsEnabled
+            ? 580
+            : 450
           : ttsEnabled
           ? 2800
           : 2200;
@@ -1065,10 +1067,10 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:vd:openSteal:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:openSteal",
-            delayMs: ttsEnabled ? 2200 : 1300,
+            delayMs: ttsEnabled ? 700 : 400,
             statusText: "Mở 5 giây cướp điểm",
           },
-          statusLabel: "MC mời các thí sinh còn lại cướp điểm (5s)...",
+          statusLabel: "MC mời các thí sinh còn lại bấm chuông cướp điểm (5s)...",
           waitingForHuman: false,
         };
       }

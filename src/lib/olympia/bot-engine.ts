@@ -543,13 +543,13 @@ export function estimateQuestionDifficulty(opts: {
   else if (qLen >= 195) score += 2.1;
   else if (qLen >= 135) score += 1.2;
 
-  // 3. Academic / dense multi-step indicators
+  // 3. Academic / dense multi-step / cipher-puzzle indicators
   if (
-    /\b(phuong trinh|tich phan|dao ham|xac suat|nhiet dong luc|dinh luat|hiep dinh|chien luoc|hoc thuyet|mo hinh|co che|phan tich|suy luan|quy luat|so sanh|dong thoi|ket hop)\b/.test(
+    /\b(phuong trinh|tich phan|dao ham|xac suat|nhiet dong luc|dinh luat|hiep dinh|chien luoc|hoc thuyet|mo hinh|co che|phan tich|suy luan|quy luat|so sanh|dong thoi|ket hop|mat ma|caesar|dich chuyen|dao nguoc|a1z26|ma tran|sap xep|loc the|hoi quy|r-squared|r binh phuong)\b/.test(
       qNorm
     )
   ) {
-    score += 1.0;
+    score += 1.25;
   }
   if (aWords >= 5) score += 0.8;
 
@@ -1332,24 +1332,23 @@ export function generatePlausibleWrongAnswer(opts: {
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
-  const allowSkip = opts.allowSkip !== false && !opts.forceConcreteGuess;
+  const allowSkip = opts.allowSkip !== false && !opts.forceConcreteGuess && !opts.veDichOwnerMode;
   const skipPhrase = () => {
-    if (opts.veDichOwnerMode) {
-      const ownerSkips = ["Em nhường các bạn!", "Thôi bỏ qua ạ!", "Em quên mất!", "Em chịu ạ!"];
-      return ownerSkips[Math.floor(rng() * ownerSkips.length)];
-    }
     const skips = ["Bỏ qua ạ!", "Thôi bỏ qua!", "Em quên!", "Em không nhớ ạ!", "Em chịu ạ!"];
     return skips[Math.floor(rng() * skips.length)];
   };
   const hesitantBlankOral = () => {
-    const blanks = ["Em quên mất!", "Em không nhớ ạ!", "Thôi bỏ qua!", "Em chịu ạ!"];
+    const blanks =
+      opts.allowSkip === false || opts.veDichOwnerMode
+        ? ["Em không chắc lắm ạ!", "Em chưa nhớ ra ạ!"]
+        : ["Em quên mất!", "Em không nhớ ạ!", "Em chịu ạ!"];
     return blanks[Math.floor(rng() * blanks.length)];
   };
 
   const pickNonMatching = (candidates: string[]): string | null => {
     const filtered = candidates.filter((c) => normalizeAnswer(c) !== correctNorm);
     if (filtered.length === 0) return null;
-    if (allowSkip && opts.mode === "oral" && rng() < (opts.veDichOwnerMode ? 0.06 : 0.25)) {
+    if (allowSkip && opts.mode === "oral" && rng() < 0.22) {
       return skipPhrase();
     }
     return filtered[Math.floor(rng() * filtered.length)];
@@ -1357,6 +1356,7 @@ export function generatePlausibleWrongAnswer(opts: {
 
   const correct = String(opts.correctAnswer ?? "").trim();
   const correctNorm = normalizeAnswer(correct);
+  const qLower = String(opts.questionText ?? "").toLowerCase();
   const qNorm = stripAccentsLower(opts.questionText ?? "");
   const isManagementOrEconQ =
     /\b(quan ly|quan tri|lanh dao|nha quan tri|nha quan ly|marketing|kinh te|kinh doanh|doanh nghiep|thuyet|thi truong|tai chinh|khach hang|nhan su|ke toan|to chuc|kiem soat|hoach dinh|quyet dinh|wald|maximin|maximax)\b/.test(
@@ -1423,12 +1423,29 @@ export function generatePlausibleWrongAnswer(opts: {
       if (picked) return picked;
     }
 
-    // Strictly sub-typed Geography queries
-    if (/\b(dong song|song nao|con song)\b/.test(qNorm)) {
+    // Strictly sub-typed Statistics / Regression / Quantitative metrics (prevents falling through to geography pools!)
+    if (
+      /\b(?:r-squared|r2|r bình phương|hệ số xác định|hồi quy|phương sai|độ lệch chuẩn|p-value|t-statistic|biến phụ thuộc|biến độc lập|sai số chuẩn)\b/iu.test(
+        qLower
+      )
+    ) {
+      const picked = pickNonMatching([
+        "Hệ số góc β",
+        "Phương sai tổng thể",
+        "Độ lệch chuẩn",
+        "Giá trị p-value",
+        "Sai số chuẩn",
+        "Hệ số tương quan r",
+      ]);
+      if (picked) return picked;
+    }
+
+    // Strictly sub-typed Geography queries (use Vietnamese accented forms so 'biến nào' != 'biển nào')
+    if (/(?:^|[^\p{L}])(?:dòng sông|sông nào|con sông)(?:$|[^\p{L}])/iu.test(qLower)) {
       const picked = pickNonMatching(["Sông Hồng", "Sông Mê Kông", "Sông Đà", "Sông Mã", "Sông Hương", "Sông Nile", "Sông Amazon"]);
       if (picked) return picked;
     }
-    if (/\b(bien nao|dai duong nao)\b/.test(qNorm)) {
+    if (/(?:^|[^\p{L}])(?:biển nào|đại dương nào|vùng biển nào)(?:$|[^\p{L}])/iu.test(qLower)) {
       const picked = pickNonMatching(["Thái Bình Dương", "Đại Tây Dương", "Ấn Độ Dương", "Biển Đông", "Địa Trung Hải"]);
       if (picked) return picked;
     }
@@ -1453,8 +1470,11 @@ export function generatePlausibleWrongAnswer(opts: {
       if (picked) return picked;
     }
 
-    // Strictly sub-typed Science & History entity queries
-    if (/\b(nguyen to nao|nguyen to hoa hoc|chat khi nao|khi nao|kim loai nao)\b/.test(qNorm)) {
+    // Strictly sub-typed Science & History entity queries (use accented forms for 'khí nào' vs 'khi nào')
+    if (
+      /\b(nguyen to nao|nguyen to hoa hoc|kim loai nao)\b/.test(qNorm) ||
+      /(?:^|[^\p{L}])(?:chất khí nào|khí nào)(?:$|[^\p{L}])/iu.test(qLower)
+    ) {
       const picked = pickNonMatching(["Oxy", "Hydro", "Nitơ", "Cacbon", "Sắt", "Đồng", "Nhôm", "Natri", "Clo"]);
       if (picked) return picked;
     }
@@ -1558,10 +1578,11 @@ export function generatePlausibleWrongAnswer(opts: {
   }
 
   // 4. Open-ended / unmatched questions:
-  // If forceConcreteGuess is set (e.g. a contestant buzzed in to steal in Về Đích or CHP),
-  // NEVER buzz and say "chưa nhớ" — always blurt a plausible domain guess!
+  // - On steal/CHP (`forceConcreteGuess`), NEVER buzz and say "chưa nhớ" — always blurt a plausible domain guess.
+  // - On Về Đích owner (`veDichOwnerMode`), contestants almost NEVER say "Bỏ qua": either hazard a domain guess (~65%)
+  //   or think silently until timeout (`""`, ~35%).
   if (opts.mode === "oral") {
-    if (opts.forceConcreteGuess) {
+    if (opts.forceConcreteGuess || (opts.veDichOwnerMode && rng() < 0.65)) {
       const sameDomainPool = (opts.pool ?? [])
         .filter((p) => p.domain === opts.domain && p.text && normalizeAnswer(p.text) !== correctNorm)
         .map((p) => p.text.trim())
@@ -1575,6 +1596,9 @@ export function generatePlausibleWrongAnswer(opts: {
       if (fallbackList.length > 0) {
         return fallbackList[Math.floor(rng() * fallbackList.length)];
       }
+    }
+    if (opts.veDichOwnerMode) {
+      return "";
     }
     return allowSkip ? skipPhrase() : hesitantBlankOral();
   }
@@ -1645,24 +1669,37 @@ export function planBotTypedAnswer(opts: {
     (style === "truc_quan" && traits.isVisual);
   const maxUsableMs = Math.max(2500, opts.timerMs - 1100);
 
-  // Contestants start thinking as soon as the question appears (during MC reading before clock starts).
-  // However, physical typing requires realistic Telex/keystroke time (~85-115ms per keystroke + reaction):
-  // sub-1s snap ONLY makes sense for ultra-short <= 5 keystrokes ('15%', '1945', 'OXY'); ~10+ keys take >= 1.35s!
+  // Contestants start analyzing as soon as the question appears (during MC reading before clock starts).
+  // However, multi-keystroke typing + cipher/logic decoding still requires realistic physical + cognitive time:
+  // sub-1s snap ONLY makes sense for ultra-short direct <= 5 keystrokes ('15%', '1945'); ciphers/arrangements/long words take ~2.5s–7.5s!
+  const qNorm = stripAccentsLower(opts.questionText ?? "");
+  const isCognitivePuzzle =
+    /\b(mat ma|caesar|dich chuyen|dao nguoc|a1z26|ma tran|sap xep|loc the|quy luat|r-squared|hoi quy)\b/.test(
+      qNorm
+    );
   const trimmedAns = opts.correctAnswer.trim();
   const cleanLen = trimmedAns.replace(/\s+/g, "").length;
   const nonAsciiCount = (trimmedAns.match(/[^\x00-\x7F]/g) || []).length;
   const spacesCount = (trimmedAns.match(/\s+/g) || []).length;
   const approxKeystrokes = cleanLen + nonAsciiCount + spacesCount;
-  const msPerKey = 108 - speedNorm * 24;
-  const minPhysicalTypingMs =
-    approxKeystrokes <= 5
-      ? 720
-      : Math.round(clamp(560 + approxKeystrokes * msPerKey, 1250, Math.min(4800, maxUsableMs)));
+  const msPerKey = 148 - speedNorm * 32;
+  const cognitiveFloorMs = isCognitivePuzzle
+    ? Math.round((opts.mode === "tangToc" ? 2650 : 2100) + (1 - knowledgeNorm * 0.45) * 1650)
+    : 0;
+  const isShortAnswer = approxKeystrokes > 0 && approxKeystrokes <= 5 && cleanLen <= 4 && !isCognitivePuzzle;
+  const minPhysicalTypingMs = isShortAnswer
+    ? 720
+    : Math.round(
+        clamp(
+          920 + approxKeystrokes * msPerKey + cognitiveFloorMs,
+          opts.mode === "tangToc" ? 1850 : 1550,
+          Math.min(8200, maxUsableMs)
+        )
+      );
   const typingOffsetMs = Math.min(
-    3600,
-    Math.max(0, approxKeystrokes - 4) * Math.round(92 - speedNorm * 34)
+    4200,
+    Math.max(0, approxKeystrokes - 4) * Math.round(118 - speedNorm * 34)
   );
-  const isShortAnswer = approxKeystrokes > 0 && approxKeystrokes <= 5 && cleanLen <= 4;
   const isEasyDiff = diff?.tier === "trivial" || diff?.tier === "easy";
   const isHardDiff = diff?.tier === "hard" || diff?.tier === "extreme";
   const canSubSecondSnap = isShortAnswer;
@@ -1879,24 +1916,24 @@ export function planRapidKhoiDongTiming(opts: {
   const isShortQ = (opts.questionLength ?? 60) < 65;
   const lowClock = opts.remainingClockMs != null && opts.remainingClockMs > 0 && opts.remainingClockMs < 15000;
 
-  // Dynamic relative tier weights (shift gently by playstyle, mood, and speed — never fixed domain)
-  let fastWeight = 0.32 + speedNorm * 0.08 + (isFastStyle ? 0.14 : 0) + (isShortQ ? 0.06 : 0) + (opts.mentalEval.mental.mood === "hyped" ? 0.08 : 0) - (isDeepStyle && isShortQ ? 0.06 : 0);
-  let slowWeight = 0.20 + (!opts.isCorrect ? 0.12 : 0) + (opts.mentalEval.mental.mood === "nervous" ? 0.10 : 0) - (isFastStyle ? 0.06 : 0);
+  // Dynamic relative tier weights (shift gently by playstyle, mood, and speed — snappy rapid-fire cadence)
+  let fastWeight = 0.32 + speedNorm * 0.08 + (isFastStyle ? 0.12 : 0) + (isShortQ ? 0.08 : 0) + (opts.mentalEval.mental.mood === "hyped" ? 0.08 : 0) - (isDeepStyle && isShortQ ? 0.05 : 0);
+  let slowWeight = 0.16 + (!opts.isCorrect ? 0.10 : 0) + (opts.mentalEval.mental.mood === "nervous" ? 0.08 : 0) - (isFastStyle ? 0.06 : 0);
   if (lowClock) {
     fastWeight += 0.12;
-    slowWeight -= 0.08;
+    slowWeight -= 0.06;
   }
-  fastWeight = clamp(fastWeight, 0.12, 0.62);
-  slowWeight = clamp(slowWeight, 0.08, 0.45);
+  fastWeight = clamp(fastWeight, 0.16, isShortQ ? 0.64 : 0.54);
+  slowWeight = clamp(slowWeight, 0.06, 0.38);
 
   const roll = rng();
-  const clockFactor = lowClock ? 0.78 + rng() * 0.12 : 1.0;
+  const clockFactor = lowClock ? 0.80 + rng() * 0.10 : 1.0;
 
   if (roll < fastWeight && opts.isCorrect) {
-    // Tier 1: Snappy, confident (600-980ms), may cut in lightly before MC finishes
-    const base = 600 + rng() * 380 - speedNorm * 80;
+    // Tier 1: Snappy, confident (600-820ms), may cut in lightly before MC finishes
+    const base = 600 + rng() * 220 - speedNorm * 40;
     return {
-      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 600, 980)),
+      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 600, 820)),
       waitForMc: false,
       hesitant: false,
       quickSkip: false,
@@ -1904,24 +1941,24 @@ export function planRapidKhoiDongTiming(opts: {
   }
 
   if (roll > 1 - slowWeight) {
-    // Tier 3: Hesitant / thinking hard (1100-2350ms) or calls "Bỏ qua ạ!"
-    const skipChance = !opts.isCorrect ? (lowClock ? 0.62 : 0.44) : 0;
+    // Tier 3: Hesitant / thinking hard (1100-1750ms) or quick skip
+    const skipChance = !opts.isCorrect ? (lowClock ? 0.65 : 0.48) : 0;
     const quickSkip = rng() < skipChance;
-    const base = quickSkip ? 1150 + rng() * 550 : 1550 + rng() * 800;
+    const base = quickSkip ? 1100 + rng() * 350 : 1200 + rng() * 550;
     return {
-      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1100, 2350)),
+      delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1100, 1750)),
       waitForMc: true,
       hesitant: !quickSkip,
       quickSkip,
     };
   }
 
-  // Tier 2: Balanced natural thinking (1050-1650ms)
-  const base = 1050 + rng() * 600 - speedNorm * 100;
+  // Tier 2: Crisp balanced recall (1050-1320ms)
+  const base = 1050 + rng() * 270 - speedNorm * 60;
   return {
-    delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1050, 1650)),
-    waitForMc: rng() < 0.55,
-    hesitant: !opts.isCorrect && rng() < 0.3,
+    delayMs: Math.round(clamp(base * opts.mentalEval.delayMultiplier * clockFactor, 1050, 1320)),
+    waitForMc: rng() < 0.35,
+    hesitant: !opts.isCorrect && rng() < 0.25,
     quickSkip: !opts.isCorrect && lowClock && rng() < 0.3,
   };
 }

@@ -918,11 +918,15 @@ export function getSeasonReadingRate(
       ["O13", "O14", "O15", "O16", "O17", "O18", "O19"].some((tag) => s.includes(tag));
 
     if (round === "khoiDong") {
-      tempo = isVeryFastSeason
-        ? 1.6
-        : isO13ToO19Season || isO22Season
-        ? 1.4
-        : 1.24;
+      if (segment === "result" && (isVeryFastSeason || isO13ToO19Season || isO22Season)) {
+        tempo = isVeryFastSeason ? 1.65 : 1.55;
+      } else {
+        tempo = isVeryFastSeason
+          ? 1.6
+          : isO13ToO19Season || isO22Season
+          ? 1.4
+          : 1.24;
+      }
     } else if (round === "vcnv" || round === "tangToc") {
       tempo = 1.18;
     } else if (round === "veDich") {
@@ -1986,6 +1990,7 @@ function clearActivePauseTimer(): void {
   }
 }
 let stopRequested = false;
+let queuedQuestionEpoch = 0;
 let advanceRequested = false;
 let lastAdvanceAtMs = 0;
 let boundaryCleanupTimer: any = null;
@@ -2106,6 +2111,9 @@ export function smoothStopOlympiaTTS(
   maxWaitMs: number = 160,
   options?: { onlySegments?: TTSSegment[] }
 ): number {
+  if (!options?.onlySegments || options.onlySegments.includes("question")) {
+    queuedQuestionEpoch++;
+  }
   if (
     options?.onlySegments &&
     (!activePlaybackSegment || !options.onlySegments.includes(activePlaybackSegment))
@@ -2193,6 +2201,7 @@ export function cancelDramaticStealCall(): void {
 }
 
 export function cancelQuestionTTS(): void {
+  queuedQuestionEpoch++;
   if (activePlaybackSegment !== "question") return;
   cancelTTS();
 }
@@ -3500,6 +3509,7 @@ function speakOlympiaTTSInternal(
   if (options?.queueAfterActive) {
     const prev = activePlaybackPromise;
     const queuedEpoch = playbackEpoch;
+    const queuedQEpoch = queuedQuestionEpoch;
     if (trackIntroBridge) {
       pendingIntroBridgeCount++;
     }
@@ -3510,6 +3520,9 @@ function speakOlympiaTTSInternal(
         } catch {}
       }
       if (queuedEpoch !== playbackEpoch || !ttsEnabled) return false;
+      if (options?.segment === "question" && queuedQEpoch !== queuedQuestionEpoch) {
+        return false;
+      }
       return speakOlympiaTTSNow(
         text,
         { ...options, noCancel: true, queueAfterActive: false },
@@ -3956,7 +3969,7 @@ export function speakOlympiaResult(
 ): void {
   if (!ttsEnabled || typeof window === "undefined") return;
 
-  // O13-O22 Khởi Động runs on a tight 30s/60s/90s clock: keep MC verdicts ultra-crisp!
+  // O13-O22 Khởi Động runs on a tight 30s/60s/90s clock: keep MC verdicts ultra-crisp & deterministic (0ms prefetch match)!
   const isRapidKdSeason =
     options?.round === "khoiDong" &&
     /^(?:O13-21|O1[3-9]|O2[0-2])$/i.test(String(options?.season || ""));
@@ -3966,7 +3979,7 @@ export function speakOlympiaResult(
     const crispText = isCorrect
       ? "Đúng!"
       : crispAnswer
-      ? (Math.random() < 0.55 ? `Sai! Đáp án: ${crispAnswer}` : `Đáp án: ${crispAnswer}`)
+      ? `Đáp án: ${crispAnswer}`
       : "Sai!";
     speakOlympiaTTS(crispText, {
       ...options,
@@ -4816,22 +4829,18 @@ export function buildGroupedScoreAwardAnnouncement(
   if (options.round === "vcnv") {
     if (positiveTiers.length === 0) {
       return options.rowIdx === 4
-        ? "Rất tiếc chưa có thí sinh nào ghi thêm điểm ở câu hỏi ô trung tâm!"
-        : "Rất tiếc chưa có thí sinh nào ghi thêm điểm ở hàng ngang vừa rồi.";
+        ? "Chưa có thí sinh nào ghi thêm điểm ở câu hỏi ô trung tâm."
+        : "Chưa có thí sinh nào ghi thêm điểm ở hàng ngang vừa rồi.";
     }
     const [pts, winNames] = positiveTiers[0];
     const winPhrase = formatGroupedContestantPhrase(winNames);
     const sameVerb = winNames.length > 1 ? "cùng ghi thêm" : "ghi thêm";
-    const base = `Chúc mừng ${winPhrase} đã trả lời chính xác và ${sameVerb} ${pts} điểm!`;
-    if (zeroNames.length > 0 && zeroNames.length <= 2) {
-      return `${base} ${formatGroupedContestantPhrase(zeroNames)} chưa ghi thêm điểm.`;
-    }
-    return base;
+    return `Chúc mừng ${winPhrase} đã trả lời chính xác và ${sameVerb} ${pts} điểm!`;
   }
 
-  // Tăng Tốc grouped scores (40 / 30 / 20 / 10 / 0)
+  // Tăng Tốc grouped scores (40 / 30 / 20 / 10): omit 0-point contestants strictly
   if (positiveTiers.length === 0) {
-    return "Ở câu hỏi Tăng tốc vừa rồi, rất tiếc chưa có thí sinh nào ghi thêm điểm.";
+    return "Ở câu hỏi Tăng tốc vừa rồi, chưa có thí sinh nào ghi thêm điểm.";
   }
 
   const clauses = positiveTiers.map(([pts, names], idx) => {
@@ -4840,10 +4849,6 @@ export function buildGroupedScoreAwardAnnouncement(
     const speedTag = idx === 0 && names.length === 1 ? " nhanh nhất" : "";
     return `${phrase}${speedTag} ${sameVerb} ${pts} điểm`;
   });
-
-  if (zeroNames.length > 0) {
-    clauses.push(`${formatGroupedContestantPhrase(zeroNames)} chưa ghi thêm điểm`);
-  }
 
   return `Tổng kết điểm câu Tăng Tốc vừa rồi: ${clauses.join(", ")}.`;
 }
@@ -7219,72 +7224,52 @@ export function buildVeDichDetailedVerdict(options: {
   if (options.verdict === "correct") {
     const gained = options.hopeStarActive ? pts * 2 : pts;
     const scorePart =
-      typeof options.ownerScoreAfter === "number" ? `, lên ${options.ownerScoreAfter} điểm` : "";
+      typeof options.ownerScoreAfter === "number" ? `, đạt ${options.ownerScoreAfter} điểm` : "";
     const starPart = options.hopeStarActive ? " với Ngôi sao hy vọng" : "";
-    if (explainFirst) {
-      return {
-        role,
-        text: `${expClean}. Vì vậy, ${cleanAns ? `${cleanAns} là đáp án hoàn toàn chính xác` : "câu trả lời hoàn toàn chính xác"}! Bạn ${owner} ghi ${gained} điểm${starPart}${scorePart}.`.trim(),
-      };
-    }
+    const answerLead = cleanAns ? `Đáp án chính xác là ${cleanAns}!` : "Câu trả lời hoàn toàn chính xác!";
+    const expSentence = expClean ? ` ${expClean}.` : "";
     return {
       role,
-      text: `Chính xác${cleanAns ? `, đáp án ${cleanAns}` : ""}! Bạn ${owner} ghi ${gained} điểm${starPart}${scorePart}.${expPart}`.trim(),
+      text: `${answerLead}${expSentence} Bạn ${owner} ghi thêm ${gained} điểm${starPart}${scorePart}.`.trim(),
     };
   }
 
   if (options.verdict === "stealCorrect") {
     const scorePart =
       typeof options.stealerScoreAfter === "number" ? `, đạt ${options.stealerScoreAfter} điểm` : "";
-    if (explainFirst) {
-      return {
-        role,
-        text: `${expClean}. Đáp án chính xác${cleanAns ? ` chính là ${cleanAns}` : ""}! Chúc mừng bạn ${stealer || "cướp điểm"} giành ${pts} điểm${scorePart}.`.trim(),
-      };
-    }
+    const answerLead = cleanAns ? `Đáp án chính xác là ${cleanAns}!` : "Câu trả lời hoàn toàn chính xác!";
+    const expSentence = expClean ? ` ${expClean}.` : "";
     return {
       role,
-      text: `Chính xác${cleanAns ? `, đáp án ${cleanAns}` : ""}! Bạn ${stealer || "cướp điểm"} giành ${pts} điểm${scorePart}.${expPart}`.trim(),
+      text: `${answerLead}${expSentence} Chúc mừng bạn ${stealer || "cướp điểm"} giành ${pts} điểm${scorePart}.`.trim(),
     };
   }
 
   if (options.verdict === "stealWrong") {
     const lost = Math.floor(pts / 2);
-    const ansClause = cleanAns ? ` Đáp án đúng là ${cleanAns}.` : "";
-    if (explainFirst) {
-      return {
-        role,
-        text: `${expClean}.${ansClause} Rất tiếc bạn ${stealer || "cướp điểm"} chưa chính xác và bị trừ ${lost} điểm.`.trim(),
-      };
-    }
+    const ansClause = cleanAns ? `Đáp án đúng là ${cleanAns}.` : "Câu trả lời chưa chính xác.";
     return {
       role,
-      text: `Chưa chính xác, bạn ${stealer || "cướp điểm"} bị trừ ${lost} điểm.${ansClause}${expPart}`.trim(),
+      text: `${ansClause}${expPart} Rất tiếc bạn ${stealer || "cướp điểm"} chưa chính xác và bị trừ ${lost} điểm.`.trim(),
     };
   }
 
   if (options.verdict === "noSteal") {
     const ansClause = cleanAns ? ` Đáp án đúng là: ${cleanAns}.` : "";
     const starPenalty = options.hopeStarActive ? ` Bạn ${owner} bị trừ ${pts} điểm.` : "";
-    if (explainFirst) {
-      return {
-        role,
-        text: `Hết 5 giây giành quyền trả lời.${starPenalty} ${expClean}.${ansClause}`.trim(),
-      };
-    }
     return {
       role,
-      text: `Hết 5 giây giành quyền trả lời.${starPenalty}${ansClause}${expPart}`.trim(),
+      text: `Hết 5 giây giành quyền trả lời.${ansClause}${expPart}${starPenalty}`.trim(),
     };
   }
 
-  // Wrong before steal window
+  // Wrong before steal window: prompt remaining contestants immediately with minimal filler
   const starNote = options.hopeStarActive
-    ? `Chưa chính xác! Bạn ${owner} bị trừ ${pts} điểm.`
-    : `Câu trả lời chưa chính xác.`;
+    ? ` Chưa chính xác, bạn ${owner} bị trừ ${pts} điểm.`
+    : "";
   return {
     role,
-    text: `${starNote} Mời các bạn còn lại bấm chuông!`.trim(),
+    text: `Mời các bạn còn lại bấm chuông!${starNote}`.trim(),
   };
 }
 
@@ -7372,13 +7357,13 @@ export async function playContestantVoiceAsync(
     const seatIdx = seatIdNum ?? 0;
     const role: DualMcRole = opts.gender === "female" ? "khanh_vy" : "ngoc_huy";
 
-    // Distinct per-seat timbre within a crisp, completely intelligible rate range (1.04-1.15x)
+    // Distinct per-seat timbre within a crisp, completely intelligible rate range (snappier in rapidFire Khởi Động)
     const seatRates = [1.08, 1.13, 1.16, 1.07];
     const seatPlaybackRates = [1.0, 1.05, 1.08, 0.99];
     const baseRate = seatRates[seatIdx % seatRates.length];
-    const rate = opts.rapidFire ? Math.min(1.28, baseRate + 0.12) : baseRate;
+    const rate = opts.rapidFire ? Math.min(1.42, baseRate + 0.24) : baseRate;
     const playbackRate = opts.rapidFire
-      ? Math.min(1.14, seatPlaybackRates[seatIdx % seatPlaybackRates.length] + 0.06)
+      ? Math.min(1.18, seatPlaybackRates[seatIdx % seatPlaybackRates.length] + 0.1)
       : seatPlaybackRates[seatIdx % seatPlaybackRates.length];
 
     activeContestantVoiceCount += 1;

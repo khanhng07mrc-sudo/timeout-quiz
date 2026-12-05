@@ -1104,4 +1104,39 @@ test("AI trivial accuracy >= 99% & zero blanks, hard/extreme buzz/typed slow flo
     rng: () => 0.01,
   });
   assert.equal(riskyAllowBold.shouldRing, true, "Bold trailing but_pha bot can rarely attempt 1-row-question CNV gamble");
+
+  // 4. R-squared 'biến nào' must NOT collide with 'biển nào' -> 'Thái Bình Dương', cipher MARKETING takes realistic >= 3s, & Về Đích owner avoids 'Bỏ qua'
+  for (let i = 0; i < 12; i++) {
+    const r2Wrong = generatePlausibleWrongAnswer({
+      correctAnswer: "Biến phụ thuộc",
+      domain: "hieu_biet_chung",
+      mode: "oral",
+      questionText: "Trong mô hình hồi quy tuyến tính, chỉ số R-squared đo lường phần phương sai của biến nào?",
+      rng: () => (i * 0.08 + 0.02) % 0.99,
+    });
+    assert.equal(r2Wrong.includes("Thái Bình Dương"), false, `R-squared distractor must never say Thái Bình Dương: ${r2Wrong}`);
+    assert.equal(r2Wrong.includes("Đại Tây Dương"), false, `R-squared distractor must never say Đại Tây Dương: ${r2Wrong}`);
+
+    const vdOwnerWrong = generatePlausibleWrongAnswer({
+      correctAnswer: "Định luật Newton II",
+      domain: "ly_hoa",
+      mode: "oral",
+      questionText: "Nêu tên định luật gắn liền với công thức F = ma?",
+      veDichOwnerMode: true,
+      rng: () => (i * 0.08 + 0.02) % 0.99,
+    });
+    assert.equal(/(?:bỏ qua|nhường)/i.test(vdOwnerWrong), false, `Về Đích owner must not say Bỏ qua before/instead of answering: ${vdOwnerWrong}`);
+  }
+
+  const cipherTyped = planBotTypedAnswer({
+    profile: fastBot,
+    mentalEval: fastMental,
+    mode: "tangToc",
+    correctAnswer: "MARKETING",
+    domain: "hieu_biet_chung",
+    timerMs: 20000,
+    questionText: "Giải mật mã: mỗi chữ cái đã bị dịch chuyển trong bảng chữ cái. Hãy giải mã từ sau.",
+    rng: () => 0.05,
+  });
+  assert.ok(cipherTyped.initialDelayMs >= 3000, `Expected realistic cipher thinking + typing >= 3000ms for MARKETING, got ${cipherTyped.initialDelayMs}ms`);
 });

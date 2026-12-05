@@ -3353,6 +3353,7 @@ test("TTS VCNV/KhoiDong/TangToc bridges, grouped score callouts & external TTS p
     { round: "vcnv", rowIdx: 0 }
   );
   assert.ok(vcnvGrouped.includes("hai bạn An và Chi") && vcnvGrouped.includes("cùng ghi thêm 10 điểm"));
+  assert.equal(vcnvGrouped.includes("Bình"), false, "VCNV TTS must omit 0-point contestants when others scored");
 
   const ttGrouped = buildGroupedScoreAwardAnnouncement(
     [
@@ -3364,6 +3365,7 @@ test("TTS VCNV/KhoiDong/TangToc bridges, grouped score callouts & external TTS p
     { round: "tangToc" }
   );
   assert.ok(ttGrouped.includes("40 điểm") && ttGrouped.includes("hai bạn Bình và Chi") && ttGrouped.includes("30 điểm"));
+  assert.equal(ttGrouped.includes("Dũng"), false, "Tăng Tốc TTS must omit 0-point contestants when others scored");
 
   // 4. External providers (openai_compat, google_cloud base64, fpt_ai async URL, custom_http json)
   const { resetTtsCacheForTesting } = await import("./server-tts");
@@ -3880,13 +3882,39 @@ test("Về Đích noSteal & stealWrong verdicts read full detailed answer and ex
   });
   assert.ok(stealWrongRes.text.includes(longAns), `Expected full answer in stealWrong verdict: ${stealWrongRes.text}`);
   assert.ok(stealWrongRes.text.includes("Chan Kim"), `Expected explanation in stealWrong verdict: ${stealWrongRes.text}`);
+  assert.ok(
+    stealWrongRes.text.indexOf(longAns) < stealWrongRes.text.indexOf("bị trừ 15 điểm"),
+    `Expected stealWrong answer announced BEFORE penalty: ${stealWrongRes.text}`
+  );
+
+  const okOrderRes = buildVeDichDetailedVerdict({
+    verdict: "correct",
+    ownerName: "An Khánh",
+    points: 30,
+    hopeStarActive: true,
+    answer: "Nguyễn Trãi",
+    explanation: "Bình Ngô đại cáo được Nguyễn Trãi soạn thảo năm 1428.",
+    qIdx: 2,
+  });
+  assert.ok(
+    okOrderRes.text.indexOf("Nguyễn Trãi") < okOrderRes.text.indexOf("60 điểm"),
+    `Expected answer BEFORE points in Về Đích correct verdict: ${okOrderRes.text}`
+  );
+
+  const wrongPreSteal = buildVeDichDetailedVerdict({
+    verdict: "wrong",
+    ownerName: "An Khánh",
+    points: 20,
+    qIdx: 0,
+  });
+  assert.ok(wrongPreSteal.text.startsWith("Mời các bạn còn lại bấm chuông"), wrongPreSteal.text);
 });
 
 test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech NSHV & Về Đích zero voice overlap", async () => {
   const { resolveOlympiaAudioChannelUrl } = await import("./audio-channel");
   const { OLYMPIA_AUDIO_ASSET_VERSION, withOlympiaAudioVersion } = await import("../../components/olympia/hooks");
 
-  assert.equal(OLYMPIA_AUDIO_ASSET_VERSION, "20261205a");
+  assert.equal(OLYMPIA_AUDIO_ASSET_VERSION, "20261205b");
   assert.equal(
     resolveOlympiaAudioChannelUrl("/olympia-audio/O26/1_KhoiDong/correct.mp3?v=20261205a", "left"),
     "/olympia-audio/O26/1_KhoiDong/correct_left.mp3?v=20261205a"
@@ -3934,4 +3962,46 @@ test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech
     "utf8"
   );
   assert.ok(camSrc.includes("vdBuzzHoldDoneRef"), "Ve Dich steal buzz camera hold must latch monotonically without double-cutting back to CAM 10");
+
+  // Fast O13-O22 Khởi Động wrong-answer rate & non-interrupting queued question cancellation
+  const { getSeasonReadingRate } = await import("./tts");
+  assert.ok(getSeasonReadingRate("O21", 3, { segment: "result", round: "khoiDong", speedCategory: "question" }) >= 1.6);
+  assert.ok(getSeasonReadingRate("O22", 3, { segment: "result", round: "khoiDong", speedCategory: "question" }) >= 1.55);
+  assert.ok(ttsSrc.includes("queuedQuestionEpoch"), "tts.ts must guard queued question cancellation without interrupting active result TTS");
+
+  const displaySrc = fs.readFileSync(
+    pathMod.resolve(process.cwd(), "src/components/olympia/DisplayScreen.tsx"),
+    "utf8"
+  );
+  assert.ok(displaySrc.includes("Đáp án: ${cleanAns}"), "DisplayScreen prefetch must match rapid O13-O22 verdict text cleanly");
+
+  // Responsive PlayerPad (both standalone and Sandbox outer container)
+  const padSrc = fs.readFileSync(
+    pathMod.resolve(process.cwd(), "src/components/olympia/PlayerPad.tsx"),
+    "utf8"
+  );
+  assert.ok(padSrc.includes("ResizeObserver"), "PlayerPad must observe container dimensions across all window sizes");
+  assert.ok(padSrc.includes("compactUi") && padSrc.includes("isTinyHeight"), "PlayerPad must adapt spacing and outer scroll at small window heights");
+  assert.ok(padSrc.includes("sticky bottom-0"), "PlayerPad must keep interaction dock accessible when scrolling on tiny heights");
+  assert.equal(padSrc.includes("no-scrollbar"), false, "PlayerPad must keep scrollbars visible when Question Box overflows");
+  assert.ok(padSrc.includes("h-[74px] sm:h-[84px]") && padSrc.includes("clamp(96px,22vh,168px)"), "PlayerPad must bound VCNV puzzle height so rows and pieces fit without clipping");
+
+  const sandboxSrc = fs.readFileSync(
+    pathMod.resolve(process.cwd(), "src/app/admin/sandbox/page.tsx"),
+    "utf8"
+  );
+  assert.ok(sandboxSrc.includes("flex-[1.15] min-h-[250px]"), "Sandbox PlayerPad panel must allocate adequate space");
+  assert.ok(sandboxSrc.includes("relative overflow-y-auto overflow-x-hidden"), "Sandbox PlayerPad wrapper must allow vertical scroll without trapping overflow");
+
+  // Anti-black-screen intro + Camera/Timer decoupling + Dynamic Tăng Tốc Q4 video pool
+  assert.equal(gfxSrc.includes("bg-black overflow-hidden"), false, "BroadcastRoundIntroOverlay must not show pure bg-black while video decodes");
+  assert.ok(gfxSrc.includes("(!isPlaying || hasError)"), "BroadcastRoundIntroOverlay must render broadcast backdrop beneath video until playing");
+  assert.ok(displaySrc.includes("vd.phase === \"stealing\" && vd.steal?.timer ? vd.steal.timer : vd.timer"), "Về Đích graphics must bind 5s steal timer when stealing");
+  assert.equal(
+    camSrc.includes("camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),\n        transitionMode: \"CUT\",\n        isOverlayHidden: true"),
+    false,
+    "Về Đích steal camera cut must keep timer & lower-third overlay visible"
+  );
+  const { TANG_TOC_VIDEO_POOL } = await import("./tangtoc-video-pool");
+  assert.ok(TANG_TOC_VIDEO_POOL.every((e) => Array.isArray(e.beats) && e.beats.length >= 14), "All Tăng Tốc video pool entries must provide >= 14 kinetic visual beats");
 });

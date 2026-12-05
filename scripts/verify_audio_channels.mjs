@@ -19,6 +19,16 @@ function parseDbValue(raw) {
   return Number.isFinite(parsed) ? parsed : -Infinity;
 }
 
+function getDurationSec(filePath) {
+  const res = spawnSync(
+    'ffprobe',
+    ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nk=1:nw=1', filePath],
+    { encoding: 'utf8' }
+  );
+  const v = Number.parseFloat((res.stdout || '').trim());
+  return Number.isFinite(v) ? v : 0;
+}
+
 function analyzeAudioFile(filePath) {
   const res = spawnSync(
     'ffmpeg',
@@ -91,6 +101,7 @@ for (const season of seasons) {
 
     let ok = true;
 
+    const baseDur = getDurationSec(basePath);
     const baseStats = analyzeAudioFile(basePath);
     if (!isChannelActive(baseStats.l) || !isChannelActive(baseStats.r)) {
       ok = false;
@@ -104,16 +115,17 @@ for (const season of seasons) {
       ok = false;
       failures.push({ file: relLeft, reason: 'Missing _left.mp3 variant' });
     } else {
+      const leftDur = getDurationSec(leftPath);
       const leftStats = analyzeAudioFile(leftPath);
       const lActive = isChannelActive(leftStats.l);
       const lDominant =
         leftStats.l.rms >= leftStats.r.rms - DOMINANCE_TOLERANCE_DB &&
         leftStats.l.peak >= leftStats.r.peak - DOMINANCE_TOLERANCE_DB;
-      if (!lActive || !lDominant) {
+      if (!lActive || !lDominant || Math.abs(baseDur - leftDur) > 0.35) {
         ok = false;
         failures.push({
           file: relLeft,
-          reason: `_left.mp3 failed check (L peak=${leftStats.l.peak}, rms=${leftStats.l.rms}; R peak=${leftStats.r.peak}, rms=${leftStats.r.rms})`,
+          reason: `_left.mp3 failed check (dur=${leftDur}s vs base=${baseDur}s; L peak=${leftStats.l.peak}, rms=${leftStats.l.rms}; R peak=${leftStats.r.peak}, rms=${leftStats.r.rms})`,
         });
       }
     }
@@ -122,16 +134,17 @@ for (const season of seasons) {
       ok = false;
       failures.push({ file: relRight, reason: 'Missing _right.mp3 variant' });
     } else {
+      const rightDur = getDurationSec(rightPath);
       const rightStats = analyzeAudioFile(rightPath);
       const rActive = isChannelActive(rightStats.r);
       const rDominant =
         rightStats.r.rms >= rightStats.l.rms - DOMINANCE_TOLERANCE_DB &&
         rightStats.r.peak >= rightStats.l.peak - DOMINANCE_TOLERANCE_DB;
-      if (!rActive || !rDominant) {
+      if (!rActive || !rDominant || Math.abs(baseDur - rightDur) > 0.35) {
         ok = false;
         failures.push({
           file: relRight,
-          reason: `_right.mp3 failed check (L peak=${rightStats.l.peak}, rms=${rightStats.l.rms}; R peak=${rightStats.r.peak}, rms=${rightStats.r.rms})`,
+          reason: `_right.mp3 failed check (dur=${rightDur}s vs base=${baseDur}s; L peak=${rightStats.l.peak}, rms=${rightStats.l.rms}; R peak=${rightStats.r.peak}, rms=${rightStats.r.rms})`,
         });
       }
     }

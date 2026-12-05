@@ -9,6 +9,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 
 const ROOT = path.resolve("public/olympia-audio");
 const SEASONS = ["O13-21", "O20", "O22", "O23", "O24-25", "O26", "other"];
+const FANDOM_DIR = path.join(ROOT, "fandom");
 
 const BACKFILLS = [
   { target: "O26", rel: "3_TangToc/tick_10s.mp3", from: "O24-25" },
@@ -41,6 +42,16 @@ function walkMp3(dir) {
   return out;
 }
 
+function getDurationSec(file) {
+  const res = spawnSync(
+    "ffprobe",
+    ["-v", "error", "-show_entries", "format=duration", "-of", "default=nk=1:nw=1", file],
+    { encoding: "utf8" }
+  );
+  const val = parseFloat((res.stdout || "").trim());
+  return Number.isFinite(val) ? val : 0;
+}
+
 function measureLR(file) {
   const res = spawnSync(
     "ffmpeg",
@@ -65,6 +76,33 @@ function renderFilter(src, dst, filter) {
   execFileSync(
     "ffmpeg",
     ["-y", "-v", "error", "-i", src, "-af", filter, "-c:a", "libmp3lame", "-b:a", "192k", tmp],
+    { stdio: "inherit" }
+  );
+  fs.renameSync(tmp, dst);
+}
+
+function mergeTwoMonoFilesToStereo(leftSrc, rightSrc, dst) {
+  const tmp = `${dst}.tmp.mp3`;
+  execFileSync(
+    "ffmpeg",
+    [
+      "-y",
+      "-v",
+      "error",
+      "-i",
+      leftSrc,
+      "-i",
+      rightSrc,
+      "-filter_complex",
+      "[0:a]pan=mono|c0=c0[l];[1:a]pan=mono|c0=c0[r];[l][r]amerge=inputs=2[a]",
+      "-map",
+      "[a]",
+      "-c:a",
+      "libmp3lame",
+      "-b:a",
+      "192k",
+      tmp,
+    ],
     { stdio: "inherit" }
   );
   fs.renameSync(tmp, dst);
@@ -104,12 +142,32 @@ let fixedLeft = 0;
 let fixedRight = 0;
 
 for (const base of bases) {
-  let bm = measureLR(base);
+  const rel = path.relative(ROOT, base).replace(/\\/g, "/");
   const left = base.replace(/\.mp3$/, "_left.mp3");
   const right = base.replace(/\.mp3$/, "_right.mp3");
 
-  // 1. Ensure base.mp3 is healthy stereo with both ears active (preserve authentic <=6 dB stereo mix)
-  if (!isHealthyDualEar(bm, 6.0)) {
+  // Special fix: in O13-21, 3_TangToc/tick_{10,20,30,40}s base.mp3 was overwritten by a uniform 34.76s track,
+  // while _left.mp3 and _right.mp3 already carry the authentic 14.5s/24.5s/34.5s/44.5s tracks!
+  // Reconstruct canonical stereo base.mp3 from those authentic _left + _right tracks first.
+  if (
+    rel.startsWith("O13-21/3_TangToc/tick_") &&
+    fs.existsSync(left) &&
+    fs.existsSync(right)
+  ) {
+    const db = getDurationSec(base);
+    const dl = getDurationSec(left);
+    const dr = getDurationSec(right);
+    if (Math.abs(dl - dr) <= 0.25 && Math.abs(db - dl) > 0.35) {
+      mergeTwoMonoFilesToStereo(left, right, base);
+      fixedBase++;
+    }
+  }
+
+  let bm = measureLR(base);
+  const baseDur = getDurationSec(base);
+
+  // 1. Ensure base.mp3 is healthy stereo with both ears active (preserve authentic <= 5 dB stereo mix)
+  if (!isHealthyDualEar(bm, 5.0)) {
     if (bm.c2 === "NONE" || (!Number.isFinite(bm.n2) && Number.isFinite(bm.n1))) {
       renderFilter(base, base, "pan=stereo|c0=c0|c1=c0");
     } else if (!Number.isFinite(bm.n1) && Number.isFinite(bm.n2)) {
@@ -124,10 +182,10 @@ for (const base of bases) {
     fixedBase++;
   }
 
-  // 2. Ensure _left.mp3 is healthy dual-mono from primary L channel (mirrored to both L & R ears)
+  // 2. Ensure _left.mp3 is healthy dual-mono from primary L channel AND strictly duration-matched to base.mp3
   const lm = fs.existsSync(left) ? measureLR(left) : null;
-  if (!lm || !isHealthyDualEar(lm, 1.5)) {
-    // Check if source left channel is active; otherwise fall back to c1
+  const leftDur = fs.existsSync(left) ? getDurationSec(left) : 0;
+  if (!lm || !isHealthyDualEar(lm, 1.5) || Math.abs(baseDur - leftDur) > 0.25) {
     const srcLeftFilter = Number.isFinite(bm.n1) && bm.n1 > -55
       ? "pan=stereo|c0=c0|c1=c0"
       : "pan=stereo|c0=c1|c1=c1";
@@ -135,9 +193,10 @@ for (const base of bases) {
     fixedLeft++;
   }
 
-  // 3. Ensure _right.mp3 is healthy dual-mono from primary R channel (mirrored to both L & R ears)
+  // 3. Ensure _right.mp3 is healthy dual-mono from primary R channel AND strictly duration-matched to base.mp3
   const rm = fs.existsSync(right) ? measureLR(right) : null;
-  if (!rm || !isHealthyDualEar(rm, 1.5)) {
+  const rightDur = fs.existsSync(right) ? getDurationSec(right) : 0;
+  if (!rm || !isHealthyDualEar(rm, 1.5) || Math.abs(baseDur - rightDur) > 0.25) {
     const srcRightFilter = Number.isFinite(bm.n2) && bm.n2 > -55
       ? "pan=stereo|c0=c1|c1=c1"
       : "pan=stereo|c0=c0|c1=c0";
@@ -146,6 +205,26 @@ for (const base of bases) {
   }
 }
 
+// 4. Also balance fandom/ stereo tracks (handled via WebAudio routing fallback so both ears are balanced)
+let fixedFandom = 0;
+for (const ff of walkMp3(FANDOM_DIR)) {
+  if (/_(left|right)\.mp3$/.test(ff)) continue;
+  const fm = measureLR(ff);
+  if (!isHealthyDualEar(fm, 5.0)) {
+    if (fm.c2 === "NONE" || (!Number.isFinite(fm.n2) && Number.isFinite(fm.n1))) {
+      renderFilter(ff, ff, "pan=stereo|c0=c0|c1=c0");
+    } else if (!Number.isFinite(fm.n1) && Number.isFinite(fm.n2)) {
+      renderFilter(ff, ff, "pan=stereo|c0=c1|c1=c1");
+    } else if (Number.isFinite(fm.n1) && Number.isFinite(fm.n2)) {
+      const avg = (fm.n1 + fm.n2) / 2;
+      const g0 = Math.min(4, Math.max(0.25, Math.pow(10, (avg - fm.n1) / 20))).toFixed(4);
+      const g1 = Math.min(4, Math.max(0.25, Math.pow(10, (avg - fm.n2) / 20))).toFixed(4);
+      renderFilter(ff, ff, `pan=stereo|c0=${g0}*c0|c1=${g1}*c1`);
+    }
+    fixedFandom++;
+  }
+}
+
 console.log(
-  `Audio 3-channel normalization complete: scanned=${bases.length}, backfilled=${copied}, fixed_base=${fixedBase}, fixed_left=${fixedLeft}, fixed_right=${fixedRight}`
+  `Audio 3-channel normalization complete: scanned=${bases.length}, backfilled=${copied}, fixed_base=${fixedBase}, fixed_left=${fixedLeft}, fixed_right=${fixedRight}, fixed_fandom=${fixedFandom}`
 );

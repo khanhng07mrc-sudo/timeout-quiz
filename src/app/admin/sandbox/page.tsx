@@ -12357,9 +12357,9 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
            ══════════════════════════════════════════════════════════════════ */
         <div className="flex-1 min-h-0 flex flex-col lg:flex-row gap-2 overflow-hidden animate-loaded-reveal pb-14 lg:pb-0 h-full">
           {/* CỘT TRÁI (Studio Left: Màn hình chiếu TV 3D + Thí sinh) */}
-          <div className="w-full lg:w-[48%] xl:w-[50%] h-full flex flex-col gap-2 min-h-0 shrink-0">
+          <div className="w-full lg:w-[48%] xl:w-[50%] h-full flex flex-col gap-1.5 min-h-0 shrink-0">
             {/* 1. Màn hình Chiếu Trường Quay (Aspect 16:9) */}
-            <div className="flex-1 min-h-[200px] glass rounded-2xl border border-white/10 overflow-hidden flex flex-col shadow-2xl bg-black">
+            <div className="flex-[0.88] min-h-[170px] glass rounded-2xl border border-white/10 overflow-hidden flex flex-col shadow-2xl bg-black">
               <div className="bg-[#151728] px-3 py-1.5 border-b border-white/10 flex items-center justify-between text-xs font-bold text-slate-300 shrink-0">
                 <div className="flex items-center gap-2">
                   <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_8px_#22d3ee]" />
@@ -15434,8 +15434,8 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
   const activeName = teams[activeSeat]?.name || `Thí sinh ${activeSeat + 1}`;
 
   return (
-    <div className="flex-1 min-h-[240px] flex flex-col glass rounded-2xl border border-white/10 overflow-hidden shadow-2xl bg-[#0b0c16]">
-      <div className="bg-[#151728] px-2.5 py-1 border-b border-white/10 flex items-center justify-between gap-1.5 shrink-0">
+    <div className="flex-[1.15] min-h-[250px] flex flex-col glass rounded-2xl border border-white/10 overflow-hidden shadow-2xl bg-[#0b0c16]">
+      <div className="bg-[#151728] px-2 py-0.5 border-b border-white/10 flex items-center justify-between gap-1.5 shrink-0 flex-wrap">
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="w-2.5 h-2.5 rounded-full shrink-0 animate-pulse bg-sky-400" />
           <span className="font-black text-xs text-white truncate">{activeName}</span>
@@ -15504,7 +15504,7 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
         </div>
       </div>
 
-      <div className="flex items-center gap-1 px-2.5 py-1 bg-black/40 border-b border-white/10 shrink-0 overflow-x-auto text-xs no-scrollbar">
+      <div className="flex items-center gap-1 px-2 py-0.5 bg-black/40 border-b border-white/10 shrink-0 overflow-x-auto text-xs no-scrollbar">
         <span className="text-[10px] text-slate-400 font-bold shrink-0">Thí sinh:</span>
         {Array.from({ length: seatCount }, (_, sIdx) => {
           const tName = teams[sIdx]?.name || `Ghế ${sIdx + 1}`;
@@ -15577,22 +15577,22 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
       {/* Live Auto-Host Status Bar */}
       {botsMasterEnabled && autoHostEnabled && autoHostStatus && (
         <div
-          className={`px-2.5 py-1 border-b text-[11px] font-bold flex items-center justify-between gap-2 shrink-0 ${
+          className={`px-2 py-0.5 border-b text-[10.5px] font-bold flex items-center justify-between gap-1.5 shrink-0 ${
             waitingForHuman
               ? "bg-amber-950/50 border-amber-400/40 text-amber-200"
               : "bg-emerald-950/35 border-emerald-400/30 text-emerald-200"
           }`}
         >
-          <span className="flex items-center gap-1.5">
-            <span>{waitingForHuman ? "⏸️" : "🎬"}</span>
-            <span>Auto-Host: {autoHostStatus}</span>
+          <span className="flex items-center gap-1 min-w-0 truncate">
+            <span className="shrink-0">{waitingForHuman ? "⏸️" : "🎬"}</span>
+            <span className="truncate">Auto-Host: {autoHostStatus}</span>
           </span>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             {isLobbyStage && (
               <button
                 type="button"
                 onClick={onSkipCeremony}
-                className="px-2 py-0.5 rounded bg-cyan-600/40 hover:bg-cyan-500/60 border border-cyan-400/50 text-[10px] font-black text-cyan-100 cursor-pointer whitespace-nowrap"
+                className="px-1.5 py-0.5 rounded bg-cyan-600/40 hover:bg-cyan-500/60 border border-cyan-400/50 text-[10px] font-black text-cyan-100 cursor-pointer whitespace-nowrap"
                 title="Bỏ qua hoạt cảnh mở màn & chào sân để vào thẳng vòng 1"
               >
                 ⏭ Bỏ qua lễ nghi
@@ -15601,7 +15601,7 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
             <button
               type="button"
               onClick={() => setAutoHostEnabled(false)}
-              className="px-1.5 py-0.5 rounded bg-black/30 hover:bg-black/50 text-[10px] font-bold text-slate-200 cursor-pointer whitespace-nowrap"
+              className="px-1.5 py-0.2 rounded bg-black/30 hover:bg-black/50 text-[10px] font-bold text-slate-200 cursor-pointer whitespace-nowrap"
             >
               Tạm dừng
             </button>
@@ -15609,37 +15609,37 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
         </div>
       )}
 
-      {/* Live Bot Oral Answer Speech Bubble */}
+      {/* Live Bot Oral Answer Speech Bubble (compact single line to maximize PlayerPad viewport) */}
       {latestBotSpeech && (
-        <div className="px-2.5 py-1.5 bg-gradient-to-r from-[#0e1f3d] via-[#102549] to-[#0e1f3d] border-b border-cyan-400/40 flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <span className="px-1.5 py-0.5 rounded bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 font-black text-[10px]">
+        <div className="px-2 py-0.5 bg-gradient-to-r from-[#0e1f3d] via-[#102549] to-[#0e1f3d] border-b border-cyan-400/40 flex items-center justify-between gap-1.5 shrink-0 overflow-x-auto no-scrollbar">
+          <div className="flex items-center gap-1 text-[10.5px] min-w-0 whitespace-nowrap">
+            <span className="px-1 py-0.2 rounded bg-cyan-500/25 border border-cyan-400/40 text-cyan-200 font-black text-[9.5px] shrink-0">
               🤖 {latestBotSpeech.seatName}
             </span>
             <span
-              className={`px-1.5 py-0.5 rounded-full border text-[10px] font-bold ${
+              className={`px-1 py-0.2 rounded-full border text-[9.5px] font-bold shrink-0 ${
                 BOT_MOOD_META[latestBotSpeech.mood].badgeClass
               }`}
             >
               {BOT_MOOD_META[latestBotSpeech.mood].icon} {BOT_MOOD_META[latestBotSpeech.mood].label}
             </span>
-            <span className="text-[11px] text-slate-300 font-semibold">
+            <span className="text-slate-300 font-semibold shrink-0">
               ({latestBotSpeech.roundLabel}):
             </span>
-            <span className="font-black text-amber-300">
+            <span className="font-black text-amber-300 truncate max-w-[180px] sm:max-w-[260px]">
               &ldquo;{latestBotSpeech.spokenAnswer}&rdquo;
             </span>
             <span
-              className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+              className={`text-[9.5px] font-bold px-1 py-0.2 rounded shrink-0 ${
                 latestBotSpeech.isCorrect
                   ? "bg-emerald-500/20 text-emerald-300"
                   : "bg-rose-500/20 text-rose-300"
               }`}
             >
-              {latestBotSpeech.isCorrect ? "Khớp đáp án" : "Chưa đúng"}
+              {latestBotSpeech.isCorrect ? "Khớp" : "Sai"}
             </span>
           </div>
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1 shrink-0">
             {!latestBotSpeech.autoGraded && latestBotSpeech.correctAction && (
               <>
                 <button
@@ -15651,9 +15651,9 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
                     );
                     onDismissBotSpeech();
                   }}
-                  className="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-black cursor-pointer"
+                  className="px-1.5 py-0.2 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[9.5px] font-black cursor-pointer"
                 >
-                  ✓ Chấm Đúng
+                  ✓ Đúng
                 </button>
                 <button
                   type="button"
@@ -15666,16 +15666,16 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
                     }
                     onDismissBotSpeech();
                   }}
-                  className="px-2 py-0.5 rounded bg-rose-600 hover:bg-rose-500 text-white text-[10px] font-black cursor-pointer"
+                  className="px-1.5 py-0.2 rounded bg-rose-600 hover:bg-rose-500 text-white text-[9.5px] font-black cursor-pointer"
                 >
-                  ✗ Chấm Sai
+                  ✗ Sai
                 </button>
               </>
             )}
             <button
               type="button"
               onClick={onDismissBotSpeech}
-              className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 text-slate-300 text-[10px] font-bold cursor-pointer"
+              className="px-1 py-0.2 rounded bg-white/10 hover:bg-white/20 text-slate-300 text-[9.5px] font-bold cursor-pointer"
               title="Ẩn thông báo"
             >
               ✕
@@ -15684,7 +15684,7 @@ const SandboxOlympiaPlayerPanel = memo(function SandboxOlympiaPlayerPanel({
         </div>
       )}
 
-      <div className="flex-1 min-h-0 bg-[#0f0f1a] relative overflow-hidden">
+      <div className="flex-1 min-h-0 bg-[#0f0f1a] relative overflow-y-auto overflow-x-hidden">
         <PlayerPad
           code={code}
           initialSeat={activeSeat}

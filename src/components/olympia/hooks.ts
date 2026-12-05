@@ -15,7 +15,7 @@ import {
 } from "@/lib/olympia/audio-channel";
 
 export const OLYMPIA_AUDIO_CACHE_NAME = "olympia-audio-v2";
-export const OLYMPIA_AUDIO_ASSET_VERSION = "20261205a";
+export const OLYMPIA_AUDIO_ASSET_VERSION = "20261205b";
 
 export function withOlympiaAudioVersion(url: string): string {
   if (!url || !url.startsWith("/olympia-audio/")) return url;
@@ -1546,7 +1546,7 @@ export function useOlympiaAudio(
         syncAudioElementChannel(bgm.current);
       }
       // Pre-warm instant SFX for newly selected channel
-      void getPrewarmBuzzerUrls(resolvedSeason, newChannel).slice(0, 6).forEach((u) => {
+      void getPrewarmBuzzerUrls(resolvedSeason, newChannel).slice(0, 14).forEach((u) => {
         void prewarmSfx(u);
       });
     };
@@ -1756,13 +1756,11 @@ export function useOlympiaAudio(
         void prewarmSfx(primaryUrl);
       }
 
-      // Fallback to prewarmed HTMLAudioElement; avoid heavy createMediaElementSource hookup on dedicated 3-channel MP3s
+      // Fallback to prewarmed HTMLAudioElement; avoid cloneNode() quirks when busy
       const cached = sfxAudioCache.get(primaryUrl) || (allowO26Fallback ? sfxAudioCache.get(fallbackUrl) : undefined);
       const a =
         cached && (cached.paused || cached.ended)
           ? cached
-          : cached
-          ? (cached.cloneNode(true) as HTMLAudioElement)
           : new Audio(primaryUrl);
       a.crossOrigin = "anonymous";
       a.currentTime = 0;
@@ -1947,7 +1945,8 @@ export function useOlympiaAudio(
           cached.currentTime = 0;
           a = cached;
         } else {
-          a = cached.cloneNode(true) as HTMLAudioElement;
+          a = new Audio(soundUrl);
+          a.crossOrigin = "anonymous";
         }
       } else {
         a = new Audio(soundUrl);

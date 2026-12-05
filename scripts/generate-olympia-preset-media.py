@@ -42,18 +42,8 @@ def draw_gradient_bg(img: Image.Image, top_rgb=(7, 22, 54), bot_rgb=(13, 56, 118
 
 
 def draw_header(draw: ImageDraw.ImageDraw, badge: str, title: str, accent=(56, 232, 255)):
-    f_badge = load_font(22, bold=True)
-    f_title = load_font(30, bold=True)
-    draw.rounded_rectangle([44, 28, 310, 74], radius=14, fill=(14, 48, 98), outline=accent, width=2)
-    draw.text((64, 38), badge, font=f_badge, fill=accent)
-    # Fit title cleanly within remaining width
-    max_title_w = W - 380
-    size = 30
-    while size > 20 and draw.textlength(title, font=f_title) > max_title_w:
-        size -= 2
-        f_title = load_font(size, bold=True)
-    draw.text((334, 36), title, font=f_title, fill=(245, 250, 255))
-    draw.line([(44, 90), (W - 44, 90)], fill=accent, width=3)
+    # Clean broadcast stage without round/content header bars (question content fills stage directly)
+    pass
 
 
 def draw_wrapped(draw: ImageDraw.ImageDraw, text: str, x: int, y: int, max_w: int, font: ImageFont.FreeTypeFont, fill=(240, 248, 255), line_h: int = 34):

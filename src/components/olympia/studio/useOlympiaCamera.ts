@@ -219,7 +219,7 @@ export function evaluateVeDichCameraState(
         return {
           camAngle: 1,
           transitionMode: "CUT",
-          isOverlayHidden: false,
+          isOverlayHidden: true,
           pushInProgress: 0,
         };
       }
@@ -233,21 +233,12 @@ export function evaluateVeDichCameraState(
     return {
       camAngle: 1,
       transitionMode: "CUT",
-      isOverlayHidden: false,
+      isOverlayHidden: true,
       pushInProgress: 0,
     };
   }
 
   if (vd.phase === "choosing") {
-    const onStageElapsed = Math.max(0, (now - (vd.onStageAt ?? onStageEnteredAt)) / 1000);
-    if (onStageElapsed < 4.5) {
-      return {
-        camAngle: 1,
-        transitionMode: "CUT",
-        isOverlayHidden: false,
-        pushInProgress: 0,
-      };
-    }
     return {
       camAngle: 17,
       transitionMode: "CUT",
@@ -258,19 +249,11 @@ export function evaluateVeDichCameraState(
 
   if (vd.phase === "packageReady") {
     const readyElapsed = vd.packageReadyAt ? Math.max(0, (now - vd.packageReadyAt) / 1000) : 0;
-    if (readyElapsed >= 3.2) {
-      return {
-        camAngle: 17,
-        transitionMode: "CUT",
-        isOverlayHidden: false,
-        pushInProgress: 0.06,
-      };
-    }
     return {
-      camAngle: 15,
+      camAngle: 17,
       transitionMode: "CUT",
       isOverlayHidden: false,
-      pushInProgress: Math.min(0.25, readyElapsed / 8.0),
+      pushInProgress: Math.min(0.12, readyElapsed / 25.0),
     };
   }
 
@@ -295,20 +278,15 @@ export function evaluateVeDichCameraState(
 
     let push = 0;
     const duration = vd.timer?.totalMs || 20000;
-    const elapsedSec = vd.timer?.startedAt
-      ? Math.max(0, (now - vd.timer.startedAt) / 1000)
-      : Math.max(0, (now - phaseEnteredAt) / 1000);
     if (vd.timer?.startedAt) {
       push = Math.min(0.25, ((now - vd.timer.startedAt) / duration) * 0.25);
     } else if (vd.hopeStarActive) {
       push = 0.12;
     }
 
-    // Steady Về Đích camera: hold 3/4 view cleanly when waiting for timer, then steady medium-close zoom (CAM 17) during thinking — never hop erratically mid-question
-    const cam = vd.timer?.startedAt ? 17 : elapsedSec >= 3.0 ? 17 : 15;
-
+    // Hold steady CAM 17 throughout thinking so camera never flickers CAM 15 <-> CAM 17 mid-question
     return {
-      camAngle: cam,
+      camAngle: 17,
       transitionMode: "CUT",
       isOverlayHidden: false,
       pushInProgress: vd.hopeStarActive ? Math.max(0.18, push * 1.3) : push * 1.2,
@@ -319,7 +297,7 @@ export function evaluateVeDichCameraState(
     return {
       camAngle: 1,
       transitionMode: "CUT",
-      isOverlayHidden: false,
+      isOverlayHidden: true,
       pushInProgress: 0,
     };
   }

@@ -6,7 +6,9 @@ import {
   BOT_TIER_ORDER,
   BOT_TIER_PRESETS,
   analyzeVisualClueState,
+  buildDynamicCnvMcFollowUp,
   buildRealisticCnvReasoning,
+  interpretVisualCornerImagery,
   buildVeDichPackageSpeech,
   chooseBotVeDichPackage,
   classifyQuestionDomain,
@@ -17,6 +19,7 @@ import {
   evaluateBotMentalState,
   extractQuestionTraits,
   formatNaturalSpokenAnswer,
+  generateNaturalCorrectAnswer,
   generatePlausibleWrongAnswer,
   planBotBuzzDecision,
   planBotCnvBell,
@@ -753,7 +756,7 @@ test("Safe leader package protection, Top-1/Top-2 selective blocking without no-
   });
   assert.ok(
     reasoned.includes("góc trên bên trái") &&
-      (reasoned.includes("biểu đồ") || reasoned.includes("kinh doanh")) &&
+      reasoned.includes("vàng cam") &&
       reasoned.includes("thu thập dữ liệu"),
     `Expected focused row concept + concrete visual imagery: ${reasoned}`
   );
@@ -874,4 +877,118 @@ test("VCNV 0-piece guard bans visual/image analysis & concise skip/forget phrasi
     const wordCount = s.trim().split(/\s+/).length;
     assert.ok(wordCount <= 5, `Skip phrase too verbose (${wordCount} words): ${s}`);
   }
+});
+
+test("generateNaturalCorrectAnswer produces natural semantically equivalent oral answers", () => {
+  // 1. Strips parenthetical acronym
+  const a1 = generateNaturalCorrectAnswer({
+    correctAnswer: "Phê duyệt Kế hoạch lựa chọn nhà thầu (KHLCNT)",
+    rng: () => 0.1,
+  });
+  assert.equal(a1, "Phê duyệt Kế hoạch lựa chọn nhà thầu");
+
+  // 2. Semantic alias for chemical symbol O2
+  const a2 = generateNaturalCorrectAnswer({
+    correctAnswer: "O2",
+    rng: () => 0.2,
+  });
+  assert.ok(/O2|Oxy|Khí oxy/i.test(a2), `Expected natural O2 synonym, got: ${a2}`);
+
+  // 3. Year context adds 'Năm ' when question asks 'năm nào'
+  const a3 = generateNaturalCorrectAnswer({
+    correctAnswer: "1945",
+    questionText: "Cách mạng Tháng Tám thành công vào năm nào?",
+    rapidFire: false,
+    rng: () => 0.2,
+  });
+  assert.equal(a3, "Năm 1945");
+
+  // 4. Currency verbalization VNĐ -> đồng
+  const a4 = generateNaturalCorrectAnswer({
+    correctAnswer: "200.000 VNĐ",
+    rng: () => 0.1,
+  });
+  assert.equal(a4, "200.000 đồng");
+});
+
+test("VCNV smart bot: forbids horizontal row answers & prior wrong guesses, scales MC follow-up, uses real pieceDescriptions", () => {
+  // 1. Wrong CNV guess NEVER equals any row answer or excluded keyword
+  const bot = createBotProfile(1, "tuan", true, "toc_do");
+  const mental = evaluateBotMentalState(bot, createInitialMentalState(), {
+    round: "vcnv",
+    seatScore: 80,
+    leaderScore: 100,
+  });
+  const rowAnswers = ["KHẢO SÁT", "ĐỊNH LƯỢNG", "ĐỊNH TÍNH", "SẢN PHẨM", "NHU CẦU"];
+  const triedWrong = ["KINH TẾ", "MARKETING", "KHÁCH HÀNG"];
+  for (let i = 0; i < 20; i++) {
+    const plan = planBotCnvBell({
+      profile: bot,
+      mentalEval: mental,
+      keyword: "THỊ TRƯỜNG",
+      openedRowsCount: 3,
+      piecesRevealedCount: 2,
+      piecesRevealed: [true, false, true, false, false],
+      openedRowTexts: ["KHẢO SÁT", "ĐỊNH LƯỢNG", "ĐỊNH TÍNH"],
+      allRowAnswers: rowAnswers,
+      excludedKeywords: triedWrong,
+      rng: () => 0.99, // force wrong guess branch if ringing
+    });
+    if (plan.shouldRing && !plan.willBeCorrect) {
+      for (const forbidden of [...rowAnswers, ...triedWrong]) {
+        assert.notEqual(
+          plan.spokenKeyword.replace(/\s+/g, "").toUpperCase(),
+          forbidden.replace(/\s+/g, "").toUpperCase(),
+          `Bot must never guess forbidden/row/tried keyword: ${plan.spokenKeyword}`
+        );
+      }
+    }
+  }
+
+  // 2. Dynamic MC follow-up scales down for 2nd & 3rd+ contestants
+  const q1 = buildDynamicCnvMcFollowUp({
+    botName: "An",
+    spokenKeyword: "THỊ TRƯỜNG",
+    actualOpenedRows: 2,
+    actualPiecesCount: 1,
+    attemptNumber: 1,
+    rng: () => 0.1,
+  });
+  const q2 = buildDynamicCnvMcFollowUp({
+    botName: "Bình",
+    spokenKeyword: "THỊ TRƯỜNG",
+    actualOpenedRows: 2,
+    actualPiecesCount: 1,
+    attemptNumber: 2,
+    prevWrongKeywords: ["KINH TẾ"],
+    rng: () => 0.1,
+  });
+  const q3Skip = buildDynamicCnvMcFollowUp({
+    botName: "Chi",
+    spokenKeyword: "THỊ TRƯỜNG",
+    actualOpenedRows: 3,
+    actualPiecesCount: 2,
+    attemptNumber: 3,
+    prevWrongKeywords: ["KINH TẾ", "THƯƠNG MẠI"],
+    rng: () => 0.1,
+  });
+  assert.ok(q1 && q1.length > 40, "1st bell gets full contextual question");
+  assert.ok(q2 && q2 !== q1, "2nd bell gets distinct contextual question");
+  assert.equal(q3Skip, null, "3rd+ bell can skip follow-up cleanly");
+
+  // 3. Real pieceDescriptions: piece #3 of MRC is shopping cart, NOT fabricated chart
+  const imagery = interpretVisualCornerImagery({
+    keyword: "THỊ TRƯỜNG",
+    contextText: "ĐỊNH LƯỢNG",
+    piecesRevealed: [false, false, true, false, false],
+    pieceDescriptions: [
+      "đường gấp khúc tăng trưởng",
+      "quả địa cầu",
+      "biểu tượng chiếc xe đẩy siêu thị viền vàng",
+      "các cột biểu đồ",
+      "giao điểm giữa cột và quả địa cầu",
+    ],
+  });
+  assert.ok(imagery.includes("xe đẩy siêu thị"), `Expected real piece #3 description, got: ${imagery}`);
+  assert.ok(!imagery.includes("biểu đồ"), `Must not fabricate chart when only shopping cart piece #3 is open: ${imagery}`);
 });

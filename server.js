@@ -105217,6 +105217,13 @@ var RAW_SAMPLE_QUESTION_SET = {
   "vcnv": {
     "answer": "TI\xCAU L\u1EC6NH CH\u1EEEA CH\xC1Y",
     "mysteryImage": "/olympia/media/vcnv_mystery.png",
+    "pieceDescriptions": [
+      "b\u1EA3ng n\u1EC1n \u0111\u1ECF vi\u1EC1n v\xE0ng c\xF3 ch\u1EEF TI\xCAU L\u1EC6NH c\xF9ng khung v\xE0ng B\u01AF\u1EDAC 1: B\xC1O \u0110\u1ED8NG",
+      "b\u1EA3ng n\u1EC1n \u0111\u1ECF vi\u1EC1n v\xE0ng c\xF3 ch\u1EEF CH\u1EEEA CH\xC1Y c\xF9ng khung v\xE0ng B\u01AF\u1EDAC 3: C\u1EE8U H\u1ECEA v\xE0 B\u01AF\u1EDAC 4: G\u1ECCI 114",
+      "hai \xF4 n\u1EC1n \u0111\u1ECF ph\xEDa d\u01B0\u1EDBi b\xEAn ph\u1EA3i v\u1EDBi v\xF2ng tr\xF2n v\xE0ng \u0111\xE1nh s\u1ED1 3 v\xE0 s\u1ED1 4 c\u1EE7a quy tr\xECnh 4 b\u01B0\u1EDBc",
+      "hai \xF4 n\u1EC1n \u0111\u1ECF ph\xEDa d\u01B0\u1EDBi b\xEAn tr\xE1i v\u1EDBi v\xF2ng tr\xF2n v\xE0ng \u0111\xE1nh s\u1ED1 1 v\xE0 s\u1ED1 2 c\u1EE7a quy tr\xECnh 4 b\u01B0\u1EDBc",
+      "ph\u1EA7n gi\u1EEFa b\u1EA3ng ti\xEAu l\u1EC7nh m\xE0u \u0111\u1ECF ghi h\u01B0\u1EDBng d\u1EABn ng\u1EAFt c\u1EA7u dao \u0111i\u1EC7n v\xE0 d\xF9ng b\xECnh ch\u1EEFa ch\xE1y CO2, c\xE1t, n\u01B0\u1EDBc"
+    ],
     "rows": [
       {
         "hint": "Hi\u1EC7n nay, Vi\u1EC7t Nam c\xF3 bao nhi\xEAu t\u1EC9nh m\xE0 t\xEAn g\u1ECDi b\u1EAFt \u0111\u1EA7u b\u1EB1ng ch\u1EEF c\xE1i N? (1 ch\u1EEF s\u1ED1)",
@@ -106309,6 +106316,13 @@ var RAW_BAC_AI_QUESTION_SET = {
   "vcnv": {
     "answer": "\u1EAEC QUY N\u01AF\u1EDAC",
     "mysteryImage": "/olympia/media/bac_ai_cnv_mystery.png",
+    "pieceDescriptions": [
+      "g\xF3c tr\xEAn b\xEAn tr\xE1i n\u1EC1n n\xE2u k\u1EF9 thu\u1EADt v\u1EDBi n\u1EAFp b\xECnh m\xE0u tr\u1EAFng g\u1EAFn c\u1ECDc c\u1EF1c v\xE0 n\u1EAFp v\u1EB7n \u0111\u1ECF xanh",
+      "g\xF3c tr\xEAn b\xEAn ph\u1EA3i n\u1EC1n n\xE2u c\xF4ng ngh\u1EC7 v\u1EDBi c\xE1c n\u1EAFp v\u1EB7n \u0111\u1ECF xanh v\xE0 c\u1ECDc c\u1EF1c kim lo\u1EA1i tr\xEAn \u0111\u1EC9nh b\xECnh",
+      "g\xF3c d\u01B0\u1EDBi b\xEAn ph\u1EA3i v\u1ECF b\xECnh nh\u1EF1a tr\u1EAFng m\u1EDD nh\xECn th\u1EA5y c\xE1c b\u1EA3n c\u1EF1c song song b\xEAn trong \u0111\u1EB7t tr\xEAn l\u01B0\u1EDBi k\u1EF9 thu\u1EADt",
+      "g\xF3c d\u01B0\u1EDBi b\xEAn tr\xE1i ph\u1EA7n th\xE2n b\xECnh nh\u1EF1a tr\u1EAFng m\u1EDD ch\u1EE9a c\xE1c b\u1EA3n c\u1EF1c d\u1ECDc \u0111\u1EB7t tr\xEAn m\u1EB7t l\u01B0\u1EDBi n\xE2u s\xE1ng",
+      "th\xE2n ch\xEDnh b\xECnh \u1EAFc quy nh\u1EF1a tr\u1EAFng trong su\u1ED1t c\xF3 k\xFD hi\u1EC7u c\u1EF1c d\u01B0\u01A1ng (+), c\u1EF1c \xE2m (-) v\xE0 hai v\u1EA1ch UPPER LEVEL / LOWER LEVEL"
+    ],
     "rows": [
       {
         "hint": "N\u0103m 1800, nh\xE0 v\u1EADt l\xFD ng\u01B0\u1EDDi \xDD n\xE0o \u0111\xE3 ch\u1EBF t\u1EA1o th\xE0nh c\xF4ng ngu\u1ED3n \u0111i\u1EC7n h\xF3a h\u1ECDc \u0111\u1EA7u ti\xEAn trong l\u1ECBch s\u1EED t\u1EEB c\xE1c \u0111\u0129a \u0111\u1ED3ng v\xE0 k\u1EBDm x\u1EBFp ch\u1ED3ng l\xEAn nhau, v\xE0 t\xEAn \xF4ng \u0111\u01B0\u1EE3c \u0111\u1EB7t cho \u0111\u01A1n v\u1ECB hi\u1EC7u \u0111i\u1EC7n th\u1EBF? (5 ch\u1EEF c\xE1i)",
@@ -106817,6 +106831,13 @@ var RAW_MRC_FTU_SET = {
   },
   vcnv: {
     mysteryImage: "/olympia/presets/mrc_ftu/vcnv_mystery.png",
+    pieceDescriptions: [
+      "ph\u1EA7n tr\xEAn khung vi\u1EC1n xanh d\u01B0\u01A1ng v\u1EDBi \u0111\u01B0\u1EDDng g\u1EA5p kh\xFAc m\xE0u v\xE0ng n\u1ED1i c\xE1c \u0111\u1EC9nh t\u0103ng tr\u01B0\u1EDFng \u0111i l\xEAn",
+      "bi\u1EC3u t\u01B0\u1EE3ng qu\u1EA3 \u0111\u1ECBa c\u1EA7u n\xE9t xanh s\xE1ng t\u01B0\u1EE3ng tr\u01B0ng cho k\u1EBFt n\u1ED1i to\xE0n c\u1EA7u trong khung vi\u1EC1n v\xE0ng",
+      "bi\u1EC3u t\u01B0\u1EE3ng chi\u1EBFc xe \u0111\u1EA9y si\xEAu th\u1ECB vi\u1EC1n v\xE0ng c\xF3 hai b\xE1nh xe v\xE0ng t\u01B0\u1EE3ng tr\u01B0ng cho ho\u1EA1t \u0111\u1ED9ng mua s\u1EAFm ti\xEAu d\xF9ng",
+      "c\xE1c c\u1ED9t bi\u1EC3u \u0111\u1ED3 m\xE0u xanh ng\u1ECDc v\xE0 v\xE0ng x\u1EBFp t\u0103ng d\u1EA7n t\u1EEB tr\xE1i sang ph\u1EA3i trong khung vi\u1EC1n xanh",
+      "giao \u0111i\u1EC3m gi\u1EEFa nh\xF3m c\u1ED9t bi\u1EC3u \u0111\u1ED3 t\u0103ng tr\u01B0\u1EDFng m\xE0u v\xE0ng\u2013xanh \u1EDF b\xEAn tr\xE1i v\xE0 ph\u1EA7n c\u1EA1nh qu\u1EA3 \u0111\u1ECBa c\u1EA7u c\xF9ng tay \u0111\u1EA9y xe mua h\xE0ng \u1EDF b\xEAn ph\u1EA3i"
+    ],
     answer: "TH\u1ECA TR\u01AF\u1EDCNG",
     rows: [
       {
@@ -107073,6 +107094,13 @@ var RAW_QLH_SET = {
   },
   vcnv: {
     mysteryImage: "/olympia/presets/quan_ly_hoc/vcnv_mystery.png",
+    pieceDescriptions: [
+      "khung vi\u1EC1n xanh d\u01B0\u01A1ng ch\u1EE9a s\u01A1 \u0111\u1ED3 c\xE2y ph\xE2n c\u1EA5p t\u1ED5 ch\u1EE9c g\u1ED3m 3 \xF4 vu\xF4ng k\u1EBFt n\u1ED1i v\u1EDBi nhau",
+      "khung vi\u1EC1n xanh l\xE1 ch\u1EE9a bi\u1EC3u t\u01B0\u1EE3ng v\xF2ng tr\xF2n \u0111\u1ED3ng t\xE2m m\xE0u xanh l\xE1 t\u01B0\u1EE3ng tr\u01B0ng cho m\u1EE5c ti\xEAu",
+      "khung vi\u1EC1n t\xEDm ch\u1EE9a v\xF2ng tr\xF2n c\xF3 d\u1EA5u t\xEDch ki\u1EC3m tra (\u2713) t\u01B0\u1EE3ng tr\u01B0ng cho ki\u1EC3m so\xE1t v\xE0 \u0111\xE1nh gi\xE1",
+      "khung vi\u1EC1n cam ch\u1EE9a bi\u1EC3u t\u01B0\u1EE3ng ng\xF4i sao n\u0103m c\xE1nh m\xE0u cam n\u1ED5i b\u1EADt t\u01B0\u1EE3ng tr\u01B0ng cho l\xE3nh \u0111\u1EA1o d\u1EABn d\u1EAFt",
+      "v\xF2ng tr\xF2n trung t\xE2m m\xE0u v\xE0ng \u0111\u1EADm c\xF3 l\xF5i xanh d\u01B0\u01A1ng\u2013xanh ng\u1ECDc n\u1EB1m gi\u1EEFa v\xF2ng k\u1EBFt n\u1ED1i b\u1ED1n \xF4 ch\u1EE9c n\u0103ng xung quanh"
+    ],
     answer: "QU\u1EA2N TR\u1ECA",
     rows: [
       {
@@ -108287,6 +108315,7 @@ var OlympiaGame = class _OlympiaGame {
           keyword: v.answer,
           keywordLength: cleanVcnvWord(v.answer || "").length,
           mysteryImage: v.mysteryImage,
+          pieceDescriptions: v.pieceDescriptions,
           centerQuestion: v.centerQuestion,
           centerOpened: false,
           centerWrong: false,
@@ -110272,6 +110301,15 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "kd:correct": {
         if (kd.phase !== "question") return fail("Ch\u01B0a m\u1EDF c\xE2u h\u1ECFi");
+        const isO13SoloExpired = isSolo && /^O(1[3-9]|2[01])$/.test(this.ruleset.id) && Boolean(
+          kd.globalTimer && (kd.globalTimer.remainingMs <= 0 || kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs)
+        );
+        if (isO13SoloExpired && kd.globalTimer) {
+          kd.globalTimer.remainingMs = 0;
+          kd.globalTimer.startedAt = null;
+          pauseTimer(kd.timer, now);
+          return fail("\u0110\xE3 h\u1EBFt 60s \u2014 kh\xF4ng ghi nh\u1EADn c\xE2u tr\u1EA3 l\u1EDDi sau khi h\u1EBFt gi\u1EDD");
+        }
         const target = isSolo ? seg.seat : kd.buzzedSeat;
         if (target == null) return fail("Ch\u01B0a c\xF3 th\xED sinh n\xE0o b\u1EA5m chu\xF4ng");
         this.addScore(target, rs.correctPoints);
@@ -110317,6 +110355,15 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "kd:wrong": {
         if (kd.phase !== "question") return fail("Ch\u01B0a m\u1EDF c\xE2u h\u1ECFi");
+        const isO13SoloExpired = isSolo && /^O(1[3-9]|2[01])$/.test(this.ruleset.id) && Boolean(
+          kd.globalTimer && (kd.globalTimer.remainingMs <= 0 || kd.globalTimer.startedAt != null && now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs)
+        );
+        if (isO13SoloExpired && kd.globalTimer) {
+          kd.globalTimer.remainingMs = 0;
+          kd.globalTimer.startedAt = null;
+          pauseTimer(kd.timer, now);
+          return fail("\u0110\xE3 h\u1EBFt 60s \u2014 kh\xF4ng ghi nh\u1EADn c\xE2u tr\u1EA3 l\u1EDDi sau khi h\u1EBFt gi\u1EDD");
+        }
         if (isSolo) {
           const target = seg.seat;
           kd.phase = "result";
@@ -111655,6 +111702,7 @@ var OlympiaGame = class _OlympiaGame {
         vd.practiceTimerActive = false;
         vd.phase = "result";
         vd.lastVerdict = "wrong";
+        this.cue("4_VeDich/wrong");
         this.setGraphicsOnAir(true, "auto");
         return OK;
       }
@@ -111813,6 +111861,7 @@ var OlympiaGame = class _OlympiaGame {
         pauseTimer(vd.steal.timer, now);
         vd.phase = "result";
         vd.lastVerdict = "stealWrong";
+        this.cue("4_VeDich/wrong");
         this.setGraphicsOnAir(true, "auto");
         return OK;
       }

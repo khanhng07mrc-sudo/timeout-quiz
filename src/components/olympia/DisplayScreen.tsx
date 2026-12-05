@@ -3877,7 +3877,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
               ) : null
             }
             timer={
-              cur && (vd.phase === "thinking" || vd.phase === "stealing")
+              cur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result")
                 ? vd.timer
                 : null
             }
@@ -3905,7 +3905,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
               ) : null
             }
             timer={
-              renderCur && (vd.phase === "thinking" || vd.phase === "stealing")
+              renderCur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result")
                 ? vd.timer
                 : null
             }

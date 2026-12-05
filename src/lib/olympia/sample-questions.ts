@@ -873,6 +873,13 @@ const RAW_SAMPLE_QUESTION_SET: OlympiaQuestionSet = {
   "vcnv": {
     "answer": "TIÊU LỆNH CHỮA CHÁY",
     "mysteryImage": "/olympia/media/vcnv_mystery.png",
+    "pieceDescriptions": [
+      "bảng nền đỏ viền vàng có chữ TIÊU LỆNH cùng khung vàng BƯỚC 1: BÁO ĐỘNG",
+      "bảng nền đỏ viền vàng có chữ CHỮA CHÁY cùng khung vàng BƯỚC 3: CỨU HỎA và BƯỚC 4: GỌI 114",
+      "hai ô nền đỏ phía dưới bên phải với vòng tròn vàng đánh số 3 và số 4 của quy trình 4 bước",
+      "hai ô nền đỏ phía dưới bên trái với vòng tròn vàng đánh số 1 và số 2 của quy trình 4 bước",
+      "phần giữa bảng tiêu lệnh màu đỏ ghi hướng dẫn ngắt cầu dao điện và dùng bình chữa cháy CO2, cát, nước"
+    ],
     "rows": [
       {
         "hint": "Hiện nay, Việt Nam có bao nhiêu tỉnh mà tên gọi bắt đầu bằng chữ cái N? (1 chữ số)",
@@ -1975,6 +1982,13 @@ const RAW_BAC_AI_QUESTION_SET: OlympiaQuestionSet = {
   "vcnv": {
     "answer": "ẮC QUY NƯỚC",
     "mysteryImage": "/olympia/media/bac_ai_cnv_mystery.png",
+    "pieceDescriptions": [
+      "góc trên bên trái nền nâu kỹ thuật với nắp bình màu trắng gắn cọc cực và nắp vặn đỏ xanh",
+      "góc trên bên phải nền nâu công nghệ với các nắp vặn đỏ xanh và cọc cực kim loại trên đỉnh bình",
+      "góc dưới bên phải vỏ bình nhựa trắng mờ nhìn thấy các bản cực song song bên trong đặt trên lưới kỹ thuật",
+      "góc dưới bên trái phần thân bình nhựa trắng mờ chứa các bản cực dọc đặt trên mặt lưới nâu sáng",
+      "thân chính bình ắc quy nhựa trắng trong suốt có ký hiệu cực dương (+), cực âm (-) và hai vạch UPPER LEVEL / LOWER LEVEL"
+    ],
     "rows": [
       {
         "hint": "Năm 1800, nhà vật lý người Ý nào đã chế tạo thành công nguồn điện hóa học đầu tiên trong lịch sử từ các đĩa đồng và kẽm xếp chồng lên nhau, và tên ông được đặt cho đơn vị hiệu điện thế? (5 chữ cái)",

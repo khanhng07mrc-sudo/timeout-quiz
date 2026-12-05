@@ -204,6 +204,8 @@ export interface OlympiaQuestionSet {
   };
   vcnv: {
     mysteryImage?: string;
+    /** Optional 5 accurate visual descriptions matching pieces 1..5 (TL, TR, BR, BL, Center) */
+    pieceDescriptions?: string[];
     answer: string;
     rows: VcnvRowDef[];
     centerQuestion?: QA;
@@ -459,6 +461,7 @@ export interface VcnvState {
   rows: VcnvRowState[];
   keyword: string;
   mysteryImage?: string;
+  pieceDescriptions?: string[];
   centerQuestion?: QA;
   centerOpened?: boolean;
   centerWrong?: boolean;

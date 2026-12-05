@@ -25,11 +25,13 @@ function PlayerPadCountdown({
   serverNow,
   isClassic,
   isSandbox,
+  inline,
 }: {
   timer: TimerState | null | undefined;
   serverNow: () => number;
   isClassic?: boolean;
   isSandbox?: boolean;
+  inline?: boolean;
 }) {
   const getSeconds = useCallback(() => {
     if (!timer) return 0;
@@ -58,9 +60,11 @@ function PlayerPadCountdown({
   const low = seconds <= 5 && seconds > 0;
 
   return (
-    <div className={`w-full flex flex-col items-center justify-center ${isSandbox ? "py-0.5" : "py-1"}`}>
+    <div className={inline ? "inline-flex items-center shrink-0" : `w-full flex flex-col items-center justify-center ${isSandbox ? "py-0.5" : "py-1"}`}>
       <div
-        className={`font-mono font-black tabular-nums transition-colors duration-200 rounded-lg px-3 py-0.5 border shadow-sm flex items-center gap-1.5 ${
+        className={`font-mono font-black tabular-nums transition-colors duration-200 rounded-lg ${
+          inline ? (isSandbox ? "px-2 py-0.5 text-xs" : "px-2.5 py-0.5 text-sm sm:text-base") : "px-3 py-0.5"
+        } border shadow-sm flex items-center gap-1 ${
           low
             ? "bg-red-950/80 border-red-500/80 text-red-400 animate-pulse shadow-[0_0_12px_rgba(239,68,68,0.4)]"
             : running
@@ -671,6 +675,15 @@ const PlayerPad = memo(function PlayerPad({
             <span className={`${isSandboxMode ? "text-[10px]" : "text-[11px] sm:text-xs"} font-bold ${isClassic ? "text-amber-300/80" : "text-slate-400"}`}>
               Ghế {me.id + 1} {connected ? "🟢" : "🔴"}
             </span>
+            {activeTimer && (
+              <PlayerPadCountdown
+                timer={activeTimer}
+                serverNow={serverNow}
+                isClassic={isClassic}
+                isSandbox={isSandboxMode}
+                inline
+              />
+            )}
           </div>
         </div>
 
@@ -854,7 +867,7 @@ const PlayerPad = memo(function PlayerPad({
             </div>
           )}
 
-          {/* Main Question / Content Area - top-left aligned across all rounds & themes */}
+          {/* Main Question / Content Area - top-left aligned across all rounds & themes (timer moved to top-right header) */}
           <div className="flex-1 min-h-0 flex flex-col items-start justify-start text-left overflow-y-auto no-scrollbar px-2 py-1 w-full">
             <div className="w-full flex flex-col items-start justify-start py-0.5 text-left">
               <QuestionBoxContent
@@ -867,18 +880,6 @@ const PlayerPad = memo(function PlayerPad({
                 isSandbox={isSandboxMode}
               />
             </div>
-          </div>
-
-          {/* Bottom Timer Bar inside Question Box - 1Hz Numerical Countdown without 60fps progress bar */}
-          <div className="shrink-0 pt-0.5">
-            {activeTimer && (
-              <PlayerPadCountdown
-                timer={activeTimer}
-                serverNow={serverNow}
-                isClassic={isClassic}
-                isSandbox={isSandboxMode}
-              />
-            )}
           </div>
         </div>
       </div>
@@ -1090,102 +1091,152 @@ function QuestionBoxContent({
     case "vcnv": {
       const v = state.vcnv;
       if (!v) return null;
+      const kwLen = v.keywordLength ?? (v.keyword ? v.keyword.replace(/\s+/g, "").length : "?");
+      const kwUnit = getVcnvUnit(v.keyword || "");
+      const hasActiveRowQ = v.currentRow >= 0 && v.phase !== "selecting" && v.phase !== "grid";
+      const activeRowObj = v.currentRow >= 0 && v.currentRow < 4 ? v.rows[v.currentRow] : null;
+      const activeRowLc = activeRowObj ? activeRowObj.letterCount || activeRowObj.answer?.length || "?" : "";
+
+      const renderPuzzleVisual = (compact: boolean) => (
+        <div className="w-full space-y-1">
+          <div className="flex items-center justify-between gap-1">
+            <span className={`${compact ? "text-[9.5px]" : "text-[11px]"} font-black uppercase tracking-wider ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
+              🧩 Ảnh CNV ({kwLen} {kwUnit})
+            </span>
+            <span className={`${compact ? "text-[9px]" : "text-[10px]"} font-bold ${isClassic ? "text-amber-200/70" : "text-slate-400"}`}>
+              Mở {(v.piecesRevealed || []).filter(Boolean).length}/5 ô
+            </span>
+          </div>
+          <div className="relative w-full aspect-video rounded-lg overflow-hidden border border-amber-400/40 bg-[#071127]">
+            {v.mysteryImage ? (
+              <img src={v.mysteryImage} alt="Hình ảnh CNV" className="w-full h-full object-cover" />
+            ) : (
+              <div className="w-full h-full flex items-center justify-center text-[10px] text-slate-400">Chưa có ảnh CNV</div>
+            )}
+            {/* 4 Corner Covers: 0=TL(#1), 1=TR(#2), 2=BR(#3), 3=BL(#4) */}
+            {(
+              [
+                { idx: 0, num: 1, cls: "top-0 left-0 w-1/2 h-1/2" },
+                { idx: 1, num: 2, cls: "top-0 right-0 w-1/2 h-1/2" },
+                { idx: 2, num: 3, cls: "bottom-0 right-0 w-1/2 h-1/2" },
+                { idx: 3, num: 4, cls: "bottom-0 left-0 w-1/2 h-1/2" },
+              ] as const
+            ).map((p) =>
+              v.piecesRevealed?.[p.idx] ? null : (
+                <div
+                  key={p.idx}
+                  className={`absolute ${p.cls} bg-[#0e1a36]/95 border border-amber-400/50 flex items-center justify-center font-black ${
+                    compact ? "text-xs" : "text-sm sm:text-base"
+                  } text-amber-200`}
+                >
+                  {p.num}
+                </div>
+              )
+            )}
+            {/* Center Piece #5 */}
+            {!v.piecesRevealed?.[4] && (
+              <div
+                className={`absolute top-1/4 left-1/4 w-1/2 h-1/2 bg-[#132347] border-2 border-amber-400/80 flex items-center justify-center font-black ${
+                  compact ? "text-xs" : "text-sm sm:text-base"
+                } text-amber-300 shadow-lg`}
+              >
+                5
+              </div>
+            )}
+          </div>
+        </div>
+      );
+
+      const renderRowsList = (compact: boolean) => (
+        <div className={`w-full grid ${compact ? "grid-cols-2 gap-1" : "grid-cols-2 gap-1.5"} text-left`}>
+          {[0, 1, 2, 3].map((rIdx) => {
+            const row = v.rows[rIdx];
+            const lc = row?.letterCount || row?.answer?.length || "?";
+            const isSolved = Boolean(row?.opened && !row?.wrong);
+            const isCurrent = v.currentRow === rIdx;
+            return (
+              <div
+                key={rIdx}
+                className={`rounded-lg ${compact ? "px-1.5 py-1" : "p-2"} border transition-all ${
+                  isCurrent
+                    ? "ring-1 ring-amber-300 border-amber-300 bg-amber-950/40"
+                    : isSolved
+                    ? "bg-emerald-950/60 border-emerald-400/60 text-white"
+                    : row?.opened
+                    ? "bg-rose-950/40 border-rose-500/40 text-slate-300"
+                    : isClassic
+                    ? "bg-[#202226] border-[#d4af37]/40 text-amber-100"
+                    : "bg-slate-900/80 border-white/10 text-slate-300"
+                }`}
+              >
+                <div className={`${compact ? "text-[9px]" : "text-[10px]"} font-black uppercase ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
+                  HN {rIdx + 1} ({lc})
+                </div>
+                <div className={`${compact ? "text-[10.5px]" : "text-xs sm:text-sm"} font-bold truncate`}>
+                  {isSolved ? row?.answer || "Đã mở" : row?.opened ? "Đã mở (Sai)" : "🔒 Chưa mở"}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      );
+
       if (vcnvTab === "pieces") {
         return (
-          <div className="w-full max-w-xl grid grid-cols-2 gap-2 text-left">
-            {[0, 1, 2, 3].map((rIdx) => {
-              const row = v.rows[rIdx];
-              const lc = row?.letterCount || row?.answer?.length || "?";
-              const isSolved = Boolean(row?.opened && !row?.wrong);
-              return (
-                <div
-                  key={rIdx}
-                  className={`rounded-xl p-2 border flex items-center justify-between gap-2 transition-all ${
-                    isClassic
-                      ? isSolved
-                        ? "bg-[#0d2a17] border-2 border-[#22c55e]/80 text-emerald-100 shadow-[0_0_10px_rgba(34,197,94,0.3)]"
-                        : row?.opened
-                        ? "bg-[#2a1010] border-2 border-rose-500/60 text-rose-200"
-                        : "bg-[#202226] border border-[#d4af37]/40 text-amber-100 shadow"
-                      : isSolved
-                      ? "bg-emerald-950/60 border-emerald-400/60 text-white"
-                      : row?.opened
-                      ? "bg-rose-950/40 border-rose-500/40 text-slate-300"
-                      : "bg-slate-900/80 border-white/10 text-slate-300"
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className={`text-[10px] font-black uppercase ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
-                      Hàng ngang {rIdx + 1} ({lc} {getVcnvUnit(row?.answer || "")})
-                    </div>
-                    <div className="mt-0.5 min-w-0 overflow-hidden">
-                      <BoundedText
-                        text={isSolved ? row?.answer || "Đã mở" : row?.opened ? "Đã mở (Không có ĐA đúng)" : "🔒 Chưa mở"}
-                        className="text-xs sm:text-sm font-bold"
-                        align="left"
-                      />
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="w-full grid grid-cols-1 sm:grid-cols-[1.05fr_1fr] gap-2 items-start text-left">
+            {renderPuzzleVisual(Boolean(isSandbox))}
+            <div className="w-full space-y-1.5">
+              <div className={`${isSandbox ? "text-[9.5px]" : "text-[11px]"} font-black uppercase tracking-wider ${isClassic ? "text-amber-300" : "text-sky-300"}`}>
+                📋 Các hàng ngang & Ô trung tâm
+              </div>
+              {renderRowsList(Boolean(isSandbox))}
+            </div>
           </div>
         );
       }
 
-      if (v.currentRow < 0) {
-        return (
-          <div className={`w-full text-center ${isClassic ? "text-amber-200/70 text-sm sm:text-base font-semibold" : "text-slate-400 text-sm sm:text-base font-semibold"}`}>
-            Đang đợi MC chọn hàng ngang…
-          </div>
-        );
-      }
-      if (v.phase === "selecting") {
-        const lc = v.currentRow < 4 ? v.rows[v.currentRow]?.letterCount || v.rows[v.currentRow]?.answer?.length || "?" : "";
-        return (
-          <div className="w-full text-center space-y-1">
-            <div className={`text-base sm:text-lg font-black uppercase ${isClassic ? "text-[#fbbf24] drop-shadow" : "text-amber-300"}`}>
-              {v.currentRow < 4 ? `HÀNG NGANG SỐ ${v.currentRow + 1} (${lc} ${getVcnvUnit(v.rows[v.currentRow]?.answer || "").toUpperCase()})` : "⭐ Ô TRUNG TÂM"}
-            </div>
-            <div className={isClassic ? "text-amber-200/70 text-xs sm:text-sm" : "text-slate-400 text-xs sm:text-sm"}>
-              Đã chọn hàng ngang. Đang đợi mở câu hỏi…
-            </div>
-          </div>
-        );
-      }
-      if (v.currentRow < 4) {
-        const row = v.rows[v.currentRow];
-        const lc = row?.letterCount || row?.answer?.length || "?";
-        return (
-          <div className="space-y-1 max-w-3xl text-left w-full">
-            <div className={`text-xs font-black uppercase tracking-wider text-left ${isClassic ? "text-amber-300" : "text-sky-300"}`}>
-              Hàng ngang số {v.currentRow + 1} ({lc} {getVcnvUnit(row?.answer || "")})
-            </div>
-            <div className={`select-text text-left py-1 ${
-              isSandbox
-                ? "text-xs sm:text-sm font-black leading-normal text-white"
-                : isClassic
-                ? "text-base sm:text-lg md:text-xl xl:text-2xl font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] leading-normal sm:leading-relaxed"
-                : "text-white text-sm sm:text-base md:text-lg font-bold leading-normal sm:leading-relaxed"
-            }`}>
-              {row?.hint || "Đang tải câu hỏi…"}
-            </div>
-          </div>
-        );
-      }
       return (
-        <div className="space-y-1 max-w-3xl text-left w-full">
-          <div className={`text-xs font-black uppercase tracking-wider text-left ${isClassic ? "text-[#fbbf24]" : "text-amber-400"}`}>
-            ⭐ CÂU HỎI Ô TRUNG TÂM
+        <div className={`w-full grid ${isSandbox ? "grid-cols-[0.88fr_1.32fr] gap-2" : "grid-cols-1 md:grid-cols-[0.95fr_1.35fr] gap-2.5"} items-start text-left`}>
+          <div className="w-full space-y-1.5">
+            {renderPuzzleVisual(Boolean(isSandbox))}
           </div>
-          <div className={`select-text text-left py-1 ${
-            isSandbox
-              ? "text-xs sm:text-sm font-black leading-normal text-white"
-              : isClassic
-              ? "text-base sm:text-lg md:text-xl xl:text-2xl font-black text-white drop-shadow-[0_2px_6px_rgba(0,0,0,0.95)] leading-normal sm:leading-relaxed"
-              : "text-white text-sm sm:text-base md:text-lg font-bold leading-normal sm:leading-relaxed"
-          }`}>
-            {v.centerQuestion?.q || "Đang tải câu hỏi trung tâm…"}
+          <div className="w-full space-y-1.5 min-w-0">
+            {v.currentRow < 0 ? (
+              <div className={`rounded-lg px-2.5 py-2 border border-white/10 bg-slate-900/50 ${isClassic ? "text-amber-200/80" : "text-slate-300"} ${isSandbox ? "text-[11px]" : "text-xs sm:text-sm"} font-semibold`}>
+                Đang đợi MC chọn hàng ngang…
+              </div>
+            ) : v.phase === "selecting" ? (
+              <div className="rounded-lg px-2.5 py-1.5 border border-amber-400/40 bg-amber-950/30 space-y-0.5">
+                <div className={`${isSandbox ? "text-[11px]" : "text-sm sm:text-base"} font-black uppercase ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
+                  {v.currentRow < 4 ? `HÀNG NGANG SỐ ${v.currentRow + 1} (${activeRowLc} ${getVcnvUnit(activeRowObj?.answer || "").toUpperCase()})` : "⭐ Ô TRUNG TÂM"}
+                </div>
+                <div className={`${isSandbox ? "text-[10px]" : "text-xs"} text-amber-200/75`}>
+                  Đã chọn hàng ngang. Đang đợi mở câu hỏi…
+                </div>
+              </div>
+            ) : hasActiveRowQ ? (
+              <div className="rounded-lg px-2.5 py-1.5 border border-sky-400/35 bg-slate-900/70 space-y-0.5">
+                <div className={`${isSandbox ? "text-[10px]" : "text-xs"} font-black uppercase tracking-wider ${isClassic ? "text-[#fbbf24]" : "text-sky-300"}`}>
+                  {v.currentRow < 4
+                    ? `Hàng ngang số ${v.currentRow + 1} (${activeRowLc} ${getVcnvUnit(activeRowObj?.answer || "")})`
+                    : "⭐ CÂU HỎI Ô TRUNG TÂM"}
+                </div>
+                <div
+                  className={`select-text text-left ${
+                    isSandbox
+                      ? "text-xs font-bold leading-snug text-white"
+                      : isClassic
+                      ? "text-sm sm:text-base md:text-lg font-black text-white leading-snug"
+                      : "text-white text-sm sm:text-base font-bold leading-snug"
+                  }`}
+                >
+                  {v.currentRow < 4
+                    ? activeRowObj?.hint || "Đang tải câu hỏi…"
+                    : v.centerQuestion?.q || "Đang tải câu hỏi trung tâm…"}
+                </div>
+              </div>
+            ) : null}
+            {renderRowsList(true)}
           </div>
         </div>
       );
@@ -1960,16 +2011,31 @@ function SyncedTangTocVideo({
     return () => clearInterval(id);
   }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, serverNow, url, clueLimitSec]);
 
+  const hasCountdownStarted = Boolean(
+    timer &&
+      (timer.startedAt != null ||
+        (timer.totalMs > 0 && timer.remainingMs < timer.totalMs - 100))
+  );
+
   return (
-    <video
-      ref={videoRef}
-      src={url}
-      muted
-      playsInline
-      controls={false}
-      preload="auto"
-      className={`pointer-events-none select-none object-contain ${className}`}
-    />
+    <div className="relative w-full h-full flex items-center justify-center bg-slate-950 rounded-lg overflow-hidden">
+      {!hasCountdownStarted && (
+        <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-gradient-to-br from-[#040e24] via-[#020712] to-[#01040a] text-cyan-300/80 text-[11px] font-bold tracking-wide select-none">
+          <span>🎬 Video sẽ hiển thị khi bắt đầu tính giờ</span>
+        </div>
+      )}
+      <video
+        ref={videoRef}
+        src={url}
+        muted
+        playsInline
+        controls={false}
+        preload="auto"
+        className={`pointer-events-none select-none object-contain transition-opacity duration-200 ${
+          hasCountdownStarted ? "opacity-100" : "opacity-0"
+        } ${className}`}
+      />
+    </div>
   );
 }
 

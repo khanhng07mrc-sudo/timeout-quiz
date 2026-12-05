@@ -4903,14 +4903,17 @@ export function buildVeDichBridgeSegment(options: {
   const role: DualMcRole = options.turnIdx % 2 === 0 ? "ngoc_huy" : "khanh_vy";
   const labelName = getContestantSpokenName(options.name || "") || `Thí sinh ${options.seatId + 1}`;
   const isO22Q1 = options.rulesetId === "O22" && (!options.o22Quarter || options.o22Quarter === 1);
-  const isO13To21 = Boolean(options.rulesetId && /^O(1[3-9]|2[01])$/.test(options.rulesetId));
+  const isO13To19 = Boolean(options.rulesetId && /^O1[3-9]$/.test(options.rulesetId));
+  const isO20To21 = Boolean(options.rulesetId && /^O2[01]$/.test(options.rulesetId));
   if (options.kind === "pre_stage") {
     const scoreClause =
       options.score === 0 ? "hiện chưa có điểm" : `đang sở hữu ${options.score} điểm`;
     const formatNote = isO22Q1
       ? " Với thể thức 2 câu hỏi mức 20 và 40 điểm, đây sẽ là cơ hội bứt tốc rất đáng chờ đợi."
-      : isO13To21
+      : isO13To19
       ? " Thí sinh sẽ lựa chọn gói câu hỏi 40, 60 hoặc 80 điểm mang tính quyết định."
+      : isO20To21
+      ? " Với thể thức chọn 3 câu hỏi trong các mức 10, 20 hoặc 30 điểm, chiến thuật phân bổ điểm số sẽ rất quan trọng."
       : " Mỗi câu hỏi 20 hoặc 30 điểm đều có thể xoay chuyển cục diện trận đấu.";
     const text =
       options.turnIdx === 0
@@ -4943,8 +4946,10 @@ export function buildVeDichBridgeSegment(options: {
   if (options.kind === "choosing") {
     const promptByFormat = isO22Q1
       ? `Mời bạn ${labelName} cân nhắc lựa chọn mức điểm cho 2 câu hỏi Về Đích (20 hoặc 40 điểm).`
-      : isO13To21
+      : isO13To19
       ? `Xin mời bạn ${labelName} lựa chọn gói câu hỏi Về Đích: 40, 60 hay 80 điểm?`
+      : isO20To21
+      ? `Xin mời bạn ${labelName} lựa chọn 3 câu hỏi Về Đích trong các mức 10, 20 hoặc 30 điểm!`
       : `Mời bạn ${labelName} lựa chọn mức điểm phù hợp cho 3 câu hỏi ở lượt Về Đích của mình.`;
     return {
       role: role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy",
@@ -7205,13 +7210,23 @@ export function buildVeDichDetailedVerdict(options: {
     round: "veDich",
     allowSafeFallback: true,
   });
-  const expPart = exp ? ` ${exp.replace(/[.!?]+$/, "")}.` : "";
+  const expClean = exp ? exp.replace(/[.!?]+$/, "").trim() : "";
+  const expPart = expClean ? ` ${expClean}.` : "";
+  // Prioritize explaining BEFORE announcing verdict (~80% of Về Đích questions when explanation exists),
+  // while keeping occasional direct verdict-first for natural TV variety (or when explanation is absent).
+  const explainFirst = Boolean(expClean) && ((options.qIdx ?? 0) * 3 + Math.round(pts / 10)) % 5 !== 0;
 
   if (options.verdict === "correct") {
     const gained = options.hopeStarActive ? pts * 2 : pts;
     const scorePart =
       typeof options.ownerScoreAfter === "number" ? `, lên ${options.ownerScoreAfter} điểm` : "";
     const starPart = options.hopeStarActive ? " với Ngôi sao hy vọng" : "";
+    if (explainFirst) {
+      return {
+        role,
+        text: `${expClean}. Vì vậy, ${cleanAns ? `${cleanAns} là đáp án hoàn toàn chính xác` : "câu trả lời hoàn toàn chính xác"}! Bạn ${owner} ghi ${gained} điểm${starPart}${scorePart}.`.trim(),
+      };
+    }
     return {
       role,
       text: `Chính xác${cleanAns ? `, đáp án ${cleanAns}` : ""}! Bạn ${owner} ghi ${gained} điểm${starPart}${scorePart}.${expPart}`.trim(),
@@ -7221,6 +7236,12 @@ export function buildVeDichDetailedVerdict(options: {
   if (options.verdict === "stealCorrect") {
     const scorePart =
       typeof options.stealerScoreAfter === "number" ? `, đạt ${options.stealerScoreAfter} điểm` : "";
+    if (explainFirst) {
+      return {
+        role,
+        text: `${expClean}. Đáp án chính xác${cleanAns ? ` chính là ${cleanAns}` : ""}! Chúc mừng bạn ${stealer || "cướp điểm"} giành ${pts} điểm${scorePart}.`.trim(),
+      };
+    }
     return {
       role,
       text: `Chính xác${cleanAns ? `, đáp án ${cleanAns}` : ""}! Bạn ${stealer || "cướp điểm"} giành ${pts} điểm${scorePart}.${expPart}`.trim(),
@@ -7230,6 +7251,12 @@ export function buildVeDichDetailedVerdict(options: {
   if (options.verdict === "stealWrong") {
     const lost = Math.floor(pts / 2);
     const ansClause = cleanAns ? ` Đáp án đúng là ${cleanAns}.` : "";
+    if (explainFirst) {
+      return {
+        role,
+        text: `${expClean}.${ansClause} Rất tiếc bạn ${stealer || "cướp điểm"} chưa chính xác và bị trừ ${lost} điểm.`.trim(),
+      };
+    }
     return {
       role,
       text: `Chưa chính xác, bạn ${stealer || "cướp điểm"} bị trừ ${lost} điểm.${ansClause}${expPart}`.trim(),
@@ -7239,6 +7266,12 @@ export function buildVeDichDetailedVerdict(options: {
   if (options.verdict === "noSteal") {
     const ansClause = cleanAns ? ` Đáp án đúng là: ${cleanAns}.` : "";
     const starPenalty = options.hopeStarActive ? ` Bạn ${owner} bị trừ ${pts} điểm.` : "";
+    if (explainFirst) {
+      return {
+        role,
+        text: `Hết 5 giây giành quyền trả lời.${starPenalty} ${expClean}.${ansClause}`.trim(),
+      };
+    }
     return {
       role,
       text: `Hết 5 giây giành quyền trả lời.${starPenalty}${ansClause}${expPart}`.trim(),

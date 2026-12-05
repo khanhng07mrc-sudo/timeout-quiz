@@ -611,13 +611,16 @@ test("R9.3: O22-O26 1_KhoiDong/open_question matches authentic Olympia 26 track 
     "O22 open_question.mp3 must match authentic D:\\Olympia 26\\Audio source"
   );
   for (const s of ["O23", "O24-25", "O26"]) {
-    for (const suffix of ["", "_left", "_right"]) {
-      assert.equal(
-        md5(`public/olympia-audio/${s}/1_KhoiDong/open_question${suffix}.mp3`),
-        o22Hash,
-        `${s} open_question${suffix}.mp3 must match authentic O22 open_question.mp3`
-      );
-    }
+    assert.equal(
+      md5(`public/olympia-audio/${s}/1_KhoiDong/open_question.mp3`),
+      o22Hash,
+      `${s} open_question.mp3 must match authentic O22 open_question.mp3`
+    );
+    const lHash = md5(`public/olympia-audio/${s}/1_KhoiDong/open_question_left.mp3`);
+    const rHash = md5(`public/olympia-audio/${s}/1_KhoiDong/open_question_right.mp3`);
+    assert.notEqual(lHash, o22Hash, `${s} open_question_left.mp3 must be a genuine left-panned variant`);
+    assert.notEqual(rHash, o22Hash, `${s} open_question_right.mp3 must be a genuine right-panned variant`);
+    assert.notEqual(lHash, rHash, `${s} left and right variants must differ`);
   }
 });
 

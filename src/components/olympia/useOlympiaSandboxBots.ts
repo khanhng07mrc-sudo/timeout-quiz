@@ -9,6 +9,7 @@ import {
   BOT_PLAYSTYLE_META,
   BOT_TIER_ORDER,
   applyTierToProfile,
+  buildDynamicCnvMcFollowUp,
   buildRealisticCnvReasoning,
   buildVeDichPackageSpeech,
   chooseBotVeDichPackage,
@@ -21,6 +22,7 @@ import {
   evaluateBotMentalState,
   extractQuestionTraits,
   formatNaturalSpokenAnswer,
+  generateNaturalCorrectAnswer,
   generatePlausibleWrongAnswer,
   planBotBuzzDecision,
   planBotCnvBell,
@@ -553,6 +555,10 @@ export function useOlympiaSandboxBots(opts: {
   // Timer management
   const timersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
   const executedKeysRef = useRef<Set<string>>(new Set());
+  const triedWrongCnvKeywordsRef = useRef<string[]>([]);
+  const cnvBellAttemptCountRef = useRef<number>(0);
+  const cnvSessionKeyRef = useRef<string>("");
+  const pendingVdHopeStarUntilRef = useRef<number>(0);
   const completedSummaryRoundsRef = useRef<Set<string>>(new Set());
   const prevSeatScoresRef = useRef<Record<number, number>>({});
   const ttExpOrderRef = useRef<Map<number, "before" | "after">>(new Map());
@@ -669,7 +675,13 @@ export function useOlympiaSandboxBots(opts: {
         setAutoHostStatus(ahEval.statusLabel);
         setWaitingForHuman(ahEval.waitingForHuman);
 
-        if (ahEval.step && !executedKeysRef.current.has(ahEval.step.key)) {
+        if (
+          ahEval.step &&
+          ahEval.step.actionType === "vd:startQuestion" &&
+          Date.now() < pendingVdHopeStarUntilRef.current
+        ) {
+          setAutoHostStatus("Đợi thí sinh xác nhận Ngôi sao hy vọng...");
+        } else if (ahEval.step && !executedKeysRef.current.has(ahEval.step.key)) {
           const step = ahEval.step;
           executedKeysRef.current.add(step.key);
 
@@ -962,7 +974,12 @@ export function useOlympiaSandboxBots(opts: {
                     })
                   : null;
                 const rawSpoken = isCorrect
-                  ? cur.a
+                  ? generateNaturalCorrectAnswer({
+                      correctAnswer: cur.a,
+                      acceptedAnswers: (cur as { acceptedAnswers?: string[] }).acceptedAnswers,
+                      questionText: cur.q,
+                      rapidFire: isRapidTimed,
+                    })
                   : rapidPlan?.quickSkip
                   ? "Bỏ qua ạ!"
                   : generatePlausibleWrongAnswer({
@@ -990,11 +1007,23 @@ export function useOlympiaSandboxBots(opts: {
                     );
                 const shouldWaitMc = rapidPlan ? (rapidPlan.waitForMc && ttsEnabled) : ttsEnabled;
 
+                const isO13GlobalTimeUp = (stCheck: OlympiaState | null): boolean => {
+                  const gKd = stCheck?.khoiDong;
+                  if (!stCheck || !gKd?.globalTimer) return false;
+                  if (!/^O(1[3-9]|2[01])$/.test(stCheck.rulesetId)) return false;
+                  const gt = gKd.globalTimer;
+                  return gt.remainingMs <= 0 || (gt.startedAt != null && Date.now() - gt.startedAt >= gt.remainingMs);
+                };
+
                 scheduleTtsAware(
                   () => {
                     const latestState = liveStateRef.current;
                     const latestKd = latestState?.khoiDong;
                     if (!latestState || !latestKd || latestKd.phase !== "question" || latestKd.qIdx !== kd.qIdx) return;
+                    if (isO13GlobalTimeUp(latestState)) {
+                      addLog(`⏱️ Hết 60s Khởi Động (${latestState.rulesetId}) — câu trả lời sau giờ không được ghi nhận.`);
+                      return;
+                    }
                     const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                     addLog(
                       `🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}] trả lời KĐ: "${spoken}" ${
@@ -1030,8 +1059,13 @@ export function useOlympiaSandboxBots(opts: {
                       waitForContestantSpeechDone(
                         spId,
                         () => {
-                          const checkKd = liveStateRef.current?.khoiDong;
+                          const stEnd = liveStateRef.current;
+                          const checkKd = stEnd?.khoiDong;
                           if (!checkKd || checkKd.phase !== "question" || checkKd.qIdx !== kd.qIdx) return;
+                          if (isO13GlobalTimeUp(stEnd)) {
+                            addLog(`⏱️ Hết 60s Khởi Động (${stEnd?.rulesetId}) — không ghi nhận kết quả câu trả lời sau giờ.`);
+                            return;
+                          }
                           sendOlympiaAction(isCorrect ? "kd:correct" : "kd:wrong");
                         },
                         isRapidTimed ? 60 : 240,
@@ -1122,7 +1156,12 @@ export function useOlympiaSandboxBots(opts: {
                 const isCorrect = Math.random() < prob;
                 const isO22Rapid = Boolean(kd.globalTimer);
                 const rawSpoken = isCorrect
-                  ? cur.a
+                  ? generateNaturalCorrectAnswer({
+                      correctAnswer: cur.a,
+                      acceptedAnswers: (cur as { acceptedAnswers?: string[] }).acceptedAnswers,
+                      questionText: cur.q,
+                      rapidFire: isO22Rapid,
+                    })
                   : generatePlausibleWrongAnswer({
                       correctAnswer: cur.a,
                       domain,
@@ -1374,6 +1413,16 @@ export function useOlympiaSandboxBots(opts: {
           const bellKey = `vcnv-bell:${openedRowsCount}:${piecesRevealedCount}:${v.currentRow}`;
           if (!executedKeysRef.current.has(bellKey)) {
             executedKeysRef.current.add(bellKey);
+            const curVcnvSession = `${v.keyword || ""}:${v.mysteryImage || ""}`;
+            if (cnvSessionKeyRef.current !== curVcnvSession) {
+              cnvSessionKeyRef.current = curVcnvSession;
+              triedWrongCnvKeywordsRef.current = [];
+              cnvBellAttemptCountRef.current = 0;
+            }
+            const allRowAnswers = [
+              ...(v.rows || []).map((r) => r.answer || "").filter(Boolean),
+              ...(v.centerQuestion?.a ? [v.centerQuestion.a] : []),
+            ];
             const piecesSnapshot = [...v.piecesRevealed];
             const hasRevealedPieces = piecesSnapshot.some(Boolean);
             const imgUrl = v.mysteryImage || (v as any).image || (v as any).imageUrl || null;
@@ -1408,6 +1457,8 @@ export function useOlympiaSandboxBots(opts: {
                   piecesRevealedCount,
                   piecesRevealed: piecesSnapshot,
                   openedRowTexts,
+                  allRowAnswers,
+                  excludedKeywords: triedWrongCnvKeywordsRef.current,
                   patchClarity,
                 });
                 if (!bellPlan.shouldRing) continue;
@@ -1465,6 +1516,8 @@ export function useOlympiaSandboxBots(opts: {
                   willBeCorrect: finalWillBeCorrect,
                   visualClues,
                   cornerLabels,
+                  pieceDescriptions: latestV.pieceDescriptions,
+                  piecesRevealed: latestV.piecesRevealed,
                 });
                 const shouldAutoGradeBell = autoJudgeRef.current && autoHostRef.current;
 
@@ -1501,7 +1554,7 @@ export function useOlympiaSandboxBots(opts: {
                       false
                     );
 
-                    // 3. Strictly wait for Contestant voice to finish -> MC follows up citing exact LIVE count!
+                    // 3. Strictly wait for Contestant voice to finish -> Dynamic MC follow-up (scales down for later bells!)
                     waitForContestantSpeechDone(
                       spAnsId,
                       () => {
@@ -1511,16 +1564,59 @@ export function useOlympiaSandboxBots(opts: {
                         const actualOpenedRows = (stFollow.vcnv.rows || []).filter((r) => r.opened).length;
                         const actualPiecesCount = (stFollow.vcnv.piecesRevealed || []).filter(Boolean).length;
                         const isActuallyEarly = actualOpenedRows <= 2;
-                        const rowPhrase =
-                          actualOpenedRows === 0
-                            ? "chưa có hàng ngang hay góc ảnh nào được lật mở"
-                            : actualPiecesCount > 0
-                            ? `mới chỉ có ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh được lật mở`
-                            : `chưa có góc ảnh nào được lật mở mà chỉ mới có ${actualOpenedRows} hàng ngang`;
-                        const followUpQuestion =
-                          isActuallyEarly || actualPiecesCount === 0
-                            ? `Ồ, ${rowPhrase} mà bạn ${botName} đã bấm chuông rất sớm! Điều gì khiến bạn tự tin đưa ra từ khóa ${bellPlan.spokenKeyword} như vậy?`
-                            : `Bạn đã thấy ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh — vì sao bạn lại lựa chọn từ khóa ${bellPlan.spokenKeyword}?`;
+                        cnvBellAttemptCountRef.current += 1;
+                        const attemptNum = cnvBellAttemptCountRef.current;
+                        const followUpQuestion = buildDynamicCnvMcFollowUp({
+                          botName,
+                          spokenKeyword: bellPlan.spokenKeyword,
+                          actualOpenedRows,
+                          actualPiecesCount,
+                          attemptNumber: attemptNum,
+                          prevWrongKeywords: triedWrongCnvKeywordsRef.current,
+                        });
+
+                        const dispatchVerdict = () => {
+                          if (!shouldAutoGradeBell) return;
+                          const stSuspense = liveStateRef.current;
+                          if (!stSuspense || !stSuspense.vcnv || stSuspense.vcnv.phase === "done" || stSuspense.vcnv.solvedBy != null) return;
+                          const suspenseTtsOn = Boolean(stSuspense.ttsSettings?.enabled);
+                          const suspenseLine =
+                            attemptNum >= 3
+                              ? `Hãy cùng kiểm tra đáp án ${bellPlan.spokenKeyword} của bạn ${botName}!`
+                              : isActuallyEarly
+                              ? `Một pha bấm chuông cực kỳ táo bạo! Liệu ${bellPlan.spokenKeyword} có mang về điểm số tối đa cho bạn ${botName} hay không?`
+                              : `Một lập luận rất rõ ràng! Hãy cùng xem ${bellPlan.spokenKeyword} có phải là Chướng ngại vật của chương trình không!`;
+                          emitOptionalMcLine(stSuspense, suspenseLine, "vcnv", "khanh_vy", false);
+
+                          scheduleTtsAware(
+                            () => {
+                              const checkV = liveStateRef.current?.vcnv;
+                              if (!checkV || checkV.phase === "done" || checkV.solvedBy != null) return;
+                              const latestKeywordMatch =
+                                cleanVcnvWord(bellPlan.spokenKeyword) === cleanVcnvWord(checkV.keyword);
+                              const isWin = latestKeywordMatch || finalWillBeCorrect;
+                              if (!isWin && bellPlan.spokenKeyword) {
+                                triedWrongCnvKeywordsRef.current = [
+                                  ...triedWrongCnvKeywordsRef.current,
+                                  bellPlan.spokenKeyword,
+                                ];
+                              }
+                              sendOlympiaAction(isWin ? "vcnv:correctCNV" : "vcnv:wrongCNV", {
+                                seat: bot.seatId,
+                              });
+                            },
+                            isActuallyEarly ? 1200 : 850,
+                            suspenseTtsOn,
+                            suspenseTtsOn ? Math.max(15000, suspenseLine.length * 105 + 5000) : 1400,
+                            600
+                          );
+                        };
+
+                        if (!followUpQuestion) {
+                          dispatchVerdict();
+                          return;
+                        }
+
                         emitOptionalMcLine(stFollow, followUpQuestion, "vcnv", "ngoc_huy", false);
 
                         // 4. Strictly wait for MC follow-up to finish -> Contestant explains with concrete visual & row links!
@@ -1541,36 +1637,11 @@ export function useOlympiaSandboxBots(opts: {
                               false
                             );
 
-                            // 5. Strictly wait for Contestant explanation to finish -> MC builds suspense -> Judge AFTER MC finishes!
+                            // 5. Strictly wait for Contestant explanation to finish -> MC suspense -> Judge!
                             if (shouldAutoGradeBell) {
                               waitForContestantSpeechDone(
                                 spReasonId,
-                                () => {
-                                  const stSuspense = liveStateRef.current;
-                                  if (!stSuspense || !stSuspense.vcnv || stSuspense.vcnv.phase === "done" || stSuspense.vcnv.solvedBy != null) return;
-                                  const suspenseTtsOn = Boolean(stSuspense.ttsSettings?.enabled);
-                                  const suspenseLine = isActuallyEarly
-                                    ? `Một pha bấm chuông cực kỳ táo bạo ngay từ những dữ kiện đầu tiên! Liệu ${bellPlan.spokenKeyword} có mang về điểm số tối đa cho bạn ${botName} hay không?`
-                                    : `Một lập luận rất rõ ràng! Hãy cùng xem ${bellPlan.spokenKeyword} có phải là Chướng ngại vật của chương trình không!`;
-                                  emitOptionalMcLine(stSuspense, suspenseLine, "vcnv", "khanh_vy", false);
-
-                                  scheduleTtsAware(
-                                    () => {
-                                      const checkV = liveStateRef.current?.vcnv;
-                                      if (!checkV || checkV.phase === "done" || checkV.solvedBy != null) return;
-                                      const latestKeywordMatch =
-                                        cleanVcnvWord(bellPlan.spokenKeyword) === cleanVcnvWord(checkV.keyword);
-                                      sendOlympiaAction(
-                                        latestKeywordMatch || finalWillBeCorrect ? "vcnv:correctCNV" : "vcnv:wrongCNV",
-                                        { seat: bot.seatId }
-                                      );
-                                    },
-                                    isActuallyEarly ? 1450 : 900,
-                                    suspenseTtsOn,
-                                    suspenseTtsOn ? Math.max(16500, suspenseLine.length * 105 + 5500) : 1500,
-                                    650
-                                  );
-                                },
+                                dispatchVerdict,
                                 350,
                                 reasonTtsOn ? Math.max(15500, reasoningLine.length * 105 + 5500) : 1500
                               );
@@ -1756,23 +1827,7 @@ export function useOlympiaSandboxBots(opts: {
         const ownerSeat = vd.order[vd.turnIdx];
         const ownerBot = bySeat.get(ownerSeat);
 
-        // Format-specific MC filler on high-stakes / practice questions before clock starts
-        if (autoHost && vd.phase === "thinking" && vd.current && !vd.timer?.startedAt && vd.qIdx > 0) {
-          const fillerKey = `vd-filler:${vd.turnIdx}:${vd.qIdx}`;
-          if (!executedKeysRef.current.has(fillerKey)) {
-            executedKeysRef.current.add(fillerKey);
-            if (vd.current.q.type === "practice" || vd.current.points >= 30 || vd.hopeStarActive) {
-              const fText = buildVeDichFormatFiller({
-                name: getSeatName(ownerSeat),
-                points: vd.current.points,
-                qIdx: vd.qIdx,
-                questionType: vd.current.q.type,
-                hopeStarActive: vd.hopeStarActive,
-              });
-              emitOptionalMcLine(s, fText, "veDich", "ngoc_huy", false);
-            }
-          }
-        }
+        // Never interrupt question TTS with mid-question filler once vd.phase === "thinking" & question is on screen.
 
         // Urgency "3... 2... 1..." countdown when contestant/stealer stalls near end of Về Đích thinking/stealing
         if (autoHost && vd.phase === "thinking" && vd.timer?.startedAt != null && vd.current) {
@@ -1881,9 +1936,11 @@ export function useOlympiaSandboxBots(opts: {
           }
         }
 
-        // Bot Hope Star STRICTLY BEFORE next question is shown (packageReady or result — NEVER during thinking!)
+        // Bot Hope Star STRICTLY BEFORE next question is shown (packageReady or settled result — NEVER before steal or during thinking!)
+        const isVdResultSettled =
+          vd.phase === "result" && !(vd.lastVerdict === "wrong" && !vd.steal);
         if (
-          (vd.phase === "packageReady" || vd.phase === "result") &&
+          (vd.phase === "packageReady" || isVdResultSettled) &&
           ownerBot &&
           (autoJudge || autoHost) &&
           !vd.hopeStarActive &&
@@ -1933,6 +1990,8 @@ export function useOlympiaSandboxBots(opts: {
               difficulty: starDiff,
             });
             if (wantStar) {
+              // Lock Auto-Host vd:startQuestion until the Hope Star announcement + activation completes!
+              pendingVdHopeStarUntilRef.current = Date.now() + 8000;
               scheduleTtsAware(
                 () => {
                   const stStar = liveStateRef.current;
@@ -1943,10 +2002,13 @@ export function useOlympiaSandboxBots(opts: {
                     latestVd.hopeStarActive ||
                     (latestVd.phase !== "packageReady" && latestVd.phase !== "result")
                   ) {
+                    pendingVdHopeStarUntilRef.current = 0;
                     return;
                   }
                   const starSpeech = "Dạ, em xin chọn Ngôi sao hy vọng cho câu này ạ!";
                   addLog(`⭐🤖 ${getSeatName(ownerSeat)}: "${starSpeech}"`);
+                  // Activate Hope Star atomically when contestant announces it (zero race with vd:startQuestion!)
+                  sendOlympiaAction("vd:hopeStar");
                   const spId = speakContestantAnswer(
                     stStar,
                     ownerSeat,
@@ -1960,15 +2022,7 @@ export function useOlympiaSandboxBots(opts: {
                   waitForContestantSpeechDone(
                     spId,
                     () => {
-                      const checkVd = liveStateRef.current?.veDich;
-                      if (
-                        !checkVd ||
-                        checkVd.hopeStarActive ||
-                        (checkVd.phase !== "packageReady" && checkVd.phase !== "result")
-                      ) {
-                        return;
-                      }
-                      sendOlympiaAction("vd:hopeStar");
+                      pendingVdHopeStarUntilRef.current = 0;
                     },
                     240,
                     4200
@@ -2005,7 +2059,12 @@ export function useOlympiaSandboxBots(opts: {
             const isCorrect = Math.random() < prob;
             const vdAnswer = vd.current.q.a;
             const rawFinal = isCorrect
-              ? vdAnswer
+              ? generateNaturalCorrectAnswer({
+                  correctAnswer: vdAnswer,
+                  acceptedAnswers: (vd.current.q as { acceptedAnswers?: string[] }).acceptedAnswers,
+                  questionText: vd.current.q.q,
+                  rapidFire: false,
+                })
               : generatePlausibleWrongAnswer({
                   correctAnswer: vdAnswer,
                   domain,
@@ -2155,12 +2214,20 @@ export function useOlympiaSandboxBots(opts: {
                 isCorrect,
                 mood: mentalEval.mental.mood,
               });
-              const delayMs = Math.round(
-                Math.min(
-                  totalMs - 1800,
-                  (5200 - speedNorm * 2600 + Math.random() * 1400) * mentalEval.delayMultiplier
-                )
-              );
+              const isGiveUpPhrase = !isCorrect && /nhường|bỏ qua|quên|chịu|không nhớ/i.test(spoken);
+              const delayMs = isGiveUpPhrase
+                ? Math.round(
+                    Math.min(
+                      totalMs - 1400,
+                      Math.max(7500, totalMs * (0.68 + Math.random() * 0.2))
+                    )
+                  )
+                : Math.round(
+                    Math.min(
+                      totalMs - 1800,
+                      (5200 - speedNorm * 2600 + Math.random() * 1400) * mentalEval.delayMultiplier
+                    )
+                  );
 
               scheduleTtsAware(
                 () => {
@@ -2275,8 +2342,13 @@ export function useOlympiaSandboxBots(opts: {
                 difficultyDelta: diffDelta,
               });
               const isCorrect = Math.random() < prob;
-              const spoken = isCorrect
-                ? vdAnswer
+              const rawSteal = isCorrect
+                ? generateNaturalCorrectAnswer({
+                    correctAnswer: vdAnswer,
+                    acceptedAnswers: (vd.current.q as { acceptedAnswers?: string[] }).acceptedAnswers,
+                    questionText: vd.current.q.q,
+                    rapidFire: false,
+                  })
                 : generatePlausibleWrongAnswer({
                     correctAnswer: vdAnswer,
                     domain,
@@ -2286,6 +2358,11 @@ export function useOlympiaSandboxBots(opts: {
                     allowSkip: false,
                     forceConcreteGuess: true,
                   });
+              const spoken = formatNaturalSpokenAnswer({
+                rawAnswer: rawSteal,
+                isCorrect,
+                mood: mentalEval.mental.mood,
+              });
               const holdRemMs = vd.steal.buzzHoldUntil
                 ? Math.max(0, vd.steal.buzzHoldUntil - Date.now())
                 : 2400;
@@ -2431,8 +2508,13 @@ export function useOlympiaSandboxBots(opts: {
               const mentalEval = evalMental(chpBot, { isCauHoiPhu: true });
               const prob = computeCorrectProbability({ profile: chpBot, mentalEval, domain });
               const isCorrect = Math.random() < prob;
-              const spoken = isCorrect
-                ? chpCur.a
+              const rawChp = isCorrect
+                ? generateNaturalCorrectAnswer({
+                    correctAnswer: chpCur.a,
+                    acceptedAnswers: (chpCur as { acceptedAnswers?: string[] }).acceptedAnswers,
+                    questionText: chpCur.q,
+                    rapidFire: false,
+                  })
                 : generatePlausibleWrongAnswer({
                     correctAnswer: chpCur.a,
                     domain,
@@ -2442,6 +2524,11 @@ export function useOlympiaSandboxBots(opts: {
                     allowSkip: false,
                     forceConcreteGuess: true,
                   });
+              const spoken = formatNaturalSpokenAnswer({
+                rawAnswer: rawChp,
+                isCorrect,
+                mood: mentalEval.mental.mood,
+              });
               const chpHoldRemMs = chp.buzzHoldUntil
                 ? Math.max(0, chp.buzzHoldUntil - Date.now())
                 : 2400;

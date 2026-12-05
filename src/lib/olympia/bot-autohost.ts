@@ -392,7 +392,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:kd:next:idle:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs: 1300,
+          delayMs: 2200,
           statusText: "Mở câu hỏi Khởi Động",
         },
         statusLabel: "Đang mở câu hỏi Khởi Động...",
@@ -406,17 +406,20 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:kd:reveal:${kd.segIdx}:${kd.qIdx}`,
           actionType: "kd:next",
-          delayMs: Math.max(1100, waitCooldown + 350),
-          statusText: "Mở câu hỏi tiếp theo",
+          delayMs: Math.max(2000, waitCooldown + 2000),
+          statusText: "Nghỉ ngắn ~2s — Mở câu hỏi tiếp theo",
         },
         statusLabel: "Chuẩn bị câu hỏi Khởi Động...",
         waitingForHuman: false,
       };
     }
 
-    // Global 60s timer expired (O13-O22) -> finish turn ONLY after any buzzed contestant is graded
+    // Global 60s timer expired (O13-O22):
+    // - O13-O21 solo: any answer after 60s is NOT counted -> finish turn immediately
+    // - O22 shared: finish turn after any buzzed contestant is graded
     if (kd.phase === "question" && kd.globalTimer && isTimerExpired(kd.globalTimer, now)) {
-      if (kd.buzzedSeat != null) {
+      const isO13Solo = seg.kind === "solo" && /^O(1[3-9]|2[01])$/.test(state.rulesetId);
+      if (!isO13Solo && kd.buzzedSeat != null) {
         if (isTimerExpired(kd.timer, now)) {
           return {
             step: {
@@ -440,7 +443,9 @@ export function planNextAutoHostAction(
           key: `ah:kd:finishGlobal:${kd.segIdx}`,
           actionType: "kd:finishTurn",
           delayMs: 1400,
-          statusText: "Hết 60s — Kết thúc lượt",
+          statusText: isO13Solo
+            ? "Hết 60s — Kết thúc lượt (không ghi nhận câu sau giờ)"
+            : "Hết 60s — Kết thúc lượt",
         },
         statusLabel: "Hết giờ 60s, kết thúc lượt...",
         waitingForHuman: false,
@@ -545,12 +550,12 @@ export function planNextAutoHostAction(
         kd.qIdx >= (seg.questions || 6) - 1;
       const delayMs =
         isTurnEnd && ttsEnabled
-          ? 2100
+          ? 2400
           : isRapidTimed
           ? 450
           : ttsEnabled
-          ? 1150
-          : 850;
+          ? 2800
+          : 2200;
       return {
         step: {
           key: `ah:kd:nextAfterResult:${kd.segIdx}:${kd.qIdx}`,
@@ -883,7 +888,7 @@ export function planNextAutoHostAction(
 
     if (tt.phase === "graded") {
       const expText = tt.questions[tt.qIdx]?.explanation?.trim();
-      const expDelay = expText ? estimateReadingMs(expText, ttsEnabled) + 1400 : 2800;
+      const expDelay = (expText ? estimateReadingMs(expText, ttsEnabled) + 1400 : 2800) + 1800;
       if (tt.qIdx + 1 < tt.questions.length) {
         return {
           step: {
@@ -1053,7 +1058,7 @@ export function planNextAutoHostAction(
       }
       const totalQs = vd.packages?.[ownerSeat]?.length ?? 3;
       const expText = vd.current?.q?.explanation?.trim();
-      const expDelay = (expText ? estimateReadingMs(expText, ttsEnabled) + 1400 : 2400) + 900;
+      const expDelay = (expText ? estimateReadingMs(expText, ttsEnabled) + 1400 : 2400) + 2000;
       if (vd.qIdx + 1 < totalQs) {
         return {
           step: {
@@ -1156,7 +1161,7 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:chp:openNext:${chp.qIdx + 1}`,
             actionType: "chp:openNext",
-            delayMs: ttsEnabled ? 2600 : 1500,
+            delayMs: ttsEnabled ? 3600 : 2600,
             statusText: `Mở Câu hỏi phụ ${chp.qIdx + 2}`,
           },
           statusLabel: `Mở Câu hỏi phụ ${chp.qIdx + 2}...`,

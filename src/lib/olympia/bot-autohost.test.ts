@@ -469,3 +469,34 @@ test("Auto-Host drives Câu Hỏi Phụ (chp:selectSeats -> chp:openNext -> chp:
     `Expected chp:finish/round:finish/awards/summary after CHP winner, got ${s4.step?.actionType}`
   );
 });
+
+test("Auto-Host waits ~2s after 'Câu tiếp' unlocks (post-cooldown & O26 result) and ends O13-O21 immediately at 60s", () => {
+  // 1. Post-cooldown 'Câu tiếp' breather >= waitCooldown + 2000ms
+  const { g, now } = makeActiveRoundGame("O26", "khoiDong");
+  const botSeats = new Set([0, 1, 2, 3]);
+  g.hostAction({ type: "kd:start" }, now);
+  const sReveal = planNextAutoHostAction(g.state, botSeats, now + 500);
+  assert.equal(sReveal.step?.actionType, "kd:next");
+  const remCooldown = Math.max(0, (g.state.khoiDong!.startCooldownUntil ?? 0) - (now + 500));
+  assert.ok(
+    (sReveal.step?.delayMs ?? 0) >= remCooldown + 2000,
+    `Expected post-cooldown kd:next delay >= ${remCooldown + 2000}ms, got ${sReveal.step?.delayMs}`
+  );
+
+  // 2. O26 result -> next question has >= 2200ms breather
+  g.hostAction({ type: "kd:next" }, now + 5000);
+  g.hostAction({ type: "kd:correct" }, now + 6500);
+  const sNextO26 = planNextAutoHostAction(g.state, botSeats, now + 6600);
+  assert.equal(sNextO26.step?.actionType, "kd:next");
+  assert.ok(
+    (sNextO26.step?.delayMs ?? 0) >= 2200,
+    `Expected O26 kd:next breather >= 2200ms, got ${sNextO26.step?.delayMs}`
+  );
+
+  // 3. O14 60s globalTimer expired -> immediately kd:finishTurn
+  const { g: gO14, now: now14 } = makeActiveRoundGame("O14", "khoiDong");
+  gO14.hostAction({ type: "kd:start" }, now14);
+  gO14.hostAction({ type: "kd:next" }, now14 + 4000);
+  const sTimeout = planNextAutoHostAction(gO14.state, botSeats, now14 + 66_000);
+  assert.equal(sTimeout.step?.actionType, "kd:finishTurn");
+});

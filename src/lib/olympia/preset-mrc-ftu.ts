@@ -111,6 +111,13 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
   },
   vcnv: {
     mysteryImage: "/olympia/presets/mrc_ftu/vcnv_mystery.png",
+    pieceDescriptions: [
+      "phần trên khung viền xanh dương với đường gấp khúc màu vàng nối các đỉnh tăng trưởng đi lên",
+      "biểu tượng quả địa cầu nét xanh sáng tượng trưng cho kết nối toàn cầu trong khung viền vàng",
+      "biểu tượng chiếc xe đẩy siêu thị viền vàng có hai bánh xe vàng tượng trưng cho hoạt động mua sắm tiêu dùng",
+      "các cột biểu đồ màu xanh ngọc và vàng xếp tăng dần từ trái sang phải trong khung viền xanh",
+      "giao điểm giữa nhóm cột biểu đồ tăng trưởng màu vàng–xanh ở bên trái và phần cạnh quả địa cầu cùng tay đẩy xe mua hàng ở bên phải"
+    ],
     answer: "THỊ TRƯỜNG",
     rows: [
       {

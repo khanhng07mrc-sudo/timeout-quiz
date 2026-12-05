@@ -1449,9 +1449,10 @@ test("O13-O22: when 60s expires, current question is preserved, finish_turn is N
   // finish_turn must NOT be cued yet:
   assert.notEqual(g.state.cue?.sound, "1_KhoiDong/finish_turn");
 
-  // Host evaluates answer while timer is expired:
-  act(g, "kd:correct", {}, 66000);
-  assert.equal(g.state.seats[0].score, 10);
+  // O13-O21 rule: answers after 60s timeout are NOT recorded (neither correct nor wrong)
+  const lateRes = g.hostAction({ type: "kd:correct" }, 66000);
+  assert.equal(lateRes.ok, false);
+  assert.equal(g.state.seats[0].score, 0);
   assert.equal(g.state.khoiDong!.current!.q, qText);
 
   // Host clicks Kết thúc lượt (kd:finishTurn or kd:next):
@@ -5020,7 +5021,7 @@ test("Post-buzz holds graphicsOnAir ON for 2-3s then switches graphicsOnAir OFF 
   act(g, "vd:startQuestion", {}, 3300);
   act(g, "vd:timer", {}, 3400);
   act(g, "vd:wrong", {}, 5000);
-  assert.ok(!g.state.cue?.sound?.includes("wrong"), "vd:wrong must not emit wrong SFX");
+  assert.equal(g.state.cue?.sound, "4_VeDich/wrong", "vd:wrong emits 4_VeDich/wrong SFX");
 
   act(g, "vd:openSteal", {}, 5200);
   const buzzRes = g.playerBuzz(1, 5500);
@@ -5041,10 +5042,10 @@ test("Post-buzz holds graphicsOnAir ON for 2-3s then switches graphicsOnAir OFF 
   assert.equal(g.state.graphicsSource, "auto");
   assert.equal(g.state.veDich?.steal?.buzzHoldUntil, undefined);
 
-  // Grading wrong steal restores graphicsOnAir = true & emits NO wrong SFX
+  // Grading wrong steal restores graphicsOnAir = true & emits 4_VeDich/wrong SFX
   act(g, "vd:wrongSteal", {}, holdUntil + 100);
   assert.equal(g.state.graphicsOnAir, true);
-  assert.ok(!g.state.cue?.sound?.includes("wrong"), "vd:wrongSteal must not emit wrong SFX");
+  assert.equal(g.state.cue?.sound, "4_VeDich/wrong", "vd:wrongSteal emits 4_VeDich/wrong SFX");
 });
 
 test("Khởi Động O22 keeps graphics ON after ~0.5s buzz hold & VCNV pauses row timer while CNV bell is pending", () => {
@@ -5211,4 +5212,35 @@ test("Display receives correct answer on result phase (Về Đích, Câu Hỏi P
   act(gChp, "chp:correct", {}, 210);
   assert.equal(gChp.state.cauHoiPhu!.phase, "result");
   assert.ok(gChp.view("display").cauHoiPhu!.questions[0].a.length > 0, "CHP display receives q.a in result phase");
+});
+
+test("Khởi Động O13–O21 strictly rejects both kd:correct and kd:wrong after 60s globalTimer expires", () => {
+  const g = game("O14", ["khoiDong"], 4);
+  act(g, "game:start", {}, 1000);
+  act(g, "banner:skip", {}, 1200);
+  act(g, "kd:start", {}, 1500);
+  act(g, "kd:next", {}, 5200);
+  const beforeScore = g.state.seats[0].score;
+  // Advance 61s past 60s globalTimer
+  const afterTimeout = 5200 + 61_000;
+  const rCorrect = g.hostAction({ type: "kd:correct" }, afterTimeout);
+  assert.equal(rCorrect.ok, false, "kd:correct must be rejected after 60s in O13-O21");
+  assert.equal(g.state.seats[0].score, beforeScore, "Score must not change after 60s timeout");
+  const rWrong = g.hostAction({ type: "kd:wrong" }, afterTimeout + 100);
+  assert.equal(rWrong.ok, false, "kd:wrong must be rejected after 60s in O13-O21");
+  assert.equal(g.state.khoiDong!.lastVerdict, null, "No verdict recorded after 60s timeout");
+});
+
+test("Về Đích TTS O20/O21 announces 3 questions from 10/20/30 points (not O13-O19 40/60/80)", () => {
+  const { buildVeDichBridgeSegment } = require("./tts");
+  for (const rs of ["O20", "O21"]) {
+    const pre = buildVeDichBridgeSegment({ kind: "pre_stage", name: "An", seatId: 0, score: 120, turnIdx: 0, totalTurns: 4, rulesetId: rs });
+    const choose = buildVeDichBridgeSegment({ kind: "choosing", name: "An", seatId: 0, score: 120, turnIdx: 0, totalTurns: 4, rulesetId: rs });
+    assert.ok(pre.text.includes("10, 20 hoặc 30"), `${rs} pre_stage should mention 10, 20 hoặc 30: ${pre.text}`);
+    assert.ok(!pre.text.includes("40, 60"), `${rs} pre_stage must not mention 40, 60`);
+    assert.ok(choose.text.includes("10, 20 hoặc 30"), `${rs} choosing should mention 10, 20 hoặc 30: ${choose.text}`);
+    assert.ok(!choose.text.includes("80"), `${rs} choosing must not mention 80`);
+  }
+  const o15 = buildVeDichBridgeSegment({ kind: "choosing", name: "An", seatId: 0, score: 120, turnIdx: 0, totalTurns: 4, rulesetId: "O15" });
+  assert.ok(o15.text.includes("40, 60 hay 80"), `O15 choosing should still mention 40, 60 hay 80: ${o15.text}`);
 });

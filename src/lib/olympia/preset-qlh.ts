@@ -109,6 +109,13 @@ const RAW_QLH_SET: OlympiaQuestionSet = {
   },
   vcnv: {
     mysteryImage: "/olympia/presets/quan_ly_hoc/vcnv_mystery.png",
+    pieceDescriptions: [
+      "khung viền xanh dương chứa sơ đồ cây phân cấp tổ chức gồm 3 ô vuông kết nối với nhau",
+      "khung viền xanh lá chứa biểu tượng vòng tròn đồng tâm màu xanh lá tượng trưng cho mục tiêu",
+      "khung viền tím chứa vòng tròn có dấu tích kiểm tra (✓) tượng trưng cho kiểm soát và đánh giá",
+      "khung viền cam chứa biểu tượng ngôi sao năm cánh màu cam nổi bật tượng trưng cho lãnh đạo dẫn dắt",
+      "vòng tròn trung tâm màu vàng đậm có lõi xanh dương–xanh ngọc nằm giữa vòng kết nối bốn ô chức năng xung quanh"
+    ],
     answer: "QUẢN TRỊ",
     rows: [
       {

@@ -812,60 +812,110 @@ function summarizeRowClueConcept(row: VcnvRowContextDetail): string {
   return `${ans} (gắn với ${snippet.charAt(0).toLowerCase()}${snippet.slice(1)})`;
 }
 
-function interpretVisualCornerImagery(opts: {
+export function interpretVisualCornerImagery(opts: {
   keyword: string;
   contextText: string;
   visualClues?: string[];
   cornerLabels?: string[];
+  pieceDescriptions?: string[];
+  piecesRevealed?: boolean[];
 }): string {
-  const ctxNorm = stripAccentsLower(`${opts.keyword} ${opts.contextText}`);
-  const rawClue = opts.visualClues?.[0] || "";
+  // 1. Prefer verified real descriptions of the ACTUALLY revealed pieces (no fabricated regex guesses!)
+  if (Array.isArray(opts.pieceDescriptions) && opts.pieceDescriptions.length > 0 && Array.isArray(opts.piecesRevealed)) {
+    const visibleDescs: string[] = [];
+    opts.piecesRevealed.forEach((open, idx) => {
+      if (open && opts.pieceDescriptions?.[idx]?.trim()) {
+        const label = VCNV_CORNER_LABELS[idx] || `mảnh ghép số ${idx + 1}`;
+        visibleDescs.push(`${label} cho thấy ${opts.pieceDescriptions[idx].trim()}`);
+      }
+    });
+    if (visibleDescs.length === 1) return visibleDescs[0];
+    if (visibleDescs.length >= 2) return `${visibleDescs[0]} cùng với ${visibleDescs[1]}`;
+  }
+
+  // 2. Fallback to honest pixel-measured clues from the visible L-shaped / center patch
+  const rawClues = (opts.visualClues || []).filter(Boolean);
+  if (rawClues.length >= 2) {
+    return `${rawClues[0]} và ${rawClues[1]}`;
+  }
+  if (rawClues.length === 1) {
+    return rawClues[0];
+  }
   const corner = opts.cornerLabels?.[0] || "mảnh ghép vừa mở";
-
-  const hasChartOrGridSignal =
-    /duong net|bieu do|cot|thang dung|vang cam|xanh dam|ky hieu sang|chi tiet/.test(
-      stripAccentsLower(rawClue)
-    );
-
-  if (
-    /\b(thi truong|kinh te|kinh doanh|tai chinh|marketing|khao sat|dinh tinh|dinh luong|khach hang|doanh nghiep|gia ca|cung cau|thuong hieu|ngan hang|chung khoan|tang truong|du lieu)\b/.test(
-      ctxNorm
-    )
-  ) {
-    if (hasChartOrGridSignal) {
-      return `${corner} đang hé lộ đường biểu đồ biến động xu hướng và khung số liệu phân tích kinh doanh`;
-    }
-    return `${corner} cho thấy khung hình minh họa hoạt động trao đổi, giao dịch và phân tích kinh tế`;
-  }
-
-  if (
-    /\b(khoa hoc|vat ly|hoa hoc|sinh hoc|nang luong|nguyen tu|te bao|quang hop|adn|di truyen|vu tru|hanh tinh|dien|tu truong|cong nghe|tri tue nhan tao|ai)\b/.test(
-      ctxNorm
-    )
-  ) {
-    return `${corner} đang lộ ra phần sơ đồ cấu trúc và hình ảnh mô phỏng nguyên lý khoa học đặc trưng`;
-  }
-
-  if (
-    /\b(dia ly|thien nhien|moi truong|khi hau|bien|song|nui|rung|viet nam|ha noi|chau|dat nuoc|ban do|du lich)\b/.test(
-      ctxNorm
-    )
-  ) {
-    return `${corner} mở ra phần đường nét địa hình, không gian cảnh quan và đặc trưng vùng miền gắn với chủ đề`;
-  }
-
-  if (
-    /\b(lich su|cach mang|chien thang|van hoa|di san|kien truc|van hoc|tac pham|tac gia|doc lap|dan toc|le hoi|the thao|olympic)\b/.test(
-      ctxNorm
-    )
-  ) {
-    return `${corner} hé lộ một phần kiến trúc, biểu tượng và khung cảnh tiêu biểu gắn liền với sự kiện`;
-  }
-
-  if (rawClue) {
-    return `${rawClue}, gợi hình ảnh minh họa trực tiếp cho chủ đề`;
-  }
   return `${corner} vừa lật mở đã gợi lên bối cảnh trực quan khá rõ`;
+}
+
+/**
+ * Generates a dynamic, context-aware MC follow-up question after a contestant rings CNV.
+ * Progressively reduces questioning for later contestants (2nd, 3rd+) so the show stays brisk & natural.
+ * Returns `null` when MC should skip the follow-up and go straight to verdict.
+ */
+export function buildDynamicCnvMcFollowUp(opts: {
+  botName: string;
+  spokenKeyword: string;
+  actualOpenedRows: number;
+  actualPiecesCount: number;
+  attemptNumber: number;
+  prevWrongKeywords?: string[];
+  rng?: () => number;
+}): string | null {
+  const rng = opts.rng ?? Math.random;
+  const { botName, spokenKeyword, actualOpenedRows, actualPiecesCount, attemptNumber } = opts;
+  const prevWrongCount = opts.prevWrongKeywords?.length ?? 0;
+
+  // 3rd+ contestant ringing CNV: keep ultra-brief or skip follow-up entirely (~50%)
+  if (attemptNumber >= 3) {
+    if (rng() < 0.5) return null;
+    const ultraShort = [
+      `Nhanh gọn thôi ${botName}, cơ sở nào để bạn chốt ${spokenKeyword}?`,
+      `${botName} có thể nói thật ngắn lý do chọn ${spokenKeyword} không?`,
+    ];
+    return ultraShort[Math.floor(rng() * ultraShort.length)];
+  }
+
+  // 2nd contestant ringing CNV: shorter 1-line contextual follow-up acknowledging prior attempt
+  if (attemptNumber === 2) {
+    const secondTemplates = prevWrongCount > 0
+      ? [
+          `Sau câu trả lời chưa chính xác vừa rồi, điều gì khiến ${botName} tự tin chọn ${spokenKeyword}?`,
+          `Bạn ${botName} chọn hướng khác là ${spokenKeyword} — ngắn gọn thôi, bạn căn cứ vào dữ kiện nào?`,
+          `Không ngại áp lực sau lượt trước, vì sao ${botName} lại chốt ${spokenKeyword}?`,
+        ]
+      : [
+          `Còn bạn ${botName}, ngắn gọn thôi, dữ kiện nào giúp bạn nghĩ tới ${spokenKeyword}?`,
+          `Vì sao bạn ${botName} lại quyết định chốt từ khóa ${spokenKeyword}?`,
+        ];
+    return secondTemplates[Math.floor(rng() * secondTemplates.length)];
+  }
+
+  // 1st contestant ringing CNV: full varied contextual phrasing (never mentions "0 góc ảnh"!)
+  if (actualPiecesCount === 0) {
+    const zeroPieceTemplates =
+      actualOpenedRows === 0
+        ? [
+            `Ồ, chưa có hàng ngang hay góc ảnh nào được lật mở mà ${botName} đã bấm chuông cực kỳ táo bạo! Điều gì khiến bạn chọn ${spokenKeyword}?`,
+            `Thật bất ngờ khi chưa mở bất kỳ dữ kiện nào mà ${botName} đã chốt ${spokenKeyword} — bạn dựa vào suy đoán nào vậy?`,
+          ]
+        : [
+            `Chưa có góc ảnh nào mở ra, mới chỉ có ${actualOpenedRows} hàng ngang thôi mà ${botName} đã bấm chuông rất quyết đoán! Vì sao là ${spokenKeyword}?`,
+            `Ồ, ${botName} không cần chờ hình ảnh luôn — mới từ ${actualOpenedRows} hàng ngang, cơ sở nào đưa bạn tới ${spokenKeyword}?`,
+          ];
+    return zeroPieceTemplates[Math.floor(rng() * zeroPieceTemplates.length)];
+  }
+
+  if (actualOpenedRows <= 2) {
+    const earlyTemplates = [
+      `Mới có ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh mà ${botName} đã bấm chuông rất sớm! Bạn liên kết chúng ra ${spokenKeyword} như thế nào?`,
+      `Khá nhanh tay! Từ ${actualOpenedRows} hàng ngang cùng ${actualPiecesCount} mảnh ghép vừa mở, điều gì khiến ${botName} tự tin chốt ${spokenKeyword}?`,
+    ];
+    return earlyTemplates[Math.floor(rng() * earlyTemplates.length)];
+  }
+
+  const midLateTemplates = [
+    `Với ${actualOpenedRows} hàng ngang và ${actualPiecesCount} góc ảnh đã lộ diện, bạn ${botName} hãy chia sẻ cách xâu chuỗi dẫn tới ${spokenKeyword} nhé!`,
+    `Dữ kiện đã khá rõ với ${actualPiecesCount} góc ảnh — vì sao ${botName} lại lựa chọn từ khóa ${spokenKeyword}?`,
+  ];
+  return midLateTemplates[Math.floor(rng() * midLateTemplates.length)];
 }
 
 export function buildRealisticCnvReasoning(opts: {
@@ -877,6 +927,8 @@ export function buildRealisticCnvReasoning(opts: {
   willBeCorrect: boolean;
   visualClues?: string[];
   cornerLabels?: string[];
+  pieceDescriptions?: string[];
+  piecesRevealed?: boolean[];
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
@@ -900,6 +952,8 @@ export function buildRealisticCnvReasoning(opts: {
         contextText: rowContextText,
         visualClues: opts.visualClues,
         cornerLabels: opts.cornerLabels,
+        pieceDescriptions: opts.pieceDescriptions,
+        piecesRevealed: opts.piecesRevealed,
       })
     : "";
 
@@ -972,6 +1026,132 @@ export function buildVeDichPackageSpeech(points: number[]): string {
     return `Dạ, em xin chọn gói hai câu ${points[0]} điểm ạ!`;
   }
   return `Dạ, em xin chọn gói ${points.join(", ")} điểm ạ!`;
+}
+
+const SEMANTIC_SPOKEN_ALIASES: Array<{ keys: string[]; variants: string[] }> = [
+  { keys: ["o2", "oxy", "oxi", "khi oxy", "khi oxi"], variants: ["Khí oxy", "Oxy", "O2"] },
+  { keys: ["co2", "cacbonic", "khi cacbonic", "cacbon dioxit"], variants: ["Khí cacbonic", "CO2", "Cacbon đioxit"] },
+  { keys: ["h2o", "nuoc"], variants: ["Nước", "H2O"] },
+  { keys: ["nacl", "muoi an", "natri clorua"], variants: ["Muối ăn", "Natri clorua", "NaCl"] },
+  { keys: ["h2", "hidro", "hydro", "khi hidro"], variants: ["Khí hiđro", "Hiđro"] },
+  { keys: ["n2", "nito", "khi nito"], variants: ["Khí nitơ", "Nitơ"] },
+  { keys: ["fe", "sat"], variants: ["Sắt", "Kim loại sắt"] },
+  { keys: ["au", "vang"], variants: ["Vàng", "Kim loại vàng"] },
+  { keys: ["ag", "bac"], variants: ["Bạc", "Kim loại bạc"] },
+  { keys: ["cu", "dong"], variants: ["Đồng", "Kim loại đồng"] },
+  { keys: ["ho chi minh", "chu tich ho chi minh", "bac ho"], variants: ["Chủ tịch Hồ Chí Minh", "Bác Hồ", "Hồ Chí Minh"] },
+  { keys: ["tp.hcm", "tp hcm", "tphcm", "thanh pho ho chi minh"], variants: ["Thành phố Hồ Chí Minh", "Sài Gòn", "TP.HCM"] },
+  { keys: ["ha noi", "thu do ha noi"], variants: ["Thủ đô Hà Nội", "Hà Nội"] },
+  { keys: ["viet nam", "nuoc viet nam"], variants: ["Việt Nam", "Nước Việt Nam"] },
+  { keys: ["my", "hoa ky", "nuoc my", "usa"], variants: ["Hoa Kỳ", "Nước Mỹ", "Mỹ"] },
+  { keys: ["anh", "nuoc anh", "vuong quoc anh", "uk"], variants: ["Nước Anh", "Vương quốc Anh"] },
+  { keys: ["phap", "nuoc phap"], variants: ["Nước Pháp", "Pháp"] },
+  { keys: ["nhat ban", "nuoc nhat"], variants: ["Nhật Bản", "Nước Nhật"] },
+  { keys: ["trung quoc"], variants: ["Trung Quốc", "Đất nước Trung Quốc"] },
+  { keys: ["mat troi"], variants: ["Mặt Trời", "Ngôi sao Mặt Trời"] },
+  { keys: ["trai dat"], variants: ["Trái Đất", "Hành tinh Trái Đất"] },
+];
+
+/**
+ * Generates a natural, semantically equivalent spoken correct answer for oral rounds
+ * (Khởi Động, Về Đích, Câu Hỏi Phụ) so AI Bots sound like real contestants instead of
+ * parroting parenthetical annotations or rigid exam key strings verbatim.
+ */
+export function generateNaturalCorrectAnswer(opts: {
+  correctAnswer: string;
+  acceptedAnswers?: string[];
+  questionText?: string;
+  rapidFire?: boolean;
+  rng?: () => number;
+}): string {
+  const rng = opts.rng ?? Math.random;
+  const raw = String(opts.correctAnswer ?? "").trim();
+  if (!raw) return "";
+
+  const candidates: string[] = [];
+  const pushUnique = (val: string) => {
+    const clean = val.replace(/\s+/g, " ").trim();
+    if (!clean) return;
+    if (!candidates.some((c) => c.toLowerCase() === clean.toLowerCase())) {
+      candidates.push(clean);
+    }
+  };
+
+  // 1. Strip parenthetical notes/abbreviations (e.g. "Định vị thương hiệu (Brand Positioning)")
+  const parenMatch = raw.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+  if (parenMatch) {
+    const mainPart = parenMatch[1].trim();
+    const innerPart = parenMatch[2].trim();
+    if (mainPart) pushUnique(mainPart);
+    // Keep inner synonym only if it looks like a real spoken phrase (not a pure uppercase acronym like KHLCNT)
+    if (innerPart && innerPart.length >= 3 && !/^[A-Z0-9._-]+$/.test(innerPart)) {
+      pushUnique(innerPart);
+    }
+  } else {
+    // Split slash-separated alternates ("A / B")
+    const slashParts = raw.split(/\s*[/;]\s*/).map((p) => p.trim()).filter(Boolean);
+    if (slashParts.length > 1) {
+      slashParts.forEach(pushUnique);
+    } else {
+      pushUnique(raw);
+    }
+  }
+
+  // 2. Include natural acceptedAnswers (skip purely accent-stripped ASCII duplicates)
+  const hasVietnameseDiacritics = /[^\x00-\x7F]/.test(raw);
+  if (Array.isArray(opts.acceptedAnswers)) {
+    for (const acc of opts.acceptedAnswers) {
+      const cleanAcc = String(acc ?? "").trim();
+      if (!cleanAcc) continue;
+      if (hasVietnameseDiacritics && !/[^\x00-\x7F]/.test(cleanAcc) && normalizeAnswer(cleanAcc) === normalizeAnswer(raw)) {
+        continue;
+      }
+      pushUnique(cleanAcc);
+    }
+  }
+
+  // 3. Semantic spoken aliases (chemical formulas, places, historical figures)
+  const baseForAlias = candidates[0] || raw;
+  const baseNorm = stripAccentsLower(baseForAlias).replace(/[.,;:!?]/g, " ").replace(/\s+/g, " ").trim();
+  for (const group of SEMANTIC_SPOKEN_ALIASES) {
+    if (group.keys.includes(baseNorm)) {
+      group.variants.forEach(pushUnique);
+      break;
+    }
+  }
+
+  // Pick candidate: prefer natural variants (~50% alternate when available, otherwise clean primary)
+  let chosen = candidates[0] || raw;
+  if (candidates.length > 1 && rng() < 0.55) {
+    const altIdx = 1 + Math.floor(rng() * (candidates.length - 1));
+    chosen = candidates[altIdx];
+  }
+
+  // 4. Natural currency/unit verbalization
+  chosen = chosen
+    .replace(/(?<![A-Za-zÀ-ỹ])VNĐ(?![A-Za-zÀ-ỹ])|\bVND\b/gi, "đồng")
+    .replace(/\bUSD\b/gi, "đô la Mỹ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+  // 5. Light question-context phrasing when not in rapid-fire 60s mode
+  if (!opts.rapidFire && opts.questionText) {
+    const qNorm = stripAccentsLower(opts.questionText);
+    if (/^\d{4}$/.test(chosen)) {
+      const yearNum = Number(chosen);
+      if (yearNum >= 1000 && yearNum <= 2100 && /\b(nam nao|vao nam|nam bao nhieu)\b/.test(qNorm) && rng() < 0.55) {
+        chosen = `Năm ${chosen}`;
+      }
+    } else if (/^\d+(?:[.,]\d+)?%$/.test(chosen) && rng() < 0.5) {
+      chosen = chosen.replace("%", " phần trăm");
+    } else if (/^\d+(?:[.,]\d+)?$/.test(chosen) && rng() < 0.45) {
+      if (/\bbao nhieu phan tram\b/.test(qNorm)) chosen = `${chosen} phần trăm`;
+      else if (/\bbao nhieu do\b/.test(qNorm)) chosen = `${chosen} độ`;
+      else if (/\bbao nhieu nguoi\b|\bbao nhieu dap vien\b/.test(qNorm)) chosen = `${chosen} người`;
+    }
+  }
+
+  return chosen;
 }
 
 export function formatNaturalSpokenAnswer(opts: {
@@ -2020,8 +2200,8 @@ export async function sampleImagePatchDetails(
       };
     }
 
-    const W = 96;
-    const H = 64;
+    const W = 160;
+    const H = 90;
     const canvas = document.createElement("canvas");
     canvas.width = W;
     canvas.height = H;
@@ -2037,12 +2217,17 @@ export async function sampleImagePatchDetails(
     const data = ctx.getImageData(0, 0, W, H).data;
 
     // 5 patch bounding boxes matching UI grid: 0=TL(#1), 1=TR(#2), 2=BR(#3), 3=BL(#4), 4=Center(#5)
+    const cx0 = W * 0.25;
+    const cy0 = H * 0.25;
+    const cx1 = W * 0.75;
+    const cy1 = H * 0.75;
+    const centerCovered = !pieces[4];
     const boxes: Array<[number, number, number, number]> = [
       [0, 0, W / 2, H / 2],
       [W / 2, 0, W, H / 2],
       [W / 2, H / 2, W, H],
       [0, H / 2, W / 2, H],
-      [W * 0.25, H * 0.25, W * 0.75, H * 0.75],
+      [cx0, cy0, cx1, cy1],
     ];
 
     let totalEdge = 0;
@@ -2068,6 +2253,10 @@ export async function sampleImagePatchDetails(
 
       for (let y = sy0; y < sy1; y += 2) {
         for (let x = sx0; x < sx1; x += 2) {
+          // Strictly exclude pixels hidden behind opaque covered Center Piece #5!
+          if (idx < 4 && centerCovered && x >= cx0 && x < cx1 && y >= cy0 && y < cy1) {
+            continue;
+          }
           const i = (y * W + x) * 4;
           const iR = (y * W + (x + 1)) * 4;
           const iD = ((y + 1) * W + x) * 4;
@@ -2171,6 +2360,10 @@ export function planBotCnvBell(opts: {
   piecesRevealedCount: number;
   piecesRevealed?: boolean[];
   openedRowTexts?: string[];
+  /** All horizontal + center row answers (NEVER allowed as CNV guesses!) */
+  allRowAnswers?: string[];
+  /** Keywords already guessed & judged wrong by earlier contestants (NEVER repeat!) */
+  excludedKeywords?: string[];
   patchClarity?: number;
   rng?: () => number;
 }): { shouldRing: boolean; delayMs: number; willBeCorrect: boolean; spokenKeyword: string } {
@@ -2236,24 +2429,41 @@ export function planBotCnvBell(opts: {
   const delayMs = Math.round(clamp((1800 + rng() * 3200) * opts.mentalEval.delayMultiplier, 1200, 7200));
   const rowContextText = (opts.openedRowTexts || []).join(" ");
   const vcnvDomain = classifyQuestionDomain(undefined, rowContextText || opts.keyword);
-  const vcnvPool = (opts.openedRowTexts || [])
-    .filter((w) => w.trim().length >= 2)
-    .map((text) => ({ text, domain: vcnvDomain }));
-  const wrongCnvKeyword = !willBeCorrect
-    ? generatePlausibleWrongAnswer({
+
+  // Build strict forbidden set: real CNV keyword + ALL horizontal/center row answers + previously tried wrong CNV guesses
+  const forbiddenClean = new Set<string>([cleanVcnvWord(opts.keyword)]);
+  for (const w of opts.openedRowTexts || []) {
+    const c = cleanVcnvWord(w);
+    if (c) forbiddenClean.add(c);
+  }
+  for (const w of opts.allRowAnswers || []) {
+    const c = cleanVcnvWord(w);
+    if (c) forbiddenClean.add(c);
+  }
+  for (const w of opts.excludedKeywords || []) {
+    const c = cleanVcnvWord(w);
+    if (c) forbiddenClean.add(c);
+  }
+
+  let wrongCnvKeyword = "";
+  if (!willBeCorrect) {
+    // Try up to 6 times with domain distractors (NEVER feeding row answers into pool!)
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const candidate = generatePlausibleWrongAnswer({
         correctAnswer: opts.keyword,
         domain: vcnvDomain,
         mode: "vcnv",
         questionText: rowContextText,
-        pool: vcnvPool,
         rng,
-      })
-    : "";
-  if (
-    !willBeCorrect &&
-    (!wrongCnvKeyword ||
-      cleanVcnvWord(wrongCnvKeyword) === cleanVcnvWord(opts.keyword))
-  ) {
+      });
+      const cleaned = cleanVcnvWord(candidate);
+      if (cleaned && !forbiddenClean.has(cleaned)) {
+        wrongCnvKeyword = candidate;
+        break;
+      }
+    }
+  }
+  if (!willBeCorrect && !wrongCnvKeyword) {
     return { shouldRing: false, delayMs: 0, willBeCorrect: false, spokenKeyword: "" };
   }
   const spokenKeyword = willBeCorrect ? opts.keyword.toUpperCase() : wrongCnvKeyword;

@@ -1299,8 +1299,8 @@ export function useOlympiaSandboxBots(opts: {
                 const waitFallbackMs = isRapidTimed
                   ? 3200
                   : liveTimerRemMs != null
-                  ? Math.max(550, Math.min(2500, liveTimerRemMs - delayMs + 250))
-                  : 2400;
+                  ? Math.max(2800, Math.min(4800, liveTimerRemMs - delayMs + 1600))
+                  : 3600;
 
                 const isO13GlobalTimeUp = (stCheck: OlympiaState | null): boolean => {
                   const gKd = stCheck?.khoiDong;
@@ -1529,8 +1529,8 @@ export function useOlympiaSandboxBots(opts: {
                   )
                 );
                 const speechFallbackCapMs = Math.max(
-                  450,
-                  Math.min(2200, rem3sBudget - answerDelayMs + 200)
+                  2800,
+                  Math.min(4800, rem3sBudget - answerDelayMs + 1600)
                 );
 
                 scheduleTtsAware(

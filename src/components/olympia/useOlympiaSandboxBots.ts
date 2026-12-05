@@ -783,8 +783,16 @@ export function useOlympiaSandboxBots(opts: {
           ((dispatchedAutoHostRef.current?.key === ahEval.step.key &&
             Date.now() - dispatchedAutoHostRef.current.dispatchedAt >= 2800 &&
             dispatchedAutoHostRef.current.retries < 6) ||
+            // Never re-fire never-dispatched steps that are toggles (timer start/stop) — a duplicate would
+            // start then immediately stop the clock/BGM. Also respect the step's own planned delay.
             (dispatchedAutoHostRef.current?.key !== ahEval.step.key &&
-              Date.now() - (scheduledAutoHostAtRef.current.get(ahEval.step.key) ?? Date.now()) >= 4500))
+              ahEval.step.actionType !== "vcnv:timer" &&
+              ahEval.step.actionType !== "tt:timer" &&
+              ahEval.step.actionType !== "vd:timer" &&
+              ahEval.step.actionType !== "chp:timer" &&
+              ahEval.step.actionType !== "kd:timer" &&
+              Date.now() - (scheduledAutoHostAtRef.current.get(ahEval.step.key) ?? Date.now()) >=
+                (ahEval.step.delayMs ?? 0) + 4500))
         ) {
           const prevRetries =
             dispatchedAutoHostRef.current?.key === ahEval.step.key

@@ -582,6 +582,20 @@ export default function PlayPage() {
     };
     window.addEventListener("message", handlePostMessage);
 
+    let sandboxChannel: BroadcastChannel | null = null;
+    if (typeof window !== "undefined" && (isSandboxRef.current || code.startsWith("OFFLINE"))) {
+      try {
+        sandboxChannel = new BroadcastChannel(`quizorra_sandbox_${code}`);
+        sandboxChannel.onmessage = (e) => {
+          handlePostMessage({ data: e.data } as MessageEvent);
+        };
+        sandboxChannel.postMessage({ type: "REQUEST_CURRENT_STATE" });
+      } catch {}
+      try {
+        window.parent?.postMessage({ type: "REQUEST_CURRENT_STATE" }, "*");
+      } catch {}
+    }
+
     if (code.startsWith("OFFLINE")) {
       setConnected(true);
       return () => {
@@ -590,6 +604,7 @@ export default function PlayPage() {
           retryJoinTimerRef.current = null;
         }
         window.removeEventListener("message", handlePostMessage);
+        try { sandboxChannel?.close(); } catch {}
       };
     }
 
@@ -1598,12 +1613,14 @@ export default function PlayPage() {
     );
   }
 
-  if (!roomState && !code.startsWith("OFFLINE")) {
+  if (!roomState) {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className="glass rounded-2xl p-6 max-w-sm text-center border border-purple-500/30 space-y-4">
           <div className="text-4xl animate-spin">⚡</div>
-          <p className="text-white font-bold text-base">Đang kết nối vào phòng thi...</p>
+          <p className="text-white font-bold text-base">
+            {code.startsWith("OFFLINE") ? "Đang đồng bộ phòng thi Offline..." : "Đang kết nối vào phòng thi..."}
+          </p>
           <p className="text-xs text-slate-400">Vui lòng chờ trong giây lát, hệ thống đang đồng bộ dữ liệu.</p>
           <button
             onClick={() => {

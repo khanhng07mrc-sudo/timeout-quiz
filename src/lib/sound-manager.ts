@@ -102,6 +102,7 @@ class SoundManager {
   private questionMusicTimeout: NodeJS.Timeout | null = null;
   private activeFadeMap: Map<HTMLAudioElement, NodeJS.Timeout> = new Map();
   private hasPlayedMwIntro: boolean = false;
+  private hasPlayedLobbyIntro: boolean = false;
 
   // Pending audio track if blocked by browser autoplay policy
   private pendingMusicTrack: {
@@ -437,10 +438,10 @@ class SoundManager {
           }
         }
       } else if (type === "LOBBY" && this.currentMusicKey === audioKey) {
-        if (nextAudio && !nextAudio.paused) {
+        if (nextAudio && (!nextAudio.paused || nextAudio.ended)) {
           return;
         }
-        if (nextAudio && nextAudio.paused) {
+        if (nextAudio && nextAudio.paused && !nextAudio.ended) {
           nextAudio.play().catch(() => {
             this.pendingMusicTrack = { type, audioKey, targetVolFactor, crossfadeMs, questionId };
             this.setupGlobalUnlockListener();
@@ -510,8 +511,7 @@ class SoundManager {
         audioKey === "question_suspense" ||
         audioKey === "nhac_nen_1" ||
         audioKey === "nhac_nen_2" ||
-        audioKey === "thinking_timer" ||
-        audioKey === "lobby";
+        audioKey === "thinking_timer";
 
       this.fadeInAudio(nextAudio, targetVol, Math.max(300, crossfadeMs - 50), () => {
         this.pendingMusicTrack = { type, audioKey, targetVolFactor, crossfadeMs, questionId };
@@ -568,12 +568,18 @@ class SoundManager {
       this.playMagicWheelIntro();
       return;
     }
+    if (this.hasPlayedLobbyIntro) return;
     if (this.questionMusicTimeout) {
       clearTimeout(this.questionMusicTimeout);
       this.questionMusicTimeout = null;
     }
     if (this.getRoomPreferredBgm() === "silent") return;
+    this.hasPlayedLobbyIntro = true;
     this.playMusicTrack("LOBBY", "lobby", 0.7 * this.getBgmVolume() / 0.7, 500);
+  }
+
+  public resetLobbyIntroFlag() {
+    this.hasPlayedLobbyIntro = false;
   }
 
   /**

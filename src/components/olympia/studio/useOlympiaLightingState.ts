@@ -539,8 +539,11 @@ export function useOlympiaLightingState(
   const curKdSeg = kd?.segments?.[kd.segIdx ?? 0];
   const isSoloKd = Boolean(
     kd &&
-    curKdSeg?.kind === "solo" &&
-    kd.phase !== "segmentDone"
+    kd.started &&
+    kd.phase !== "idle" &&
+    kd.phase !== "intro" &&
+    kd.phase !== "segmentDone" &&
+    curKdSeg?.kind === "solo"
   );
   const soloKdSeat = isSoloKd ? (curKdSeg?.seat ?? 0) : null;
 

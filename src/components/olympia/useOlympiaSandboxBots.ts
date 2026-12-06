@@ -237,6 +237,7 @@ export function useOlympiaSandboxBots(opts: {
   const isQuestionReadingRef = useRef<boolean>(false);
   const isContestantSpeakingRef = useRef<boolean>(false);
   const contestantSpeakingSinceRef = useRef<number>(0);
+  const banterActiveUntilRef = useRef<number>(0);
   const dispatchedAutoHostRef = useRef<{ key: string; dispatchedAt: number; retries: number } | null>(null);
   const scheduledAutoHostAtRef = useRef<Map<string, number>>(new Map());
   const lastPhaseSigRef = useRef<string>("");
@@ -307,7 +308,7 @@ export function useOlympiaSandboxBots(opts: {
     // Watchdog: never let speaking flags stay wedged forever if an iframe event was dropped
     const watchdog = setInterval(() => {
       const now = Date.now();
-      if (isMcSpeakingRef.current && mcSpeakingSinceRef.current > 0 && now - mcSpeakingSinceRef.current > 18000) {
+      if (isMcSpeakingRef.current && mcSpeakingSinceRef.current > 0 && now - mcSpeakingSinceRef.current > 12000) {
         isMcSpeakingRef.current = false;
         isQuestionReadingRef.current = false;
         mcSpeakingSinceRef.current = 0;
@@ -316,10 +317,13 @@ export function useOlympiaSandboxBots(opts: {
       if (
         isContestantSpeakingRef.current &&
         contestantSpeakingSinceRef.current > 0 &&
-        now - contestantSpeakingSinceRef.current > 22000
+        now - contestantSpeakingSinceRef.current > 12000
       ) {
         isContestantSpeakingRef.current = false;
         contestantSpeakingSinceRef.current = 0;
+      }
+      if (banterActiveUntilRef.current > 0 && now >= banterActiveUntilRef.current) {
+        banterActiveUntilRef.current = 0;
       }
     }, 2000);
     let speakerCh: BroadcastChannel | null = null;
@@ -752,16 +756,17 @@ export function useOlympiaSandboxBots(opts: {
         const now = Date.now();
         const elapsed = now - startEpoch;
         const mcPending = now < pendingMcStartUntilRef.current;
+        const banterPending = now < banterActiveUntilRef.current;
         const contestantBusy =
           isContestantSpeakingRef.current &&
           contestantSpeakingSinceRef.current > 0 &&
-          now - contestantSpeakingSinceRef.current < 22000;
+          now - contestantSpeakingSinceRef.current < 12000;
         const quietDuration =
-          !isMcSpeakingRef.current && !isQuestionReadingRef.current && !mcPending && mcQuietSinceRef.current > 0
+          !isMcSpeakingRef.current && !isQuestionReadingRef.current && !mcPending && !banterPending && mcQuietSinceRef.current > 0
             ? now - mcQuietSinceRef.current
             : 0;
         if (
-          (isMcSpeakingRef.current || isQuestionReadingRef.current || mcPending || contestantBusy || quietDuration < minQuietMs) &&
+          (isMcSpeakingRef.current || isQuestionReadingRef.current || mcPending || banterPending || contestantBusy || quietDuration < minQuietMs) &&
           elapsed < maxWaitMs
         ) {
           schedule(checkAndRun, 150);
@@ -887,8 +892,8 @@ export function useOlympiaSandboxBots(opts: {
         setAutoHostStatus(ahEval.statusLabel);
         setWaitingForHuman(ahEval.waitingForHuman);
 
-        // Deadlock recovery watchdog: if a planned/dispatched Auto-Host step didn't advance state within 2.8s
-        // (and neither waiting for human nor active speech), unlock key cleanly and re-schedule.
+        // Deadlock recovery watchdog: if a planned/dispatched Auto-Host step didn't advance state promptly
+        // (and neither waiting for human nor active speech/banter), unlock key cleanly and re-schedule.
         if (
           ahEval.step &&
           executedKeysRef.current.has(ahEval.step.key) &&
@@ -897,20 +902,23 @@ export function useOlympiaSandboxBots(opts: {
           !isQuestionReadingRef.current &&
           !isContestantSpeakingRef.current &&
           Date.now() >= pendingMcStartUntilRef.current &&
+          Date.now() >= banterActiveUntilRef.current &&
           !(ahEval.step.actionType === "vd:startQuestion" && Date.now() < pendingVdHopeStarUntilRef.current) &&
           ((dispatchedAutoHostRef.current?.key === ahEval.step.key &&
-            Date.now() - dispatchedAutoHostRef.current.dispatchedAt >= 2800 &&
-            dispatchedAutoHostRef.current.retries < 6) ||
-            // Never re-fire never-dispatched steps that are toggles (timer start/stop) — a duplicate would
-            // start then immediately stop the clock/BGM. Also respect the step's own planned delay.
+            Date.now() - dispatchedAutoHostRef.current.dispatchedAt >= 2800) ||
             (dispatchedAutoHostRef.current?.key !== ahEval.step.key &&
-              ahEval.step.actionType !== "vcnv:timer" &&
-              ahEval.step.actionType !== "tt:timer" &&
-              ahEval.step.actionType !== "vd:timer" &&
-              ahEval.step.actionType !== "chp:timer" &&
-              ahEval.step.actionType !== "kd:timer" &&
-              Date.now() - (scheduledAutoHostAtRef.current.get(ahEval.step.key) ?? Date.now()) >=
-                Math.max(18000, (ahEval.step.delayMs ?? 0) + 12000)))
+              (() => {
+                const isTimerToggle =
+                  ahEval.step.actionType === "vcnv:timer" ||
+                  ahEval.step.actionType === "tt:timer" ||
+                  ahEval.step.actionType === "vd:timer" ||
+                  ahEval.step.actionType === "chp:timer" ||
+                  ahEval.step.actionType === "kd:timer";
+                const thresh = isTimerToggle
+                  ? Math.max(12000, (ahEval.step.delayMs ?? 0) + 6000)
+                  : Math.max(8500, (ahEval.step.delayMs ?? 0) + 5500);
+                return Date.now() - (scheduledAutoHostAtRef.current.get(ahEval.step.key) ?? Date.now()) >= thresh;
+              })()))
         ) {
           const prevRetries =
             dispatchedAutoHostRef.current?.key === ahEval.step.key
@@ -2533,10 +2541,14 @@ export function useOlympiaSandboxBots(opts: {
                   })
                 : null;
             if (banter) {
+              banterActiveUntilRef.current = Date.now() + 9000;
               scheduleTtsAware(
                 () => {
                   const stB = liveStateRef.current;
-                  if (!stB || stB.tangToc?.phase !== "graded" || stB.tangToc?.qIdx !== tt.qIdx) return;
+                  if (!stB || stB.tangToc?.phase !== "graded" || stB.tangToc?.qIdx !== tt.qIdx) {
+                    banterActiveUntilRef.current = 0;
+                    return;
+                  }
                   speakMcPreVerdictAndWait(
                     banter.askText,
                     banter.role,
@@ -2544,7 +2556,10 @@ export function useOlympiaSandboxBots(opts: {
                     undefined,
                     () => {
                       const stB2 = liveStateRef.current;
-                      if (!stB2 || stB2.tangToc?.phase !== "graded" || stB2.tangToc?.qIdx !== tt.qIdx) return;
+                      if (!stB2 || stB2.tangToc?.phase !== "graded" || stB2.tangToc?.qIdx !== tt.qIdx) {
+                        banterActiveUntilRef.current = 0;
+                        return;
+                      }
                       const replySeat = activeProfiles[Math.floor(Math.random() * activeProfiles.length)]?.seatId ?? 0;
                       const spBId = speakContestantAnswer(
                         stB2,
@@ -2561,21 +2576,25 @@ export function useOlympiaSandboxBots(opts: {
                         spBId,
                         () => {
                           const stB3 = liveStateRef.current;
-                          if (!stB3 || stB3.tangToc?.phase !== "graded" || stB3.tangToc?.qIdx !== tt.qIdx) return;
+                          if (!stB3 || stB3.tangToc?.phase !== "graded" || stB3.tangToc?.qIdx !== tt.qIdx) {
+                            banterActiveUntilRef.current = 0;
+                            return;
+                          }
                           emitOptionalMcLine(stB3, banter.punchline, "tangToc", banter.role, true);
-                          pendingMcStartUntilRef.current = Date.now() + 3000;
+                          pendingMcStartUntilRef.current = Date.now() + 2600;
                           mcQuietSinceRef.current = 0;
+                          banterActiveUntilRef.current = 0;
                         },
-                        240,
-                        4500
+                        180,
+                        3200
                       );
                     },
-                    6500
+                    4500
                   );
                 },
-                1400,
+                700,
                 true,
-                20000
+                7500
               );
             }
           }
@@ -3943,10 +3962,14 @@ export function useOlympiaSandboxBots(opts: {
                 })
               : null;
           if (banter) {
+            banterActiveUntilRef.current = Date.now() + 9000;
             scheduleTtsAware(
               () => {
                 const stB = liveStateRef.current;
-                if (!stB || stB.cauHoiPhu?.phase !== "result" || stB.cauHoiPhu?.qIdx !== chp.qIdx) return;
+                if (!stB || stB.cauHoiPhu?.phase !== "result" || stB.cauHoiPhu?.qIdx !== chp.qIdx) {
+                  banterActiveUntilRef.current = 0;
+                  return;
+                }
                 speakMcPreVerdictAndWait(
                   banter.askText,
                   banter.role,
@@ -3954,7 +3977,10 @@ export function useOlympiaSandboxBots(opts: {
                   undefined,
                   () => {
                     const stB2 = liveStateRef.current;
-                    if (!stB2 || stB2.cauHoiPhu?.phase !== "result" || stB2.cauHoiPhu?.qIdx !== chp.qIdx) return;
+                    if (!stB2 || stB2.cauHoiPhu?.phase !== "result" || stB2.cauHoiPhu?.qIdx !== chp.qIdx) {
+                      banterActiveUntilRef.current = 0;
+                      return;
+                    }
                     const tiedSeats = stB2.cauHoiPhu.tied || [0];
                     const replySeat = tiedSeats[Math.floor(Math.random() * tiedSeats.length)] ?? 0;
                     const spBId = speakContestantAnswer(
@@ -3972,21 +3998,25 @@ export function useOlympiaSandboxBots(opts: {
                       spBId,
                       () => {
                         const stB3 = liveStateRef.current;
-                        if (!stB3 || stB3.cauHoiPhu?.phase !== "result" || stB3.cauHoiPhu?.qIdx !== chp.qIdx) return;
+                        if (!stB3 || stB3.cauHoiPhu?.phase !== "result" || stB3.cauHoiPhu?.qIdx !== chp.qIdx) {
+                          banterActiveUntilRef.current = 0;
+                          return;
+                        }
                         emitOptionalMcLine(stB3, banter.punchline, "cauHoiPhu", banter.role, true);
-                        pendingMcStartUntilRef.current = Date.now() + 3000;
+                        pendingMcStartUntilRef.current = Date.now() + 2600;
                         mcQuietSinceRef.current = 0;
+                        banterActiveUntilRef.current = 0;
                       },
-                      240,
-                      4500
+                      180,
+                      3200
                     );
                   },
-                  6500
+                  4500
                 );
               },
-              1400,
+              700,
               true,
-              20000
+              7500
             );
           }
         }

@@ -3655,7 +3655,8 @@ function KhoiDongBulbFixture({
   const beamColor = isChased && !isLocked ? "#00e5ff" : "#ffffff";
   const beamOpacity = isLocked || isChased ? 0.055 : isSoloSeatLit ? 0.036 : 0.0;
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    const safeDelta = Math.min(typeof delta === "number" && delta > 0 ? delta : 0.016, 0.05);
     const now = serverNow ? serverNow() : Date.now();
     let currentInt = isIdle ? 2.5 : 8.0; // Balanced overhead fill across ALL contestants left-to-right
     let lightColorHex = "#fffcf5";
@@ -3703,13 +3704,22 @@ function KhoiDongBulbFixture({
     }
 
     if (spotRef.current) {
-      spotRef.current.intensity = currentInt;
+      const fadeRate = currentInt < spotRef.current.intensity ? 2.4 : 6.0;
+      const nextInt =
+        isLocked || isChased
+          ? currentInt
+          : THREE.MathUtils.lerp(spotRef.current.intensity, currentInt, Math.min(1, safeDelta * fadeRate));
+      spotRef.current.intensity = nextInt < 0.03 ? 0 : nextInt;
       spotRef.current.color.set(lightColorHex);
-      spotRef.current.visible = currentInt > 0.05;
+      spotRef.current.visible = spotRef.current.intensity > 0.03;
     }
     if (lensMatRef.current) {
       lensMatRef.current.emissive.set(isChased && !isLocked ? "#00e5ff" : "#ffffff");
-      lensMatRef.current.emissiveIntensity = lensInt;
+      const lensRate = lensInt < lensMatRef.current.emissiveIntensity ? 2.4 : 6.0;
+      lensMatRef.current.emissiveIntensity =
+        isLocked || isChased
+          ? lensInt
+          : THREE.MathUtils.lerp(lensMatRef.current.emissiveIntensity, lensInt, Math.min(1, safeDelta * lensRate));
     }
   });
 

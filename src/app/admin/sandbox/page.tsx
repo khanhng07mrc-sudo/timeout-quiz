@@ -148,6 +148,8 @@ function checkOfflineCanAnyTeamBet(
   });
 }
 
+const ONLINE_ONLY_MODES = new Set<GameMode>(["OLYMPIA", "BUZZ", "BOUNCEBACK", "MAGIC_WHEEL"]);
+
 const BASE_AVAILABLE_MODES: Array<{
   mode: GameMode;
   emoji: string;
@@ -1743,6 +1745,33 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
     try { sandboxChannelRef.current?.postMessage({ type: "OFFLINE_SYNC", payload }); } catch {}
   }, [isOfflineSandbox]);
 
+  useEffect(() => {
+    if (typeof window === "undefined" || !code || typeof BroadcastChannel === "undefined") return;
+    let ch: BroadcastChannel | null = null;
+    try {
+      ch = new BroadcastChannel(`quizorra_sandbox_${code}`);
+      sandboxChannelRef.current = ch;
+      ch.onmessage = (e: MessageEvent) => {
+        if (e.data?.type === "REQUEST_CURRENT_STATE" && isOfflineSandbox) {
+          syncToIframes();
+        }
+      };
+    } catch {}
+    const onWinReq = (e: MessageEvent) => {
+      if (e.data?.type === "REQUEST_CURRENT_STATE" && isOfflineSandbox) {
+        syncToIframes();
+      }
+    };
+    window.addEventListener("message", onWinReq);
+    return () => {
+      window.removeEventListener("message", onWinReq);
+      if (sandboxChannelRef.current === ch) {
+        sandboxChannelRef.current = null;
+      }
+      try { ch?.close(); } catch {}
+    };
+  }, [code, isOfflineSandbox, syncToIframes]);
+
   const syncTimerToIframes = useCallback((timerPayload: { remaining: number; total: number; endsAt?: number } | null) => {
     setTimer(timerPayload);
     displayIframeRef.current?.contentWindow?.postMessage({ type: "OFFLINE_TIMER_TICK", payload: timerPayload }, "*");
@@ -1841,6 +1870,10 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
 
   // Offline Sandbox Simulator Initialization
   const startOfflineSandbox = useCallback((mode: GameMode, bankId?: string) => {
+    if (ONLINE_ONLY_MODES.has(mode)) {
+      addLog(`⚠️ Chế độ [${mode}] yêu cầu kết nối Online (chuông/đồng bộ thời gian thực), không hỗ trợ Offline.`);
+      return;
+    }
     setIsOfflineSandbox(true);
     const offlineCode = "OFFLINE";
     setCode(offlineCode);
@@ -1909,7 +1942,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
     });
 
     const players = teams.map((t, idx) => ({
-      id: idx === 0 ? "p_you" : `bot_${idx}`,
+      id: idx === 0 ? `sb_${offlineCode}_t0` : `bot_${idx}`,
       name: idx === 0 ? "Bạn (Tester)" : t.name,
       score: initialScore,
       teamId: t.id,
@@ -2119,12 +2152,22 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       wagerState,
     };
 
+    roomStateRef.current = initialRoomState;
+    currentQuestionRef.current = null;
+    revealPayloadRef.current = null;
+    timerRef.current = null;
     setRoomState(initialRoomState);
     setCurrentQuestion(null);
     setRevealPayload(null);
     setTimer(null);
+    syncToIframes({
+      roomState: initialRoomState,
+      currentQuestion: null,
+      revealPayload: null,
+      timer: null,
+    });
     addLog(`⚡ Đã kích hoạt Sandbox Ngoại tuyến (Offline Mode) - Chế độ: ${mode}`);
-  }, [addLog, saveSandboxSession]);
+  }, [addLog, saveSandboxSession, syncToIframes]);
 
   // ── Auto Restore Sandbox Room on Mount / Browser Refresh (F5) ───────────────
   const restoredRef = useRef(false);
@@ -7079,6 +7122,10 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
 
   // ── 1-Click Launch with 3D Hologram Transition (110% Screen Wipe) ──────────
   const handleLaunchOffline = useCallback(() => {
+    if (ONLINE_ONLY_MODES.has(selectedMode)) {
+      addLog(`⚠️ Chế độ [${selectedMode}] yêu cầu kết nối Online (chuông/đồng bộ thời gian thực), không hỗ trợ Offline.`);
+      return;
+    }
     stopAndResetSandboxTts();
     setOlympiaState(null);
     const meta = AVAILABLE_MODES.find((m) => m.mode === selectedMode) || AVAILABLE_MODES[0];
@@ -7088,19 +7135,10 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
     setIsLaunchReady(false);
     // Cho phép video transition 3D khởi chạy mượt mà ngay frame đầu tiên không bị giật lag
     setTimeout(() => {
-      if (selectedMode === "OLYMPIA") {
-        setIsOfflineSandbox(true);
-        setOlympiaSandboxActive(true);
-        setCode("OFFLINE");
-        setSelectedMode("OLYMPIA");
-        saveSandboxSession("OFFLINE", true, "OLYMPIA", selectedBankId);
-        setIsLaunchReady(true);
-      } else {
-        startOfflineSandbox(selectedMode, selectedBankId);
-        setIsLaunchReady(true);
-      }
+      startOfflineSandbox(selectedMode, selectedBankId);
+      setIsLaunchReady(true);
     }, 120);
-  }, [selectedMode, selectedBankId, startOfflineSandbox, saveSandboxSession, stopAndResetSandboxTts]);
+  }, [selectedMode, selectedBankId, startOfflineSandbox, addLog, stopAndResetSandboxTts]);
 
   const handleLaunchSandbox = async (targetMode?: GameMode) => {
     stopAndResetSandboxTts();
@@ -7113,8 +7151,14 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
     setIsLaunchReady(false);
     setCreating(true);
 
-    // For OLYMPIA, proceed with /api/sandbox/create for real multi-window socket integration
+    // For online-only modes, do not fall back to offline when navigator is offline
     if (typeof navigator !== "undefined" && !navigator.onLine) {
+      if (ONLINE_ONLY_MODES.has(modeToUse)) {
+        addLog(`⚠️ Mất kết nối mạng: Chế độ [${modeToUse}] chỉ chạy Online, không thể chuyển sang Offline.`);
+        setIsLaunchingAnim(false);
+        setCreating(false);
+        return;
+      }
       setTimeout(() => {
         startOfflineSandbox(modeToUse, selectedBankId);
         setIsLaunchReady(true);
@@ -7526,12 +7570,12 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       ),
     };
 
-    setRoomState((prev) => {
-      if (!prev) return prev;
-      const nextDice = prev.diceRaceState
-        ? { ...prev.diceRaceState, canRollDice: false }
+    const prevForLaunch = roomStateRef.current;
+    if (prevForLaunch) {
+      const nextDice = prevForLaunch.diceRaceState
+        ? { ...prevForLaunch.diceRaceState, canRollDice: false }
         : undefined;
-      let nextMystery = prev.mysteryQuestState;
+      let nextMystery = prevForLaunch.mysteryQuestState;
       if (nextMystery) {
         nextMystery = {
           ...nextMystery,
@@ -7554,17 +7598,24 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
           state: nextMystery,
           questionPoints: normPoints,
           theme: nextMystery.theme,
-          teams: prev.teams,
+          teams: prevForLaunch.teams,
         });
       }
-      return {
-        ...prev,
+      const nextLaunchedRoom: RoomState = {
+        ...prevForLaunch,
         status: "PLAYING",
-        currentQuestionIndex: selectedMode === "MYSTERY_QUEST" && prev.mysteryQuestState ? prev.mysteryQuestState.currentTurnIndex : nextIdx,
+        currentQuestionIndex:
+          selectedMode === "MYSTERY_QUEST" && prevForLaunch.mysteryQuestState
+            ? prevForLaunch.mysteryQuestState.currentTurnIndex
+            : nextIdx,
         diceRaceState: nextDice,
         mysteryQuestState: nextMystery,
       };
-    });
+      roomStateRef.current = nextLaunchedRoom;
+      setRoomState(nextLaunchedRoom);
+    }
+    currentQuestionRef.current = qState;
+    revealPayloadRef.current = null;
 
     if (selectedMode === "BOUNCEBACK") {
       setCurrentQuestion(qState);
@@ -7729,10 +7780,15 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
             mainRem -= 1;
             if (mainRem > 0) {
               const uState: WagerState = { ...newWagerState, wagerTimeRemaining: mainRem };
-              setRoomState((prev) => prev ? { ...prev, wagerState: uState } : prev);
+              setRoomState((prev) => {
+                if (!prev) return prev;
+                const nxt = { ...prev, wagerState: uState };
+                roomStateRef.current = nxt;
+                return nxt;
+              });
               setTimer({ remaining: mainRem, total: configuredWagerDuration });
               syncToIframes({
-                roomState: { ...(roomState || {}), wagerState: uState },
+                roomState: { ...(roomStateRef.current || {}), wagerState: uState },
                 timer: { remaining: mainRem, total: configuredWagerDuration },
               });
             } else {
@@ -7744,10 +7800,15 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
               newWagerState.questionReady = false;
               newWagerState.wagerTimeRemaining = 0;
 
-              setRoomState((prev) => prev ? { ...prev, wagerState: { ...newWagerState } } : prev);
+              setRoomState((prev) => {
+                if (!prev) return prev;
+                const nxt = { ...prev, wagerState: { ...newWagerState } };
+                roomStateRef.current = nxt;
+                return nxt;
+              });
               setTimer(null);
               syncToIframes({
-                roomState: { ...(roomState || {}), wagerState: { ...newWagerState } },
+                roomState: { ...(roomStateRef.current || {}), wagerState: { ...newWagerState } },
                 timer: null,
               });
               addLog(`⌛ Đã hết ${configuredWagerDuration}s cược! Tự động chốt cược và mở câu hỏi trong 2.5s...`);
@@ -10525,12 +10586,21 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
 
               <button
                 type="button"
+                disabled={ONLINE_ONLY_MODES.has(selectedMode)}
                 onClick={handleLaunchOffline}
-                className="px-2.5 py-1.5 rounded-lg glass hover:bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-xs shadow transition active:scale-95 flex items-center gap-1 whitespace-nowrap cursor-pointer"
-                title="Chạy mô phỏng trực tiếp trên trình duyệt, không cần máy chủ mạng"
+                className={`px-2.5 py-1.5 rounded-lg glass border font-bold text-xs shadow transition flex items-center gap-1 whitespace-nowrap ${
+                  ONLINE_ONLY_MODES.has(selectedMode)
+                    ? "border-white/10 text-slate-500 opacity-45 cursor-not-allowed"
+                    : "hover:bg-amber-500/20 border-amber-500/40 text-amber-300 active:scale-95 cursor-pointer"
+                }`}
+                title={
+                  ONLINE_ONLY_MODES.has(selectedMode)
+                    ? "Chỉ hỗ trợ Online (có chuông/đồng bộ)"
+                    : "Chạy mô phỏng trực tiếp trên trình duyệt, không cần máy chủ mạng"
+                }
               >
                 <span>🔌</span>
-                <span>Offline</span>
+                <span>{ONLINE_ONLY_MODES.has(selectedMode) ? "Offline (Chỉ Online)" : "Offline"}</span>
               </button>
 
               <button
@@ -12018,12 +12088,21 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
 
               <button
                 type="button"
+                disabled={ONLINE_ONLY_MODES.has(selectedMode)}
                 onClick={handleLaunchOffline}
-                className="btn-3d-cyber-cyan px-4 py-2.5 text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap"
-                title="Chạy mô phỏng trực tiếp trên trình duyệt, không cần mạng hay máy chủ"
+                className={`btn-3d-cyber-cyan px-4 py-2.5 text-xs sm:text-sm flex items-center justify-center gap-1.5 whitespace-nowrap ${
+                  ONLINE_ONLY_MODES.has(selectedMode)
+                    ? "opacity-45 cursor-not-allowed grayscale"
+                    : "cursor-pointer"
+                }`}
+                title={
+                  ONLINE_ONLY_MODES.has(selectedMode)
+                    ? "Chỉ hỗ trợ Online (có chuông/đồng bộ)"
+                    : "Chạy mô phỏng trực tiếp trên trình duyệt, không cần mạng hay máy chủ"
+                }
               >
                 <span>🔌</span>
-                <span>Chạy Offline</span>
+                <span>{ONLINE_ONLY_MODES.has(selectedMode) ? "Chỉ hỗ trợ Online" : "Chạy Offline"}</span>
               </button>
             </div>
           </div>
@@ -12274,11 +12353,21 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                       </button>
                       <button
                         type="button"
+                        disabled={ONLINE_ONLY_MODES.has(currentMeta.mode)}
                         onClick={handleLaunchOffline}
-                        className="px-5 py-3 rounded-2xl glass hover:bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-xs sm:text-sm shadow-lg transition-all hover:scale-105 active:scale-95 flex items-center gap-1.5 cursor-pointer glow-neon-amber whitespace-nowrap"
+                        className={`px-5 py-3 rounded-2xl glass border font-bold text-xs sm:text-sm shadow-lg transition-all flex items-center gap-1.5 whitespace-nowrap ${
+                          ONLINE_ONLY_MODES.has(currentMeta.mode)
+                            ? "border-white/10 text-slate-500 opacity-45 cursor-not-allowed"
+                            : "hover:bg-amber-500/20 border-amber-500/40 text-amber-300 hover:scale-105 active:scale-95 cursor-pointer glow-neon-amber"
+                        }`}
+                        title={
+                          ONLINE_ONLY_MODES.has(currentMeta.mode)
+                            ? "Chỉ hỗ trợ Online (có chuông/đồng bộ)"
+                            : "Chạy mô phỏng trực tiếp trên trình duyệt (0ms)"
+                        }
                       >
                         <span>🔌</span>
-                        <span>Chạy Offline (0ms)</span>
+                        <span>{ONLINE_ONLY_MODES.has(currentMeta.mode) ? "Chỉ hỗ trợ Online" : "Chạy Offline (0ms)"}</span>
                       </button>
                     </div>
                   </div>
@@ -12962,6 +13051,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
 
               <div className="flex-1 min-h-0 bg-[#0f0f1a]">
                 <iframe
+                  key={code}
                   ref={playerIframeRef}
                   src={`/play/${code}?sandbox=1&playerId=sb_${code}_t0&teamIndex=0&name=${encodeURIComponent("Bạn (Tester)")}`}
                   allow="autoplay; camera; microphone"
@@ -13139,14 +13229,101 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
 
               {/* General Modes: Next Question / Phase */}
               {roomState?.status === "PLAYING" && selectedMode !== "MAGIC_WHEEL" && (
-                <button
-                  type="button"
-                  onClick={handleAdminNext}
-                  className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black text-xs shadow-lg active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <span>➡️</span>
-                  <span>CÂU TIẾP THEO / TIẾP TỤC VÒNG</span>
-                </button>
+                <div className="flex flex-col gap-2">
+                  {currentQuestion && !revealPayload && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={handleAdminReveal}
+                        className="py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 text-white font-black text-xs shadow-lg active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <span>👁️</span>
+                        <span>Công bố đáp án</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleTriggerAllBotsAnswer}
+                        className="py-2.5 px-3 rounded-xl bg-purple-600/30 hover:bg-purple-600/50 border border-purple-500/40 text-purple-200 font-bold text-xs shadow active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <span>🤖</span>
+                        <span>Bot trả lời ngay</span>
+                      </button>
+                    </div>
+                  )}
+
+                  {revealPayload && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setShowEssayModal(true)}
+                        className="py-2.5 px-3 rounded-xl bg-emerald-600/30 hover:bg-emerald-600/50 border border-emerald-500/50 text-emerald-300 font-bold text-xs shadow active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <span>🪄</span>
+                        <span>Chấm điểm ({revealPayload.answers?.length ?? 0})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleConcludeMatch}
+                        className="py-2.5 px-3 rounded-xl bg-amber-500/25 hover:bg-amber-500/40 border border-amber-400/50 text-amber-300 font-bold text-xs shadow active:scale-95 transition flex items-center justify-center gap-1.5 cursor-pointer"
+                      >
+                        <span>🏆</span>
+                        <span>Tổng kết trận</span>
+                      </button>
+                    </div>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleAdminNext}
+                    className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-black text-xs shadow-lg active:scale-95 transition flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <span>➡️</span>
+                    <span>
+                      {roomState?.mode === "DICE_RACE" && !currentQuestion
+                        ? "🎯 HIỆN CÂU HỎI"
+                        : revealPayload
+                        ? "📊 BẢNG ĐIỂM / CÂU TIẾP THEO"
+                        : "CÂU TIẾP THEO / TIẾP TỤC VÒNG"}
+                    </span>
+                  </button>
+                </div>
+              )}
+
+              {/* Current Question Preview in Host Panel */}
+              {currentQuestion && selectedMode !== "MAGIC_WHEEL" && (
+                <div className="p-2.5 rounded-xl bg-[#0c0d18] border border-cyan-500/25 space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-bold text-cyan-300">
+                    <span>📖 Câu hỏi hiện tại</span>
+                    <span>{currentQuestion.question.points || 10}đ</span>
+                  </div>
+                  <p className="text-xs font-semibold text-white leading-snug line-clamp-3">
+                    {currentQuestion.question.content}
+                  </p>
+                  {currentQuestion.question.options && currentQuestion.question.options.length > 0 && (
+                    <div className="grid grid-cols-1 gap-1 pt-1">
+                      {currentQuestion.question.options.map((opt, idx) => {
+                        const isCorrectOpt = Boolean(
+                          (opt as { isCorrect?: boolean }).isCorrect ||
+                            adminQuestionData?.options?.find(
+                              (ao: any) => ao.id === opt.id || ao.text === opt.text
+                            )?.isCorrect
+                        );
+                        return (
+                          <div
+                            key={opt.id || idx}
+                            className={`px-2 py-1 rounded-lg text-[11px] border ${
+                              isCorrectOpt
+                                ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 font-bold"
+                                : "bg-white/5 border-white/5 text-slate-300"
+                            }`}
+                          >
+                            {String.fromCharCode(65 + idx)}. {opt.text}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               )}
 
               {/* MAGIC WHEEL Actions Grid */}
@@ -15287,13 +15464,23 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
                   </button>
                   <button
                     type="button"
+                    disabled={ONLINE_ONLY_MODES.has(selectedMode)}
                     onClick={() => {
                       setShowSettingsDropdown(false);
                       handleLaunchOffline();
                     }}
-                    className="px-4 py-2 rounded-xl glass hover:bg-amber-500/20 border border-amber-500/40 text-amber-300 font-bold text-xs transition cursor-pointer"
+                    className={`px-4 py-2 rounded-xl glass border font-bold text-xs transition ${
+                      ONLINE_ONLY_MODES.has(selectedMode)
+                        ? "border-white/10 text-slate-500 opacity-45 cursor-not-allowed"
+                        : "hover:bg-amber-500/20 border-amber-500/40 text-amber-300 cursor-pointer"
+                    }`}
+                    title={
+                      ONLINE_ONLY_MODES.has(selectedMode)
+                        ? "Chỉ hỗ trợ Online (có chuông/đồng bộ)"
+                        : "Chạy mô phỏng trực tiếp trên trình duyệt"
+                    }
                   >
-                    🔌 Chạy Offline
+                    {ONLINE_ONLY_MODES.has(selectedMode) ? "🔌 Chỉ hỗ trợ Online" : "🔌 Chạy Offline"}
                   </button>
                   <button
                     type="button"

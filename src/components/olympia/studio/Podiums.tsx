@@ -2894,8 +2894,12 @@ export function ContestantPodium({
 
   // Dynamic Olympia Contestant Workstation Laptop Canvas Texture
   const laptopTexture = useOlympiaLaptopTexture(seatId, isBuzzed, Boolean(isDimmed), state, name);
+  const laptopMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const neonColorRef = useRef<THREE.Color>(new THREE.Color("#1d4ed8"));
+  const podiumNeonMat = useMemo(() => new THREE.MeshBasicMaterial({ color: "#1d4ed8" }), []);
+  const isRed = isBuzzed;
 
-  // Smooth buzzer pop animation (delta-clamped so resuming from paused frameloop never explodes scale)
+  // Smooth buzzer pop & gradual podium/laptop dim animation (tắt từ từ, không tắt bụp)
   useFrame((_, delta) => {
     const safeDelta = Math.min(typeof delta === "number" && delta > 0 ? delta : 0.016, 0.05);
     if (buzzerDomeRef.current) {
@@ -2920,19 +2924,25 @@ export function ContestantPodium({
         );
       }
     }
-  });
-
-  // Bảng điểm bục thí sinh chỉ đổi sang màu đỏ khi thí sinh đó bấm chuông (không tự đổi màu theo trường quay)
-  const isRed = isBuzzed;
-
-  const podiumNeonColor = useMemo(() => {
-    if (isDimmed) {
-      return new THREE.Color("#071b2e");
+    const targetNeon = isDimmed
+      ? new THREE.Color("#071b2e")
+      : new THREE.Color("#020712").lerp(
+          isRed ? new THREE.Color("#88081a") : new THREE.Color("#1d4ed8"),
+          Math.max(0.0, Math.min(1.0, liveFactor))
+        );
+    const neonFadeSpeed = isDimmed ? 2.4 : 6.0;
+    neonColorRef.current.lerp(targetNeon, Math.min(1, safeDelta * neonFadeSpeed));
+    podiumNeonMat.color.copy(neonColorRef.current);
+    if (laptopMatRef.current) {
+      const targetLapInt = isBuzzed ? 1.85 : isDimmed ? 0.05 : 1.15;
+      const lapRate = targetLapInt < laptopMatRef.current.emissiveIntensity ? 2.4 : 6.0;
+      laptopMatRef.current.emissiveIntensity = THREE.MathUtils.lerp(
+        laptopMatRef.current.emissiveIntensity,
+        targetLapInt,
+        Math.min(1, safeDelta * lapRate)
+      );
     }
-    const baseColor = isRed ? new THREE.Color("#88081a") : new THREE.Color("#1d4ed8");
-    const darkDormant = new THREE.Color("#020712");
-    return darkDormant.lerp(baseColor, Math.max(0.0, Math.min(1.0, liveFactor)));
-  }, [isRed, liveFactor, isDimmed]);
+  });
 
   const podiumGroupRef = useRef<THREE.Group>(null);
   useEffect(() => {
@@ -2950,9 +2960,8 @@ export function ContestantPodium({
         <boxGeometry args={[1.20, 0.08, 0.88]} />
         <meshStandardMaterial color={isRed ? "#2a0912" : "#0f172a"} metalness={0.92} roughness={0.18} />
       </mesh>
-      <mesh position={[0, 0.082, 0.44]}>
+      <mesh position={[0, 0.082, 0.44]} material={podiumNeonMat}>
         <boxGeometry args={[1.18, 0.015, 0.02]} />
-        <meshBasicMaterial color={podiumNeonColor} />
       </mesh>
 
       {/* ── 2. MONOLITHIC SCULPTURAL KIOSK BODY & INTEGRATED ARMREST PYLONS ── */}
@@ -3030,14 +3039,12 @@ export function ContestantPodium({
         <meshStandardMaterial color="#1e293b" roughness={0.35} metalness={0.80} />
       </mesh>
       {/* Top Niche Lip Accent */}
-      <mesh position={[0, 0.745, 0.362]}>
+      <mesh position={[0, 0.745, 0.362]} material={podiumNeonMat}>
         <boxGeometry args={[0.84, 0.012, 0.015]} />
-        <meshBasicMaterial color={podiumNeonColor} />
       </mesh>
       {/* Bottom Niche Lip Accent */}
-      <mesh position={[0, 0.335, 0.362]}>
+      <mesh position={[0, 0.335, 0.362]} material={podiumNeonMat}>
         <boxGeometry args={[0.84, 0.012, 0.015]} />
-        <meshBasicMaterial color={podiumNeonColor} />
       </mesh>
 
       {/* Front Dynamic Score Screen (Inset flush on dark grey panel with 7cm left/right and 7cm top/bottom padding) */}
@@ -3119,10 +3126,11 @@ export function ContestantPodium({
           <mesh position={[0, 0.115, -0.0068]} rotation={[0, Math.PI, 0]}>
             <planeGeometry args={[0.32, 0.19]} />
             <meshStandardMaterial
+              ref={laptopMatRef}
               map={laptopTexture}
               emissiveMap={laptopTexture}
               emissive="#ffffff"
-              emissiveIntensity={isBuzzed ? 1.85 : isDimmed ? 0.05 : 1.15}
+              emissiveIntensity={1.15}
               roughness={0.20}
               metalness={0.10}
             />

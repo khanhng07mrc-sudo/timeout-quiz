@@ -421,10 +421,12 @@ export default function DisplayPage() {
         }
         if (p.magicWheelState !== undefined) {
           setRoomState((prev) => (prev ? { ...prev, magicWheelState: p.magicWheelState } : prev));
-          setCurrentQuestion(null);
-          setRevealPayload(null);
-          setTimer(null);
-          setDisplayModeTab("BOARD");
+          if (!p.currentQuestion) {
+            setCurrentQuestion(null);
+            setRevealPayload(null);
+            setTimer(null);
+            setDisplayModeTab("BOARD");
+          }
         }
       }
     };
@@ -433,7 +435,7 @@ export default function DisplayPage() {
     let sandboxChannel: BroadcastChannel | null = null;
     if (typeof window !== "undefined") {
       const isSandbox = new URLSearchParams(window.location.search).get("sandbox") === "1";
-      if (isSandbox) {
+      if (isSandbox || code.startsWith("OFFLINE")) {
         try {
           sandboxChannel = new BroadcastChannel(`quizorra_sandbox_${code}`);
           sandboxChannel.onmessage = (e) => {
@@ -444,7 +446,18 @@ export default function DisplayPage() {
         } catch (err) {
           console.warn("[Display] BroadcastChannel init error:", err);
         }
+        try {
+          window.parent?.postMessage({ type: "REQUEST_CURRENT_STATE" }, "*");
+        } catch {}
       }
+    }
+
+    if (code.startsWith("OFFLINE")) {
+      return () => {
+        window.removeEventListener("message", handlePostMessage);
+        try { sandboxChannel?.close(); } catch {}
+        soundManager.stopMusic();
+      };
     }
 
     const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io({

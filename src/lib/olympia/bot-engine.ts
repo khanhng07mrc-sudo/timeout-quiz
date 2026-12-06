@@ -908,66 +908,8 @@ export interface QuestionDifficultyEstimate {
  * - `hard`: multi-clause/academic/30đ/TT Q3 -> -16% & 1.22x slower
  * - `extreme`: dense multi-condition/40đ/TT Q4 video -> -28% & 1.36x slower + higher blank/miss rate
  */
-export function estimateQuestionDifficulty(opts: {
-  questionText?: string | null;
-  correctAnswer?: string | null;
-  round?: OlympiaState["currentRound"];
-  points?: number;
-  qIdx?: number;
-  hasVideo?: boolean;
-}): QuestionDifficultyEstimate {
-  const qRaw = String(opts.questionText ?? "").trim();
-  const aRaw = String(opts.correctAnswer ?? "").trim();
-  const qNorm = stripAccentsLower(qRaw);
-  const qLen = qRaw.length;
-  const aWords = aRaw.split(/\s+/).filter(Boolean).length;
-
-  // Score starts at 0 (medium). Negative = easier, positive = harder.
-  let score = 0;
-
-  // 1. Trivial elementary math / ratios / universal school facts
-  const isSimpleArithmetic =
-    /\b\d{1,3}\s*[+\-x*÷:]\s*\d{1,3}\b/.test(qRaw) && qLen < 95;
-  const isElementaryFact =
-    /\b(so nguyen to chan duy nhat|tong ba goc|thu do cua viet nam|bao nhieu cau thu|past tense|ky hieu hoa hoc cua nuoc|cong thuc hoa hoc cua nuoc|mat troi moc|bao nhieu ngay|bao nhieu thang|bao nhieu phut|bao nhieu giay|nhiet do soi cua nuoc|mau co viet nam|hinh vuong co may canh|tam giac co may canh|ti le phan tram|tong ti le)\b/.test(
-      qNorm
-    );
-  if (isSimpleArithmetic || isElementaryFact) {
-    score -= 3.2;
-  }
-
-  // 2. Question length & clause complexity
-  if (qLen > 0 && qLen <= 52 && aWords <= 2) score -= 1.4;
-  else if (qLen > 0 && qLen <= 80 && aWords <= 3) score -= 0.5;
-  else if (qLen >= 195) score += 2.1;
-  else if (qLen >= 135) score += 1.2;
-
-  // 3. Academic / dense multi-step / cipher-puzzle indicators
-  if (
-    /\b(phuong trinh|tich phan|dao ham|xac suat|nhiet dong luc|dinh luat|hiep dinh|chien luoc|hoc thuyet|mo hinh|co che|phan tich|suy luan|quy luat|so sanh|dong thoi|ket hop|mat ma|caesar|dich chuyen|dao nguoc|a1z26|ma tran|sap xep|loc the|hoi quy|r-squared|r binh phuong)\b/.test(
-      qNorm
-    )
-  ) {
-    score += 1.25;
-  }
-  if (aWords >= 5) score += 0.8;
-
-  // 4. Round & point-value signals
-  if (opts.round === "veDich" && typeof opts.points === "number") {
-    if (opts.points <= 10) score -= 0.8;
-    else if (opts.points === 30) score += 1.5;
-    else if (opts.points >= 40) score += 2.4;
-  }
-  if (opts.round === "tangToc") {
-    if (opts.qIdx === 0) score -= 0.7;
-    else if (opts.qIdx === 2) score += 1.35;
-    else if (opts.qIdx === 3 || opts.hasVideo) score += 2.65;
-  }
-  if (opts.round === "cauHoiPhu") {
-    score += 0.9;
-  }
-
-  if (score <= -2.2) {
+function difficultyEstimateFromTier(tier: QuestionDifficultyTier): QuestionDifficultyEstimate {
+  if (tier === "trivial") {
     return {
       tier: "trivial",
       accuracyDelta: 0.36,
@@ -976,7 +918,7 @@ export function estimateQuestionDifficulty(opts: {
       blankChanceDelta: -0.45,
     };
   }
-  if (score <= -0.8) {
+  if (tier === "easy") {
     return {
       tier: "easy",
       accuracyDelta: 0.16,
@@ -985,7 +927,7 @@ export function estimateQuestionDifficulty(opts: {
       blankChanceDelta: -0.25,
     };
   }
-  if (score >= 2.5) {
+  if (tier === "extreme") {
     return {
       tier: "extreme",
       accuracyDelta: -0.35,
@@ -994,7 +936,7 @@ export function estimateQuestionDifficulty(opts: {
       blankChanceDelta: 0.24,
     };
   }
-  if (score >= 1.2) {
+  if (tier === "hard") {
     return {
       tier: "hard",
       accuracyDelta: -0.22,
@@ -1010,6 +952,84 @@ export function estimateQuestionDifficulty(opts: {
     speedMultiplier: 1.0,
     blankChanceDelta: 0,
   };
+}
+
+export function estimateQuestionDifficulty(opts: {
+  questionText?: string | null;
+  correctAnswer?: string | null;
+  round?: OlympiaState["currentRound"];
+  points?: number;
+  qIdx?: number;
+  hasVideo?: boolean;
+  overrideTier?: QuestionDifficultyTier;
+}): QuestionDifficultyEstimate {
+  if (opts.overrideTier) {
+    return difficultyEstimateFromTier(opts.overrideTier);
+  }
+  const qRaw = String(opts.questionText ?? "").trim();
+  const aRaw = String(opts.correctAnswer ?? "").trim();
+  const qNorm = stripAccentsLower(qRaw);
+  const qLen = qRaw.length;
+  const aWords = aRaw.split(/\s+/).filter(Boolean).length;
+
+  // Score starts at 0 (medium). Negative = easier, positive = harder.
+  let score = 0;
+
+  // 1. Trivial elementary math / ratios / chart basics / universal school facts
+  const isSimpleArithmetic =
+    /\b\d{1,3}\s*[+\-x*÷:]\s*\d{1,3}\b/.test(qRaw) && qLen < 95;
+  const isElementaryFact =
+    /\b(so nguyen to chan duy nhat|tong ba goc|thu do cua viet nam|bao nhieu cau thu|past tense|ky hieu hoa hoc cua nuoc|cong thuc hoa hoc cua nuoc|mat troi moc|bao nhieu ngay|bao nhieu thang|bao nhieu phut|bao nhieu giay|nhiet do soi cua nuoc|mau co viet nam|hinh vuong co may canh|tam giac co may canh|ti le phan tram|tong ti le|bieu do hinh tron|bieu do tron|bieu do cot|bieu do mien|bieu do duong|don vi do|goc vuong|chu vi hinh|dien tich hinh)\b/.test(
+      qNorm
+    );
+  const isDirectConceptRecall =
+    qLen > 0 &&
+    qLen <= 125 &&
+    aWords <= 5 &&
+    /\b(bieu thi|the hien gi|la gi|goi la gi|co nghia la|viet tat cua|don vi la|dung de lam gi)\b/.test(qNorm);
+  if (isSimpleArithmetic || isElementaryFact) {
+    score -= 3.2;
+  } else if (isDirectConceptRecall) {
+    score -= 1.35;
+  }
+
+  // 2. Question length & clause complexity
+  if (qLen > 0 && qLen <= 52 && aWords <= 2) score -= 1.4;
+  else if (qLen > 0 && qLen <= 85 && aWords <= 3) score -= 0.55;
+  else if (qLen >= 195) score += 2.1;
+  else if (qLen >= 135) score += 1.2;
+
+  // 3. Academic / dense multi-step / cipher-puzzle indicators
+  if (
+    /\b(phuong trinh|tich phan|dao ham|xac suat|nhiet dong luc|dinh luat|hiep dinh|chien luoc|hoc thuyet|mo hinh|co che|phan tich|suy luan|quy luat|so sanh|dong thoi|ket hop|mat ma|caesar|dich chuyen|dao nguoc|a1z26|ma tran|sap xep|loc the|hoi quy|r-squared|r binh phuong)\b/.test(
+      qNorm
+    )
+  ) {
+    score += 1.25;
+  }
+  if (aWords >= 5) score += 0.8;
+
+  // 4. Round & point-value signals (never let elementary facts inflate into hard/extreme!)
+  const baseEasyCap = isSimpleArithmetic || isElementaryFact;
+  if (opts.round === "veDich" && typeof opts.points === "number" && !baseEasyCap) {
+    if (opts.points <= 10) score -= 0.8;
+    else if (opts.points === 30) score += 1.5;
+    else if (opts.points >= 40) score += 2.4;
+  }
+  if (opts.round === "tangToc" && !baseEasyCap) {
+    if (opts.qIdx === 0) score -= 0.7;
+    else if (opts.qIdx === 2) score += 1.35;
+    else if (opts.qIdx === 3 || opts.hasVideo) score += 2.65;
+  }
+  if (opts.round === "cauHoiPhu" && !baseEasyCap) {
+    score += 0.9;
+  }
+
+  if (score <= -2.2) return difficultyEstimateFromTier("trivial");
+  if (score <= -0.8) return difficultyEstimateFromTier("easy");
+  if (score >= 2.5) return difficultyEstimateFromTier("extreme");
+  if (score >= 1.2) return difficultyEstimateFromTier("hard");
+  return difficultyEstimateFromTier("medium");
 }
 
 export interface QuestionTraits {
@@ -1828,8 +1848,8 @@ export function generateNaturalCorrectAnswer(opts: {
       pushUnique(innerPart);
     }
   } else {
-    // Split slash-separated alternates ("A / B")
-    const slashParts = raw.split(/\s*[/;]\s*/).map((p) => p.trim()).filter(Boolean);
+    // Split only spaced slash or semicolon/pipe alternates ("A / B", "A; B"), NEVER tight ratios/pairs like "A/B" or "3/4"
+    const slashParts = raw.split(/\s+\/\s+|\s*[;|]\s*/).map((p) => p.trim()).filter(Boolean);
     if (slashParts.length > 1) {
       slashParts.forEach(pushUnique);
     } else {
@@ -2256,6 +2276,7 @@ export interface BlindGuessOptions {
   veDichOwnerMode?: boolean;
   forceConcreteGuess?: boolean;
   difficultyTier?: QuestionDifficultyTier;
+  aiDistractors?: string[];
   forbiddenAnswers?: string[];
   rng?: () => number;
 }
@@ -2397,7 +2418,15 @@ export function isBlindAnswerCorrect(
  */
 export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
   const rng = opts.rng ?? Math.random;
-  const allowSkip = opts.allowSkip !== false && !opts.forceConcreteGuess && !opts.veDichOwnerMode;
+  const isEasyOrMediumTier =
+    opts.difficultyTier === "trivial" ||
+    opts.difficultyTier === "easy" ||
+    opts.difficultyTier === "medium";
+  const allowSkip =
+    opts.allowSkip !== false &&
+    !opts.forceConcreteGuess &&
+    !opts.veDichOwnerMode &&
+    !isEasyOrMediumTier;
   const resolvedSkipChance = opts.skipChance ?? getRulesetSkipProbabilityFactor(opts.rulesetId);
   const skipPhrase = () => {
     const skips = ["Bỏ qua ạ!", "Thôi bỏ qua!", "Em quên!", "Em không nhớ ạ!", "Em chịu ạ!", "Cho qua ạ!"];
@@ -2604,6 +2633,35 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       const picked = pickNonMatching(["Có", "Không"]);
       if (picked) return picked;
       return "Không";
+    }
+
+    if (opts.aiDistractors && opts.aiDistractors.length > 0) {
+      const aiPicked = pickNonMatching(opts.aiDistractors);
+      if (aiPicked) return aiPicked;
+    }
+
+    if (/\b(bieu do|do thi)\b/.test(qNorm)) {
+      if (/\b(bieu thi|the hien|muc dich|dung de|phan anh)\b/.test(qNorm)) {
+        const chartMeanings = [
+          "Cơ cấu",
+          "Tỉ lệ phần trăm",
+          "Tốc độ tăng trưởng",
+          "Quy mô và cơ cấu",
+          "Số lượng tuyệt đối",
+          "Sự biến động theo thời gian",
+        ];
+        const picked = pickNonMatching(chartMeanings);
+        if (picked) return picked;
+      }
+      const chartTypes = [
+        "Biểu đồ tròn",
+        "Biểu đồ cột",
+        "Biểu đồ đường",
+        "Biểu đồ miền",
+        "Biểu đồ kết hợp",
+      ];
+      const pickedType = pickNonMatching(chartTypes);
+      if (pickedType) return pickedType;
     }
 
     for (const trap of PROMPT_MENTAL_RUT_TRAPS) {
@@ -2904,8 +2962,8 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
   }
 
   if (opts.mode === "oral") {
-    if (opts.forceConcreteGuess) {
-      if (allowBroadDomainFallback) {
+    if (opts.forceConcreteGuess || isEasyOrMediumTier) {
+      if (allowBroadDomainFallback || isEasyOrMediumTier) {
         const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? FALLBACK_DOMAIN_DISTRACTORS.hieu_biet_chung).filter(isAllowed);
         if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
       }
@@ -2913,7 +2971,11 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
         const mgmtPicked = pickNonMatching(RESEARCH_METHOD_DISTRACTORS);
         if (mgmtPicked) return mgmtPicked;
       }
-      return hesitantBlankOral();
+      if (!isEasyOrMediumTier) {
+        return hesitantBlankOral();
+      }
+      const universalSafe = ["Tỉ lệ phần trăm", "Cơ cấu", "Năng lượng", "Nguyên tử", "Đồng bằng", "Thế kỷ 20"].filter(isAllowed);
+      if (universalSafe.length > 0) return universalSafe[Math.floor(rng() * universalSafe.length)];
     }
     if (opts.veDichOwnerMode) {
       return hesitantBlankOral();
@@ -3115,6 +3177,7 @@ export function planBotTypedAnswer(opts: {
   /** Minimum delay before submitting when visual/video clues arrive progressively */
   minClueDelayMs?: number;
   pool?: Array<{ text: string; domain: BotSubjectDomain }>;
+  aiDistractors?: string[];
   forbiddenAnswers?: string[];
   rng?: () => number;
 }): TypedAnswerPlan {
@@ -3229,6 +3292,7 @@ export function planBotTypedAnswer(opts: {
         vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
         pool: opts.pool,
         difficultyTier: diff?.tier,
+        aiDistractors: opts.aiDistractors,
         forceConcreteGuess: isTangTocMode || isOrderingOrNumericPrompt,
         forbiddenAnswers: opts.forbiddenAnswers,
         rng,

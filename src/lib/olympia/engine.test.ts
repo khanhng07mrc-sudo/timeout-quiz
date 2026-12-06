@@ -5354,3 +5354,27 @@ test("Về Đích enforces strict single Ngôi sao hy vọng per contestant turn
   assert.equal(g.state.veDich!.hopeStarActive, false, "NSHV must clear when advancing past wrong question");
   assert.equal(g.hostAction({ type: "vd:hopeStar" }, 420).ok, false, "Contestant cannot activate NSHV twice in one turn");
 });
+
+test("Tăng Tốc tt:grade does NOT split tight 'A/B' answers into 'A' or 'B'", () => {
+  const g = game("O26", ["tangToc"], 4);
+  act(g, "game:start", {}, 100);
+  act(g, "banner:skip", {}, 120);
+  act(g, "tt:next", {}, 140);
+  g.state.tangToc!.questions[0].answer = "A/B";
+  g.state.tangToc!.correctAnswer = "A/B";
+  act(g, "tt:show", {}, 160);
+  act(g, "tt:timer", {}, 200);
+  g.playerAnswer(0, "A/B", 1200);
+  g.playerAnswer(1, "B", 1300);
+  g.playerAnswer(2, "A", 1400);
+  g.tick(21000);
+  act(g, "tt:reveal", {}, 21100);
+  act(g, "tt:grade", {}, 21200);
+
+  const r0 = g.state.tangToc!.ranking.find((r) => r.seat === 0)!;
+  const r1 = g.state.tangToc!.ranking.find((r) => r.seat === 1)!;
+  const r2 = g.state.tangToc!.ranking.find((r) => r.seat === 2)!;
+  assert.equal(r0.wrong, false, "Exact 'A/B' must be graded correct");
+  assert.equal(r1.wrong, true, "Partial 'B' must NOT be graded correct for 'A/B'");
+  assert.equal(r2.wrong, true, "Partial 'A' must NOT be graded correct for 'A/B'");
+});

@@ -1955,3 +1955,65 @@ test("Ordering & image-filtering questions strictly constrain AI bot answers to 
     );
   }
 });
+
+test("Chart/textbook questions classify as trivial/easy, ban 'không biết/chưa rõ' on easy/medium, and support aiDistractors + overrideTier", () => {
+  // 1. "Biểu đồ hình tròn biểu thị gì?" -> trivial/easy even inside 30đ Về Đích
+  const chartDiff = estimateQuestionDifficulty({
+    questionText: "Biểu đồ hình tròn biểu thị gì?",
+    correctAnswer: "Cơ cấu, tỉ lệ phần trăm",
+    round: "veDich",
+    points: 30,
+  });
+  assert.ok(
+    chartDiff.tier === "trivial" || chartDiff.tier === "easy",
+    `Expected trivial/easy for pie chart question, got ${chartDiff.tier}`
+  );
+
+  // 2. When forced wrong on trivial/easy/medium, generateBlindContestantGuess NEVER returns "chưa rõ / không chắc / không biết / bỏ qua"
+  for (const tier of ["trivial", "easy", "medium"] as const) {
+    for (let i = 0; i < 15; i++) {
+      const guess = generateBlindContestantGuess({
+        domain: "hieu_biet_chung",
+        mode: "oral",
+        questionText: "Biểu đồ hình tròn biểu thị điều gì trong thống kê địa lí?",
+        difficultyTier: tier,
+        veDichOwnerMode: true,
+        rng: () => (i * 0.061) % 0.99,
+      });
+      assert.ok(guess.trim().length > 0);
+      assert.ok(
+        !/không biết|chưa rõ|không chắc|chưa nhớ|em chịu|bỏ qua|quên/i.test(guess),
+        `Tier ${tier} must NEVER output hesitant/blank phrase, got: ${guess}`
+      );
+    }
+  }
+
+  // 3. overrideTier and aiDistractors work cleanly and never leak forbidden/correct answers
+  const overridden = estimateQuestionDifficulty({
+    questionText: "Một câu hỏi bất kỳ",
+    overrideTier: "trivial",
+  });
+  assert.equal(overridden.tier, "trivial");
+  assert.equal(overridden.minAccuracyFloor, 0.99);
+
+  const aiPicked = generateBlindContestantGuess({
+    domain: "hieu_biet_chung",
+    mode: "oral",
+    questionText: "Biểu đồ hình tròn biểu thị gì?",
+    difficultyTier: "easy",
+    aiDistractors: ["Cơ cấu", "Tốc độ tăng trưởng", "Số lượng tuyệt đối"],
+    forbiddenAnswers: ["Cơ cấu", "Tốc độ tăng trưởng"],
+    rng: () => 0.5,
+  });
+  assert.equal(aiPicked, "Số lượng tuyệt đối");
+
+  // 4. Tight "A/B" answers are NEVER split into "B" by generateNaturalCorrectAnswer
+  for (let i = 0; i < 10; i++) {
+    const abOral = generateNaturalCorrectAnswer({
+      correctAnswer: "A/B",
+      questionText: "Tỉ lệ A/B là gì?",
+      rng: () => i * 0.09,
+    });
+    assert.equal(abOral, "A/B");
+  }
+});

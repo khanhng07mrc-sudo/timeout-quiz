@@ -4247,15 +4247,31 @@ export class OlympiaGame {
         else {
           const rawTarget = tt.correctAnswer ?? "";
           const targetCandidates = new Set<string>();
+          const addTargetCandidate = (cand: string) => {
+            const norm = normalizeAnswer(cand);
+            if (!norm) return;
+            targetCandidates.add(norm);
+            targetCandidates.add(norm.replace(/\s+/g, ""));
+            targetCandidates.add(norm.replace(/[-]/g, ""));
+          };
+          addTargetCandidate(rawTarget);
+          // Only split spaced alternates ("A / B", "A | B", "A; B"), NEVER tight ratios/pairs like "A/B" or "3/4"
           rawTarget
-            .split(/[/|()]/)
-            .map((s) => normalizeAnswer(s))
+            .split(/\s+\/\s+|\s*[|;]\s*/)
+            .map((s) => s.trim())
             .filter(Boolean)
-            .forEach((s) => {
-              targetCandidates.add(s);
-              targetCandidates.add(s.replace(/\s+/g, ""));
-              targetCandidates.add(s.replace(/[-]/g, ""));
+            .forEach((part) => {
+              addTargetCandidate(part);
+              const pMatch = part.match(/^(.+?)\s*\(([^()]{2,})\)\s*$/);
+              if (pMatch) {
+                addTargetCandidate(pMatch[1]);
+                addTargetCandidate(pMatch[2]);
+              }
             });
+          const qAccepted = (tt.questions[tt.qIdx] as { acceptedAnswers?: string[] } | undefined)?.acceptedAnswers;
+          if (Array.isArray(qAccepted)) {
+            qAccepted.forEach((acc) => addTargetCandidate(String(acc ?? "")));
+          }
 
           correct = tt.ranking
             .filter((r) => {

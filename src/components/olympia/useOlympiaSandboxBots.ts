@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Socket } from "socket.io-client";
 import type { OlympiaState, O22Quarter } from "@/lib/olympia/types";
+import { getCachedBotIntel, prefetchBotIntel } from "@/lib/olympia/bot-intel-client";
 import {
   BOT_MOOD_META,
   BOT_PLAYSTYLE_LIST,
@@ -1271,11 +1272,18 @@ export function useOlympiaSandboxBots(opts: {
             const waitSoloTimerStart = !kd.globalTimer && autoHostRef.current && kd.timer?.startedAt == null;
             if (bot && !waitSoloTimerStart && !executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
+              prefetchBotIntel({
+                questionText: cur.q,
+                subject: cur.subject,
+                round: "khoiDong",
+              });
+              const cachedKdIntel = getCachedBotIntel(cur.q, "khoiDong");
               const mentalEval = evalMental(bot);
               const kdDiff = estimateQuestionDifficulty({
                 questionText: cur.q,
                 correctAnswer: cur.a,
                 round: "khoiDong",
+                overrideTier: cachedKdIntel?.tier,
               });
               const prob = computeCorrectProbability({
                 profile: bot,
@@ -1341,6 +1349,8 @@ export function useOlympiaSandboxBots(opts: {
                       visibleSubject: getVisibleSubject(cur.subject),
                       pool,
                       rulesetId: s.rulesetId,
+                      difficultyTier: kdDiff.tier,
+                      aiDistractors: cachedKdIntel?.wrongGuesses,
                       skipChance: isRapidTimed ? Math.min(0.6, rulesetSkipRate) : rulesetSkipRate,
                       allowSkip: Math.random() < (isRapidTimed ? Math.max(0.25, rulesetSkipRate) : rulesetSkipRate * 1.4),
                       forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
@@ -1535,11 +1545,18 @@ export function useOlympiaSandboxBots(opts: {
               const key = `kd-shared-ans:${kd.segIdx}:${kd.qIdx}:${kd.buzzedSeat}`;
               if (bot && !executedKeysRef.current.has(key)) {
                 executedKeysRef.current.add(key);
+                prefetchBotIntel({
+                  questionText: cur.q,
+                  subject: cur.subject,
+                  round: "khoiDong",
+                });
+                const cachedSharedIntel = getCachedBotIntel(cur.q, "khoiDong");
                 const mentalEval = evalMental(bot);
                 const kdSharedDiff = estimateQuestionDifficulty({
                   questionText: cur.q,
                   correctAnswer: cur.a,
                   round: "khoiDong",
+                  overrideTier: cachedSharedIntel?.tier,
                 });
                 const prob = computeCorrectProbability({
                   profile: bot,
@@ -1568,6 +1585,8 @@ export function useOlympiaSandboxBots(opts: {
                       visibleSubject: getVisibleSubject(cur.subject),
                       pool,
                       rulesetId: s.rulesetId,
+                      difficultyTier: kdSharedDiff.tier,
+                      aiDistractors: cachedSharedIntel?.wrongGuesses,
                       forceConcreteGuess: true,
                       allowSkip: false,
                       forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
@@ -2246,12 +2265,19 @@ export function useOlympiaSandboxBots(opts: {
             const hasProgressiveVisual = Boolean(
               (ttCur.clueImages && ttCur.clueImages.length > 1) || hasVideoClue
             );
+            prefetchBotIntel({
+              questionText: ttCur.q,
+              subject: (ttCur as { subject?: string }).subject,
+              round: "tangToc",
+            });
+            const cachedTtIntel = getCachedBotIntel(ttCur.q, "tangToc");
             const ttDiff = estimateQuestionDifficulty({
               questionText: ttCur.q,
               correctAnswer: ttCur.answer,
               round: "tangToc",
               qIdx: tt.qIdx,
               hasVideo: hasVideoClue,
+              overrideTier: cachedTtIntel?.tier,
             });
 
             const scheduledTangTocTimes: number[] = [];
@@ -2270,6 +2296,7 @@ export function useOlympiaSandboxBots(opts: {
                 questionText: ttCur.q,
                 difficulty: ttDiff,
                 pool,
+                aiDistractors: cachedTtIntel?.wrongGuesses,
                 forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
               });
               if (!plan.shouldSubmit) continue;
@@ -2675,15 +2702,23 @@ export function useOlympiaSandboxBots(opts: {
           const key = `vd-ans:${vd.turnIdx}:${vd.qIdx}:${vd.timer.startedAt}`;
           if (!executedKeysRef.current.has(key)) {
             executedKeysRef.current.add(key);
+            const pts = vd.current.points;
+            prefetchBotIntel({
+              questionText: vd.current.q.q,
+              subject: vd.current.q.subject,
+              round: "veDich",
+              points: pts,
+            });
+            const cachedVdIntel = getCachedBotIntel(vd.current.q.q, "veDich", pts);
             const mentalEval = evalMental(ownerBot, { isHopeStar: vd.hopeStarActive });
             const domain = classifyQuestionDomain(getVisibleSubject(vd.current.q.subject), vd.current.q.q);
-            const pts = vd.current.points;
             // Automatic 5-tier difficulty analysis combined with 10/20/30/40đ point value
             const vdDiff = estimateQuestionDifficulty({
               questionText: vd.current.q.q,
               correctAnswer: vd.current.q.a,
               round: "veDich",
               points: pts,
+              overrideTier: cachedVdIntel?.tier,
             });
             const prob = computeCorrectProbability({
               profile: ownerBot,
@@ -2711,6 +2746,8 @@ export function useOlympiaSandboxBots(opts: {
                   visibleSubject: visibleVdSubject,
                   pool,
                   veDichOwnerMode: true,
+                  difficultyTier: vdDiff.tier,
+                  aiDistractors: cachedVdIntel?.wrongGuesses,
                   forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
                 });
             const isCorrect =

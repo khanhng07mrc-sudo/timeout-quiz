@@ -50,6 +50,7 @@ import {
 import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
 import { RULESETS, cnvPointsFor } from "@/lib/olympia/rulesets";
 import {
+  buildContextualMcBanter,
   buildVeDichFormatFiller,
   buildVeDichMcFollowUpQuestion,
   buildVeDichPreVerdictReveal,
@@ -3852,6 +3853,75 @@ export function useOlympiaSandboxBots(opts: {
           if (ttsEnabled) {
             pendingMcStartUntilRef.current = Date.now() + 3000;
             mcQuietSinceRef.current = 0;
+          }
+        }
+      }
+      // Câu Hỏi Phụ occasional light MC banter on result (comfortable pacing room)
+      if (
+        round === "cauHoiPhu" &&
+        s.cauHoiPhu?.phase === "result" &&
+        s.cauHoiPhu.qIdx >= 0 &&
+        autoHost &&
+        ttsEnabled
+      ) {
+        const chp = s.cauHoiPhu;
+        const banterKey = `chp-banter:${chp.qIdx}`;
+        if (!executedKeysRef.current.has(banterKey)) {
+          executedKeysRef.current.add(banterKey);
+          const chpQText = chp.questions?.[chp.qIdx]?.q || "";
+          const banter =
+            Math.random() < 0.32
+              ? buildContextualMcBanter({
+                  questionText: chpQText,
+                  correctCount: chp.winner != null ? 1 : 0,
+                })
+              : null;
+          if (banter) {
+            scheduleTtsAware(
+              () => {
+                const stB = liveStateRef.current;
+                if (!stB || stB.cauHoiPhu?.phase !== "result" || stB.cauHoiPhu?.qIdx !== chp.qIdx) return;
+                speakMcPreVerdictAndWait(
+                  banter.askText,
+                  banter.role,
+                  true,
+                  undefined,
+                  () => {
+                    const stB2 = liveStateRef.current;
+                    if (!stB2 || stB2.cauHoiPhu?.phase !== "result" || stB2.cauHoiPhu?.qIdx !== chp.qIdx) return;
+                    const tiedSeats = stB2.cauHoiPhu.tied || [0];
+                    const replySeat = tiedSeats[Math.floor(Math.random() * tiedSeats.length)] ?? 0;
+                    const spBId = speakContestantAnswer(
+                      stB2,
+                      replySeat,
+                      "cauHoiPhu",
+                      "Giao lưu MC",
+                      banter.contestantReply,
+                      true,
+                      "calm",
+                      false,
+                      banter.allSayNo
+                    );
+                    waitForContestantSpeechDone(
+                      spBId,
+                      () => {
+                        const stB3 = liveStateRef.current;
+                        if (!stB3 || stB3.cauHoiPhu?.phase !== "result" || stB3.cauHoiPhu?.qIdx !== chp.qIdx) return;
+                        emitOptionalMcLine(stB3, banter.punchline, "cauHoiPhu", banter.role, true);
+                        pendingMcStartUntilRef.current = Date.now() + 3000;
+                        mcQuietSinceRef.current = 0;
+                      },
+                      240,
+                      4500
+                    );
+                  },
+                  6500
+                );
+              },
+              1400,
+              true,
+              20000
+            );
           }
         }
       }

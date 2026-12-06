@@ -7871,3 +7871,101 @@ export async function playContestantVoiceAsync(
   contestantPlaybackTail = queued.catch(() => false);
   return queued;
 }
+
+export interface ContextualMcBanter {
+  role: "khanh_vy" | "ngoc_huy";
+  askText: string;
+  contestantReply: string;
+  allSayNo: boolean;
+  punchline: string;
+}
+
+/**
+ * Generates occasional light, witty VTV3-style MC banter on relatable everyday hooks
+ * in a question (e.g. marbles/"bi", chess, swimming, football, coffee), with contestants
+ * reacting and the MC delivering a playful punchline.
+ */
+export function buildContextualMcBanter(opts: {
+  questionText?: string | null;
+  correctCount: number;
+  rng?: () => number;
+}): ContextualMcBanter | null {
+  const q = String(opts.questionText ?? "").trim();
+  if (!q) return null;
+  const rng = opts.rng ?? Math.random;
+  const qLower = q.toLowerCase();
+
+  const hooks: Array<{
+    pattern: RegExp;
+    ask: string;
+    noun: string;
+  }> = [
+    {
+      pattern: /\b(viên bi|bắn bi|số bi|hộp bi)\b/i,
+      ask: "Cho hỏi thật cả 4 bạn thí sinh, ở đây có ai biết chơi bắn bi không ạ?",
+      noun: "chơi bi",
+    },
+    {
+      pattern: /\b(cờ vua|bàn cờ|quân cờ)\b/i,
+      ask: "Không biết trong 4 bạn nhà leo núi hôm nay, có ai hay chơi cờ vua không nhỉ?",
+      noun: "chơi cờ",
+    },
+    {
+      pattern: /\b(bóng đá|sân bóng|cầu thủ|quả bóng)\b/i,
+      ask: "Hỏi nhỏ các bạn một chút, ở đây có ai là fan cứng của môn bóng đá không ạ?",
+      noun: "bóng đá",
+    },
+    {
+      pattern: /\b(bơi lội|hồ bơi|bể bơi)\b/i,
+      ask: "Cho anh hỏi vui một chút, cả 4 bạn ở đây đều biết bơi hết chứ ạ?",
+      noun: "bơi lội",
+    },
+    {
+      pattern: /\b(xe đạp|đạp xe)\b/i,
+      ask: "Hỏi thật các bạn thí sinh, ngày đi học có bạn nào vẫn hay đạp xe đi học không ạ?",
+      noun: "đạp xe",
+    },
+    {
+      pattern: /\b(nấu ăn|món ăn|nhà bếp)\b/i,
+      ask: "Không biết ngoài giờ ôn thi Olympia thì ở đây có bạn nào khéo tay hay vào bếp nấu ăn không ạ?",
+      noun: "nấu ăn",
+    },
+    {
+      pattern: /\b(cà phê|ly cà phê)\b/i,
+      ask: "Hỏi vui một chút nhé, trong 4 bạn có ai hay thức khuya ôn bài cùng cà phê không ạ?",
+      noun: "cà phê",
+    },
+  ];
+
+  const matched = hooks.find((h) => h.pattern.test(qLower));
+  if (!matched) return null;
+
+  const allSayNo = opts.correctCount === 0 ? rng() < 0.72 : rng() < 0.35;
+  const role: "khanh_vy" | "ngoc_huy" = rng() < 0.5 ? "ngoc_huy" : "khanh_vy";
+
+  if (allSayNo) {
+    const punchline =
+      opts.correctCount === 0
+        ? `À, hóa ra là các bạn đều không biết ${matched.noun} cả... và rất tiếc là ở câu hỏi về ${matched.noun} này thì cả 4 bạn cũng đều tính chưa chính xác rồi ạ!`
+        : `Ồ, các bạn đồng lòng lắc đầu không biết ${matched.noun} luôn, nhưng rất bất ngờ là vẫn có ${opts.correctCount} bạn giải chuẩn câu hỏi này đấy ạ!`;
+    return {
+      role,
+      askText: matched.ask,
+      contestantReply: "Dạ không ạ!",
+      allSayNo: true,
+      punchline,
+    };
+  }
+
+  const punchline =
+    opts.correctCount === 0
+      ? `Có bạn giơ tay biết ${matched.noun} đấy, nhưng mà riêng câu hỏi này thì cả 4 bạn lại tính nhầm hết rồi!`
+      : `Vừa biết ${matched.noun} lại vừa có ${opts.correctCount} bạn trả lời chính xác luôn, rất tuyệt vời!`;
+  return {
+    role,
+    askText: matched.ask,
+    contestantReply: rng() < 0.5 ? "Dạ có em ạ!" : "Dạ em có biết một chút ạ!",
+    allSayNo: false,
+    punchline,
+  };
+}

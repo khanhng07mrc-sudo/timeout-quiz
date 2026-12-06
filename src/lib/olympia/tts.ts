@@ -5276,9 +5276,20 @@ export function buildScoreSummaryStepSegment(
       ? `Bạn ${name} hiện chưa ghi được điểm, cần nỗ lực hơn ở các phần thi tiếp theo.`
       : `Bạn ${name} hiện đang có ${seat.score} điểm.`;
   } else {
-    text = isZero
-      ? `Ở vị trí tiếp theo, bạn ${name} cũng chưa ghi được điểm, hãy cố gắng hơn nữa để bứt phá.`
-      : `Ở vị trí tiếp theo, bạn ${name} hiện đang có ${seat.score} điểm.`;
+    const midZeroVariants = [
+      `Bạn ${name} cũng chưa ghi được điểm nào, hãy chắt chiu cơ hội ở phía trước.`,
+      `Tiếp nối trong bảng điểm, bạn ${name} vẫn đang chờ điểm số đầu tiên của mình.`,
+      `Cũng chưa mở được điểm số là bạn ${name}, chúc bạn sớm bứt phá.`,
+      `Ở lượt vừa rồi bạn ${name} chưa ghi được điểm, nhưng chặng đường phía trước vẫn còn dài.`,
+    ];
+    const midScoreVariants = [
+      `Xếp ngay phía trên là bạn ${name} với ${seat.score} điểm.`,
+      `Tiếp nối trong bảng điểm, bạn ${name} đang sở hữu ${seat.score} điểm.`,
+      `Ghi được ${seat.score} điểm tính đến lúc này là bạn ${name}.`,
+      `Hiện có ${seat.score} điểm trong tay là bạn ${name}.`,
+    ];
+    const vIdx = (index + seat.id) % (isZero ? midZeroVariants.length : midScoreVariants.length);
+    text = isZero ? midZeroVariants[vIdx] : midScoreVariants[vIdx];
   }
 
   return {

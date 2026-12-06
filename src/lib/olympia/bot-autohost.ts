@@ -290,7 +290,14 @@ export function planNextAutoHostAction(
           : ttsEnabled
           ? 3200
           : 2200;
-      const summaryMinDelayMs = round === "khoiDong" ? 4200 : undefined;
+      const summaryMinDelayMs =
+        round === "vcnv"
+          ? ttsEnabled
+            ? 5800
+            : 2200
+          : round === "khoiDong"
+          ? 4200
+          : undefined;
       return {
         step: {
           key: `ah:summary:start:${summaryRoundKey}`,

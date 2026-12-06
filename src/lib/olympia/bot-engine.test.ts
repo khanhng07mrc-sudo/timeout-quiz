@@ -2093,4 +2093,39 @@ test("Chart/textbook questions classify as trivial/easy, ban 'không biết/chư
       `Economics break-even question must NEVER output biology/astronomy distractors, got: ${econGuess}`
     );
   }
+
+  // 9. Token-similarity pool matching uses questionText overlap & generic domain never leaks "Quang hợp"/"Trái Đất"
+  const poolMatched = generateBlindContestantGuess({
+    domain: "hieu_biet_chung",
+    mode: "oral",
+    questionText: "Trong hợp đồng lao động, thời gian thử việc tối đa đối với công việc cần trình độ cao đẳng trở lên là bao lâu?",
+    pool: [
+      {
+        text: "60 ngày",
+        domain: "hieu_biet_chung",
+        questionText: "Theo Bộ luật Lao động, thời gian thử việc đối với công việc trình độ đại học là bao nhiêu ngày?",
+      },
+      {
+        text: "Quang hợp",
+        domain: "ly_hoa",
+        questionText: "Quá trình cây xanh hấp thụ ánh sáng tạo chất hữu cơ gọi là gì?",
+      },
+    ],
+    allowSkip: false,
+    rng: () => 0.1,
+  });
+  assert.equal(poolMatched, "60 ngày");
+
+  const neutralFallback = generateBlindContestantGuess({
+    domain: "hieu_biet_chung",
+    mode: "oral",
+    questionText: "Khái niệm trừu tượng nào trong triết học hiện đại nói về sự tha hóa?",
+    difficultyTier: "medium",
+    allowSkip: false,
+    rng: () => 0.4,
+  });
+  assert.ok(
+    !/quang hợp|trái đất|bóng đá/i.test(neutralFallback),
+    `Generic humanities/unknown question must NEVER emit science/sports fallback, got: ${neutralFallback}`
+  );
 });

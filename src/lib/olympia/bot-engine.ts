@@ -1371,8 +1371,10 @@ export function computeCorrectProbability({
  * Collects a strictly PUBLIC pool of already-resolved answers from completed transcript entries
  * and already-opened VCNV rows (ZERO peeking at current hidden or future unrevealed questions!).
  */
-export function collectAnswerPool(state: OlympiaState): Array<{ text: string; domain: BotSubjectDomain }> {
-  const pool: Array<{ text: string; domain: BotSubjectDomain }> = [];
+export function collectAnswerPool(
+  state: OlympiaState
+): Array<{ text: string; domain: BotSubjectDomain; questionText?: string }> {
+  const pool: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }> = [];
   const seen = new Set<string>();
   const add = (text?: string | null, subject?: string | null, qText?: string | null) => {
     const t = String(text ?? "").trim();
@@ -1380,7 +1382,11 @@ export function collectAnswerPool(state: OlympiaState): Array<{ text: string; do
     const norm = normalizeAnswer(t);
     if (!norm || seen.has(norm)) return;
     seen.add(norm);
-    pool.push({ text: t, domain: classifyQuestionDomain(subject, qText) });
+    pool.push({
+      text: t,
+      domain: classifyQuestionDomain(subject, qText),
+      questionText: qText ? String(qText).trim() : undefined,
+    });
   };
 
   for (const entry of state.transcript ?? []) {
@@ -2329,7 +2335,7 @@ export interface BlindGuessOptions {
   visibleSubject?: string | null;
   vcnvTargetLength?: number;
   vcnvOpenedWords?: string[];
-  pool?: Array<{ text: string; domain: BotSubjectDomain }>;
+  pool?: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }>;
   allowSkip?: boolean;
   skipChance?: number;
   rulesetId?: RulesetId;
@@ -3066,52 +3072,59 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
   const qWords = new Set(
     qNorm.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !VI_POOL_STOPWORDS.has(w))
   );
-  const coherentPool = (opts.pool ?? [])
-    .filter((p) => {
-      if (p.domain !== opts.domain || !p.text || !isAllowed(p.text)) return false;
+  const scoredPool = (opts.pool ?? [])
+    .map((p) => {
+      if (!p.text || !isAllowed(p.text)) return null;
       const pIsNumeric = /^\d+(?:[.,]\d+)?(?:\s*%|\s*[a-z]{1,4})?$/i.test(p.text.trim());
-      if (qAsksNumberOrYear !== pIsNumeric) return false;
-      const pWords = stripAccentsLower(p.text)
+      if (qAsksNumberOrYear !== pIsNumeric) return null;
+      const combinedSource = [p.questionText, p.text].filter(Boolean).join(" ");
+      const pWords = stripAccentsLower(combinedSource)
         .split(/[^a-z0-9]+/)
         .filter((w) => w.length >= 3 && !VI_POOL_STOPWORDS.has(w));
       const strongOverlap = pWords.filter((pw) => pw.length >= 4 && qWords.has(pw)).length;
       const totalOverlap = pWords.filter((pw) => qWords.has(pw)).length;
-      return strongOverlap >= 1 || totalOverlap >= 2;
+      const sameDomain = p.domain === opts.domain;
+      if (!sameDomain && totalOverlap < 2 && strongOverlap < 1) return null;
+      if (sameDomain && strongOverlap < 1 && totalOverlap < 2) return null;
+      const score = (sameDomain ? 2 : 0) + strongOverlap * 3 + totalOverlap;
+      return { text: p.text.trim(), score };
     })
-    .map((p) => p.text.trim())
-    .filter((t) => t.length > 0 && t.length <= 42);
-  if (coherentPool.length > 0 && (opts.forceConcreteGuess || rng() < 0.45)) {
-    return coherentPool[Math.floor(rng() * coherentPool.length)];
+    .filter((item): item is { text: string; score: number } => Boolean(item && item.text.length > 0 && item.text.length <= 42))
+    .sort((a, b) => b.score - a.score);
+  if (scoredPool.length > 0 && (opts.forceConcreteGuess || isEasyOrMediumTier || rng() < 0.65)) {
+    const topPool = scoredPool.slice(0, Math.min(4, scoredPool.length));
+    return topPool[Math.floor(rng() * topPool.length)].text;
   }
 
-  // 3. Only use broad domain fallback when forced (e.g. mandatory steal buzz); otherwise stay coherent or admit uncertainty!
-  const allowBroadDomainFallback = !isManagementOrEconQ || opts.domain !== "hieu_biet_chung";
+  // 3. Only use broad domain fallback when domain genuinely matches; NEVER leak "Trái Đất"/"Quang hợp" into unrelated topics!
+  const allowBroadDomainFallback =
+    !isManagementOrEconQ && opts.domain !== "hieu_biet_chung";
   if (opts.mode === "tangToc") {
     if (opts.forceConcreteGuess && allowBroadDomainFallback) {
       const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(isAllowed);
       if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
     }
     if (opts.forceConcreteGuess) {
-      const genFallback = FALLBACK_DOMAIN_DISTRACTORS.hieu_biet_chung.filter(isAllowed);
-      if (genFallback.length > 0) return genFallback[Math.floor(rng() * genFallback.length)];
+      const neutralTangToc = ["Phương án A", "Tỉ lệ phần trăm", "Cơ cấu", "Giá trị trung bình"].filter(isAllowed);
+      if (neutralTangToc.length > 0) return neutralTangToc[Math.floor(rng() * neutralTangToc.length)];
     }
     return "";
   }
 
   if (opts.mode === "oral") {
+    if (isManagementOrEconQ) {
+      const mgmtPicked = pickNonMatching(RESEARCH_METHOD_DISTRACTORS);
+      if (mgmtPicked) return mgmtPicked;
+    }
     if (opts.forceConcreteGuess || isEasyOrMediumTier) {
-      if (allowBroadDomainFallback || isEasyOrMediumTier) {
-        const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? FALLBACK_DOMAIN_DISTRACTORS.hieu_biet_chung).filter(isAllowed);
+      if (allowBroadDomainFallback) {
+        const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(isAllowed);
         if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
       }
-      if (isManagementOrEconQ) {
-        const mgmtPicked = pickNonMatching(RESEARCH_METHOD_DISTRACTORS);
-        if (mgmtPicked) return mgmtPicked;
-      }
-      if (!isEasyOrMediumTier) {
+      if (!isEasyOrMediumTier && !opts.forceConcreteGuess) {
         return hesitantBlankOral();
       }
-      const universalSafe = ["Tỉ lệ phần trăm", "Cơ cấu", "Năng lượng", "Nguyên tử", "Đồng bằng", "Thế kỷ 20"].filter(isAllowed);
+      const universalSafe = ["Tỉ lệ phần trăm", "Cơ cấu", "Phương pháp định lượng", "Giá trị trung bình", "Chuỗi giá trị", "Thế kỷ 20"].filter(isAllowed);
       if (universalSafe.length > 0) return universalSafe[Math.floor(rng() * universalSafe.length)];
     }
     if (opts.veDichOwnerMode) {
@@ -3136,7 +3149,7 @@ export function generatePlausibleWrongAnswer(opts: {
   questionText?: string;
   visibleSubject?: string | null;
   vcnvTargetLength?: number;
-  pool?: Array<{ text: string; domain: BotSubjectDomain }>;
+  pool?: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }>;
   allowSkip?: boolean;
   skipChance?: number;
   rulesetId?: RulesetId;
@@ -3313,7 +3326,7 @@ export function planBotTypedAnswer(opts: {
   difficulty?: QuestionDifficultyEstimate;
   /** Minimum delay before submitting when visual/video clues arrive progressively */
   minClueDelayMs?: number;
-  pool?: Array<{ text: string; domain: BotSubjectDomain }>;
+  pool?: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }>;
   aiDistractors?: string[];
   forbiddenAnswers?: string[];
   rng?: () => number;
@@ -3910,7 +3923,7 @@ export function planBotBuzzDecision(opts: {
   /** Forward-looking match forecast */
   lookahead?: MatchLookaheadContext;
   rulesetId?: RulesetId;
-  pool?: Array<{ text: string; domain: BotSubjectDomain }>;
+  pool?: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }>;
   heardWrongAnswers?: string[];
   visibleSubject?: string | null;
   rng?: () => number;

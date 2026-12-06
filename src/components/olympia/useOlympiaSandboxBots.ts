@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Socket } from "socket.io-client";
 import type { OlympiaState, O22Quarter } from "@/lib/olympia/types";
-import { getCachedBotIntel, prefetchBotIntel } from "@/lib/olympia/bot-intel-client";
+import { getCachedBotIntel, prefetchBotIntel, prefetchBotIntelBatch } from "@/lib/olympia/bot-intel-client";
 import {
   BOT_MOOD_META,
   BOT_PLAYSTYLE_LIST,
@@ -799,27 +799,36 @@ export function useOlympiaSandboxBots(opts: {
       if (curPhaseSig !== lastPhaseSigRef.current) {
         lastPhaseSigRef.current = curPhaseSig;
         if (s.stage === "playing") {
-          // Proactively warm Gemini bot-intel cache for upcoming questions in the active round
+          // Proactively batch-warm Gemini bot-intel cache for upcoming questions in the active round
+          const batchItems: Array<{ questionText: string; subject?: string; round?: string; points?: number }> = [];
           if (s.currentRound === "khoiDong" && s.khoiDong) {
-            if (s.khoiDong.current?.q) {
-              prefetchBotIntel({ questionText: s.khoiDong.current.q, subject: s.khoiDong.current.subject, round: "khoiDong" });
+            const kdAny = s.khoiDong as { questions?: Array<{ q?: string; subject?: string }>; current?: { q?: string; subject?: string } };
+            if (Array.isArray(kdAny.questions)) {
+              for (const kq of kdAny.questions) {
+                if (kq?.q) batchItems.push({ questionText: kq.q, subject: kq.subject, round: "khoiDong" });
+              }
+            } else if (s.khoiDong.current?.q) {
+              batchItems.push({ questionText: s.khoiDong.current.q, subject: s.khoiDong.current.subject, round: "khoiDong" });
             }
           } else if (s.currentRound === "tangToc" && s.tangToc?.questions) {
             for (const tq of s.tangToc.questions) {
-              if (tq?.q) prefetchBotIntel({ questionText: tq.q, subject: (tq as { subject?: string }).subject, round: "tangToc" });
+              if (tq?.q) batchItems.push({ questionText: tq.q, subject: (tq as { subject?: string }).subject, round: "tangToc" });
             }
           } else if (s.currentRound === "veDich" && s.veDich) {
             const vdOwner = s.veDich.order?.[s.veDich.turnIdx];
             const pkg = vdOwner != null ? s.veDich.packages?.[vdOwner] : undefined;
             if (pkg) {
               for (const pq of pkg) {
-                if (pq?.q?.q) prefetchBotIntel({ questionText: pq.q.q, subject: pq.q.subject, round: "veDich", points: pq.points });
+                if (pq?.q?.q) batchItems.push({ questionText: pq.q.q, subject: pq.q.subject, round: "veDich", points: pq.points });
               }
             }
           } else if (s.currentRound === "vcnv" && s.vcnv?.rows) {
             for (const row of s.vcnv.rows) {
-              if (row?.hint) prefetchBotIntel({ questionText: row.hint, round: "vcnv" });
+              if (row?.hint) batchItems.push({ questionText: row.hint, round: "vcnv" });
             }
+          }
+          if (batchItems.length > 0) {
+            prefetchBotIntelBatch(batchItems);
           }
         }
         if (s.stage === "lobby") {
@@ -1112,7 +1121,9 @@ export function useOlympiaSandboxBots(opts: {
               : step.key.startsWith("ah:kd:nextAfterResult:") && kdIsTurnEnd
               ? 1500
               : isMajorTransition
-              ? 1650
+              ? s.currentRound === "vcnv" && step.actionType === "summary:start"
+                ? 2200
+                : 1650
               : isTimerStartStep
               ? 150
               : 650

@@ -1,5 +1,6 @@
 import { SAMPLE_QUESTION_SET, BAC_AI_QUESTION_SET } from "./sample-questions";
 import { getPresetOlympiaBanks, resolvePresetOlympiaBank } from "./olympia-storage";
+import { getOfflineRoom, updateOfflineRoom } from "./offline-room-store";
 // Olympia socket layer: isolated "/olympia" namespace — does not touch the existing room handlers.
 import type { Server as SocketIOServer, Socket } from "socket.io";
 import { prisma } from "../prisma";
@@ -47,6 +48,10 @@ async function loadGame(code: string): Promise<GameEntry | null> {
     } catch {
       // Prisma offline or DATABASE_URL not set
     }
+    if (!room) {
+      const offRoom = getOfflineRoom(code);
+      if (offRoom) room = offRoom;
+    }
 
     if (!room || room.mode !== ("OLYMPIA" as typeof room.mode)) {
       if (code === "SANDBOX" || code === "OFFLINE" || code.startsWith("OFFLINE") || /^\d{6}$/.test(code) || code.startsWith("sandbox")) {
@@ -81,20 +86,21 @@ async function loadGame(code: string): Promise<GameEntry | null> {
     const olympia = cfg.olympia as OlympiaConfig | undefined;
     if (!olympia) return null;
     const bankId = String(room?.quizBankId || (cfg as any)?.quizBankId || "");
-    const bankTitle = String((cfg as any)?.customBankTitle || (cfg as any)?.quizBankTitle || "").toLowerCase();
-    if (
-      bankId === "olympia_preset_dauthau_bacai" ||
-      bankTitle.includes("bác ái") ||
-      bankTitle.includes("bac ai") ||
-      bankTitle.includes("đấu thầu") ||
-      bankTitle.includes("dau thau") ||
-      bankId.includes("bacai") ||
-      bankId.includes("dauthau")
-    ) {
-      olympia.questionSet = BAC_AI_QUESTION_SET;
-    } else if (!olympia.questionSet) {
-      const preset = getPresetOlympiaBanks().find((b) => b.id === bankId);
-      olympia.questionSet = preset ? preset.set : SAMPLE_QUESTION_SET;
+    const bankTitle = String((cfg as any)?.customBankTitle || (cfg as any)?.quizBankTitle || "");
+    if (!olympia.questionSet) {
+      const resolvedPreset =
+        resolvePresetOlympiaBank(bankId, bankTitle) ||
+        getPresetOlympiaBanks().find((b) => b.id === bankId);
+      if (resolvedPreset?.set) {
+        olympia.questionSet = resolvedPreset.set;
+      } else if (!bankId && !bankTitle.trim()) {
+        olympia.questionSet = SAMPLE_QUESTION_SET;
+      } else {
+        console.error(
+          `[socket-olympia] Missing questionSet for OLYMPIA room ${code} (bankId=${bankId}, bankTitle=${bankTitle})`
+        );
+        olympia.questionSet = SAMPLE_QUESTION_SET;
+      }
     }
     const gameCfg: OlympiaConfig = {
       ...olympia,
@@ -381,21 +387,40 @@ export function registerOlympiaSocket(io: SocketIOServer<any, any>) {
       if (res.ok) broadcast(info.code);
     });
 
-    socket.on("olympia:change_quiz_bank", (payload: { questionSet?: any; quizBankId?: string }, ack?: (r: { ok: boolean; error?: string }) => void) => {
+    socket.on("olympia:change_quiz_bank", async (payload: { questionSet?: any; quizBankId?: string; quizBankTitle?: string }, ack?: (r: { ok: boolean; error?: string }) => void) => {
       const entry = withEntry();
       if (!entry || !info || info.role !== "host") return ack?.({ ok: false, error: "Không có quyền" });
       let newSet = payload.questionSet;
-      if (!newSet && payload.quizBankId) {
-        const preset = resolvePresetOlympiaBank(payload.quizBankId)
+      if (!newSet && (payload.quizBankId || payload.quizBankTitle)) {
+        const preset = resolvePresetOlympiaBank(payload.quizBankId, payload.quizBankTitle)
           || getPresetOlympiaBanks().find((b) => b.id === payload.quizBankId);
         if (preset) newSet = preset.set;
       }
       if (newSet) {
         entry.game.setQuestionSet(newSet);
+        const curBase = (entry.baseConfig && typeof entry.baseConfig === "object" ? { ...entry.baseConfig } : {}) as Record<string, any>;
+        delete curBase.olympiaSnapshot;
+        if (payload.quizBankId) curBase.quizBankId = payload.quizBankId;
+        if (payload.quizBankTitle) curBase.customBankTitle = payload.quizBankTitle;
+        curBase.olympia = {
+          ...(curBase.olympia || {}),
+          questionSet: newSet,
+        };
+        entry.baseConfig = curBase;
+        updateOfflineRoom(info.code, {
+          ...(payload.quizBankId ? { quizBankId: payload.quizBankId } : {}),
+          config: curBase as any,
+        });
+        if (entry.roomId && !entry.roomId.startsWith("sandbox-")) {
+          prisma.room.update({
+            where: { id: entry.roomId },
+            data: { config: curBase as any },
+          }).catch(() => {});
+        }
         broadcast(info.code);
         ack?.({ ok: true });
       } else {
-        ack?.({ ok: false, error: "Không tìm thấy bộ đề" });
+        ack?.({ ok: false, error: "Không tìm thấy bộ đề đã chọn" });
       }
     });
 

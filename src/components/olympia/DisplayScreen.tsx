@@ -64,6 +64,7 @@ import {
   buildVeDichDetailedVerdict,
   buildVeDichHopeStarPrompt,
   buildVeDichHopeStarActivatedCallout,
+  buildVeDichMcEncouragementSegment,
   buildVeDichNoHopeStarPreQuestion,
   generateVeDichStealPrompt,
   pickHypeFiller,
@@ -739,6 +740,8 @@ export default function DisplayScreen({ code }: { code: string }) {
   } | null>(null);
   const liveSpeechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const preVerdictAnnouncedKeyRef = useRef<string | null>(null);
+  const declaredHopeStarRef = useRef<string | null>(null);
+  const processedSpeechIdsRef = useRef<Set<string>>(new Set());
   const activeContestantVoicePromiseRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
@@ -748,6 +751,20 @@ export default function DisplayScreen({ code }: { code: string }) {
     ch.onmessage = (e: MessageEvent) => {
       const d = e.data;
       if (!d || d.kind === "contestant_done" || d.kind === "mc_pre_verdict_done") return;
+      if (d.kind === "hope_star_declared") {
+        if (typeof d.turnIdx === "number" && typeof d.seatId === "number" && typeof d.qIdx === "number") {
+          declaredHopeStarRef.current = `${d.turnIdx}-${d.seatId}-${d.qIdx}`;
+        }
+        return;
+      }
+      if (typeof d.speechId === "string" && d.speechId) {
+        if (processedSpeechIdsRef.current.has(d.speechId)) return;
+        processedSpeechIdsRef.current.add(d.speechId);
+        if (processedSpeechIdsRef.current.size > 240) {
+          const oldest = processedSpeechIdsRef.current.values().next().value;
+          if (oldest) processedSpeechIdsRef.current.delete(oldest);
+        }
+      }
       if (d.kind === "mc_pre_verdict" && typeof d.text === "string" && d.text.trim()) {
         const speechId = typeof d.speechId === "string" ? d.speechId : undefined;
         let spokeOk = false;
@@ -1188,6 +1205,15 @@ export default function DisplayScreen({ code }: { code: string }) {
         break;
       case "stop":
       case "skip":
+        if (cmd.meta?.reason === "kd:selectSegment") {
+          // Switching Khởi Động segments: clear previous turn's speech cleanly without aborting the new segment bridge
+          roundIntroNeedsRecoveryRef.current = false;
+          roundIntroInFlightRef.current = false;
+          kdBridgeNeedsRecoveryRef.current = false;
+          kdBridgeInFlightKeyRef.current = null;
+          smoothStopOlympiaTTS(30, 120);
+          break;
+        }
         explicitStopSeqRef.current += 1;
         roundIntroNeedsRecoveryRef.current = false;
         roundIntroInFlightRef.current = false;
@@ -2004,7 +2030,23 @@ export default function DisplayScreen({ code }: { code: string }) {
           const segs: Parameters<typeof speakDualMcScriptAsync>[0] = [
             { ...pkgSeg, pauseAfterMs: 300 },
           ];
-          if (!vd.hopeStarUsed?.includes(ownerSeat) && !vd.hopeStarActive && !spokenBridgeKeysRef.current.has(askStarKey)) {
+          const starDeclKey = `${vd.turnIdx}-${ownerSeat}-0`;
+          const starAlreadyChosenOrDeclared = Boolean(
+            vd.hopeStarUsed?.includes(ownerSeat) ||
+            vd.hopeStarActive ||
+            declaredHopeStarRef.current === starDeclKey
+          );
+          if (!starAlreadyChosenOrDeclared && !spokenBridgeKeysRef.current.has(askStarKey)) {
+            if (Math.random() < 0.45) {
+              segs.push({
+                ...buildVeDichMcEncouragementSegment({
+                  kind: "after_package",
+                  ownerName: name || `Thí sinh ${ownerSeat + 1}`,
+                  role: pkgSeg.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy",
+                }),
+                pauseAfterMs: 220,
+              });
+            }
             spokenBridgeKeysRef.current.add(askStarKey);
             const starPrompt = buildVeDichHopeStarPrompt({
               ownerName: name || `Thí sinh ${ownerSeat + 1}`,
@@ -2018,6 +2060,14 @@ export default function DisplayScreen({ code }: { code: string }) {
               pauseAfterMs: 0,
               text: starPrompt.text,
             });
+          } else if (Math.random() < 0.65) {
+            segs.push(
+              buildVeDichMcEncouragementSegment({
+                kind: vd.hopeStarActive || declaredHopeStarRef.current === starDeclKey ? "after_star" : "after_package",
+                ownerName: name || `Thí sinh ${ownerSeat + 1}`,
+                role: pkgSeg.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy",
+              })
+            );
           }
           void speakDualMcScriptAsync(segs, {
             season: effectiveAudioSeason,
@@ -2486,7 +2536,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           speechRole = "ngoc_huy";
           speechText =
             tt.qIdx === 3
-              ? "Đã hết thời gian! Thời gian suy nghĩ của câu hỏi Tăng tốc cuối cùng đã khép lại. Số điểm tối đa ở câu hỏi thứ tư này sẽ tạo ra bước ngoặt cực kỳ quan trọng trên bảng điểm trước khi chúng ta bước vào phần thi quyết định Về Đích. Hãy cùng hồi hộp chờ xem đáp án và thời gian trả lời của cả bốn nhà leo núi ngay sau đây!"
+              ? "Đã hết thời gian suy nghĩ câu hỏi Tăng tốc cuối cùng!"
               : "Đã hết thời gian!";
           delayMs = 400;
         }
@@ -2704,14 +2754,16 @@ export default function DisplayScreen({ code }: { code: string }) {
 
   // Vocalize grouped answers and speed callouts when answers are revealed
   const prevRevealKeyRef = useRef<string | null>(null);
+  const spokenVcnvRevealKeysRef = useRef<Set<string>>(new Set());
   const spokenTtRevealKeysRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (!state || !ttsActive) return;
 
     if (state.currentRound === "vcnv" && state.vcnv?.answersRevealed && state.vcnv.phase === "answers") {
       const rKey = `vcnv-reveal-${state.vcnv.currentRow}`;
-      if (rKey !== prevRevealKeyRef.current) {
+      if (rKey !== prevRevealKeyRef.current && !spokenVcnvRevealKeysRef.current.has(rKey)) {
         prevRevealKeyRef.current = rKey;
+        spokenVcnvRevealKeysRef.current.add(rKey);
         const targetAns = state.vcnv.currentRow === 4
           ? state.vcnv.centerQuestion?.a
           : state.vcnv.rows[state.vcnv.currentRow]?.answer;
@@ -2812,7 +2864,15 @@ export default function DisplayScreen({ code }: { code: string }) {
           ownerName,
           points: upcomingPts,
         });
-        speakOlympiaTTS(callout, {
+        const encourageText =
+          Math.random() < 0.55
+            ? `${callout} ${buildVeDichMcEncouragementSegment({
+                kind: "after_star",
+                ownerName,
+                role: "khanh_vy",
+              }).text}`
+            : callout;
+        speakOlympiaTTS(encourageText, {
           role: "khanh_vy",
           round: "veDich",
           segment: "breather",
@@ -2836,6 +2896,7 @@ export default function DisplayScreen({ code }: { code: string }) {
 
   // Vocalize result confirmation ("Chính xác!") or concise summarized answer + VCNV/Tăng Tốc grouped points
   const prevVerdictRef = useRef<string | null>(null);
+  const spokenVerdictKeysRef = useRef<Set<string>>(new Set());
   const vdVerdictTimerRef = useRef<number | null>(null);
   useEffect(() => {
     return () => {
@@ -2965,8 +3026,9 @@ export default function DisplayScreen({ code }: { code: string }) {
     if (state.currentRound === "khoiDong" && state.khoiDong?.lastVerdict) {
       const segIdx = state.khoiDong.segIdx ?? 0;
       const vKey = `kd-${segIdx}-${state.khoiDong.qIdx}-${state.khoiDong.lastVerdict}`;
-      if (vKey !== prevVerdictRef.current) {
+      if (vKey !== prevVerdictRef.current && !spokenVerdictKeysRef.current.has(vKey)) {
         prevVerdictRef.current = vKey;
+        spokenVerdictKeysRef.current.add(vKey);
         smoothStopOlympiaTTS(20, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
         if (state.khoiDong.lastVerdict === "correct") {
           speakOlympiaResult(true, state.khoiDong.current?.a, {
@@ -3035,8 +3097,9 @@ export default function DisplayScreen({ code }: { code: string }) {
       const verdict = vd.lastVerdict;
       if (!verdict) return;
       const vKey = `vd-${vd.turnIdx}-${vd.qIdx}-${verdict}`;
-      if (vKey !== prevVerdictRef.current) {
+      if (vKey !== prevVerdictRef.current && !spokenVerdictKeysRef.current.has(vKey)) {
         prevVerdictRef.current = vKey;
+        spokenVerdictKeysRef.current.add(vKey);
         const crowdKey = `crowd-vd-res:${vd.turnIdx}:${vd.qIdx}:${verdict}`;
         if (verdict === "stealCorrect" || (vd.hopeStarActive && verdict === "correct")) {
           playCrowdReaction("cheer", { eventKey: crowdKey });
@@ -3071,11 +3134,15 @@ export default function DisplayScreen({ code }: { code: string }) {
         const nextQIdx = vd.qIdx + 1;
         const nextPts = pkg[nextQIdx]?.points ?? 20;
         const askNextStarKey = `vd-ask-star-${vd.turnIdx}-${ownerSeat}-${nextQIdx}`;
-        // Prompt Hope Star between questions only for high-value (>=30) or final question so MC isn't repetitive
+        const starDeclNextKey = `${vd.turnIdx}-${ownerSeat}-${nextQIdx}`;
+        // Prompt Hope Star between questions only for high-value (>=30) or final question so MC isn't repetitive,
+        // and NEVER ask if contestant already declared/used/activated Hope Star before being asked!
         const canPromptNextStar =
           vd.lastVerdict !== "wrong" &&
           hasMore &&
+          !vd.hopeStarActive &&
           !vd.hopeStarUsed?.includes(ownerSeat) &&
+          declaredHopeStarRef.current !== starDeclNextKey &&
           (nextQIdx >= pkg.length - 1 || nextPts >= 30) &&
           !spokenBridgeKeysRef.current.has(askNextStarKey);
 
@@ -3089,14 +3156,26 @@ export default function DisplayScreen({ code }: { code: string }) {
         }
         vdVerdictTimerRef.current = window.setTimeout(() => {
           vdVerdictTimerRef.current = null;
+          const liveVd = latestStateRef.current?.veDich;
+          const liveStarAlreadyChosen = Boolean(
+            liveVd?.hopeStarActive ||
+            liveVd?.hopeStarUsed?.includes(ownerSeat) ||
+            declaredHopeStarRef.current === starDeclNextKey
+          );
+          const shouldAskStarNow =
+            canPromptNextStar &&
+            !liveStarAlreadyChosen &&
+            !spokenBridgeKeysRef.current.has(askNextStarKey);
+          const bridgeRole = detailed.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy";
+
           if (alreadyAnnouncedPreVerdict) {
-            if (canPromptNextStar) {
+            if (shouldAskStarNow) {
               spokenBridgeKeysRef.current.add(askNextStarKey);
               const starPrompt = buildVeDichHopeStarPrompt({
                 ownerName,
                 points: nextPts,
                 qIdx: nextQIdx,
-                role: detailed.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy",
+                role: bridgeRole,
               });
               speakOlympiaTTS(starPrompt.text, {
                 role: starPrompt.role,
@@ -3106,32 +3185,51 @@ export default function DisplayScreen({ code }: { code: string }) {
                 queueAfterActive: true,
               });
             } else if (hasMore && verdict !== "wrong") {
-              const bridgeRole = detailed.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy";
-              speakOlympiaTTS(
-                `Chúng ta cùng đến với câu hỏi tiếp theo trị giá ${nextPts} điểm trong gói câu hỏi của bạn ${ownerName}.`,
-                {
-                  role: bridgeRole,
-                  segment: "round_transition",
-                  round: "veDich",
-                  season: effectiveAudioSeason,
-                  queueAfterActive: true,
-                }
-              );
+              const nextBridgeText =
+                Math.random() < 0.45
+                  ? `Chúng ta cùng đến với câu hỏi tiếp theo trị giá ${nextPts} điểm trong gói câu hỏi của bạn ${ownerName}. ${
+                      buildVeDichMcEncouragementSegment({
+                        kind: liveStarAlreadyChosen ? "after_star" : "before_question",
+                        ownerName,
+                        role: bridgeRole,
+                      }).text
+                    }`
+                  : `Chúng ta cùng đến với câu hỏi tiếp theo trị giá ${nextPts} điểm trong gói câu hỏi của bạn ${ownerName}.`;
+              speakOlympiaTTS(nextBridgeText, {
+                role: bridgeRole,
+                segment: "round_transition",
+                round: "veDich",
+                season: effectiveAudioSeason,
+                queueAfterActive: true,
+              });
             }
             return;
           }
-          if (canPromptNextStar) {
+          if (shouldAskStarNow) {
             spokenBridgeKeysRef.current.add(askNextStarKey);
             const starPrompt = buildVeDichHopeStarPrompt({
               ownerName,
               points: nextPts,
               qIdx: nextQIdx,
-              role: detailed.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy",
+              role: bridgeRole,
             });
             void speakDualMcScriptAsync(
               [
                 { role: detailed.role, kind: "narration", pauseAfterMs: 100, text: detailed.text },
                 { role: starPrompt.role, kind: "breather", pauseAfterMs: 0, text: starPrompt.text },
+              ],
+              { season: effectiveAudioSeason, preferServer: true, queueAfterActive: true }
+            );
+          } else if (hasMore && verdict !== "wrong" && Math.random() < 0.45) {
+            const encourageSeg = buildVeDichMcEncouragementSegment({
+              kind: liveStarAlreadyChosen ? "after_star" : "before_question",
+              ownerName,
+              role: bridgeRole,
+            });
+            void speakDualMcScriptAsync(
+              [
+                { role: detailed.role, kind: "narration", pauseAfterMs: 100, text: detailed.text },
+                encourageSeg,
               ],
               { season: effectiveAudioSeason, preferServer: true, queueAfterActive: true }
             );
@@ -3157,8 +3255,9 @@ export default function DisplayScreen({ code }: { code: string }) {
         (chp.tied?.length ?? 0) > 0 &&
         chp.tied.every((sid) => (chp.buzzedThisQuestion || []).includes(sid));
       const vKey = `chp-${chp.qIdx}-${chp.buzzedSeat}-${chpWon ? "win" : allLockedOut ? "allmiss" : "miss"}`;
-      if (vKey !== prevVerdictRef.current) {
+      if (vKey !== prevVerdictRef.current && !spokenVerdictKeysRef.current.has(vKey)) {
         prevVerdictRef.current = vKey;
+        spokenVerdictKeysRef.current.add(vKey);
         if (chpWon && chp.winner != null) {
           playCrowdReaction("cheer", { eventKey: `crowd-chp-win:${chp.winner}` });
         }
@@ -4087,46 +4186,25 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
     }
   }, [vd.phase, vd.turnIdx, state.themeMode, overlayVisible, cur]);
 
-  // Hiển thị gói điểm đã chọn trong 3 giây sau khi chốt, sau đó chuyển mượt trong cùng cặp mũi tên V3 sang khung sẵn sàng Câu 1
+  // Giữ bảng gói điểm hiển thị trọn vẹn qua choosing & packageReady cho đến khi câu hỏi bắt đầu (đồng bộ đồ họa & chuyển cảnh)
   const [closing, setClosing] = useState(false);
   const [closed, setClosed] = useState(false);
 
   useEffect(() => {
-    if (isChoosing) {
+    if (isChoosing || isPackageReady) {
       setClosing(false);
       setClosed(false);
-    } else if (isPackageReady) {
-      const readyAt = vd.packageReadyAt || serverNow();
-      const elapsed = Math.max(0, serverNow() - readyAt);
-      if (elapsed >= 3050) {
-        setClosing(false);
-        setClosed(true);
-      } else {
-        const closeStartDelay = Math.max(0, 2500 - elapsed);
-        const remainingVisible = Math.max(0, 3050 - elapsed);
-        const closeTimer = setTimeout(() => {
-          setClosing(true);
-        }, closeStartDelay);
-        const hideTimer = setTimeout(() => {
-          setClosed(true);
-        }, remainingVisible);
-        return () => {
-          clearTimeout(closeTimer);
-          clearTimeout(hideTimer);
-        };
-      }
     } else {
       setClosing(false);
       setClosed(true);
     }
-  }, [isChoosing, isPackageReady, vd.packageReadyAt, serverNow]);
+  }, [isChoosing, isPackageReady]);
 
   if (vd.phase === "idle" || (vd.phase === "seatDone" && (exitDone || !exitCollapsing))) return null;
   const renderCur = cur || (exitCollapsing ? lastActiveCurRef.current : null);
 
-  const showPackageGrid = (isChoosing || (isPackageReady && !closed)) && vd.phase !== "thinking" && vd.phase !== "stealing" && vd.phase !== "result";
+  const showPackageGrid = (isChoosing || isPackageReady) && !closed && vd.phase !== "thinking" && vd.phase !== "stealing" && vd.phase !== "result";
 
-  const isEarlyLowerThird = isPackageReady && closed;
   const isVdResult = vd.phase === "result";
   const lastVdEntry = isVdResult
     ? (state.transcript || [])
@@ -4154,7 +4232,6 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
       : state.seats[owner]?.name;
 
   const showQuestionFrame =
-    isEarlyLowerThird ||
     exitCollapsing ||
     Boolean(renderCur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result"));
   const vdPkgTotal =

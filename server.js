@@ -79993,6 +79993,26 @@ async function ensureQuizBankExists(bankId) {
   }
 }
 
+// src/lib/olympia/offline-room-store.ts
+var STORE_SYMBOL = "__quizorraOfflineRooms";
+function getStore() {
+  const g = globalThis;
+  if (!g[STORE_SYMBOL]) {
+    g[STORE_SYMBOL] = /* @__PURE__ */ new Map();
+  }
+  return g[STORE_SYMBOL];
+}
+function getOfflineRoom(code) {
+  return getStore().get(code) ?? null;
+}
+function updateOfflineRoom(code, patch) {
+  const existing = getStore().get(code);
+  if (!existing) return null;
+  const next2 = { ...existing, ...patch };
+  getStore().set(code, next2);
+  return next2;
+}
+
 // src/types/index.ts
 var CARD_METADATA = {
   FIFTY_FIFTY: {
@@ -91417,7 +91437,46 @@ function registerSocketHandlers(io2) {
           }).catch(() => null);
         }
         if (!room) {
-          return callback?.({ success: false, error: "Ph\xF2ng kh\xF4ng t\u1ED3n t\u1EA1i" });
+          const offlineRoom = code ? getOfflineRoom(code) : null;
+          if (!offlineRoom) {
+            return callback?.({ success: false, error: "Ph\xF2ng kh\xF4ng t\u1ED3n t\u1EA1i" });
+          }
+          const rawAuthHeader2 = socket.handshake.auth?.token || socket.handshake.headers["authorization"];
+          const authHeader2 = typeof rawAuthHeader2 === "string" ? rawAuthHeader2 : Array.isArray(rawAuthHeader2) ? rawAuthHeader2[0] : "";
+          const isAdminTokenValid2 = authHeader2 ? verifyAdminToken(authHeader2.replace("Bearer ", "").trim()) : false;
+          const isSandboxQuery2 = socket.handshake.query?.sandbox === "1";
+          const isHostKeyValid2 = isSandboxRoomEntity(offlineRoom) || isSandboxQuery2 || !offlineRoom.hostKey ? true : hostKey === offlineRoom.hostKey;
+          if (!isAdminTokenValid2 && !isHostKeyValid2) {
+            return callback?.({
+              success: false,
+              error: "Kh\xF3a b\u1EA3o m\u1EADt Host kh\xF4ng h\u1EE3p l\u1EC7. Vui l\xF2ng s\u1EED d\u1EE5ng \u0111\xFAng li\xEAn k\u1EBFt Host ho\u1EB7c nh\u1EADp Master Admin Passcode.",
+              requiresAuth: true
+            });
+          }
+          adminSockets.set(socket.id, offlineRoom.id);
+          socket.join(`room:${code}`);
+          socket.join(`room:${code}:admin`);
+          const offlineRoomState = {
+            id: offlineRoom.id,
+            code: offlineRoom.code,
+            name: offlineRoom.name,
+            hostId: offlineRoom.hostId,
+            mode: offlineRoom.mode,
+            teamMode: offlineRoom.teamMode,
+            status: offlineRoom.status,
+            currentQuestion: 0,
+            teams: (offlineRoom.teams || []).map((t) => ({
+              ...t,
+              players: t.players || [],
+              powerupCards: t.powerupCards || []
+            })),
+            players: offlineRoom.players || [],
+            powerupCards: offlineRoom.powerupCards || [],
+            config: offlineRoom.config || {},
+            quizBank: offlineRoom.quizBank || null
+          };
+          io2.to(`room:${code}`).emit("room:state", offlineRoomState);
+          return callback?.({ success: true, hostKey: offlineRoom.hostKey, roomState: offlineRoomState });
         }
         const rawAuthHeader = socket.handshake.auth?.token || socket.handshake.headers["authorization"];
         const authHeader = typeof rawAuthHeader === "string" ? rawAuthHeader : Array.isArray(rawAuthHeader) ? rawAuthHeader[0] : "";
@@ -110439,8 +110498,9 @@ var OlympiaGame = class _OlympiaGame {
             kd.current = null;
           }
         };
-        if (a.segIdx != null) {
-          const idx = Number(a.segIdx);
+        const rawSeg = a.segIdx ?? a.segment;
+        if (rawSeg != null) {
+          const idx = Number(rawSeg);
           if (idx >= 0 && idx < kd.segments.length) {
             applySegment(idx);
             return OK;
@@ -110836,6 +110896,7 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "vcnv:reveal": {
         if (row < 0) return fail("Ch\u01B0a ch\u1ECDn h\xE0ng");
+        if (v.phase === "answers" && v.answersRevealed) return OK;
         pauseTimer(v.timer, now);
         v.answersRevealed = true;
         v.revealedCorrectAnswer = false;
@@ -111351,6 +111412,7 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "tt:reveal": {
         if (tt.qIdx < 0) return fail("Ch\u01B0a c\xF3 c\xE2u h\u1ECFi");
+        if (tt.phase === "ranking" || tt.phase === "graded") return OK;
         pauseTimer(tt.timer, now);
         st.studioCameraManual = false;
         const q = tt.questions[tt.qIdx];
@@ -112817,6 +112879,10 @@ async function loadGame(code) {
       });
     } catch {
     }
+    if (!room) {
+      const offRoom = getOfflineRoom(code);
+      if (offRoom) room = offRoom;
+    }
     if (!room || room.mode !== "OLYMPIA") {
       if (code === "SANDBOX" || code === "OFFLINE" || code.startsWith("OFFLINE") || /^\d{6}$/.test(code) || code.startsWith("sandbox")) {
         const seatMatch = /^sandbox([2-8])[_-]/i.exec(code);
@@ -112850,12 +112916,19 @@ async function loadGame(code) {
     const olympia = cfg.olympia;
     if (!olympia) return null;
     const bankId = String(room?.quizBankId || cfg?.quizBankId || "");
-    const bankTitle = String(cfg?.customBankTitle || cfg?.quizBankTitle || "").toLowerCase();
-    if (bankId === "olympia_preset_dauthau_bacai" || bankTitle.includes("b\xE1c \xE1i") || bankTitle.includes("bac ai") || bankTitle.includes("\u0111\u1EA5u th\u1EA7u") || bankTitle.includes("dau thau") || bankId.includes("bacai") || bankId.includes("dauthau")) {
-      olympia.questionSet = BAC_AI_QUESTION_SET;
-    } else if (!olympia.questionSet) {
-      const preset = getPresetOlympiaBanks().find((b) => b.id === bankId);
-      olympia.questionSet = preset ? preset.set : SAMPLE_QUESTION_SET;
+    const bankTitle = String(cfg?.customBankTitle || cfg?.quizBankTitle || "");
+    if (!olympia.questionSet) {
+      const resolvedPreset = resolvePresetOlympiaBank(bankId, bankTitle) || getPresetOlympiaBanks().find((b) => b.id === bankId);
+      if (resolvedPreset?.set) {
+        olympia.questionSet = resolvedPreset.set;
+      } else if (!bankId && !bankTitle.trim()) {
+        olympia.questionSet = SAMPLE_QUESTION_SET;
+      } else {
+        console.error(
+          `[socket-olympia] Missing questionSet for OLYMPIA room ${code} (bankId=${bankId}, bankTitle=${bankTitle})`
+        );
+        olympia.questionSet = SAMPLE_QUESTION_SET;
+      }
     }
     const gameCfg = {
       ...olympia,
@@ -113101,20 +113174,40 @@ function registerOlympiaSocket(io2) {
       ack?.(res);
       if (res.ok) broadcast(info.code);
     });
-    socket.on("olympia:change_quiz_bank", (payload, ack) => {
+    socket.on("olympia:change_quiz_bank", async (payload, ack) => {
       const entry = withEntry();
       if (!entry || !info || info.role !== "host") return ack?.({ ok: false, error: "Kh\xF4ng c\xF3 quy\u1EC1n" });
       let newSet = payload.questionSet;
-      if (!newSet && payload.quizBankId) {
-        const preset = resolvePresetOlympiaBank(payload.quizBankId) || getPresetOlympiaBanks().find((b) => b.id === payload.quizBankId);
+      if (!newSet && (payload.quizBankId || payload.quizBankTitle)) {
+        const preset = resolvePresetOlympiaBank(payload.quizBankId, payload.quizBankTitle) || getPresetOlympiaBanks().find((b) => b.id === payload.quizBankId);
         if (preset) newSet = preset.set;
       }
       if (newSet) {
         entry.game.setQuestionSet(newSet);
+        const curBase = entry.baseConfig && typeof entry.baseConfig === "object" ? { ...entry.baseConfig } : {};
+        delete curBase.olympiaSnapshot;
+        if (payload.quizBankId) curBase.quizBankId = payload.quizBankId;
+        if (payload.quizBankTitle) curBase.customBankTitle = payload.quizBankTitle;
+        curBase.olympia = {
+          ...curBase.olympia || {},
+          questionSet: newSet
+        };
+        entry.baseConfig = curBase;
+        updateOfflineRoom(info.code, {
+          ...payload.quizBankId ? { quizBankId: payload.quizBankId } : {},
+          config: curBase
+        });
+        if (entry.roomId && !entry.roomId.startsWith("sandbox-")) {
+          prisma.room.update({
+            where: { id: entry.roomId },
+            data: { config: curBase }
+          }).catch(() => {
+          });
+        }
         broadcast(info.code);
         ack?.({ ok: true });
       } else {
-        ack?.({ ok: false, error: "Kh\xF4ng t\xECm th\u1EA5y b\u1ED9 \u0111\u1EC1" });
+        ack?.({ ok: false, error: "Kh\xF4ng t\xECm th\u1EA5y b\u1ED9 \u0111\u1EC1 \u0111\xE3 ch\u1ECDn" });
       }
     });
     socket.on("buzz", (p, ack) => {

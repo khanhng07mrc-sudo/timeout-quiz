@@ -1,12 +1,19 @@
 "use client";
 
 import { useEffect, useState, useCallback, useRef, memo } from "react";
+import { createPortal } from "react-dom";
 import { resolveEffectiveVeDichRules } from "@/lib/olympia/rulesets";
 import { ROUND_LABELS, type OlympiaState, type TimerState } from "@/lib/olympia/types";
 import { getVcnvUnit } from "@/lib/olympia/engine";
 import { useOlympiaSocket, useStableToken, prewarmBuzzerSounds } from "./hooks";
-import { MediaView, SEAT_COLORS, seatName, activeSeats } from "./ui";
+import { MediaView, resolveMediaUrl, SEAT_COLORS, seatName, activeSeats } from "./ui";
 import { BoundedText, VCNV_QUAD_PIECES } from "./Vtv3BroadcastGraphics";
+
+type ZoomedMediaState =
+  | { kind: "image"; url: string }
+  | { kind: "video"; url: string }
+  | { kind: "tangTocVideo"; url: string; clueLimitSec?: number }
+  | { kind: "vcnvPuzzle" };
 
 export function getIntegerCountdownSeconds(remainingMs: number): number {
   if (!Number.isFinite(remainingMs) || remainingMs <= 0) return 0;
@@ -169,6 +176,41 @@ const PlayerPad = memo(function PlayerPad({
   const effectiveSeatId = initialSeat !== undefined ? initialSeat : (join?.seatId ?? selectedSeat);
   const lastBuzzEmitAtRef = useRef<number>(0);
   const [optimisticBuzzPending, setOptimisticBuzzPending] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const [zoomedMedia, setZoomedMedia] = useState<ZoomedMediaState | null>(null);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    setZoomedMedia(null);
+  }, [
+    state?.stage,
+    state?.currentRound,
+    state?.khoiDong?.qIdx,
+    state?.tangToc?.qIdx,
+    state?.veDich?.turnIdx,
+    state?.veDich?.qIdx,
+    state?.cauHoiPhu?.qIdx,
+  ]);
+
+  useEffect(() => {
+    if (!zoomedMedia) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" || e.code === "Escape" || e.key === "Esc") {
+        e.preventDefault();
+        e.stopPropagation();
+        setZoomedMedia(null);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [zoomedMedia]);
 
   const triggerBuzz = useCallback(async () => {
     const nowLocal = performance.now();
@@ -871,7 +913,9 @@ const PlayerPad = memo(function PlayerPad({
                 serverNow={serverNow}
                 isClassic={isClassic}
                 isSandbox={compactUi}
+                isTinyHeight={isTinyHeight}
                 isCompactWidth={isCompactWidth}
+                onZoomMedia={setZoomedMedia}
               />
             </div>
           </div>
@@ -909,6 +953,70 @@ const PlayerPad = memo(function PlayerPad({
           isSandbox={compactUi}
         />
       </div>
+
+      {mounted &&
+        typeof document !== "undefined" &&
+        zoomedMedia &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Phóng to hình ảnh / video"
+            className="fixed inset-0 z-[100] bg-black/85 backdrop-blur-md flex items-center justify-center p-4 sm:p-8 animate-fade-in"
+            onClick={() => setZoomedMedia(null)}
+          >
+            <button
+              type="button"
+              onClick={() => setZoomedMedia(null)}
+              aria-label="Đóng phóng to"
+              className="fixed top-4 right-4 z-[110] w-10 h-10 rounded-full bg-slate-900/90 hover:bg-rose-600 text-white border border-white/25 font-black text-lg flex items-center justify-center shadow-2xl cursor-pointer transition"
+            >
+              ✕
+            </button>
+            <div
+              className="relative max-w-[92vw] max-h-[88vh] flex items-center justify-center"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {zoomedMedia.kind === "image" && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={zoomedMedia.url}
+                  alt=""
+                  className="max-w-[90vw] max-h-[84vh] object-contain rounded-2xl shadow-2xl border border-white/15"
+                />
+              )}
+              {zoomedMedia.kind === "video" && (
+                <video
+                  src={zoomedMedia.url}
+                  controls
+                  playsInline
+                  className="max-w-[90vw] max-h-[84vh] rounded-2xl shadow-2xl border border-white/15 bg-black"
+                />
+              )}
+              {zoomedMedia.kind === "tangTocVideo" && (
+                <div className="w-[min(90vw,960px)] aspect-video rounded-2xl overflow-hidden border border-cyan-400/40 shadow-2xl bg-slate-950">
+                  <SyncedTangTocVideo
+                    url={zoomedMedia.url}
+                    timer={state.tangToc?.timer}
+                    serverNow={serverNow}
+                    clueLimitSec={zoomedMedia.clueLimitSec}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
+              )}
+              {zoomedMedia.kind === "vcnvPuzzle" && state.vcnv && (
+                <div
+                  className={`relative w-[min(90vw,860px)] aspect-video rounded-2xl overflow-hidden border-2 shadow-2xl ${
+                    isClassic ? "border-amber-400/80 bg-[#0d131f]" : "border-cyan-400/70 bg-[#071739]"
+                  }`}
+                >
+                  <VcnvMaskedPuzzleSurface vcnv={state.vcnv} isClassic={isClassic} compact={false} isZoomed={true} />
+                </div>
+              )}
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 });
@@ -975,6 +1083,99 @@ function getSubRoundLabel(state: OlympiaState): string {
   }
 }
 
+function VcnvMaskedPuzzleSurface({
+  vcnv,
+  isClassic,
+  compact,
+  isZoomed = false,
+}: {
+  vcnv: NonNullable<OlympiaState["vcnv"]>;
+  isClassic?: boolean;
+  compact?: boolean;
+  isZoomed?: boolean;
+}) {
+  const resolvedMystery = resolveMediaUrl(vcnv.mysteryImage) ?? vcnv.mysteryImage;
+  return (
+    <>
+      {resolvedMystery ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={resolvedMystery} alt="Hình ảnh CNV" className="absolute inset-0 z-0 w-full h-full object-cover" />
+      ) : (
+        <div className="absolute inset-0 z-0 flex items-center justify-center text-[10px] text-slate-400 px-2">Chưa có ảnh CNV</div>
+      )}
+      {/* 4 L-Shaped Corner Quadrants (1, 2, 4, 3) — 100% Opaque, Zero Overlap with Center Piece 5 */}
+      <div className="absolute inset-0 z-10 grid grid-cols-2 grid-rows-2">
+        {VCNV_QUAD_PIECES.map((piece) => {
+          const isRevealed = Boolean(vcnv.piecesRevealed?.[piece.index]);
+          const isSelectedPiece = vcnv.currentRow === piece.index;
+          return (
+            <div
+              key={piece.index}
+              className={`relative ${
+                isRevealed
+                  ? "opacity-0 pointer-events-none transition-opacity duration-500"
+                  : isSelectedPiece
+                  ? isClassic
+                    ? "bg-gradient-to-br from-[#3b2406] to-[#1a0f02] opacity-100"
+                    : "bg-gradient-to-br from-[#0f3178] to-[#081d4a] opacity-100"
+                  : isClassic
+                  ? "bg-[#141924] opacity-100"
+                  : "bg-[#0b1b3d] opacity-100"
+              }`}
+              style={{ clipPath: piece.clipPath }}
+            >
+              <svg
+                viewBox="0 0 100 100"
+                preserveAspectRatio="none"
+                className="absolute inset-0 w-full h-full pointer-events-none"
+              >
+                <polygon
+                  points={piece.svgPoints}
+                  fill="none"
+                  stroke={
+                    isSelectedPiece
+                      ? "#fbbf24"
+                      : isClassic
+                      ? "rgba(212, 175, 55, 0.72)"
+                      : "rgba(34, 211, 238, 0.7)"
+                  }
+                  strokeWidth={isSelectedPiece ? "2.4" : "1.5"}
+                  vectorEffect="non-scaling-stroke"
+                />
+              </svg>
+              <span
+                className={`absolute -translate-x-1/2 -translate-y-1/2 ${piece.labelPos} ${
+                  isZoomed ? "text-2xl sm:text-3xl" : compact ? "text-[11px]" : "text-sm sm:text-base"
+                } font-black select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] ${
+                  isSelectedPiece ? "text-amber-300" : isClassic ? "text-amber-100" : "text-white"
+                }`}
+              >
+                {piece.label}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+      {/* Center Piece #5 — 100% Opaque 45%x45% */}
+      {!vcnv.piecesRevealed?.[4] && (
+        <div
+          className={`absolute left-[27.5%] top-[27.5%] w-[45%] h-[45%] z-20 border-2 opacity-100 flex items-center justify-center font-black shadow-lg ${
+            isZoomed ? "text-2xl sm:text-3xl" : compact ? "text-[11px]" : "text-sm sm:text-base"
+          } ${
+            vcnv.currentRow === 4
+              ? "bg-gradient-to-br from-[#0c2866] to-[#04153a] border-amber-400 text-amber-300"
+              : isClassic
+              ? "bg-[#15181f] border-amber-400 text-amber-200"
+              : "bg-[#071739] border-cyan-400 text-white"
+          }`}
+        >
+          5
+        </div>
+      )}
+    </>
+  );
+}
+
 function QuestionBoxContent({
   state,
   seatId,
@@ -982,7 +1183,9 @@ function QuestionBoxContent({
   serverNow,
   isClassic,
   isSandbox,
+  isTinyHeight = false,
   isCompactWidth = false,
+  onZoomMedia,
 }: {
   state: OlympiaState;
   seatId: number;
@@ -990,8 +1193,13 @@ function QuestionBoxContent({
   serverNow: () => number;
   isClassic?: boolean;
   isSandbox?: boolean;
+  isTinyHeight?: boolean;
   isCompactWidth?: boolean;
+  onZoomMedia?: (media: ZoomedMediaState) => void;
 }) {
+  const mediaFrameClass = `${
+    isSandbox ? "max-h-28 sm:max-h-40" : "max-h-[clamp(160px,34vh,300px)]"
+  } w-auto max-w-full object-contain rounded-xl mx-auto`;
   if (state.stage === "lobby") {
     return (
       <div className={`w-full text-center ${isClassic ? "text-amber-200/90 text-lg sm:text-xl font-bold" : "text-slate-300 text-lg sm:text-xl font-bold"}`}>
@@ -1070,7 +1278,12 @@ function QuestionBoxContent({
             <MediaView
               url={kd.current.media}
               type={kd.current.mediaType}
-              className={`${isSandbox ? "max-h-14" : "max-h-[clamp(72px,18vh,144px)]"} rounded-xl mx-auto`}
+              className={mediaFrameClass}
+              onZoom={
+                onZoomMedia
+                  ? ({ url, isVideo }) => onZoomMedia({ kind: isVideo ? "video" : "image", url })
+                  : undefined
+              }
             />
           )}
           {kd.phase === "result" && kd.current.a && (
@@ -1095,104 +1308,55 @@ function QuestionBoxContent({
       const activeRowObj = v.currentRow >= 0 && v.currentRow < 4 ? v.rows[v.currentRow] : null;
       const activeRowLc = activeRowObj ? activeRowObj.letterCount || activeRowObj.answer?.length || "?" : "";
 
-      const renderPuzzleVisual = (compact: boolean, tallMode = false) => (
-        <div className="w-full space-y-0.5 flex flex-col items-center">
-          <div className="w-full flex items-center justify-between gap-1">
-            <span className={`${compact ? "text-[9px]" : "text-[11px]"} font-black uppercase tracking-wider truncate ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
-              🧩 Ảnh CNV ({kwLen} {kwUnit})
-            </span>
-            <span className={`${compact ? "text-[9px]" : "text-[10px]"} font-bold shrink-0 ${isClassic ? "text-amber-200/70" : "text-slate-400"}`}>
-              Mở {(v.piecesRevealed || []).filter(Boolean).length}/5 ô
-            </span>
-          </div>
-          <div
-            className={`relative aspect-video rounded-lg overflow-hidden border mx-auto ${
-              isClassic ? "border-amber-400/70 bg-[#0d131f]" : "border-cyan-400/60 bg-[#071739]"
-            } ${
-              compact
-                ? tallMode
-                  ? "w-[152px] sm:w-[172px] max-w-full"
-                  : "w-[134px] sm:w-[152px] max-w-full"
-                : "w-[180px] sm:w-[240px] max-w-full"
-            }`}
-          >
-            {v.mysteryImage ? (
-              <img src={v.mysteryImage} alt="Hình ảnh CNV" className="absolute inset-0 z-0 w-full h-full object-cover" />
-            ) : (
-              <div className="absolute inset-0 z-0 flex items-center justify-center text-[10px] text-slate-400 px-2">Chưa có ảnh CNV</div>
-            )}
-            {/* 4 L-Shaped Corner Quadrants (1, 2, 4, 3) — 100% Opaque, Zero Overlap with Center Piece 5 */}
-            <div className="absolute inset-0 z-10 grid grid-cols-2 grid-rows-2">
-              {VCNV_QUAD_PIECES.map((piece) => {
-                const isRevealed = Boolean(v.piecesRevealed?.[piece.index]);
-                const isSelectedPiece = v.currentRow === piece.index;
-                return (
-                  <div
-                    key={piece.index}
-                    className={`relative ${
-                      isRevealed
-                        ? "opacity-0 pointer-events-none transition-opacity duration-500"
-                        : isSelectedPiece
-                        ? isClassic
-                          ? "bg-gradient-to-br from-[#3b2406] to-[#1a0f02] opacity-100"
-                          : "bg-gradient-to-br from-[#0f3178] to-[#081d4a] opacity-100"
-                        : isClassic
-                        ? "bg-[#141924] opacity-100"
-                        : "bg-[#0b1b3d] opacity-100"
-                    }`}
-                    style={{ clipPath: piece.clipPath }}
-                  >
-                    <svg
-                      viewBox="0 0 100 100"
-                      preserveAspectRatio="none"
-                      className="absolute inset-0 w-full h-full pointer-events-none"
-                    >
-                      <polygon
-                        points={piece.svgPoints}
-                        fill="none"
-                        stroke={
-                          isSelectedPiece
-                            ? "#fbbf24"
-                            : isClassic
-                            ? "rgba(212, 175, 55, 0.72)"
-                            : "rgba(34, 211, 238, 0.7)"
-                        }
-                        strokeWidth={isSelectedPiece ? "2.4" : "1.5"}
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    </svg>
-                    <span
-                      className={`absolute -translate-x-1/2 -translate-y-1/2 ${piece.labelPos} ${
-                        compact ? "text-[11px]" : "text-sm sm:text-base"
-                      } font-black select-none drop-shadow-[0_2px_4px_rgba(0,0,0,0.9)] ${
-                        isSelectedPiece ? "text-amber-300" : isClassic ? "text-amber-100" : "text-white"
-                      }`}
-                    >
-                      {piece.label}
-                    </span>
-                  </div>
-                );
-              })}
+      const renderPuzzleVisual = (compact: boolean, tallMode = false) => {
+        const canZoomPuzzle = Boolean(v.mysteryImage && onZoomMedia);
+        return (
+          <div className="w-full space-y-0.5 flex flex-col items-center">
+            <div className="w-full flex items-center justify-between gap-1">
+              <span className={`${compact ? "text-[9px]" : "text-[11px]"} font-black uppercase tracking-wider truncate ${isClassic ? "text-[#fbbf24]" : "text-amber-300"}`}>
+                🧩 Ảnh CNV ({kwLen} {kwUnit})
+              </span>
+              <span className={`${compact ? "text-[9px]" : "text-[10px]"} font-bold shrink-0 ${isClassic ? "text-amber-200/70" : "text-slate-400"}`}>
+                Mở {(v.piecesRevealed || []).filter(Boolean).length}/5 ô
+              </span>
             </div>
-            {/* Center Piece #5 — 100% Opaque 45%x45% */}
-            {!v.piecesRevealed?.[4] && (
-              <div
-                className={`absolute left-[27.5%] top-[27.5%] w-[45%] h-[45%] z-20 border-2 opacity-100 flex items-center justify-center font-black shadow-lg ${
-                  compact ? "text-[11px]" : "text-sm sm:text-base"
-                } ${
-                  v.currentRow === 4
-                    ? "bg-gradient-to-br from-[#0c2866] to-[#04153a] border-amber-400 text-amber-300"
-                    : isClassic
-                    ? "bg-[#15181f] border-amber-400 text-amber-200"
-                    : "bg-[#071739] border-cyan-400 text-white"
-                }`}
-              >
-                5
-              </div>
-            )}
+            <div
+              role={canZoomPuzzle ? "button" : undefined}
+              tabIndex={canZoomPuzzle ? 0 : undefined}
+              onClick={canZoomPuzzle ? () => onZoomMedia?.({ kind: "vcnvPuzzle" }) : undefined}
+              onKeyDown={
+                canZoomPuzzle
+                  ? (e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onZoomMedia?.({ kind: "vcnvPuzzle" });
+                      }
+                    }
+                  : undefined
+              }
+              title={canZoomPuzzle ? "Bấm để phóng to ảnh CNV" : undefined}
+              className={`relative aspect-video rounded-lg overflow-hidden border mx-auto group ${
+                canZoomPuzzle ? "cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-cyan-400/60" : ""
+              } ${
+                isClassic ? "border-amber-400/70 bg-[#0d131f]" : "border-cyan-400/60 bg-[#071739]"
+              } ${
+                compact
+                  ? tallMode
+                    ? "w-[188px] sm:w-[224px] max-w-full"
+                    : "w-[176px] sm:w-[212px] max-w-full"
+                  : "w-[240px] sm:w-[340px] md:w-[400px] max-w-full"
+              }`}
+            >
+              <VcnvMaskedPuzzleSurface vcnv={v} isClassic={isClassic} compact={compact} />
+              {canZoomPuzzle && (
+                <span className="absolute bottom-1 right-1 z-30 px-1.5 py-0.5 rounded bg-black/75 border border-white/25 text-[9px] font-bold text-white/90 opacity-85 group-hover:opacity-100 pointer-events-none">
+                  🔍
+                </span>
+              )}
+            </div>
           </div>
-        </div>
-      );
+        );
+      };
 
       const renderRowsList = (compact: boolean) => (
         <div className={`w-full grid ${compact ? "grid-cols-2 gap-1" : "grid-cols-2 gap-1.5"} text-left`}>
@@ -1308,11 +1472,21 @@ function QuestionBoxContent({
             (q.type === "video" || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(q.media)) ? (
               state.tangTocVideoOnPlayer ? (
                 <SyncedTangTocVideo
-                  url={q.media}
+                  url={resolveMediaUrl(q.media) ?? q.media}
                   timer={tt.timer}
                   serverNow={serverNow}
                   clueLimitSec={q.videoClueEndSec ?? Math.round((tt.timer?.totalMs ?? 30000) / 1000)}
-                  className={`${isSandbox ? "max-h-14" : "max-h-[clamp(72px,18vh,144px)]"} rounded-xl mx-auto`}
+                  className={mediaFrameClass}
+                  onZoom={
+                    onZoomMedia
+                      ? () =>
+                          onZoomMedia({
+                            kind: "tangTocVideo",
+                            url: resolveMediaUrl(q.media) ?? q.media!,
+                            clueLimitSec: q.videoClueEndSec ?? Math.round((tt.timer?.totalMs ?? 30000) / 1000),
+                          })
+                      : undefined
+                  }
                 />
               ) : (
                 <div className={`px-3 py-1.5 rounded-lg border text-center font-semibold ${
@@ -1326,7 +1500,15 @@ function QuestionBoxContent({
                 </div>
               )
             ) : (
-              <MediaView url={q.media} className={`${isSandbox ? "max-h-14" : "max-h-[clamp(72px,18vh,144px)]"} rounded-xl mx-auto`} />
+              <MediaView
+                url={q.media}
+                className={mediaFrameClass}
+                onZoom={
+                  onZoomMedia
+                    ? ({ url, isVideo }) => onZoomMedia({ kind: isVideo ? "video" : "image", url })
+                    : undefined
+                }
+              />
             )
           )}
         </div>
@@ -1422,7 +1604,12 @@ function QuestionBoxContent({
             <MediaView
               url={vd.current.q.media}
               type={vd.current.q.mediaType}
-              className={`${isSandbox ? "max-h-14" : "max-h-[clamp(72px,18vh,144px)]"} rounded-xl mx-auto`}
+              className={mediaFrameClass}
+              onZoom={
+                onZoomMedia
+                  ? ({ url, isVideo }) => onZoomMedia({ kind: isVideo ? "video" : "image", url })
+                  : undefined
+              }
             />
           )}
           {vd.phase === "result" && vd.lastVerdict !== "wrong" && vd.current.q.a && (
@@ -1465,6 +1652,18 @@ function QuestionBoxContent({
           }`}>
             {q.q}
           </div>
+          {q.media && (
+            <MediaView
+              url={q.media}
+              type={q.mediaType}
+              className={mediaFrameClass}
+              onZoom={
+                onZoomMedia
+                  ? ({ url, isVideo }) => onZoomMedia({ kind: isVideo ? "video" : "image", url })
+                  : undefined
+              }
+            />
+          )}
           {cp.phase === "result" && q.a && (
             <div className={`font-black text-sm sm:text-base text-left ${isClassic ? "text-emerald-300 drop-shadow" : "text-emerald-300"}`}>
               ✔ Đáp án: {q.a}
@@ -2002,12 +2201,14 @@ function SyncedTangTocVideo({
   serverNow,
   clueLimitSec,
   className = "",
+  onZoom,
 }: {
   url: string;
   timer?: { startedAt: number | null; remainingMs: number; totalMs: number } | null;
   serverNow: () => number;
   clueLimitSec?: number;
   className?: string;
+  onZoom?: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
@@ -2061,9 +2262,28 @@ function SyncedTangTocVideo({
       (timer.startedAt != null ||
         (timer.totalMs > 0 && timer.remainingMs < timer.totalMs - 100))
   );
+  const canZoom = Boolean(hasCountdownStarted && onZoom);
 
   return (
-    <div className="relative w-full h-full flex items-center justify-center bg-slate-950 rounded-lg overflow-hidden">
+    <div
+      role={canZoom ? "button" : undefined}
+      tabIndex={canZoom ? 0 : undefined}
+      onClick={canZoom ? onZoom : undefined}
+      onKeyDown={
+        canZoom
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onZoom?.();
+              }
+            }
+          : undefined
+      }
+      title={canZoom ? "Bấm để phóng to video" : undefined}
+      className={`relative w-full h-full flex items-center justify-center bg-slate-950 rounded-lg overflow-hidden group ${
+        !hasCountdownStarted ? "min-h-[96px]" : ""
+      } ${canZoom ? "cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-cyan-400/60" : ""}`}
+    >
       {!hasCountdownStarted && (
         <div className="absolute inset-0 z-10 flex flex-col items-center justify-center bg-gradient-to-br from-[#040e24] via-[#020712] to-[#01040a] text-cyan-300/80 text-[11px] font-bold tracking-wide select-none">
           <span>🎬 Video sẽ hiển thị khi bắt đầu tính giờ</span>
@@ -2080,6 +2300,11 @@ function SyncedTangTocVideo({
           hasCountdownStarted ? "opacity-100" : "opacity-0"
         } ${className}`}
       />
+      {canZoom && (
+        <span className="absolute bottom-1.5 right-1.5 z-20 px-1.5 py-0.5 rounded-md bg-black/75 border border-white/25 text-[10px] font-bold text-white/90 opacity-85 group-hover:opacity-100 pointer-events-none">
+          🔍 Phóng to
+        </span>
+      )}
     </div>
   );
 }

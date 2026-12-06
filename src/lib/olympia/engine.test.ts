@@ -5438,3 +5438,50 @@ test("view('player') & view('display') NEVER leak VCNV centerQuestion.a on curre
   assert.equal((kdPlayer.current as any)?.a, undefined, "Khởi Động unanswered current.a must be hidden");
   assert.equal((kdPlayer.current as any)?.acceptedAnswers, undefined, "Khởi Động unanswered acceptedAnswers must be stripped");
 });
+
+test("resolvePresetOlympiaBank resolves user-selected presets without falling back to SAMPLE_QUESTION_SET", () => {
+  const { resolvePresetOlympiaBank } = require("./olympia-storage");
+  const mrc = resolvePresetOlympiaBank("olympia_preset_mrc_ftu");
+  assert.ok(mrc && mrc.id === "olympia_preset_mrc_ftu");
+  assert.equal(mrc.set.vcnv.answer.toUpperCase(), "THỊ TRƯỜNG");
+  assert.notEqual(mrc.set.vcnv.answer, SAMPLE_QUESTION_SET.vcnv.answer);
+
+  const qlh = resolvePresetOlympiaBank("olympia_preset_quan_ly_hoc");
+  assert.ok(qlh && qlh.id === "olympia_preset_quan_ly_hoc");
+  assert.notEqual(qlh.set.vcnv.answer, SAMPLE_QUESTION_SET.vcnv.answer);
+
+  const bacAi = resolvePresetOlympiaBank(undefined, "Đấu thầu Gói thầu 01TB-BA - Thủy điện Tích năng Bác Ái");
+  assert.ok(bacAi && bacAi.id === "olympia_preset_dauthau_bacai");
+
+  const missingCustom = resolvePresetOlympiaBank("custom_user_bank_unknown", "Đề tự soạn ABC");
+  assert.equal(missingCustom, null, "Unknown custom bank must return null rather than silently resolving to SAMPLE_QUESTION_SET");
+});
+
+test("vcnv:reveal and tt:reveal are idempotent when already revealed on the same question (F8)", () => {
+  const gVcnv = game("O26", ["vcnv"], 4);
+  act(gVcnv, "game:start", {}, 100);
+  act(gVcnv, "banner:skip", {}, 120);
+  act(gVcnv, "vcnv:showGrid", {}, 140);
+  act(gVcnv, "vcnv:selectRow", { row: 0 }, 160);
+  act(gVcnv, "vcnv:timer", {}, 180);
+  act(gVcnv, "vcnv:reveal", {}, 200);
+  const cueSeqAfterFirstVcnv = gVcnv.state.cueSeq;
+  assert.equal(gVcnv.state.vcnv!.revealCount, 1);
+  act(gVcnv, "vcnv:reveal", {}, 220);
+  assert.equal(gVcnv.state.vcnv!.revealCount, 1, "Duplicate vcnv:reveal must be idempotent");
+  assert.equal(gVcnv.state.cueSeq, cueSeqAfterFirstVcnv, "Duplicate vcnv:reveal must not re-cue SFX");
+
+  const gTt = game("O26", ["tangToc"], 4);
+  act(gTt, "game:start", {}, 100);
+  act(gTt, "banner:skip", {}, 120);
+  act(gTt, "tt:next", {}, 140);
+  act(gTt, "tt:show", {}, 160);
+  act(gTt, "tt:timer", {}, 180);
+  gTt.tick(21000);
+  act(gTt, "tt:reveal", {}, 21200);
+  const cueSeqAfterFirstTt = gTt.state.cueSeq;
+  assert.equal(gTt.state.tangToc!.revealCount, 1);
+  act(gTt, "tt:reveal", {}, 21250);
+  assert.equal(gTt.state.tangToc!.revealCount, 1, "Duplicate tt:reveal must be idempotent");
+  assert.equal(gTt.state.cueSeq, cueSeqAfterFirstTt, "Duplicate tt:reveal must not re-cue SFX");
+});

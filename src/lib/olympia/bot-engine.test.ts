@@ -1,14 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import type { NextRequest } from "next/server";
 import {
+  ATHLETE_PERSON_DISTRACTORS,
   BOT_PLAYSTYLE_LIST,
   BOT_PLAYSTYLE_META,
   BOT_PLAYSTYLE_ROUND_PROFILE,
   BOT_TIER_ORDER,
   BOT_TIER_PRESETS,
+  CHEMICAL_DISTRACTORS,
   CONTESTANT_VOICE_PERSONAS,
+  LITERATURE_WORK_DISTRACTORS,
+  PLACE_DISTRACTORS,
   allocateAntiClusterTypedTime,
   analyzeVisualClueState,
+  autoJudgeBotAnswer,
   buildContestantMcFollowUpReply,
   buildDynamicCnvMcFollowUp,
   buildRealisticCnvReasoning,
@@ -16,16 +22,20 @@ import {
   buildVeDichPackageSpeech,
   chooseBotVeDichPackage,
   classifyQuestionDomain,
+  classifyQuestionEntityType,
   collectAnswerPool,
   computeBotRoundRatings,
   computeCorrectProbability,
   createBotProfile,
   createInitialMentalState,
+  decideBlindContestantResponse,
+  estimateBlindQuestionDifficulty,
   estimateQuestionDifficulty,
   estimateTypedKeystrokes,
   evaluateBotMentalState,
   evaluateMatchLookahead,
   evaluateOralConfidenceAndTiming,
+  extractBlindQuestionTraits,
   extractQuestionTraits,
   formatNaturalSpokenAnswer,
   generateBlindContestantGuess,
@@ -33,6 +43,9 @@ import {
   generatePlausibleWrongAnswer,
   getRulesetSkipProbabilityFactor,
   isBlindAnswerCorrect,
+  isCandidateCompatibleWithEntity,
+  planBlindBuzzDecision,
+  planBlindTypedContestantAnswer,
   planBotBuzzDecision,
   planBotCnvBell,
   planBotTypedAnswer,
@@ -41,7 +54,20 @@ import {
   resolveContestantVoiceSpec,
   shouldBotUseHopeStar,
   updateMentalAfterResult,
+  type BlindQuestionContext,
+  type QuestionEntityType,
 } from "./bot-engine";
+import {
+  FORBIDDEN_SECRET_KEYS,
+  buildSeatIntelCacheKey,
+  fetchBotIntelBatchForSeats,
+  fetchBotIntelForSeat,
+  hasForbiddenSecretKeys,
+  resetBotIntelClientForTest,
+  sanitizeBlindBotIntelPayload,
+} from "./bot-intel-client";
+import { POST as botIntelPost } from "../../app/api/olympia/bot-intel/route";
+import { POST as botIntelBatchPost } from "../../app/api/olympia/bot-intel/batch/route";
 import { OlympiaGame, cleanVcnvWord, normalizeAnswer } from "./engine";
 import { SAMPLE_QUESTION_SET } from "./sample-questions";
 import { classifyOlympiaQuestion } from "./ai-classifier";
@@ -2390,4 +2416,523 @@ test("Relative factor model: identical-stat seats vary by topic affinity & 5s st
     pStealPanicked < 0.72,
     `Steal pressure + nerves + wrong-answer interference must override static 'easy' floor (got ${pStealPanicked})`
   );
+});
+
+test("F3 Entity Classifier covers all 10 QuestionEntityType values, sports domain, asksForPerson modifiers, and ATHLETE_PERSON_DISTRACTORS", () => {
+  const cases: Array<{ q: string; subj?: string; expected: QuestionEntityType }> = [
+    { q: "Khí oxy chiếm khoảng bao nhiêu phần trăm thể tích không khí?", expected: "percent" },
+    { q: "Xác suất rút được thẻ màu đỏ theo tỷ lệ bằng bao nhiêu?", expected: "ratio" },
+    { q: "Nhà Lý được thành lập vào thế kỷ nào?", expected: "century" },
+    { q: "Việt Nam gia nhập ASEAN vào năm nào?", expected: "year" },
+    { q: "Thời gian thử việc tối đa đối với trình độ cao đẳng là bao lâu?", expected: "number" },
+    { q: "Vận động viên bắn súng nào đã mang về tấm Huy chương Vàng Olympic đầu tiên trong lịch sử thể thao Việt Nam tại Rio 2016?", subj: "Thể thao", expected: "person" },
+    { q: "Nhà vật lý người Đức nào công bố thuyết tương đối rộng?", expected: "person" },
+    { q: "Cầu thủ bóng đá Việt Nam nào giành Quả bóng Vàng 2023?", expected: "person" },
+    { q: "Xạ thủ nào đoạt huy chương vàng Olympic 2016?", expected: "person" },
+    { q: "Kỷ lục gia điền kinh nào thống trị cự ly 100m?", expected: "person" },
+    { q: "Nguyên tố hóa học nào nhẹ nhất trong bảng tuần hoàn?", expected: "chemical" },
+    { q: "Tác giả Nam Cao đã viết tác phẩm nào nổi tiếng về làng Vũ Đại?", expected: "work" },
+    { q: "Thủ đô của đất nước Nhật Bản là thành phố nào?", expected: "place" },
+    { q: "Nhà nước nào có dân số đông nhất Đông Nam Á?", expected: "place" },
+    { q: "Con sông nào chảy qua thủ đô Hà Nội?", expected: "place" },
+    { q: "Biển nào nằm ở phía đông Việt Nam?", expected: "place" },
+    { q: "Nhà thờ nào nổi tiếng bậc nhất tại thủ đô Paris?", expected: "place" },
+    { q: "Nhà thơ nào sáng tác bài thơ Việt Bắc?", expected: "person" },
+    { q: "Hiện tượng cây xanh quang hợp sử dụng sắc tố gì?", expected: "general" },
+  ];
+
+  for (const tc of cases) {
+    assert.equal(
+      classifyQuestionEntityType(tc.q, tc.subj),
+      tc.expected,
+      `Expected entity '${tc.expected}' for: ${tc.q}`
+    );
+  }
+
+  // Domain classifier maps sports metadata & sports questions cleanly to hieu_biet_chung
+  assert.equal(classifyQuestionDomain("Thể thao", "Ai giành HCV?"), "hieu_biet_chung");
+  assert.equal(
+    classifyQuestionDomain(
+      undefined,
+      "Vận động viên bắn súng nào đã mang về tấm Huy chương Vàng Olympic đầu tiên trong lịch sử thể thao Việt Nam tại Rio 2016?"
+    ),
+    "hieu_biet_chung"
+  );
+
+  // Athlete questions NEVER return sport names (Điền kinh, Bơi lội, Bắn súng); must pick athlete person names
+  assert.ok(ATHLETE_PERSON_DISTRACTORS.length >= 10);
+  assert.ok(PLACE_DISTRACTORS.length >= 10);
+  assert.ok(CHEMICAL_DISTRACTORS.length >= 10);
+  assert.ok(LITERATURE_WORK_DISTRACTORS.length >= 10);
+
+  const sportNames = /^(Điền kinh|Bơi lội|Bóng đá|Cầu lông|Bắn súng|Cử tạ|Thể dục dụng cụ|Taekwondo|Bóng chuyền)$/i;
+  for (let i = 0; i < 15; i++) {
+    const guess = generateBlindContestantGuess({
+      domain: "hieu_biet_chung",
+      mode: "oral",
+      questionText: "Vận động viên bắn súng nào đã mang về tấm Huy chương Vàng Olympic đầu tiên trong lịch sử thể thao Việt Nam tại Rio 2016?",
+      visibleSubject: "Thể thao",
+      forceConcreteGuess: true,
+      rng: () => (i * 0.063 + 0.01) % 0.99,
+    });
+    assert.equal(sportNames.test(guess), false, `Athlete question must NEVER pick sport name: ${guess}`);
+    assert.ok(
+      ATHLETE_PERSON_DISTRACTORS.includes(guess),
+      `Expected athlete from ATHLETE_PERSON_DISTRACTORS, got: ${guess}`
+    );
+  }
+
+  // Strict entity compatibility checks
+  assert.equal(isCandidateCompatibleWithEntity("person", "Hoàng Xuân Vinh"), true);
+  assert.equal(isCandidateCompatibleWithEntity("person", "song thất lục bát"), false);
+  assert.equal(isCandidateCompatibleWithEntity("person", "Truyện Kiều"), false);
+  assert.equal(isCandidateCompatibleWithEntity("person", "Bắn súng"), false);
+  assert.equal(isCandidateCompatibleWithEntity("person", "Sông Hồng"), false);
+  assert.equal(isCandidateCompatibleWithEntity("person", "2016"), false);
+  assert.equal(isCandidateCompatibleWithEntity("place", "Định luật Ôm"), false);
+  assert.equal(isCandidateCompatibleWithEntity("work", "Axit sunfuric"), false);
+  assert.equal(isCandidateCompatibleWithEntity("chemical", "Truyện Kiều"), false);
+  assert.equal(isCandidateCompatibleWithEntity("year", "1975"), true);
+  assert.equal(isCandidateCompatibleWithEntity("year", "Hoàng Xuân Vinh"), false);
+});
+
+test("F4 Cross-entity prior-round reuse ban: Rio 2016 shooting athlete never reuses 'song thất lục bát' or mismatched pool entries", () => {
+  const g = new OlympiaGame(
+    "CROSS_ENTITY_BAN",
+    {
+      rulesetId: "O26",
+      rounds: ["khoiDong", "vcnv", "tangToc", "veDich", "cauHoiPhu"],
+      seatCount: 4,
+      questionSet: SAMPLE_QUESTION_SET,
+    },
+    1000
+  );
+  g.hostAction({ type: "game:start" }, 1000);
+  g.state.transcript = [
+    {
+      seq: 1,
+      at: 2000,
+      round: "khoiDong",
+      roundLabel: "Khởi Động",
+      segmentLabel: "Lượt 1",
+      entryKind: "question",
+      questionText: "Thể thơ đầu tiên mang đậm bản sắc Việt Nam trong lịch sử dân tộc?",
+      correctAnswer: "song thất lục bát",
+      subject: "Hiểu biết chung",
+    },
+    {
+      seq: 2,
+      at: 3000,
+      round: "khoiDong",
+      roundLabel: "Khởi Động",
+      segmentLabel: "Lượt 1",
+      entryKind: "question",
+      questionText: "Quốc gia nào đăng cai Olympic mùa hè 2016?",
+      correctAnswer: "Brazil",
+      subject: "Thể thao",
+    },
+    {
+      seq: 3,
+      at: 4000,
+      round: "tangToc",
+      roundLabel: "Tăng Tốc",
+      segmentLabel: "Câu 2",
+      entryKind: "question",
+      questionText: "Nêu tên tác phẩm văn học nổi tiếng viết về nạn đói năm 1945?",
+      correctAnswer: "Vợ nhặt",
+      subject: "Văn học",
+    },
+  ];
+
+  const pool = collectAnswerPool(g.state);
+  assert.equal(pool.length, 3);
+  assert.equal(pool.find((p) => p.text === "song thất lục bát")?.entityType, "general");
+  assert.equal(pool.find((p) => p.text === "Brazil")?.entityType, "place");
+  assert.equal(pool.find((p) => p.text === "Vợ nhặt")?.entityType, "work");
+
+  const rioQuestion =
+    "Vận động viên bắn súng nào đã mang về tấm Huy chương Vàng Olympic đầu tiên trong lịch sử thể thao Việt Nam tại Rio 2016?";
+  for (let i = 0; i < 20; i++) {
+    const guess = generateBlindContestantGuess({
+      domain: "hieu_biet_chung",
+      mode: "oral",
+      questionText: rioQuestion,
+      visibleSubject: "Thể thao",
+      pool,
+      priorRoundEntities: pool.map((p) => ({ text: p.text, entityType: p.entityType })),
+      aiDistractors: ["song thất lục bát", "Bắn súng", "Brazil", "Hoàng Xuân Vinh"],
+      rng: () => (i * 0.049) % 0.99,
+    });
+    assert.notEqual(normalizeAnswer(guess), normalizeAnswer("song thất lục bát"));
+    assert.notEqual(normalizeAnswer(guess), normalizeAnswer("Bắn súng"));
+    assert.notEqual(normalizeAnswer(guess), normalizeAnswer("Brazil"));
+    assert.notEqual(normalizeAnswer(guess), normalizeAnswer("Vợ nhặt"));
+  }
+
+  // Also verify cross-entity pool ban when asking place vs chemical vs year vs number
+  const placeFromWorkPool = generateBlindContestantGuess({
+    domain: "van_su",
+    mode: "oral",
+    questionText: "Di tích cố đô nổi tiếng nào nằm ở miền Trung Việt Nam?",
+    pool: [
+      {
+        text: "Truyện Kiều",
+        domain: "van_su",
+        entityType: "work",
+        questionText: "Tác phẩm nổi tiếng nào của Nguyễn Du?",
+      },
+    ],
+    allowSkip: false,
+    rng: () => 0.1,
+  });
+  assert.notEqual(placeFromWorkPool, "Truyện Kiều");
+
+  const yearFromNumberPool = generateBlindContestantGuess({
+    domain: "van_su",
+    mode: "oral",
+    questionText: "Chiến dịch Điện Biên Phủ giành thắng lợi vào năm nào?",
+    pool: [
+      {
+        text: "56 ngày đêm",
+        domain: "van_su",
+        entityType: "number",
+        questionText: "Chiến dịch Điện Biên Phủ kéo dài bao nhiêu ngày đêm?",
+      },
+    ],
+    allowSkip: false,
+    rng: () => 0.1,
+  });
+  assert.notEqual(yearFromNumberPool, "56 ngày đêm");
+});
+
+test("F5 Strict answer-blindness: BlindQuestionContext planners, sanitizer, and API HTTP 400 secret-key rejection", async () => {
+  const blindCtx: BlindQuestionContext = {
+    questionText: "Vận động viên bắn súng nào mang về HCV Olympic đầu tiên cho Việt Nam tại Rio 2016?",
+    visibleSubject: "Thể thao",
+    round: "veDich",
+    points: 20,
+    seatId: 1,
+    persona: {
+      tier: "thang",
+      playstyle: "cau_kho",
+      knowledge: 72,
+      boldness: 62,
+      composure: 70,
+    },
+    mood: "calm",
+    forbiddenAnswers: ["Nguyễn Tiến Minh"],
+    priorRoundEntities: [{ text: "song thất lục bát", entityType: "general" }],
+  };
+
+  const blindDiff = estimateBlindQuestionDifficulty(blindCtx);
+  assert.ok(["trivial", "easy", "medium", "hard", "extreme"].includes(blindDiff.tier));
+  const blindTraits = extractBlindQuestionTraits(blindCtx);
+  assert.equal(blindTraits.isCalculation, false);
+
+  const blindTyped = planBlindTypedContestantAnswer({
+    ctx: { ...blindCtx, round: "tangToc", questionText: "Tác phẩm nào của Ngô Tất Tố viết về chị Dậu?" },
+    timerMs: 30000,
+    aiResult: {
+      entityType: "work",
+      candidateAnswer: "Tắt đèn",
+      wrongGuesses: ["Số đỏ"],
+      confidence: 0.88,
+      shouldPass: false,
+    },
+    rng: () => 0.2,
+  });
+  assert.equal(blindTyped.shouldSubmit, true);
+  assert.equal(blindTyped.initialText, "Tắt đèn");
+  assert.equal(blindTyped.entityType, "work");
+  assert.equal(autoJudgeBotAnswer(blindTyped.initialText, "Tắt đèn"), true);
+  assert.equal(autoJudgeBotAnswer(blindTyped.initialText, "Chí Phèo"), false);
+
+  // Sanitizer strips any secret keys (top-level & nested)
+  assert.ok(FORBIDDEN_SECRET_KEYS.includes("correctAnswer"));
+  assert.equal(hasForbiddenSecretKeys({ questionText: "Ai?", nested: { correct_answer: "X" } }), true);
+  assert.equal(hasForbiddenSecretKeys({ questionText: "Ai?", nested: { Explanation: "X", Solution: "Y" } }), true);
+  assert.equal(hasForbiddenSecretKeys({ questionText: "Ai?", persona: { tier: "tuan" } }), false);
+  const sanitized = sanitizeBlindBotIntelPayload({
+    questionText: "Ai viết Truyện Kiều?",
+    correctAnswer: "Nguyễn Du",
+    acceptedAnswers: ["Tố Như"],
+    keyword: "SECRET",
+    explanation: "Hidden",
+    seatId: 2,
+    persona: { tier: "quy", playstyle: "toc_do", knowledge: 84, answer: "LEAK" },
+  });
+  assert.equal("correctAnswer" in sanitized, false);
+  assert.equal("acceptedAnswers" in sanitized, false);
+  assert.equal("keyword" in sanitized, false);
+  assert.equal("explanation" in sanitized, false);
+  assert.equal("answer" in (sanitized.persona ?? {}), false);
+
+  // Callable API route tests verifying HTTP 400 on secret fields (top-level, nested, batch-item)
+  const makeMockReq = (payload: unknown) =>
+    ({ json: async () => payload } as unknown as NextRequest);
+
+  const resTopSecret = await botIntelPost(
+    makeMockReq({ questionText: "Ai viết Truyện Kiều?", correctAnswer: "Nguyễn Du" })
+  );
+  assert.equal(resTopSecret.status, 400);
+
+  const resNestedSecret = await botIntelPost(
+    makeMockReq({ questionText: "Ai viết Truyện Kiều?", context: { acceptedAnswers: ["Nguyễn Du"] } })
+  );
+  assert.equal(resNestedSecret.status, 400);
+
+  const resBatchTopSecret = await botIntelBatchPost(
+    makeMockReq({ keyword: "SECRET", items: [{ questionText: "Thủ đô của Pháp là gì?" }] })
+  );
+  assert.equal(resBatchTopSecret.status, 400);
+
+  const resBatchItemSecret = await botIntelBatchPost(
+    makeMockReq({
+      items: [{ questionText: "Thủ đô của Pháp là gì?", nested: { explanation: "Paris là thủ đô" } }],
+    })
+  );
+  assert.equal(resBatchItemSecret.status, 400);
+
+  const resBatchRequestsSecret = await botIntelBatchPost(
+    makeMockReq({
+      requests: [{ questionText: "Thủ đô của Pháp là gì?", seatId: 0, dap_an: "Paris" }],
+    })
+  );
+  assert.equal(resBatchRequestsSecret.status, 400);
+});
+
+test("F6-core Per-podium cache differentiation, mocked Gemini blind parsing/normalization, offline fallback, hesitation/pass & clean buzzer abstention", async () => {
+  resetBotIntelClientForTest();
+
+  const reqSeat0 = {
+    questionText: "Vận động viên bắn súng nào giành HCV Olympic 2016?",
+    visibleSubject: "Thể thao",
+    round: "veDich" as const,
+    points: 20,
+    seatId: 0,
+    persona: { tier: "tap_su" as const, playstyle: "toc_do" as const, knowledge: 35, boldness: 25, composure: 35 },
+    mood: "nervous" as const,
+  };
+  const reqSeat1 = {
+    questionText: "Vận động viên bắn súng nào giành HCV Olympic 2016?",
+    visibleSubject: "Thể thao",
+    round: "veDich" as const,
+    points: 20,
+    seatId: 1,
+    persona: { tier: "chung_ket_nam" as const, playstyle: "cau_kho" as const, knowledge: 93, boldness: 85, composure: 92 },
+    mood: "calm" as const,
+  };
+  assert.notEqual(buildSeatIntelCacheKey(reqSeat0), buildSeatIntelCacheKey(reqSeat1));
+
+  // Mocked Gemini fetch via /api/olympia/bot-intel route with GEMINI_API_KEY stubbed
+  const prevApiKey = process.env.GEMINI_API_KEY;
+  const prevFetch = globalThis.fetch;
+  try {
+    process.env.GEMINI_API_KEY = "test-mock-key";
+    let fetchCalls = 0;
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      const body =
+        fetchCalls === 1
+          ? {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          tier: "medium",
+                          entityType: "person",
+                          candidateAnswer: "Em không biết",
+                          wrongGuesses: ["song thất lục bát", "Nguyễn Tiến Minh"],
+                          confidence: 0.7,
+                          shouldPass: false,
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            }
+          : {
+              candidates: [
+                {
+                  content: {
+                    parts: [
+                      {
+                        text: JSON.stringify({
+                          tier: "medium",
+                          entityType: "person",
+                          candidateAnswer: "Hoàng Xuân Vinh",
+                          wrongGuesses: ["Bắn súng", "Trần Hiếu Ngân"],
+                          confidence: 0.91,
+                          shouldPass: false,
+                        }),
+                      },
+                    ],
+                  },
+                },
+              ],
+            };
+      return new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }) as typeof fetch;
+
+    const routeFetch: typeof fetch = async (_url, init) => {
+      const payload = JSON.parse(String(init?.body ?? "{}"));
+      return botIntelPost({ json: async () => payload } as unknown as NextRequest);
+    };
+
+    // Seat 0: Gemini returns "Em không biết" & wrongGuesses ["song thất lục bát", "Nguyễn Tiến Minh"]
+    // Route MUST normalize excuse -> candidateAnswer: null, shouldPass: true, and filter out "song thất lục bát"!
+    const res0 = await fetchBotIntelForSeat(reqSeat0, {
+      fetchImpl: routeFetch,
+      bypassWindowCheck: true,
+    });
+    assert.equal(res0.entityType, "person");
+    assert.equal(res0.candidateAnswer, null);
+    assert.equal(res0.shouldPass, true);
+    assert.deepEqual(res0.wrongGuesses, ["Nguyễn Tiến Minh"]);
+
+    // Seat 1 (different persona on same question): gets its own Gemini call & valid athlete
+    const res1 = await fetchBotIntelForSeat(reqSeat1, {
+      fetchImpl: routeFetch,
+      bypassWindowCheck: true,
+    });
+    assert.equal(res1.entityType, "person");
+    assert.equal(res1.candidateAnswer, "Hoàng Xuân Vinh");
+    assert.equal(res1.shouldPass, false);
+    assert.deepEqual(res1.wrongGuesses, ["Trần Hiếu Ngân"]);
+    assert.equal(fetchCalls, 2);
+
+    // Cache hit on repeat call for Seat 1
+    const res1Cached = await fetchBotIntelForSeat(reqSeat1, {
+      fetchImpl: routeFetch,
+      bypassWindowCheck: true,
+    });
+    assert.equal(res1Cached.source, "cache");
+    assert.equal(fetchCalls, 2);
+
+    // Batch seats parallel call
+    const batchOut = await fetchBotIntelBatchForSeats([reqSeat0, reqSeat1], {
+      fetchImpl: routeFetch,
+      bypassWindowCheck: true,
+    });
+    assert.equal(Object.keys(batchOut).length, 2);
+
+    // Batch Mode A (/api/olympia/bot-intel/batch `{ requests }`) with mocked Gemini
+    resetBotIntelClientForTest();
+    const batchRouteFetch: typeof fetch = async (_url, init) => {
+      const payload = JSON.parse(String(init?.body ?? "{}"));
+      return botIntelBatchPost({ json: async () => payload } as unknown as NextRequest);
+    };
+    const batchEndpointOut = await fetchBotIntelBatchForSeats([reqSeat0, reqSeat1], {
+      fetchImpl: batchRouteFetch,
+      bypassWindowCheck: true,
+      useBatchEndpoint: true,
+    });
+    assert.equal(Object.keys(batchEndpointOut).length, 2);
+    assert.equal(batchEndpointOut[buildSeatIntelCacheKey(reqSeat0)]?.entityType, "person");
+    assert.equal(batchEndpointOut[buildSeatIntelCacheKey(reqSeat1)]?.entityType, "person");
+  } finally {
+    globalThis.fetch = prevFetch;
+    if (prevApiKey === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevApiKey;
+  }
+
+  // Offline / no_api_key deterministic fallback
+  resetBotIntelClientForTest();
+  const prevKey2 = process.env.GEMINI_API_KEY;
+  try {
+    delete process.env.GEMINI_API_KEY;
+    const offlineRouteRes = await fetchBotIntelForSeat(
+      {
+        questionText: "Phân tích đồng thời quy luật cơ chế nhiệt động lực học kết hợp phương trình vi phân phức hợp trong bình kín?",
+        round: "veDich",
+        points: 40,
+        seatId: 0,
+        persona: { tier: "tap_su", playstyle: "toan_dien", knowledge: 35, boldness: 25, composure: 35 },
+      },
+      {
+        fetchImpl: async (_u, init) =>
+          botIntelPost({ json: async () => JSON.parse(String(init?.body ?? "{}")) } as unknown as NextRequest),
+        bypassWindowCheck: true,
+      }
+    );
+    assert.equal(offlineRouteRes.source, "local_fallback");
+    assert.equal(offlineRouteRes.shouldPass, true);
+    assert.equal(offlineRouteRes.candidateAnswer, null);
+  } finally {
+    if (prevKey2 === undefined) delete process.env.GEMINI_API_KEY;
+    else process.env.GEMINI_API_KEY = prevKey2;
+  }
+
+  // Natural hesitation/pass & clean buzzer abstention (NO "Nguyên lý cơ bản" hallucination buzz)
+  const blindPassTyped = planBlindTypedContestantAnswer({
+    ctx: {
+      questionText: "Khái niệm trừu tượng hiếm gặp trong triết học cổ đại là gì?",
+      round: "tangToc",
+      seatId: 2,
+      persona: { tier: "tuan", playstyle: "toan_dien", knowledge: 55, boldness: 45, composure: 52 },
+    },
+    timerMs: 20000,
+    aiResult: { entityType: "general", candidateAnswer: null, wrongGuesses: [], confidence: 0.15, shouldPass: true },
+  });
+  assert.equal(blindPassTyped.shouldSubmit, false);
+  assert.equal(blindPassTyped.shouldPass, true);
+
+  const blindAbstainBuzz = planBlindBuzzDecision({
+    ctx: {
+      questionText: "Cơ chế tương tác lượng tử phi tuyến bậc cao nào được đề cập?",
+      round: "veDich",
+      points: 30,
+      seatId: 1,
+      persona: { tier: "thang", playstyle: "cau_kho", knowledge: 72, boldness: 62, composure: 70 },
+    },
+    maxWindowMs: 4500,
+    isSteal: true,
+    aiResult: { entityType: "general", candidateAnswer: null, wrongGuesses: [], confidence: 0.2, shouldPass: true },
+  });
+  assert.equal(blindAbstainBuzz.shouldBuzz, false);
+  assert.equal(blindAbstainBuzz.spokenAnswer, "");
+
+  // Legacy planBotBuzzDecision also abstains cleanly without generic "Nguyên lý cơ bản" jargon when uncertain
+  const ckn = createBotProfile(0, "chung_ket_nam", true, "but_pha");
+  const cknMental = evaluateBotMentalState(ckn, createInitialMentalState(), {
+    round: "veDich",
+    isStealAttempt: true,
+    seatScore: 150,
+    leaderScore: 170,
+  });
+  const legacyAbstain = planBotBuzzDecision({
+    profile: { ...ckn, knowledge: 20 },
+    mentalEval: cknMental,
+    correctAnswer: "Hiệu ứng Josephson",
+    questionText: "Cơ chế tương tác lượng tử phi tuyến bậc cao nào xảy ra ở tiếp giáp siêu dẫn?",
+    domain: "ly_hoa",
+    maxWindowMs: 4500,
+    isSteal: true,
+    aiShouldPass: true,
+    rng: () => 0.99,
+  });
+  assert.equal(legacyAbstain.shouldBuzz, false);
+  assert.equal(legacyAbstain.spokenAnswer, "");
+
+  // decideBlindContestantResponse emits natural Vietnamese hesitation/pass when uncertain
+  const oralPass = decideBlindContestantResponse(
+    {
+      questionText: "Khái niệm trừu tượng nào trong triết học hiện đại nói về sự tha hóa?",
+      round: "veDich",
+      points: 30,
+      seatId: 0,
+      persona: { tier: "tuan", playstyle: "toan_dien", knowledge: 55, boldness: 45, composure: 52 },
+    },
+    { entityType: "general", candidateAnswer: null, wrongGuesses: [], confidence: 0.2, shouldPass: true },
+    { veDichOwnerMode: true, rng: () => 0.2 }
+  );
+  assert.equal(oralPass.shouldPass, true);
+  assert.equal(oralPass.shouldSubmit, false);
+  assert.match(oralPass.spokenText, /chưa nhớ|không chắc|chưa rõ|bỏ qua/i);
 });

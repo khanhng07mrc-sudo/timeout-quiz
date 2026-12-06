@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getClientIp, checkPinValidationLimit } from "@/lib/rate-limiter";
+import { getOfflineRoom } from "@/lib/olympia/offline-room-store";
 
 export async function GET(
   req: NextRequest,
@@ -23,6 +24,9 @@ export async function GET(
       select: { id: true, name: true, status: true, mode: true, teamMode: true, config: true },
     });
   } catch (_) {}
+  if (!room) {
+    room = getOfflineRoom(code);
+  }
 
   // Fallback ONLY for explicitly designated offline simulation rooms
   if (!room && (code === "OFFLINE" || code.startsWith("OFFLINE_"))) {

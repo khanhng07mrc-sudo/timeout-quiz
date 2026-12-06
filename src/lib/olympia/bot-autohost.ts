@@ -442,9 +442,15 @@ export function planNextAutoHostAction(
 
     if (kd.phase === "question" && !kd.questionRevealed) {
       // Wait for BOTH the 3.5s CAM 14 laurel floor sweep AND (if solo) the 2.5s CAM 10 -> CAM 5..8 curved orbit!
+      // Guard against client-vs-server clock skew: if server kdIntroTimer is still active, enforce >= 3600ms base wait.
       const orbitOffsetMs = seg.kind === "solo" ? 2650 : 1200;
       const waitCooldown = kd.startCooldownUntil ? Math.max(0, kd.startCooldownUntil + orbitOffsetMs - now) : 0;
-      const minRevealWaitMs = seg.kind === "solo" ? Math.max(2700, waitCooldown) : Math.max(2000, waitCooldown);
+      const introActiveFloor = state.kdIntroTimer ? 3600 + orbitOffsetMs : 0;
+      const minRevealWaitMs = Math.max(
+        seg.kind === "solo" ? 2700 : 2000,
+        waitCooldown,
+        introActiveFloor
+      );
       return {
         step: {
           key: `ah:kd:reveal:${kd.segIdx}:${kd.qIdx}`,

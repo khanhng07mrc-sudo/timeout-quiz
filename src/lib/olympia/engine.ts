@@ -3255,8 +3255,9 @@ export class OlympiaGame {
           }
         };
 
-        if (a.segIdx != null) {
-          const idx = Number(a.segIdx);
+        const rawSeg = a.segIdx ?? a.segment;
+        if (rawSeg != null) {
+          const idx = Number(rawSeg);
           if (idx >= 0 && idx < kd.segments.length) {
             applySegment(idx);
             return OK;
@@ -3664,6 +3665,7 @@ export class OlympiaGame {
       }
       case "vcnv:reveal": {
         if (row < 0) return fail("Chưa chọn hàng");
+        if (v.phase === "answers" && v.answersRevealed) return OK;
         pauseTimer(v.timer, now);
         v.answersRevealed = true;
         v.revealedCorrectAnswer = false;
@@ -4204,6 +4206,7 @@ export class OlympiaGame {
       }
       case "tt:reveal": {
         if (tt.qIdx < 0) return fail("Chưa có câu hỏi");
+        if (tt.phase === "ranking" || tt.phase === "graded") return OK;
         pauseTimer(tt.timer, now);
         st.studioCameraManual = false;
         const q = tt.questions[tt.qIdx];

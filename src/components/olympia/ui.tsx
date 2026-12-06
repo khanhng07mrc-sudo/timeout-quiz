@@ -400,16 +400,34 @@ export function MediaView({
   type,
   className,
   isTiming,
+  onZoom,
 }: {
   url?: string;
   type?: string;
   className?: string;
   isTiming?: boolean;
+  onZoom?: (info: { url: string; isVideo: boolean }) => void;
 }) {
   const resolved = resolveMediaUrl(url);
   if (!resolved) return null;
   const isVideo = type === "video" || /\.(mp4|webm|mov|ogg|m4v|ogv|mpeg)$/i.test(resolved);
   if (!isVideo) {
+    if (onZoom) {
+      return (
+        <button
+          type="button"
+          onClick={() => onZoom({ url: resolved, isVideo: false })}
+          className="group relative inline-flex items-center justify-center mx-auto rounded-xl cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-cyan-400/60"
+          title="Bấm để phóng to"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={resolved} alt="" className={className ?? "max-h-[45vh] rounded-xl mx-auto object-contain shadow-2xl"} />
+          <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-black/75 border border-white/25 text-[10px] font-bold text-white/90 opacity-80 group-hover:opacity-100 pointer-events-none">
+            🔍 Phóng to
+          </span>
+        </button>
+      );
+    }
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={resolved} alt="" className={className ?? "max-h-[45vh] rounded-xl mx-auto object-contain shadow-2xl"} />;
   }
@@ -418,6 +436,32 @@ export function MediaView({
     return (
       <div className={className ?? "max-h-[45vh] w-full rounded-xl mx-auto overflow-hidden shadow-2xl"}>
         <OlympiaBroadcastVideo src={resolved} isTiming={isTiming} />
+      </div>
+    );
+  }
+
+  if (onZoom) {
+    return (
+      <div className="relative inline-flex items-center justify-center mx-auto group">
+        <video
+          src={resolved}
+          controls
+          playsInline
+          muted
+          preload="auto"
+          className={className ?? "max-h-[45vh] rounded-xl mx-auto shadow-2xl"}
+        />
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onZoom({ url: resolved, isVideo: true });
+          }}
+          className="absolute top-1.5 right-1.5 z-20 px-2 py-0.5 rounded-md bg-black/80 hover:bg-cyan-600/90 border border-white/25 text-[10px] font-bold text-white shadow cursor-pointer transition"
+          title="Phóng to video"
+        >
+          🔍 Phóng to
+        </button>
       </div>
     );
   }

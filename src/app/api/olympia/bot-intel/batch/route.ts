@@ -1,5 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
-import type { QuestionDifficultyTier } from "@/lib/olympia/bot-engine";
+import {
+  classifyQuestionEntityType,
+  estimateQuestionDifficulty,
+  isCandidateCompatibleWithEntity,
+  type OlympiaRoundKey,
+  type QuestionDifficultyTier,
+  type QuestionEntityType,
+} from "@/lib/olympia/bot-engine";
+import {
+  buildSeatIntelCacheKey,
+  hasForbiddenSecretKeys,
+  sanitizeBlindBotIntelPayload,
+  type BlindBotIntelRequest,
+  type BlindBotIntelResult,
+} from "@/lib/olympia/bot-intel-client";
+import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,43 +34,231 @@ const VALID_TIERS = new Set<QuestionDifficultyTier>([
   "extreme",
 ]);
 
+const VALID_ENTITY_TYPES = new Set<QuestionEntityType>([
+  "person",
+  "place",
+  "work",
+  "chemical",
+  "number",
+  "ratio",
+  "percent",
+  "year",
+  "century",
+  "general",
+]);
+
+const EXCUSE_PHRASE_RE =
+  /^(?:(?:em|tôi|mình)\s+)?(?:không biết|chưa rõ|chưa biết|bỏ qua|câu này.*bỏ qua|xin bỏ qua|chịu|quên|không nhớ|không chắc|chưa nhớ|nhường)/i;
+
 function itemKey(item: BatchItem): string {
   const q = item.questionText.trim().toLowerCase().replace(/\s+/g, " ");
   return `${item.round ?? ""}:${item.points ?? ""}:${q}`;
 }
 
-const FORBIDDEN_SECRET_KEYS = [
-  "correctAnswer",
-  "answer",
-  "a",
-  "acceptedAnswers",
-  "solution",
-  "keyword",
-  "explanation",
-] as const;
+function buildBlindBatchFallbackEntry(
+  req: BlindBotIntelRequest,
+  entityType: QuestionEntityType,
+  reason: string
+): BlindBotIntelResult {
+  const diff = estimateQuestionDifficulty({
+    questionText: req.questionText,
+    round: req.round as OlympiaRoundKey | undefined,
+    points: req.points,
+  });
+  return {
+    entityType,
+    candidateAnswer: null,
+    wrongGuesses: [],
+    confidence: 0,
+    shouldPass: true,
+    tier: diff.tier,
+    source: "local_fallback",
+    fallback: true,
+    reason,
+  };
+}
 
 export async function POST(req: NextRequest) {
-  let body: { items?: Array<BatchItem & Record<string, unknown>> };
+  let rawBody: unknown;
   try {
-    body = await req.json();
+    rawBody = await req.json();
   } catch {
     return NextResponse.json({ fallback: true, error: "Invalid JSON" }, { status: 400 });
   }
 
-  const rawItems = Array.isArray(body?.items) ? body.items : [];
-  if (
-    rawItems.some(
-      (it) =>
-        it &&
-        typeof it === "object" &&
-        FORBIDDEN_SECRET_KEYS.some((k) => k in it && it[k] !== undefined)
-    )
-  ) {
+  if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
     return NextResponse.json(
-      { fallback: true, error: "Secret answer fields are forbidden in Host Question Analyst", results: {} },
+      { fallback: true, error: "Request body must be a JSON object", results: {} },
       { status: 400 }
     );
   }
+
+  // Hard boundary: recursively reject ANY secret/answer field across top-level body, items[], requests[], and nested objects
+  if (hasForbiddenSecretKeys(rawBody)) {
+    return NextResponse.json(
+      {
+        fallback: true,
+        error: "Secret answer fields are forbidden in Host Question Analyst",
+        results: {},
+      },
+      { status: 400 }
+    );
+  }
+
+  const bodyObj = rawBody as {
+    items?: Array<BatchItem & Record<string, unknown>>;
+    requests?: Array<Record<string, unknown>>;
+  };
+
+  // Mode A: Per-podium blind batch requests
+  if (Array.isArray(bodyObj.requests)) {
+    const requests = bodyObj.requests
+      .map((r) => {
+        const s = sanitizeBlindBotIntelPayload(r);
+        const subj = s.visibleSubject ?? s.subject ?? undefined;
+        const entityType = VALID_ENTITY_TYPES.has(s.entityType as QuestionEntityType)
+          ? (s.entityType as QuestionEntityType)
+          : classifyQuestionEntityType(s.questionText, subj);
+        return { ...s, entityType };
+      })
+      .filter((r) => r.questionText.length >= 4)
+      .slice(0, 16);
+
+    if (requests.length === 0) {
+      return NextResponse.json({ results: {} }, { status: 200 });
+    }
+
+    const resolvedApiKey = (process.env.GEMINI_API_KEY || "").trim();
+    if (!resolvedApiKey) {
+      const results: Record<string, BlindBotIntelResult> = {};
+      for (const r of requests) {
+        results[buildSeatIntelCacheKey(r)] = buildBlindBatchFallbackEntry(
+          r,
+          r.entityType ?? "general",
+          "no_api_key"
+        );
+      }
+      return NextResponse.json({ fallback: true, reason: "no_api_key", results }, { status: 200 });
+    }
+
+    const results: Record<string, BlindBotIntelResult> = {};
+    await Promise.all(
+      requests.map(async (r) => {
+        const key = buildSeatIntelCacheKey(r);
+        const entityType = r.entityType ?? "general";
+        const seatIdx = typeof r.seatId === "number" ? Math.max(0, r.seatId) : 0;
+        const botTier = r.persona?.tier ?? r.tier ?? "tuan";
+        const playstyle = String(r.persona?.playstyle ?? r.playstyle ?? "toan_dien");
+        const knowledge = r.persona?.knowledge ?? r.knowledge ?? 55;
+        const mood = r.mood ?? "calm";
+        const combinedForbidden = Array.from(
+          new Set([...(r.forbiddenAnswers ?? []), ...(r.forbiddenGuesses ?? [])])
+        );
+        const forbiddenNorm = new Set(
+          combinedForbidden.map((x) => normalizeAnswer(x)).filter(Boolean)
+        );
+        const mismatchedPriorNorm = new Set(
+          (r.priorRoundEntities ?? [])
+            .filter((e) => e.entityType !== entityType)
+            .map((e) => normalizeAnswer(e.text))
+            .filter(Boolean)
+        );
+
+        const prompt = `Thí sinh số ${seatIdx + 1} (hạng ${botTier}, phong cách ${playstyle}, kiến thức ${knowledge}/100, tâm lý ${mood}), mù đáp án tuyệt đối.
+Câu hỏi: "${r.questionText}" | Vòng: ${r.round || "chung"} | Loại thực thể bắt buộc: "${entityType}".
+Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${entityType}","candidateAnswer":string|null,"wrongGuesses":string[],"confidence":number,"shouldPass":boolean}. Nếu không chắc, đặt candidateAnswer: null, shouldPass: true.`;
+
+        try {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${resolvedApiKey}`;
+          const response = await fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(2000),
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: {
+                temperature: Number((0.35 + (seatIdx % 4) * 0.14).toFixed(2)),
+                maxOutputTokens: 220,
+                responseMimeType: "application/json",
+              },
+            }),
+          });
+          if (!response.ok) {
+            results[key] = buildBlindBatchFallbackEntry(r, entityType, `http_${response.status}`);
+            return;
+          }
+          const data = await response.json();
+          const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+          if (!jsonMatch) {
+            results[key] = buildBlindBatchFallbackEntry(r, entityType, "parse_error");
+            return;
+          }
+          const parsed = JSON.parse(jsonMatch[0]) as {
+            tier?: string;
+            candidateAnswer?: unknown;
+            wrongGuesses?: unknown;
+            confidence?: unknown;
+            shouldPass?: unknown;
+          };
+          const tier: QuestionDifficultyTier = VALID_TIERS.has(parsed.tier as QuestionDifficultyTier)
+            ? (parsed.tier as QuestionDifficultyTier)
+            : "medium";
+          const isClean = (c: string) => {
+            if (!c || c.length > 60 || EXCUSE_PHRASE_RE.test(c)) return false;
+            const n = normalizeAnswer(c);
+            if (!n || forbiddenNorm.has(n) || mismatchedPriorNorm.has(n)) return false;
+            if (
+              r.round === "vcnv" &&
+              typeof r.vcnvTargetLength === "number" &&
+              r.vcnvTargetLength > 0
+            ) {
+              const diffLen = Math.abs(cleanVcnvWord(c).length - r.vcnvTargetLength);
+              if (diffLen > 2) return false;
+            }
+            return isCandidateCompatibleWithEntity(entityType, c);
+          };
+          let candidateAnswer: string | null =
+            typeof parsed.candidateAnswer === "string" && parsed.candidateAnswer.trim()
+              ? parsed.candidateAnswer.trim()
+              : null;
+          let shouldPass = Boolean(parsed.shouldPass);
+          if (candidateAnswer && !isClean(candidateAnswer)) {
+            candidateAnswer = null;
+            shouldPass = true;
+          }
+          if (!candidateAnswer) shouldPass = true;
+          const wrongGuesses = Array.isArray(parsed.wrongGuesses)
+            ? parsed.wrongGuesses
+                .map((x) => String(x ?? "").trim())
+                .filter(isClean)
+                .slice(0, 4)
+            : [];
+          const confidence =
+            typeof parsed.confidence === "number" && Number.isFinite(parsed.confidence)
+              ? Math.max(0, Math.min(1, parsed.confidence))
+              : candidateAnswer
+              ? 0.65
+              : 0.2;
+          results[key] = {
+            entityType,
+            candidateAnswer,
+            wrongGuesses,
+            confidence: shouldPass && !candidateAnswer ? Math.min(confidence, 0.35) : confidence,
+            shouldPass,
+            tier,
+            source: "gemini",
+          };
+        } catch {
+          results[key] = buildBlindBatchFallbackEntry(r, entityType, "timeout_or_network");
+        }
+      })
+    );
+    return NextResponse.json({ results }, { status: 200 });
+  }
+
+  // Mode B: Legacy Host Question Analyst `{ items }` mode
+  const rawItems = Array.isArray(bodyObj.items) ? bodyObj.items : [];
   const items = rawItems
     .map((it) => ({
       questionText: String(it?.questionText ?? "").trim(),
@@ -135,6 +338,7 @@ Quy tắc:
       string,
       {
         tier: QuestionDifficultyTier;
+        entityType: QuestionEntityType;
         banterHook?: { ask: string; topicNoun: string } | null;
       }
     > = {};
@@ -145,6 +349,7 @@ Quy tắc:
       const tier: QuestionDifficultyTier = VALID_TIERS.has(match.tier as QuestionDifficultyTier)
         ? (match.tier as QuestionDifficultyTier)
         : "medium";
+      const entityType = classifyQuestionEntityType(items[i].questionText, items[i].subject);
       const rawHook = match.banterHook;
       const banterHook =
         rawHook &&
@@ -154,7 +359,7 @@ Quy tắc:
         rawHook.topicNoun.trim().length >= 2
           ? { ask: rawHook.ask.trim().slice(0, 140), topicNoun: rawHook.topicNoun.trim().slice(0, 40) }
           : null;
-      results[itemKey(items[i])] = { tier, banterHook };
+      results[itemKey(items[i])] = { tier, entityType, banterHook };
     }
     return NextResponse.json({ results }, { status: 200 });
   } catch {

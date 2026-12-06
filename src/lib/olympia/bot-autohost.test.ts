@@ -848,3 +848,38 @@ test("Về Đích 1st-place tie jumps straight to round:force(cauHoiPhu) without
   const postChpAwards = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 10500, completedRef);
   assert.equal(postChpAwards.step?.actionType, "awards:start");
 });
+
+test("Khởi Động inter-turn transition (kd:finishTurn -> kd:selectSegment -> kd:start -> kd:next) is clock-skew safe and never stalls between turns", () => {
+  const { g, now: baseNow } = makeActiveRoundGame("O26", "khoiDong");
+  let now = baseNow;
+  // Finish turn 0 -> segmentDone
+  assert.equal(g.hostAction({ type: "kd:start" }, now).ok, true);
+  assert.equal(g.hostAction({ type: "kd:finishTurn" }, now + 4000).ok, true);
+  assert.equal(g.state.khoiDong!.phase, "segmentDone");
+  assert.equal(g.state.khoiDong!.segIdx, 0);
+
+  // Plan next segment (segIdx 0 -> 1)
+  const stepNextSeg = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 4500);
+  assert.equal(stepNextSeg.step?.actionType, "kd:selectSegment");
+  assert.equal(stepNextSeg.step?.payload?.segIdx, 1);
+  assert.equal(g.hostAction({ type: "kd:selectSegment", segIdx: 1 }, now + 9500).ok, true);
+  assert.equal(g.state.khoiDong!.segIdx, 1);
+
+  // Plan kd:start for segIdx 1
+  const stepStart = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 9600);
+  assert.equal(stepStart.step?.actionType, "kd:start");
+  assert.equal(g.hostAction({ type: "kd:start" }, now + 11500).ok, true);
+  assert.ok(g.state.kdIntroTimer != null, "kdIntroTimer must be running for 3.5s");
+
+  // Even if client clock is 10s ahead of server (`now + 21500`), while kdIntroTimer exists, minDelayMs >= 6250ms
+  const stepRevealSkewed = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 21500);
+  assert.equal(stepRevealSkewed.step?.actionType, "kd:next");
+  assert.ok(
+    (stepRevealSkewed.step?.minDelayMs ?? 0) >= 6250,
+    `Expected clock-skew guard minDelayMs >= 6250ms when kdIntroTimer active, got ${stepRevealSkewed.step?.minDelayMs}`
+  );
+  // Advance server clock past 3.5s intro timer and verify kd:next succeeds cleanly
+  g.tick(now + 15500);
+  assert.equal(g.hostAction({ type: "kd:next" }, now + 18000).ok, true);
+  assert.equal(g.state.khoiDong!.questionRevealed, true);
+});

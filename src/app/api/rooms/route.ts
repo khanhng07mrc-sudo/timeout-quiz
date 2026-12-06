@@ -10,6 +10,7 @@ import {
 import { getDefaultAllowedPowerupsForMode, distributeCategorizedCardsToTeams } from "@/lib/game-engine/powerups";
 import { calculateModeDerivedConfig } from "@/lib/game-engine/question-allocator";
 import { ensureQuizBankExists } from "@/lib/quiz-bank-seeder";
+import { setOfflineRoom } from "@/lib/olympia/offline-room-store";
 
 const DEFAULT_CONFIG = {
   powerupEnabled: true,
@@ -68,7 +69,12 @@ export async function POST(req: NextRequest) {
     const user = getCurrentUserFromRequest(req);
     const body = await req.json();
     const { name, quizBankId: rawQuizBankId, mode, teamMode, config, teams } = body;
-    const quizBankId = rawQuizBankId ? (await ensureQuizBankExists(rawQuizBankId)) : null;
+    let quizBankId: string | null = null;
+    try {
+      quizBankId = rawQuizBankId ? (await ensureQuizBankExists(rawQuizBankId)) : null;
+    } catch {
+      quizBankId = rawQuizBankId || null;
+    }
     let effectiveHostId = user?.userId || body.hostId || "demo-host-id";
 
     if (!name) {
@@ -77,29 +83,33 @@ export async function POST(req: NextRequest) {
 
     // Ensure host User record exists in DB (matching by id or email to avoid synthetic id FK mismatches)
     const hostLookupEmail = user?.email?.trim().toLowerCase();
-    const existingHost = await prisma.user.findFirst({
-      where: {
-        OR: [
-          { id: effectiveHostId },
-          ...(hostLookupEmail ? [{ email: hostLookupEmail }] : []),
-        ],
-      },
-    });
-    if (existingHost) {
-      effectiveHostId = existingHost.id;
-      verifiedHostIds.add(effectiveHostId);
-    } else {
-      const createdHost = await prisma.user.upsert({
-        where: { email: hostLookupEmail || `${effectiveHostId}@quizorra.com` },
-        update: {},
-        create: {
-          id: effectiveHostId,
-          name: user?.name || "Quizorra Host",
-          email: hostLookupEmail || `${effectiveHostId}@quizorra.com`,
-          role: user?.role || "USER",
+    try {
+      const existingHost = await prisma.user.findFirst({
+        where: {
+          OR: [
+            { id: effectiveHostId },
+            ...(hostLookupEmail ? [{ email: hostLookupEmail }] : []),
+          ],
         },
       });
-      effectiveHostId = createdHost.id;
+      if (existingHost) {
+        effectiveHostId = existingHost.id;
+        verifiedHostIds.add(effectiveHostId);
+      } else {
+        const createdHost = await prisma.user.upsert({
+          where: { email: hostLookupEmail || `${effectiveHostId}@quizorra.com` },
+          update: {},
+          create: {
+            id: effectiveHostId,
+            name: user?.name || "Quizorra Host",
+            email: hostLookupEmail || `${effectiveHostId}@quizorra.com`,
+            role: user?.role || "USER",
+          },
+        });
+        effectiveHostId = createdHost.id;
+        verifiedHostIds.add(effectiveHostId);
+      }
+    } catch {
       verifiedHostIds.add(effectiveHostId);
     }
 
@@ -185,13 +195,15 @@ export async function POST(req: NextRequest) {
 
     // Generate unique PIN
     let code = generateRoomCode();
-    let attempts = 0;
-    while (attempts < 10) {
-      const existing = await prisma.room.findUnique({ where: { code } });
-      if (!existing) break;
-      code = generateRoomCode();
-      attempts++;
-    }
+    try {
+      let attempts = 0;
+      while (attempts < 10) {
+        const existing = await prisma.room.findUnique({ where: { code } });
+        if (!existing) break;
+        code = generateRoomCode();
+        attempts++;
+      }
+    } catch {}
 
     const inviteUrl = targetMode === "OLYMPIA"
       ? `${process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000"}/olympia/play/${code}`
@@ -250,12 +262,35 @@ export async function POST(req: NextRequest) {
           },
         });
       } else {
-        throw createErr;
+        const offlineTeams = teamsCreateData.map((t: any, idx: number) => ({
+          id: `team_${code}_${idx}`,
+          name: t.name,
+          color: t.color,
+          roomId: `room_${code}`,
+          score: t.score,
+        }));
+        room = setOfflineRoom({
+          id: `room_${code}`,
+          code,
+          name: sanitizeInput(name, 100),
+          hostId: effectiveHostId,
+          hostKey,
+          quizBankId: quizBankId || null,
+          mode: mode ?? "CLASSIC",
+          teamMode: teamMode ?? "INDIVIDUAL",
+          status: "LOBBY",
+          config: mergedConfig,
+          inviteUrl,
+          createdAt: new Date().toISOString(),
+          teams: offlineTeams,
+          players: [],
+          powerupCards: [],
+        });
       }
     }
 
     // Generate power-up cards in a single batch query
-    if (mergedConfig.powerupEnabled) {
+    if (mergedConfig.powerupEnabled && !String(room.id || "").startsWith("room_")) {
       const allowedTypes = mergedConfig.allowedPowerups as string[];
       if (mergedConfig.powerupOwnerType === "SHARED") {
         const deck = generateCardDeck(allowedTypes, mergedConfig.powerupCountShared);

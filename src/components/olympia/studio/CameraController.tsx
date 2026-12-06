@@ -102,6 +102,25 @@ export function isRoundPostIntroStandby(state: OlympiaState | null | undefined, 
   ) {
     return false;
   }
+  if (
+    state.currentRound === "veDich" &&
+    (Boolean(state.veDich?.onStage) ||
+      (Boolean(state.veDich?.phase) && state.veDich?.phase !== "idle"))
+  ) {
+    return false;
+  }
+  if (state.currentRound === "khoiDong" && Boolean(state.khoiDong?.started)) {
+    return false;
+  }
+  if (
+    state.currentRound === "vcnv" &&
+    (Boolean(state.vcnv?.gridRevealed) || (state.vcnv?.currentRow ?? -1) >= 0)
+  ) {
+    return false;
+  }
+  if (state.currentRound === "tangToc" && Boolean(state.tangToc?.phase) && state.tangToc?.phase !== "idle") {
+    return false;
+  }
   if (state.roundIntroDoneAt && now !== undefined) {
     const elapsed = (now - state.roundIntroDoneAt) / 1000;
     if (elapsed >= 0 && elapsed < 3.0) {
@@ -492,15 +511,112 @@ interface CameraControllerProps {
   serverNow?: () => number;
   qIdx?: number;
   questionRevealed?: boolean;
-  veDichChoreo?: {
-    active: boolean;
-    phase: string;
-    onStage: boolean;
-    onStageAt?: number | null;
-    packageReadyAt?: number;
-    hopeStarActive?: boolean;
-    timerStartedAt?: number | null;
-    timerTotalMs?: number;
+  veDichChoreo?: VeDichChoreoInput;
+}
+
+export interface VeDichChoreoInput {
+  active: boolean;
+  phase: string;
+  onStage: boolean;
+  onStageAt?: number | null;
+  packageReadyAt?: number;
+  hopeStarActive?: boolean;
+  timerStartedAt?: number | null;
+  timerRemainingMs?: number | null;
+  timerTotalMs?: number;
+  qIdx?: number;
+  turnIdx?: number;
+}
+
+export interface VeDichChoreographyFrame {
+  phaseMode: "widePan" | "cam17Zoom";
+  elSec: number;
+  sweepSec: number;
+  pos: [number, number, number];
+  target: [number, number, number];
+  fov: number;
+}
+
+/**
+ * Pure 60fps VTV3 Về Đích 2-phase broadcast choreography evaluator:
+ * - Phase 1 (0 -> sweepSec = 7.0s for 15s/20s/30s): front-right wide studio pan past the Laurel Wreath
+ *   vitrine [1.8, 0.18, 2.6] (sweeping cleanly off bottom-left) while showing all 4 podiums,
+ *   active contestant on center dais, and MCs + hexagon portal on the right.
+ * - Phase 2 (>= sweepSec): single 0ms hard cut to CAM 17 slow contestant zoom-in until timer ends.
+ *   Pre-timer reading (timerStartedAt == null && remainingMs === totalMs) holds Phase 1 start cleanly,
+ *   and pause/resume preserves exact elapsed position without snapping.
+ */
+export function evaluateVeDichChoreographyFrame(
+  veDichChoreo: Pick<VeDichChoreoInput, "timerStartedAt" | "timerRemainingMs" | "timerTotalMs">,
+  nowMs: number,
+  aspect: number = 16 / 9
+): VeDichChoreographyFrame {
+  const totalMs = Math.max(1, veDichChoreo.timerTotalMs ?? 15000);
+  const baseRemainingMs =
+    veDichChoreo.timerRemainingMs != null
+      ? Math.min(totalMs, Math.max(0, veDichChoreo.timerRemainingMs))
+      : totalMs;
+  const remMs =
+    veDichChoreo.timerStartedAt != null
+      ? Math.max(0, baseRemainingMs - Math.max(0, nowMs - veDichChoreo.timerStartedAt))
+      : baseRemainingMs;
+  const elSec = Math.max(0, (totalMs - remMs) / 1000);
+  const totalSec = totalMs / 1000;
+  const sweepSec = Math.min(7.0, Math.max(2.5, totalSec * 0.65));
+
+  let pos: [number, number, number];
+  let target: [number, number, number];
+  let baseFov: number;
+  let phaseMode: "widePan" | "cam17Zoom";
+
+  if (elSec < sweepSec) {
+    phaseMode = "widePan";
+    const u = Math.min(1, Math.max(0, elSec / sweepSec));
+    const sm = u * u * (3 - 2 * u);
+    pos = [
+      THREE.MathUtils.lerp(3.85, 4.25, sm),
+      THREE.MathUtils.lerp(1.54, 1.66, sm),
+      THREE.MathUtils.lerp(6.20, 2.50, sm),
+    ];
+    target = [
+      THREE.MathUtils.lerp(0.05, -0.20, sm),
+      THREE.MathUtils.lerp(1.22, 1.26, sm),
+      THREE.MathUtils.lerp(-1.50, -1.60, sm),
+    ];
+    baseFov = THREE.MathUtils.lerp(46, 40, sm);
+  } else {
+    phaseMode = "cam17Zoom";
+    const remSpan = Math.max(2.0, totalSec - sweepSec);
+    const zU = Math.min(1, Math.max(0, (elSec - sweepSec) / remSpan));
+    const zSm = zU * zU * (3 - 2 * zU);
+    pos = [
+      THREE.MathUtils.lerp(2.10, 1.72, zSm),
+      THREE.MathUtils.lerp(1.52, 1.54, zSm),
+      THREE.MathUtils.lerp(-0.88, -0.78, zSm),
+    ];
+    target = [
+      THREE.MathUtils.lerp(-0.20, -0.20, zSm),
+      THREE.MathUtils.lerp(1.44, 1.48, zSm),
+      THREE.MathUtils.lerp(-0.25, -0.25, zSm),
+    ];
+    baseFov = THREE.MathUtils.lerp(34, 27, zSm);
+  }
+
+  let fov = baseFov;
+  const targetAspect = 16 / 9;
+  if (aspect > 0 && aspect < targetAspect) {
+    const radBase = (baseFov * Math.PI) / 360;
+    const radAdp = 2 * Math.atan(Math.tan(radBase) * (targetAspect / Math.max(0.48, aspect)));
+    fov = Math.min(72, Math.max(baseFov, (radAdp * 180) / Math.PI));
+  }
+
+  return {
+    phaseMode,
+    elSec,
+    sweepSec,
+    pos,
+    target,
+    fov,
   };
 }
 
@@ -648,6 +764,7 @@ export function CameraController({
 
   const prevCamAngleRef = useRef<number>(camAngle);
   const prevActiveSeatRef = useRef<number>(activeSeat);
+  const prevVdThinkingActiveRef = useRef<boolean>(false);
   const smoothPushRef = useRef<number>(pushInProgress);
   const prevQIdxRef = useRef<number>(qIdx ?? -1);
   const prevRevealedRef = useRef<boolean>(questionRevealed ?? false);
@@ -670,6 +787,14 @@ export function CameraController({
     const isCamChanged = prevCamAngleRef.current !== camAngle;
     const isSeatChanged = prevActiveSeatRef.current !== activeSeat;
     const isSummarySeatCut = camAngle === 18 && sweepProgress == null && isSeatChanged;
+    const isVeDichThinkingChoreo = Boolean(
+      veDichChoreo?.active &&
+        !isManualCamera &&
+        transitionMode === "CUT" &&
+        camAngle === 17 &&
+        veDichChoreo.phase === "thinking"
+    );
+    const isEnteringVdThinking = isVeDichThinkingChoreo && !prevVdThinkingActiveRef.current;
 
     if (transitionMode === "MORPH" && camAngle === 1 && isCamChanged) {
       morphAnimRef.current = {
@@ -689,7 +814,29 @@ export function CameraController({
       kdZoomActiveRef.current = null;
     }
 
-    if (isCamChanged || isSeatChanged) {
+    if (isVeDichThinkingChoreo && (isCamChanged || isSeatChanged || isEnteringVdThinking)) {
+      const nowVd = serverNow ? serverNow() : Date.now();
+      const aspect = size.width / Math.max(1, size.height);
+      const frame = evaluateVeDichChoreographyFrame(veDichChoreo!, nowVd, aspect);
+      currentPos.current.set(...frame.pos);
+      currentTarget.current.set(...frame.target);
+      camera.position.copy(currentPos.current);
+      camera.lookAt(currentTarget.current);
+      if (camera instanceof THREE.PerspectiveCamera) {
+        camera.fov = Math.min(85, Math.max(12, frame.fov));
+        camera.updateProjectionMatrix();
+      }
+      smoothPushRef.current = 0;
+      questionZoomStartRef.current = 0;
+      prevCamAngleRef.current = camAngle;
+      prevActiveSeatRef.current = activeSeat;
+      prevVdThinkingActiveRef.current = true;
+      return;
+    }
+
+    prevVdThinkingActiveRef.current = isVeDichThinkingChoreo;
+
+    if ((isCamChanged || isSeatChanged) && !isVeDichThinkingChoreo) {
       if (prevCamAngleRef.current === 14 && camAngle !== 14) {
         // 0ms hard CUT from CAM 14 to CAM 10 (all podiums) at t = 3.5s
         const cam10 = getWidePodiumsCameraPreset(effectiveTotalSeats);
@@ -733,7 +880,7 @@ export function CameraController({
       prevCamAngleRef.current = camAngle;
       prevActiveSeatRef.current = activeSeat;
     }
-  }, [camAngle, activeSeat, transitionMode, targetPos, targetLookAt, targetPreset.fov, isPostIntroStandby, pushInProgress, camera, effectiveTotalSeats, isContestantCam, isManualCamera, kdStartCooldownUntil]);
+  }, [camAngle, activeSeat, transitionMode, targetPos, targetLookAt, targetPreset.fov, isPostIntroStandby, pushInProgress, camera, effectiveTotalSeats, isContestantCam, isManualCamera, kdStartCooldownUntil, veDichChoreo, serverNow, size.width, size.height, sweepProgress]);
 
   useFrame((_, delta) => {
     const livePtz = livePtzRef?.current?.[camAngle];
@@ -1063,7 +1210,7 @@ export function CameraController({
 
     // 0.2. Post-Intro Opening Round Camera Director (applies to all 4 rounds: Khởi Động, VCNV, Tăng Tốc, Về Đích):
     // Quỹ đạo mở màn sau intro: Xoay mượt từ góc chéo phải +28° (+0.49 rad) đẩy nhẹ (3.15m -> 2.85m) vào chính diện 0° CAM 3 trong 3.0s rồi CUT sang CAM 1
-    if (isPostIntroStandby) {
+    if (isPostIntroStandby && !(veDichChoreo?.active && veDichChoreo.phase === "thinking")) {
       const now = serverNow ? serverNow() : Date.now();
       const startAt = roundIntroDoneAt ?? postIntroStandbyStartRef.current ?? now;
       const elapsedSec = Math.max(0, (now - startAt) / 1000);
@@ -1129,70 +1276,32 @@ export function CameraController({
       return;
     }
 
-    // 0d. Về Đích VTV3 Broadcast 2-Shot Choreography:
-    // 0.0s -> 4.8s: wide left-side studio sweep passing the Golden Laurel Wreath vitrine in foreground-left
-    // showing all 4 podiums, main contestant on center dais, and both MCs on the right.
-    // >= 4.8s: HARD CUT (zero morph) to frontal CAM 17 medium-tight portrait on main contestant,
-    // zooming gently closer for the remaining thinking duration.
+    // 0d. Về Đích VTV3 Broadcast 2-Phase Choreography (60fps):
+    // Phase 1 (0 -> sweepSec = 7.0s for 15s/20s/30s): front-right wide studio pan past the Golden Laurel Wreath
+    // vitrine [1.8, 0.18, 2.6] (sweeping cleanly off bottom-left) while showing all 4 podiums left,
+    // center contestant, and MCs + hexagon portal right (Screenshots 1-5).
+    // Phase 2 (>= sweepSec): single 0ms hard cut (zero morph) to CAM 17 medium-close slow zoom-in on main contestant
+    // for the remaining thinking duration (Screenshots 6-7), with zero mid-countdown cuts.
     if (
       veDichChoreo?.active &&
       !isManualCamera &&
       transitionMode === "CUT" &&
       camAngle === 17 &&
-      veDichChoreo.phase === "thinking" &&
-      veDichChoreo.timerStartedAt != null
+      veDichChoreo.phase === "thinking"
     ) {
       const nowVd = serverNow ? serverNow() : Date.now();
-      const elSec = Math.max(0, (nowVd - veDichChoreo.timerStartedAt) / 1000);
-      const sweepSec = 4.8;
-      if (elSec < sweepSec) {
-        const u = elSec / sweepSec;
-        const sm = u * u * (3 - 2 * u);
-        _curPos.set(
-          THREE.MathUtils.lerp(-2.60, -0.90, sm),
-          THREE.MathUtils.lerp(1.65, 1.72, sm),
-          THREE.MathUtils.lerp(5.20, 4.65, sm)
-        );
-        _curTarget.set(
-          THREE.MathUtils.lerp(0.60, 0.25, sm),
-          THREE.MathUtils.lerp(1.15, 1.25, sm),
-          THREE.MathUtils.lerp(0.40, -0.35, sm)
-        );
-        currentPos.current.copy(_curPos);
-        currentTarget.current.copy(_curTarget);
-        camera.position.copy(_curPos);
-        camera.lookAt(_curTarget);
-        if (camera instanceof THREE.PerspectiveCamera) {
-          const nextFov = THREE.MathUtils.lerp(44, 42, sm);
-          if (Math.abs(camera.fov - nextFov) > 1e-4) {
-            camera.fov = nextFov;
-            camera.updateProjectionMatrix();
-          }
-        }
-        prevCamAngleRef.current = camAngle;
-        prevActiveSeatRef.current = activeSeat;
-        return;
-      }
-
-      // >= 4.8s: HARD CUT directly into frontal CAM 17 medium-tight portrait + gentle zoom-in
-      const totalSec = Math.max(8, (veDichChoreo.timerTotalMs ?? 20000) / 1000);
-      const remSpan = Math.max(3, totalSec - sweepSec);
-      const zU = Math.min(1, Math.max(0, (elSec - sweepSec) / remSpan));
-      const zSm = zU * zU * (3 - 2 * zU);
-      _curPos.set(
-        THREE.MathUtils.lerp(2.15, 1.78, zSm),
-        THREE.MathUtils.lerp(1.54, 1.50, zSm),
-        THREE.MathUtils.lerp(-0.92, -0.74, zSm)
-      );
-      _curTarget.set(-0.20, 1.38, -0.25);
+      const aspect = size.width / Math.max(1, size.height);
+      const frame = evaluateVeDichChoreographyFrame(veDichChoreo, nowVd, aspect);
+      _curPos.set(...frame.pos);
+      _curTarget.set(...frame.target);
       currentPos.current.copy(_curPos);
       currentTarget.current.copy(_curTarget);
       camera.position.copy(_curPos);
       camera.lookAt(_curTarget);
       if (camera instanceof THREE.PerspectiveCamera) {
-        const nextFov = THREE.MathUtils.lerp(36, 30, zSm);
-        if (Math.abs(camera.fov - nextFov) > 1e-4) {
-          camera.fov = nextFov;
+        const targetFov = Math.min(85, Math.max(12, frame.fov / Math.max(0.25, effZoom)));
+        if (Math.abs(camera.fov - targetFov) > 1e-4) {
+          camera.fov = targetFov;
           camera.updateProjectionMatrix();
         }
       }

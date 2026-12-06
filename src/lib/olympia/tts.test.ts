@@ -119,6 +119,7 @@ import {
   buildTangTocFinalSuspenseSegment,
   buildGroupedScoreAwardAnnouncement,
   buildVeDichBridgeSegment,
+  buildVeDichMcEncouragementSegment,
   buildRoundCompleteBridgeSegment,
   buildScoreSummaryStepSegment,
   buildScoreSummaryCommentary,
@@ -4041,7 +4042,7 @@ test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech
   assert.equal(padSrc.includes("no-scrollbar"), false, "PlayerPad must keep scrollbars visible when Question Box overflows");
   assert.ok(padSrc.includes("VCNV_QUAD_PIECES") && padSrc.includes("opacity-100"), "PlayerPad VCNV puzzle covers must render 100% opaque L-shaped quadrants");
   assert.equal(padSrc.includes("bg-[#0e1a36]/95"), false, "PlayerPad VCNV pieces must never use translucent /95 background");
-  assert.ok(padSrc.includes("w-[134px] sm:w-[152px]") && padSrc.includes("w-[180px] sm:w-[240px]"), "PlayerPad must size 16:9 VCNV puzzle box cleanly so rows and pieces fit without clipping");
+  assert.ok(padSrc.includes("w-[176px] sm:w-[212px]") && padSrc.includes("w-[240px] sm:w-[340px]"), "PlayerPad must size enlarged 16:9 VCNV puzzle box cleanly for readability and zoom");
 
   const tiedMsCallout = generateTangTocTimeCallout([
     { seat: 1, name: "Thí sinh Tạ Khắc An", answer: "40", ms: 6111 },
@@ -4127,4 +4128,57 @@ test("Mixed EN/VI loanword protection & distinct voiceProfile DSP/cache isolatio
     voiceProfile: pCrisp,
   });
   assert.notEqual(key1, key2, "Different voiceProfile specs must produce separate server TTS cache keys");
+});
+
+test("Olympia M2 Overhaul: anti-duplication guards, Tang Toc Q4 zero-correct pacing, Hope Star sync & MC encouragement", async () => {
+  // F10: buildVeDichMcEncouragementSegment provides authentic VTV3 encouragement lines
+  const encAfterStar = buildVeDichMcEncouragementSegment({
+    kind: "after_star",
+    ownerName: "Minh Đức",
+    role: "khanh_vy",
+    rngValue: 0,
+  });
+  assert.equal(encAfterStar.role, "khanh_vy");
+  assert.ok(encAfterStar.text.includes("Chúc bạn thành công và may mắn với lựa chọn này"));
+
+  const encBeforeQ = buildVeDichMcEncouragementSegment({
+    kind: "before_question",
+    ownerName: "Minh Đức",
+    role: "ngoc_huy",
+    rngValue: 0,
+  });
+  assert.equal(encBeforeQ.role, "ngoc_huy");
+  assert.ok(encBeforeQ.text.includes("Chúc bạn thành công với câu hỏi sau"));
+
+  const fs = await import("node:fs");
+  const pathMod = await import("node:path");
+  const displaySrc = fs.readFileSync(pathMod.resolve(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf8");
+  const botsSrc = fs.readFileSync(pathMod.resolve(process.cwd(), "src/components/olympia/useOlympiaSandboxBots.ts"), "utf8");
+
+  // F8: DisplayScreen & useOlympiaSandboxBots duplicate speech/answer prevention
+  assert.ok(displaySrc.includes("processedSpeechIdsRef"), "DisplayScreen must deduplicate BroadcastChannel speechIds");
+  assert.ok(displaySrc.includes("spokenVcnvRevealKeysRef") && displaySrc.includes("spokenVerdictKeysRef"), "DisplayScreen must use Set-based guards for VCNV reveal and verdicts");
+  assert.equal(botsSrc.includes("vd-ans:${vd.turnIdx}:${vd.qIdx}:${vd.timer.startedAt}"), false, "Ve Dich owner answer lock must not depend on mutable startedAt");
+  assert.ok(botsSrc.includes("`vd-ans:${vd.turnIdx}:${vd.qIdx}`"), "Ve Dich owner answer must lock per (turnIdx, qIdx)");
+
+  // F7: Single-step Ve Dich owner answer branch exists
+  assert.ok(botsSrc.includes("if (canTwoStepRevise) {") && /\}\s*else\s*\{\s*const oralEval = evaluateOralConfidenceAndTiming/.test(botsSrc), "Ve Dich owner must retain single-step else branch");
+
+  // F9: Tang Toc Q4 pre-reveal lead-in must NOT reveal answer or zero-correct verdict early, and trims padding when nobody answered right
+  assert.equal(botsSrc.includes("Đáp án chính xác là ${spokenAns}"), false, "Tang Toc Q4 lead-in must never spoil spokenAns before reveal");
+  assert.equal(botsSrc.includes("chưa có thí sinh nào trả lời chính xác ở câu hỏi cuối cùng"), false, "Tang Toc Q4 lead-in must not announce right/wrong before reveal");
+  assert.ok(botsSrc.includes("hasAnyCorrect ? 3600 : 2500"), "Tang Toc Q4 zero-correct pre-reveal delay must be shorter");
+
+  // F10: Hope Star broadcast sync & DisplayScreen suppression
+  assert.ok(botsSrc.includes('kind: "hope_star_declared"'), "Bots must broadcast hope_star_declared immediately on early selection");
+  assert.ok(displaySrc.includes("declaredHopeStarRef") && displaySrc.includes("shouldAskStarNow"), "DisplayScreen must suppress duplicate Hope Star prompt when declared or active");
+});
+
+test("TTS: standalone uppercase 'G' and abbreviations pronounce 'Giê' while keeping lowercase 'g' (gam) intact", () => {
+  assert.equal(normalizeVietnameseTTS("G"), "Giê");
+  assert.equal(normalizeVietnameseTTS("điểm G"), "điểm Giê");
+  assert.equal(normalizeVietnameseTTS("chữ cái G"), "chữ cái Giê");
+  assert.equal(normalizeVietnameseTTS("TS.G"), "Tê Ét Giê");
+  assert.equal(normalizeVietnameseTTS("N.V.G"), "En-nờ Vê Giê");
+  assert.equal(normalizeVietnameseTTS("10 g"), "10 g");
 });

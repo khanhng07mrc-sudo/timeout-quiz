@@ -388,7 +388,7 @@ const VIETNAMESE_LETTER_MAP: Record<string, string> = {
   E: "E",
   Ê: "Ê",
   F: "Ép",
-  G: "Gờ",
+  G: "Giê",
   H: "Hát",
   I: "I",
   J: "Gi",
@@ -631,6 +631,8 @@ export function normalizeVietnameseTTS(rawText: string): string {
         .join(", ")
   );
   t = t.replace(/(?:°\s*C|°C|(?<![\p{L}\p{N}])độ\s+C(?![\p{L}\p{N}]))/giu, "độ xê");
+  // Convert standalone uppercase 'G' (e.g. "điểm G", "chữ G") to "Giê" while preserving lowercase 'g' units ("10 g")
+  t = t.replace(/(?<![\p{L}\p{N}])G(?![\p{L}\p{N}])/gu, "Giê");
   t = t.replace(/%/g, " phần trăm");
   return t.replace(/\s+/g, " ").trim();
 }
@@ -690,6 +692,7 @@ const ORDERING_LETTER_VI: Record<string, string> = {
   D: "Đê",
   E: "E",
   F: "Ép",
+  G: "Giê",
 };
 
 const ORDERING_DIGIT_VI: Record<string, string> = {
@@ -7416,6 +7419,49 @@ export function buildVeDichHopeStarActivatedCallout(options: {
   const cleanName = getContestantSpokenName(options.ownerName || "") || "bạn";
   const pts = Math.max(10, Math.round(options.points || 20));
   return `Bạn ${cleanName} đặt Ngôi sao hy vọng cho câu ${pts} điểm!`;
+}
+
+export function buildVeDichMcEncouragementSegment(options: {
+  kind: "after_package" | "before_question" | "after_star";
+  ownerName?: string;
+  role?: DualMcRole;
+  rngValue?: number;
+}): DualMcScriptSegment {
+  const role: DualMcRole = options.role ?? "khanh_vy";
+  const cleanName = getContestantSpokenName(options.ownerName || "");
+  const r = options.rngValue ?? Math.random();
+  let text = "";
+  if (options.kind === "after_star") {
+    const starLines = [
+      "Chúc bạn thành công và may mắn với lựa chọn này!",
+      cleanName
+        ? `Chúc bạn ${cleanName} thật tự tin, thành công và may mắn với lựa chọn Ngôi sao hy vọng này!`
+        : "Chúc bạn thành công và may mắn với lựa chọn Ngôi sao hy vọng này!",
+    ];
+    text = starLines[Math.floor(r * starLines.length) % starLines.length];
+  } else if (options.kind === "after_package") {
+    const pkgLines = [
+      "Chúc bạn thành công và may mắn với lựa chọn này!",
+      cleanName
+        ? `Chúc bạn ${cleanName} thành công với gói câu hỏi vừa lựa chọn!`
+        : "Chúc bạn thành công với lựa chọn này!",
+    ];
+    text = pkgLines[Math.floor(r * pkgLines.length) % pkgLines.length];
+  } else {
+    const beforeQLines = [
+      "Chúc bạn thành công với câu hỏi sau!",
+      cleanName
+        ? `Chúc bạn ${cleanName} thật bình tĩnh và thành công với câu hỏi sau!`
+        : "Chúc bạn thành công và may mắn với câu hỏi sau!",
+    ];
+    text = beforeQLines[Math.floor(r * beforeQLines.length) % beforeQLines.length];
+  }
+  return {
+    role,
+    kind: "breather",
+    pauseAfterMs: 0,
+    text,
+  };
 }
 
 export function buildVeDichNoHopeStarPreQuestion(options: {

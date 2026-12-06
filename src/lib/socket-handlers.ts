@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from "async_hooks";
 import { prisma } from "./prisma";
 import { ensureQuizBankExists } from "./quiz-bank-seeder";
 import { MAGIC_WHEEL_PRESET_BANKS, DEFAULT_OFFLINE_BANK } from "./offline-storage";
+import { getOfflineRoom } from "./olympia/offline-room-store";
 import {
   ClientToServerEvents,
   ServerToClientEvents,
@@ -2138,7 +2139,48 @@ export function registerSocketHandlers(io: IO) {
           }).catch(() => null);
         }
         if (!room) {
-          return callback?.({ success: false, error: "Phòng không tồn tại" });
+          const offlineRoom = code ? getOfflineRoom(code) : null;
+          if (!offlineRoom) {
+            return callback?.({ success: false, error: "Phòng không tồn tại" });
+          }
+          const rawAuthHeader = socket.handshake.auth?.token || socket.handshake.headers["authorization"];
+          const authHeader = typeof rawAuthHeader === "string" ? rawAuthHeader : Array.isArray(rawAuthHeader) ? rawAuthHeader[0] : "";
+          const isAdminTokenValid = authHeader ? verifyAdminToken(authHeader.replace("Bearer ", "").trim()) : false;
+          const isSandboxQuery = socket.handshake.query?.sandbox === "1";
+          const isHostKeyValid = isSandboxRoomEntity(offlineRoom as any) || isSandboxQuery || !offlineRoom.hostKey
+            ? true
+            : hostKey === offlineRoom.hostKey;
+          if (!isAdminTokenValid && !isHostKeyValid) {
+            return callback?.({
+              success: false,
+              error: "Khóa bảo mật Host không hợp lệ. Vui lòng sử dụng đúng liên kết Host hoặc nhập Master Admin Passcode.",
+              requiresAuth: true,
+            });
+          }
+          adminSockets.set(socket.id, offlineRoom.id);
+          socket.join(`room:${code}`);
+          socket.join(`room:${code}:admin`);
+          const offlineRoomState = {
+            id: offlineRoom.id,
+            code: offlineRoom.code,
+            name: offlineRoom.name,
+            hostId: offlineRoom.hostId,
+            mode: offlineRoom.mode,
+            teamMode: offlineRoom.teamMode,
+            status: offlineRoom.status,
+            currentQuestion: 0,
+            teams: (offlineRoom.teams || []).map((t) => ({
+              ...t,
+              players: t.players || [],
+              powerupCards: t.powerupCards || [],
+            })),
+            players: offlineRoom.players || [],
+            powerupCards: offlineRoom.powerupCards || [],
+            config: offlineRoom.config || {},
+            quizBank: offlineRoom.quizBank || null,
+          };
+          io.to(`room:${code}`).emit("room:state", offlineRoomState as any);
+          return callback?.({ success: true, hostKey: offlineRoom.hostKey, roomState: offlineRoomState });
         }
 
         // Verify Host Authorization:

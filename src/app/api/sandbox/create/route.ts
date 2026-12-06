@@ -9,6 +9,7 @@ import { MODE_DISPLAY_NAMES } from "@/lib/game-engine/game-modes-meta";
 import { ensureQuizBankExists } from "@/lib/quiz-bank-seeder";
 import { SAMPLE_QUESTION_SET } from "@/lib/olympia/sample-questions";
 import { resolvePresetOlympiaBank } from "@/lib/olympia/olympia-storage";
+import { setOfflineRoom } from "@/lib/olympia/offline-room-store";
 
 const DEFAULT_SANDBOX_CONFIG = {
   powerupEnabled: true,
@@ -194,12 +195,34 @@ export async function POST(req: NextRequest) {
 
     if (mode === "OLYMPIA") {
       let qSet = body.config?.olympia?.questionSet;
-      const bankId = String(quizBankId || body.quizBankId || "");
-      const bankTitle = String(customQuizBankTitle || body.quizBankTitle || "").toLowerCase();
+      const bankId = String(quizBankId || body.quizBankId || "").trim();
+      const rawBankTitle = String(customQuizBankTitle || body.quizBankTitle || "").trim();
+      const bankTitle = rawBankTitle.toLowerCase();
+
+      if (!qSet && (bankId || bankTitle)) {
+        const resolvedPreset = resolvePresetOlympiaBank(bankId, bankTitle);
+        if (resolvedPreset?.set) {
+          qSet = resolvedPreset.set;
+        }
+      }
 
       if (!qSet) {
-        const resolvedPreset = resolvePresetOlympiaBank(bankId, bankTitle);
-        qSet = resolvedPreset?.set ?? SAMPLE_QUESTION_SET;
+        if (bankId) {
+          return NextResponse.json(
+            {
+              error: `Không tìm thấy dữ liệu bộ đề Olympia đã chọn (${rawBankTitle || bankId}). Vui lòng chọn lại bộ đề hoặc lưu lại bộ đề trước khi tạo phòng!`,
+            },
+            { status: 400 }
+          );
+        }
+        qSet = SAMPLE_QUESTION_SET;
+      }
+
+      if (bankId) {
+        (sandboxConfig as any).quizBankId = bankId;
+      }
+      if (rawBankTitle) {
+        (sandboxConfig as any).customBankTitle = rawBankTitle;
       }
 
       (sandboxConfig as any).olympia = {
@@ -252,6 +275,7 @@ export async function POST(req: NextRequest) {
     }
 
     let room: any = null;
+    let isOfflineRoomRecord = false;
     const cleanName = MODE_DISPLAY_NAMES[mode] || mode;
     try {
       room = await prisma.room.create({
@@ -270,12 +294,14 @@ export async function POST(req: NextRequest) {
       });
     } catch {
       // In-memory fallback if database is not reachable
+      isOfflineRoomRecord = true;
       room = {
         id: `room_${code}`,
         code,
         name: `[Sandbox] ${cleanName} (${teamCount} Đội)`,
         hostId: effectiveHostId,
         hostKey,
+        quizBankId: quizBank?.id || null,
         mode,
         teamMode: "TEAM",
         status: "LOBBY",
@@ -387,6 +413,27 @@ export async function POST(req: NextRequest) {
           }
         }
       } catch {}
+    }
+
+    if (isOfflineRoomRecord) {
+      setOfflineRoom({
+        id: room.id,
+        code: room.code,
+        name: room.name,
+        hostId: effectiveHostId,
+        hostKey,
+        quizBankId: quizBank?.id || null,
+        mode: room.mode,
+        teamMode: room.teamMode || "TEAM",
+        status: room.status || "LOBBY",
+        config: sandboxConfig,
+        inviteUrl,
+        createdAt: new Date().toISOString(),
+        teams: createdTeams,
+        players: createdPlayers,
+        powerupCards: [],
+        quizBank: quizBank ? { title: quizBank.title, id: quizBank.id } : null,
+      });
     }
 
     return NextResponse.json({

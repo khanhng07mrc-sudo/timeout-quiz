@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import type { OlympiaState, StudioCameraPTZ } from "@/lib/olympia/types";
 
@@ -469,6 +469,50 @@ export function OlympiaStudio3DScene({
     ? Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 0.9)
     : Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.0);
 
+  const isVdActive = state?.currentRound === "veDich" && Boolean(state?.veDich);
+  const vdPhase = state?.veDich?.phase ?? "";
+  const vdOnStage = Boolean(state?.veDich?.onStage);
+  const vdOnStageAt = state?.veDich?.onStageAt ?? null;
+  const vdPackageReadyAt = state?.veDich?.packageReadyAt;
+  const vdHopeStarActive = Boolean(state?.veDich?.hopeStarActive);
+  const vdTimerStartedAt = state?.veDich?.timer?.startedAt ?? null;
+  const vdTimerRemainingMs = state?.veDich?.timer?.remainingMs ?? null;
+  const vdTimerTotalMs = state?.veDich?.timer?.totalMs ?? 20000;
+  const vdQIdx = state?.veDich?.qIdx ?? -1;
+  const vdTurnIdx = state?.veDich?.turnIdx ?? 0;
+
+  const veDichChoreo = useMemo(
+    () =>
+      isVdActive
+        ? {
+            active: true,
+            phase: vdPhase,
+            onStage: vdOnStage,
+            onStageAt: vdOnStageAt,
+            packageReadyAt: vdPackageReadyAt,
+            hopeStarActive: vdHopeStarActive,
+            timerStartedAt: vdTimerStartedAt,
+            timerRemainingMs: vdTimerRemainingMs,
+            timerTotalMs: vdTimerTotalMs,
+            qIdx: vdQIdx,
+            turnIdx: vdTurnIdx,
+          }
+        : undefined,
+    [
+      isVdActive,
+      vdPhase,
+      vdOnStage,
+      vdOnStageAt,
+      vdPackageReadyAt,
+      vdHopeStarActive,
+      vdTimerStartedAt,
+      vdTimerRemainingMs,
+      vdTimerTotalMs,
+      vdQIdx,
+      vdTurnIdx,
+    ]
+  );
+
   return (
     <div
       className={`relative w-full h-full overflow-hidden select-none bg-[#020510] pointer-events-auto ${className}`}
@@ -528,20 +572,7 @@ export function OlympiaStudio3DScene({
           serverNow={serverNow}
           qIdx={qIdx ?? state?.khoiDong?.qIdx ?? -1}
           questionRevealed={questionRevealed ?? Boolean(state?.khoiDong?.questionRevealed)}
-          veDichChoreo={
-            state?.currentRound === "veDich" && state?.veDich
-              ? {
-                  active: true,
-                  phase: state.veDich.phase,
-                  onStage: Boolean(state.veDich.onStage),
-                  onStageAt: state.veDich.onStageAt ?? null,
-                  packageReadyAt: state.veDich.packageReadyAt,
-                  hopeStarActive: Boolean(state.veDich.hopeStarActive),
-                  timerStartedAt: state.veDich.timer?.startedAt ?? null,
-                  timerTotalMs: state.veDich.timer?.totalMs ?? 20000,
-                }
-              : undefined
-          }
+          veDichChoreo={veDichChoreo}
         />
 
         <StudioLighting
@@ -605,7 +636,7 @@ export function OlympiaStudio3DScene({
           quality={quality}
           screenFadeProgress={screenFadeProgress}
           liveFactor={liveFactor}
-          introStartedAt={state?.entranceState?.active ? null : (state?.introTimer?.startedAt ?? null)}
+          introStartedAt={state?.entranceState?.active || state?.currentRound ? null : (state?.introTimer?.startedAt ?? null)}
           isIdle={isIdle}
           serverNow={serverNow}
         />

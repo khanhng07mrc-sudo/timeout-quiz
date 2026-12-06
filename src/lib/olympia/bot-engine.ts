@@ -2,6 +2,20 @@ import type { OlympiaState, RoundId, RulesetId, O22Quarter } from "./types";
 import { resolveEffectiveVeDichRules } from "./rulesets";
 import { cleanVcnvWord, normalizeAnswer } from "./engine";
 
+export type OlympiaRoundKey = RoundId;
+
+export type QuestionEntityType =
+  | "person"
+  | "place"
+  | "work"
+  | "chemical"
+  | "number"
+  | "ratio"
+  | "percent"
+  | "year"
+  | "century"
+  | "general";
+
 export type BotTierId = "tap_su" | "tuan" | "thang" | "quy" | "chung_ket_nam";
 
 export type BotPlaystyleId =
@@ -20,6 +34,29 @@ export type BotSubjectDomain =
   | "hieu_biet_chung";
 
 export type BotMood = "calm" | "hyped" | "nervous" | "clutch";
+
+export interface BotPersonaProfile {
+  tier: BotTierId;
+  playstyle: BotPlaystyleId;
+  secondaryPlaystyle?: BotPlaystyleId;
+  knowledge: number;
+  boldness: number;
+  composure: number;
+}
+
+export interface BlindQuestionContext {
+  questionText: string;
+  visibleSubject?: string;
+  round: OlympiaRoundKey;
+  points?: number;
+  vcnvTargetLength?: number | null;
+  entityType?: QuestionEntityType;
+  persona: BotPersonaProfile;
+  mood?: BotMood;
+  seatId: number;
+  forbiddenAnswers?: string[];
+  priorRoundEntities?: Array<{ text: string; entityType: QuestionEntityType }>;
+}
 
 export interface BotPlaystyleMeta {
   id: BotPlaystyleId;
@@ -718,6 +755,13 @@ function matchDomainFromText(raw: string): BotSubjectDomain | null {
     return "ly_hoa";
   }
   if (
+    /\b(the thao|ban sung|van dong vien|vdv|xa thu|cau thu|tay vot|ky luc gia|huan luyen vien|olympic|sea games|world cup|huy chuong|dien kinh|boi loi|bong da|cau long|cu ta|vo thuat|the duc dung cu|giai dau)\b/.test(
+      raw
+    )
+  ) {
+    return "hieu_biet_chung";
+  }
+  if (
     /\b(van hoc|ngu van|lich su|tac pham|nha tho|nha van|trieu dai|vua|chien thang|khoi nghia|cach mang|the ky|tieu thuyet|truyen kieu|ho chi minh|dien bien phu)\b/.test(
       raw
     )
@@ -1080,7 +1124,8 @@ export function extractQuestionTraits(opts: {
   const isCalculation = Boolean(
     hasArithmeticExpr || hasUnitOrNumericAns || (hasQuantKeyword && !hasPersonOrNameQuery)
   );
-  const isShortRecall = qLen > 0 && qLen <= 75 && aCleanLen > 0 && aCleanLen <= 10 && !isCalculation;
+  const isShortRecall =
+    qLen > 0 && qLen <= 75 && (aCleanLen === 0 || aCleanLen <= 10) && !isCalculation;
   const isDeepComplex = qLen >= 135 || (opts.points ?? 0) >= 30 || aWords >= 4;
   const isVisual = Boolean(opts.hasVisual || opts.hasVideo || opts.round === "vcnv");
 
@@ -1092,6 +1137,44 @@ export function extractQuestionTraits(opts: {
     round: opts.round,
     points: opts.points,
   };
+}
+
+/**
+ * Strictly Answer-Blind difficulty estimator (never accepts correctAnswer/acceptedAnswers/keyword/explanation).
+ */
+export function estimateBlindQuestionDifficulty(
+  ctx: Pick<BlindQuestionContext, "questionText" | "round" | "points"> & {
+    qIdx?: number;
+    hasVideo?: boolean;
+    overrideTier?: QuestionDifficultyTier;
+  }
+): QuestionDifficultyEstimate {
+  return estimateQuestionDifficulty({
+    questionText: ctx.questionText,
+    round: ctx.round,
+    points: ctx.points,
+    qIdx: ctx.qIdx,
+    hasVideo: ctx.hasVideo,
+    overrideTier: ctx.overrideTier,
+  });
+}
+
+/**
+ * Strictly Answer-Blind question trait extractor (never accepts correctAnswer/acceptedAnswers/keyword/explanation).
+ */
+export function extractBlindQuestionTraits(
+  ctx: Pick<BlindQuestionContext, "questionText" | "round" | "points"> & {
+    hasVisual?: boolean;
+    hasVideo?: boolean;
+  }
+): QuestionTraits {
+  return extractQuestionTraits({
+    questionText: ctx.questionText,
+    round: ctx.round,
+    points: ctx.points,
+    hasVisual: ctx.hasVisual,
+    hasVideo: ctx.hasVideo,
+  });
 }
 
 export interface AccuracyInput {
@@ -1426,14 +1509,19 @@ export function computeCorrectProbability({
   return clamp(Math.max(p, softFloor), 0.04, 0.99);
 }
 
+export interface AnswerPoolEntry {
+  text: string;
+  domain: BotSubjectDomain;
+  entityType: QuestionEntityType;
+  questionText?: string;
+}
+
 /**
  * Collects a strictly PUBLIC pool of already-resolved answers from completed transcript entries
  * and already-opened VCNV rows (ZERO peeking at current hidden or future unrevealed questions!).
  */
-export function collectAnswerPool(
-  state: OlympiaState
-): Array<{ text: string; domain: BotSubjectDomain; questionText?: string }> {
-  const pool: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }> = [];
+export function collectAnswerPool(state: OlympiaState): AnswerPoolEntry[] {
+  const pool: AnswerPoolEntry[] = [];
   const seen = new Set<string>();
   const add = (text?: string | null, subject?: string | null, qText?: string | null) => {
     const t = String(text ?? "").trim();
@@ -1441,10 +1529,15 @@ export function collectAnswerPool(
     const norm = normalizeAnswer(t);
     if (!norm || seen.has(norm)) return;
     seen.add(norm);
+    const qClean = qText ? String(qText).trim() : undefined;
+    const fromQuestion = qClean ? classifyQuestionEntityType(qClean, subject) : "general";
+    const entityType =
+      fromQuestion !== "general" ? fromQuestion : inferEntityTypeFromCandidate(t);
     pool.push({
       text: t,
       domain: classifyQuestionDomain(subject, qText),
-      questionText: qText ? String(qText).trim() : undefined,
+      entityType,
+      questionText: qClean,
     });
   };
 
@@ -1569,7 +1662,7 @@ function summarizeRowClueConcept(row: VcnvRowContextDetail): string {
 }
 
 export function interpretVisualCornerImagery(opts: {
-  keyword: string;
+  keyword?: string;
   contextText: string;
   visualClues?: string[];
   cornerLabels?: string[];
@@ -2319,10 +2412,67 @@ const MANAGEMENT_PERSON_DISTRACTORS = [
   "Henry Mintzberg",
 ];
 
-const LITERATURE_WORK_DISTRACTORS = [
+export const LITERATURE_WORK_DISTRACTORS = [
   "Tắt đèn", "Số đỏ", "Chí Phèo", "Lão Hạc", "Vợ nhặt", "Rừng xà nu", "Chiếc thuyền ngoài xa",
   "Truyện Kiều", "Bình Ngô đại cáo", "Nam quốc sơn hà", "Việt Bắc", "Tây Tiến", "Sóng", "Đất nước",
   "Vợ chồng A Phủ", "Ai đã đặt tên cho dòng sông", "Người lái đò sông Đà", "Hồn Trương Ba, da hàng thịt",
+];
+
+export const ATHLETE_PERSON_DISTRACTORS = [
+  "Hoàng Xuân Vinh",
+  "Nguyễn Thị Ánh Viên",
+  "Lê Quang Liêm",
+  "Nguyễn Tiến Minh",
+  "Trần Hiếu Ngân",
+  "Hoàng Anh Tuấn",
+  "Nguyễn Huy Hoàng",
+  "Quách Thị Lan",
+  "Nguyễn Thị Oanh",
+  "Trương Thanh Hằng",
+  "Nguyễn Quang Hải",
+  "Thạch Kim Tuấn",
+  "Chu Hoàng Diệu Linh",
+  "Michael Phelps",
+  "Usain Bolt",
+];
+
+export const PLACE_DISTRACTORS = [
+  "Hà Nội",
+  "Huế",
+  "Đà Nẵng",
+  "Cần Thơ",
+  "Hải Phòng",
+  "Việt Nam",
+  "Nhật Bản",
+  "Pháp",
+  "Đức",
+  "Hoa Kỳ",
+  "Sông Hồng",
+  "Sông Mê Kông",
+  "Vịnh Hạ Long",
+  "Châu Á",
+  "Châu Âu",
+  "Thái Bình Dương",
+];
+
+export const CHEMICAL_DISTRACTORS = [
+  "Oxy",
+  "Hydro",
+  "Nitơ",
+  "Cacbon",
+  "Sắt",
+  "Đồng",
+  "Nhôm",
+  "Natri",
+  "Clo",
+  "Heli",
+  "Lưu huỳnh",
+  "Kẽm",
+  "Bạc",
+  "Axit sunfuric",
+  "Natri clorua",
+  "Amoniac",
+  "Metan",
 ];
 
 const HISTORY_EVENT_DISTRACTORS = [
@@ -2402,9 +2552,16 @@ export interface BlindGuessOptions {
   mode: "vcnv" | "tangToc" | "oral";
   questionText?: string | null;
   visibleSubject?: string | null;
+  entityType?: QuestionEntityType;
   vcnvTargetLength?: number;
   vcnvOpenedWords?: string[];
-  pool?: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }>;
+  pool?: Array<{
+    text: string;
+    domain: BotSubjectDomain;
+    entityType?: QuestionEntityType;
+    questionText?: string;
+  }>;
+  priorRoundEntities?: Array<{ text: string; entityType: QuestionEntityType }>;
   allowSkip?: boolean;
   skipChance?: number;
   rulesetId?: RulesetId;
@@ -2412,6 +2569,9 @@ export interface BlindGuessOptions {
   forceConcreteGuess?: boolean;
   difficultyTier?: QuestionDifficultyTier;
   aiDistractors?: string[];
+  aiShouldPass?: boolean;
+  aiConfidence?: number;
+  suppressGenericJargon?: boolean;
   forbiddenAnswers?: string[];
   rng?: () => number;
 }
@@ -2507,14 +2667,18 @@ export function inferExpectedAnswerKind(
     return "century";
   }
   if (
-    /\b(nam nao|vao nam|nam bao nhieu|dien ra nam|thanh lap nam|ra doi nam|mat nam|sinh nam|tu nam nao)\b/.test(
-      qNorm
-    )
+    /(?:^|[^\p{L}])(?:năm\s+nào|vào\s+năm(?:\s+(?:nào|bao\s+nhiêu|mấy))?(?!\s+\d)|năm\s+bao\s+nhiêu|diễn\s+ra\s+năm|thành\s+lập\s+năm|ra\s+đời\s+năm|mất\s+năm|sinh\s+năm|từ\s+năm\s+nào|số\s+năm)(?:$|[^\p{L}])/iu.test(
+      qLower
+    ) ||
+    (!/[^\x00-\x7F]/.test(qLower) &&
+      /(?<!viet\s)\b(nam nao|vao nam(?:\s+(?:nao|bao nhieu|may))?(?!\s+\d)|nam bao nhieu|dien ra nam|thanh lap nam|ra doi nam|mat nam|sinh nam|tu nam nao|so nam)\b/.test(
+        qNorm
+      ))
   ) {
     return "year";
   }
   if (
-    /\b(co bao nhieu|co may|gom bao nhieu|bao nhieu|may lan|so nao|so may|gia tri|ket qua|con so|dien so|so thich hop|con thieu|tinh tong|tinh hieu|tinh tich|tinh thuong|bang bao nhieu|chu vi|dien tich|the tich|khoi luong|van toc|toc do|nong do|so mol|nhiet do|chieu cao|chieu dai|do dai|ban kinh|duong kinh|tuoi|toa do|hoanh do|tung do|he so)\b/.test(
+    /\b(co bao nhieu|co may|gom bao nhieu|bao nhieu|bao lau|may ngay|may thang|may nam|may lan|so nao|so may|gia tri|ket qua|con so|dien so|so thich hop|con thieu|tinh tong|tinh hieu|tinh tich|tinh thuong|bang bao nhieu|chu vi|dien tich|the tich|khoi luong|van toc|toc do|nong do|so mol|nhiet do|chieu cao|chieu dai|do dai|ban kinh|duong kinh|tuoi|toa do|hoanh do|tung do|he so)\b/.test(
       qNorm
     ) ||
     /(\d+(?:[.,]\d+)?)\s*([+\-x*÷:/])\s*(\d+(?:[.,]\d+)?)/.test(qLower)
@@ -2522,6 +2686,231 @@ export function inferExpectedAnswerKind(
     return "number";
   }
   return "text";
+}
+
+const PERSON_ROLE_MODIFIER_STOP =
+  "(?!nao\\b|gi\\b|dau\\b|khi\\b|tac pham\\b|bai tho\\b|tieu thuyet\\b|truyen\\b|ca khuc\\b|bai hat\\b|phim\\b|tinh\\b|thanh pho\\b|quoc gia\\b|nuoc\\b|song\\b|nui\\b|the ky\\b|chat\\b|nguyen to\\b|viet(?!\\s+nam)\\b|sang tac\\b|(?<!bong\\s)da\\b|duoc\\b|se\\b|dang\\b|bi\\b|la\\b)";
+
+const PERSON_ROLE_NOUN_PATTERN = new RegExp(
+  "\\b(?:" +
+    "van dong vien|vdv|xa thu|cau thu|tay vot|ky luc gia|huan luyen vien|do vat|kiem si|cua ro|vo si|" +
+    "tac gia|nha van|nha tho|nha khoa hoc|nha toan hoc|nha vat ly|nha vat li|nha hoa hoc|nha sinh hoc|nha su hoc|nha dia ly|nha dia li|nha quan tri|nha quan ly|nha kinh te|nha bac hoc|nha phat minh|nha tham hiem|nha bao|nha giao|nha nghien cuu|nha thiet ke|" +
+    "nhac si|hoa si|ca si|dien vien|dao dien|danh tuong|vi vua|hoang de|anh hung|vi anh hung|nhan vat|vi lanh tu|lanh tu|chu tich|thu tuong|tong thong|phi hanh gia|kien truc su|bac si|giao su|tien si|" +
+    "nha\\s+(?!nuoc\\b|may\\b|hat\\b|ga\\b|tho\\b|xuat ban\\b|tu\\b|lao\\b|san\\b|rong\\b|bep\\b|kho\\b|hang\\b|xe\\b|truong\\b|sach\\b|thuoc\\b|ve sinh\\b|nghi\\b|tro\\b|ly\\b|tran\\b|le\\b|nguyen\\b|dinh\\b|ho\\b|mac\\b|hau le\\b|tien le\\b|tay son\\b|ngo\\b|trieu\\b|minh\\b|thanh\\b|duong\\b|tong\\b|han\\b|tan\\b|chu\\b)[a-z0-9-]+" +
+    ")(?:" +
+    `\\s+${PERSON_ROLE_MODIFIER_STOP}[a-z0-9-]+` +
+    "){0,6}\\s+(?:nao|la ai|ten gi|ten la gi)\\b"
+);
+
+function matchesAsksForPerson(qNorm: string, qLower?: string): boolean {
+  if (
+    /\b(ai la|la ai|la nguoi nao|nguoi nao da|nguoi nao la|ai da|ai duoc|nguoi dau tien|ten cua tac gia|tac gia cua|tac gia la|chan dung ai|nhan vat lich su nao)\b/.test(
+      qNorm
+    )
+  ) {
+    return true;
+  }
+  if (
+    qLower &&
+    /(?:^|[^\p{L}])nhà\s+thờ(?:$|[^\p{L}])/iu.test(qLower) &&
+    !/(?:^|[^\p{L}])nhà\s+thơ(?:$|[^\p{L}])/iu.test(qLower)
+  ) {
+    const maskedNorm = qNorm.replace(/\bnha\s+tho\b/g, "nha_cong_trinh");
+    return PERSON_ROLE_NOUN_PATTERN.test(maskedNorm);
+  }
+  return PERSON_ROLE_NOUN_PATTERN.test(qNorm);
+}
+
+/**
+ * Classifies an Olympia question strictly from visible prompt/subject into one of 10 entity types
+ * without ever seeing `correctAnswer`.
+ */
+export function classifyQuestionEntityType(
+  questionText?: string | null,
+  visibleSubject?: string | null
+): QuestionEntityType {
+  const qRaw = String(questionText ?? "").trim();
+  if (!qRaw) return "general";
+  const qLower = qRaw.toLowerCase();
+  const visibleCombined = [visibleSubject, qRaw].filter(Boolean).join(" ");
+  const qNorm = stripAccentsLower(visibleCombined);
+  const qOnlyNorm = stripAccentsLower(qRaw);
+
+  const numericKind = inferExpectedAnswerKind(qLower, qOnlyNorm);
+  if (numericKind !== "text") {
+    return numericKind;
+  }
+
+  if (matchesAsksForPerson(qOnlyNorm, qLower)) {
+    return "person";
+  }
+
+  if (
+    /\b(nguyen to nao|nguyen to hoa hoc|kim loai nao|phi kim nao|axit nao|bazo nao|muoi nao|hop chat nao|chat hoa hoc nao|cong thuc hoa hoc|ky hieu hoa hoc|phan tu nao)\b/.test(
+      qNorm
+    ) ||
+    /(?:^|[^\p{L}])(?:chất khí nào|khí nào|chất nào)(?:$|[^\p{L}])/iu.test(qLower)
+  ) {
+    return "chemical";
+  }
+
+  if (
+    /\b(tac pham|bai tho|tap tho|truyen ngan|truyen dai|tieu thuyet|but ky|tuy but|hoi ky|vo kich|ca khuc|bai hat|bo phim|buc tranh|tuyen ngon|bai hich|cuon sach|quyen sach)(?:\s+(?!nao\b|gi\b|la\b|da\b|cua\b)[a-z0-9-]+){0,4}\s+(?:nao|gi)\b/.test(
+      qOnlyNorm
+    ) ||
+    /\b(tac pham nao|bai tho nao|tap tho nao|truyen ngan nao|tieu thuyet nao|ca khuc nao|bai hat nao|bo phim nao|buc tranh nao|tuyen ngon|bai hich|ten tac pham|ten bai tho|ten bai hat|cuon sach nao|quyen sach nao)\b/.test(
+      qOnlyNorm
+    )
+  ) {
+    return "work";
+  }
+
+  if (
+    /\b(o dau|noi nao|vung nao|vung dat nao|dia danh nao|dia phuong nao|tinh nao|thanh pho nao|tinh thanh nao|thi xa nao|huyen nao|quan nao|thu do nao|thu do cua|quoc gia nao|nuoc nao|dat nuoc nao|chau luc nao|vinh nao|dao nao|ban dao nao|quan dao nao|dinh nui nao|day nui nao|ngon nui nao|nui nao|vuon quoc gia nao|danh thang nao|di tich nao|co do nao|ho nao|thac nao|eo bien nao)\b/.test(
+      qOnlyNorm
+    ) ||
+    /(?:^|[^\p{L}])(?:dòng sông|sông nào|con sông|biển nào|đại dương nào|vùng biển nào|nhà thờ nào|ngôi chùa nào|ngôi đền nào)(?:$|[^\p{L}])/iu.test(
+      qLower
+    )
+  ) {
+    return "place";
+  }
+
+  return "general";
+}
+
+function inferEntityTypeFromCandidate(candidate: string): QuestionEntityType {
+  const clean = String(candidate ?? "").trim();
+  if (!clean) return "general";
+  const norm = stripAccentsLower(clean);
+  if (/^\d+(?:[.,]\d+)?\s*%$/.test(clean)) return "percent";
+  if (/^\d+(?:[.,]\d+)?\s*[:/]\s*\d+(?:[.,]\d+)?$/.test(clean) || /^0[.,]\d+$/.test(clean)) {
+    return "ratio";
+  }
+  if (/\bthe ky\b/.test(norm)) return "century";
+  if (/^-?\d{3,4}(?:\s*(?:tcn|scn))?$/i.test(clean) || /\bnam\s+\d{3,4}\b/.test(norm)) {
+    return "year";
+  }
+  if (
+    /^\d+(?:[.,]\d+)?(?:\s*(?:ngay|thang|nam|gio|phut|giay|km|m|cm|mm|kg|g|mol|do|nguoi|lan))?$/i.test(
+      norm
+    )
+  ) {
+    return "number";
+  }
+  return "general";
+}
+
+/**
+ * Enforces strict semantic entity compatibility between a question's `QuestionEntityType`
+ * and a candidate answer (and optionally the source question that produced that candidate).
+ */
+export function isCandidateCompatibleWithEntity(
+  entityType: QuestionEntityType,
+  candidate: string,
+  candidateQuestionText?: string
+): boolean {
+  const clean = String(candidate ?? "").trim();
+  if (!clean) return false;
+  const norm = stripAccentsLower(clean);
+
+  if (
+    entityType === "percent" ||
+    entityType === "ratio" ||
+    entityType === "century" ||
+    entityType === "year" ||
+    entityType === "number"
+  ) {
+    if (candidateQuestionText) {
+      const candQType = classifyQuestionEntityType(candidateQuestionText);
+      if (candQType !== "general" && candQType !== entityType) {
+        return false;
+      }
+    }
+    return isCandidateCompatibleWithKind(entityType, clean);
+  }
+
+  if (!isCandidateCompatibleWithKind("text", clean)) {
+    return false;
+  }
+
+  if (candidateQuestionText) {
+    const candQType = classifyQuestionEntityType(candidateQuestionText);
+    if (candQType !== "general" && candQType !== entityType) {
+      return false;
+    }
+  }
+
+  const looksCenturyOrYear =
+    /^(?:nam\s+|the ky\s+)?\d{1,4}(?:\s*(?:tcn|scn))?$/i.test(norm) ||
+    /^the ky\s+(?:[ivxlcdm]+|\d{1,2})$/i.test(norm);
+
+  switch (entityType) {
+    case "person": {
+      if (looksCenturyOrYear) return false;
+      if (
+        /^(?:song|bien|vinh|chau|tinh|thanh pho|thu do|nui|dinh|day|ho|thac|dao|quan dao|ban dao|vuon quoc gia|co do)\s+/.test(
+          norm
+        )
+      ) {
+        return false;
+      }
+      if (
+        /^(?:dinh luat|dinh ly|he thuc|phuong trinh|chien dich|chien thang|hiep dinh|cach mang|khoi nghia|bieu do|phuong phap|thien kien|hieu ung|axit|bazo|muoi|kim loai|phi kim|the tho|the ky|nam|quy luat|nguyen ly|chinh sach|he thong|mo hinh|phan ung|co che|qua trinh|loai|benh|vitamin|tieng)\b/.test(
+          norm
+        )
+      ) {
+        return false;
+      }
+      if (
+        /^(?:luc bat|song that luc bat|that ngon|that ngon bat cu|tho tu do|ngu ngon|quang hop|ho hap|dien kinh|boi loi|bong da|ban sung|cau long|cu ta|vo thuat|the duc dung cu|tu su|bieu cam|nghi luan|mieu ta|thuyet minh|nhan hoa|an du|so sanh|hoan du|diep ngu|truyen kieu|binh ngo dai cao|tat den|so do|vo nhat|rung xa nu|chiec thuyen ngoai xa|nam quoc son ha|viet bac|tay tien|ai da dat ten cho dong song|nguoi lai do song da|oxy|hydro|nito|cacbon|sat|dong|nhom|natri|clo|heli|luu huynh|kem|bac|vang|nuoc|h2o|co2|o2|nacl|unesco|unicef|asean|who|wto|fifa|ioc|ha noi|da nang|hue|viet nam|phap|nhat ban|hoa ky|trung quoc|thai binh duong|dai tay duong)$/.test(
+          norm
+        )
+      ) {
+        return false;
+      }
+      return true;
+    }
+    case "place": {
+      if (looksCenturyOrYear) return false;
+      if (
+        /^(?:dinh luat|dinh ly|phuong trinh|axit|bazo|muoi|nguyen to|kim loai|the tho|luc bat|song that luc bat|phuong phap|thien kien|hieu ung|vitamin|benh|chu tich|thu tuong|tong thong|vua|danh tuong|nha tho|nha van|nha vat ly|bac ho)\b/.test(
+          norm
+        )
+      ) {
+        return false;
+      }
+      return true;
+    }
+    case "work": {
+      if (looksCenturyOrYear) return false;
+      if (
+        /^(?:song|bien|vinh|chau|tinh|dinh nui|day nui|axit|bazo|muoi|kim loai|vitamin|dien kinh|boi loi|bong da|ban sung|the ky|nam)\b/.test(
+          norm
+        ) ||
+        /^(?:oxy|hydro|nito|cacbon|sat|dong|nhom|natri|clo|ha noi|viet nam|phap|nhat ban|luc bat|song that luc bat)$/.test(
+          norm
+        )
+      ) {
+        return false;
+      }
+      return true;
+    }
+    case "chemical": {
+      if (looksCenturyOrYear) return false;
+      if (
+        /^(?:song|bien|vinh|chau|tinh|thanh pho|chien dich|chien thang|hiep dinh|cach mang|khoi nghia|dinh luat|dinh ly|the tho|luc bat|song that luc bat|dien kinh|boi loi|bong da|ban sung|the ky|nam)\b/.test(
+          norm
+        ) ||
+        /^(?:ha noi|viet nam|nguyen du|ho chi minh|tran hung dao|truyen kieu|tat den)$/.test(norm)
+      ) {
+        return false;
+      }
+      return true;
+    }
+    case "general":
+      return true;
+  }
 }
 
 export function isCandidateCompatibleWithKind(
@@ -2663,6 +3052,27 @@ export function isBlindAnswerCorrect(
 }
 
 /**
+ * Explicit AutoJudge boundary: grades a contestant's blind answer against the official answer key
+ * ONLY AFTER blind contestant reasoning has already completed.
+ */
+export function autoJudgeBotAnswer(
+  guess: string,
+  correctAnswer: string,
+  acceptedAnswers?: string[]
+): boolean {
+  return isBlindAnswerCorrect(guess, correctAnswer, acceptedAnswers);
+}
+
+const NON_ANSWER_EXCUSE_RE =
+  /^(?:bo qua|thoi bo qua|cau nay em xin bo qua|em xin bo qua|em quen|em khong nho|em chiu|cho qua|em khong chac|em chua nho|em chua ro|khong biet|chua ro|nhuong)\b/i;
+
+function isNonAnswerExcuseText(text?: string | null): boolean {
+  const clean = String(text ?? "").trim();
+  if (!clean) return true;
+  return NON_ANSWER_EXCUSE_RE.test(stripAccentsLower(clean));
+}
+
+/**
  * Pure Contestant-Blind Inference Engine:
  * NEVER receives `correctAnswer`! Generates plausible, domain-relevant, non-duplicate guesses
  * strictly from visible question text, visible subject (when shown), VCNV letter counts, and
@@ -2681,24 +3091,53 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     !isEasyOrMediumTier;
   const resolvedSkipChance = opts.skipChance ?? getRulesetSkipProbabilityFactor(opts.rulesetId);
   const skipPhrase = () => {
-    const skips = ["Bỏ qua ạ!", "Thôi bỏ qua!", "Em quên!", "Em không nhớ ạ!", "Em chịu ạ!", "Cho qua ạ!"];
+    const skips = [
+      "Câu này em xin bỏ qua ạ!",
+      "Bỏ qua ạ!",
+      "Em chưa nhớ ra ạ!",
+      "Em không nhớ ạ!",
+      "Em chịu ạ!",
+      "Cho qua ạ!",
+    ];
     return skips[Math.floor(rng() * skips.length)];
   };
   const hesitantBlankOral = () => {
     const blanks =
       opts.allowSkip === false || opts.veDichOwnerMode
         ? ["Em không chắc lắm ạ!", "Em chưa nhớ chính xác!", "Em chưa rõ lắm ạ!"]
-        : ["Em quên mất rồi ạ!", "Em chưa nhớ ra ạ!", "Em chịu câu này ạ!"];
+        : ["Em chưa nhớ ra ạ!", "Em không chắc lắm ạ!", "Em chịu câu này ạ!"];
     return blanks[Math.floor(rng() * blanks.length)];
   };
+
+  const qRaw = String(opts.questionText ?? "");
+  const qLower = qRaw.toLowerCase();
+  const visibleCombined = [opts.visibleSubject, qRaw].filter(Boolean).join(" ");
+  const qNorm = stripAccentsLower(visibleCombined);
+  const currentEntityType: QuestionEntityType =
+    opts.entityType ?? classifyQuestionEntityType(qRaw, opts.visibleSubject);
 
   const forbiddenNorm = new Set<string>(
     (opts.forbiddenAnswers ?? []).map((f) => normalizeAnswer(f)).filter(Boolean)
   );
+  const priorMismatchedNorm = new Set<string>(
+    (opts.priorRoundEntities ?? [])
+      .filter((e) => e && e.entityType !== currentEntityType)
+      .map((e) => normalizeAnswer(e.text))
+      .filter(Boolean)
+  );
   const isAllowed = (cand: string): boolean => {
     const n = normalizeAnswer(cand);
-    return Boolean(n) && !forbiddenNorm.has(n);
+    return Boolean(n) && !forbiddenNorm.has(n) && !priorMismatchedNorm.has(n);
   };
+
+  if (opts.aiShouldPass && !opts.forceConcreteGuess) {
+    if (opts.mode === "oral") {
+      return opts.veDichOwnerMode || opts.allowSkip === false
+        ? hesitantBlankOral()
+        : skipPhrase();
+    }
+    return "";
+  }
 
   const pickNonMatching = (candidates: string[]): string | null => {
     const filtered = candidates.filter((c) => isAllowed(c));
@@ -2709,14 +3148,11 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     return filtered[Math.floor(rng() * filtered.length)];
   };
 
-  const qRaw = String(opts.questionText ?? "");
-  const qLower = qRaw.toLowerCase();
-  const visibleCombined = [opts.visibleSubject, qRaw].filter(Boolean).join(" ");
-  const qNorm = stripAccentsLower(visibleCombined);
+  const qVisibleNorm = qNorm;
   const visibleSubjNorm = stripAccentsLower(String(opts.visibleSubject ?? ""));
   const subjIsMgmtEcon = /\b(kinh te|quan tri|quan ly|marketing|tai chinh|ke toan|kinh doanh|thuong mai)\b/.test(visibleSubjNorm);
   const unambiguousMgmtHit = /\b(quan tri|quan ly|marketing|tai chinh|ke toan|kinh doanh|kinh te|doanh nghiep|co cau|bo may|phan quyen|hoach dinh|cay quyet dinh|nut quyet dinh|hoa von|dinh phi|bien phi|cung cau|wald|maximin|maximax)\b/.test(
-    qNorm
+    qVisibleNorm
   );
   const mgmtEconMatches = qNorm.match(
     /\b(lanh dao|nha quan tri|nha quan ly|thi truong|khach hang|nhan su|su kien ngau nhien|gia ban|loi nhuan|doanh thu|nang suat|khau hao|dinh tinh|dinh luong)\b/g
@@ -2767,6 +3203,20 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       addCandidate(w, domainListMatchesTopic, domainListMatchesTopic ? 20 : 2);
     }
     for (const item of opts.pool ?? []) {
+      const itemNorm = normalizeAnswer(item.text);
+      if (priorMismatchedNorm.has(itemNorm)) continue;
+      const itemEntityType: QuestionEntityType =
+        item.entityType ??
+        (item.questionText
+          ? classifyQuestionEntityType(item.questionText)
+          : inferEntityTypeFromCandidate(item.text));
+      if (
+        currentEntityType !== "general" &&
+        (itemEntityType !== currentEntityType ||
+          !isCandidateCompatibleWithEntity(currentEntityType, item.text, item.questionText))
+      ) {
+        continue;
+      }
       const itemOk = !isManagementOrEconQ || item.domain !== "hieu_biet_chung";
       addCandidate(item.text, item.domain === opts.domain && itemOk, item.domain === opts.domain ? 20 : 3);
     }
@@ -2925,17 +3375,23 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     const expectedKind = inferExpectedAnswerKind(qLower, qNorm);
 
     if (opts.aiDistractors && opts.aiDistractors.length > 0) {
-      const compatibleAi = opts.aiDistractors.filter((c) =>
-        isCandidateCompatibleWithKind(expectedKind, c)
+      const compatibleAi = opts.aiDistractors.filter(
+        (c) =>
+          !isNonAnswerExcuseText(c) &&
+          isCandidateCompatibleWithKind(expectedKind, c) &&
+          isCandidateCompatibleWithEntity(currentEntityType, c)
       );
       const aiPicked = pickNonMatching(compatibleAi);
       if (aiPicked) return aiPicked;
     }
 
     if (expectedKind !== "text") {
-      const inferredEarly = inferBlindNumericOrYearGuess(qLower, qNorm, isAllowed, rng, expectedKind);
-      if (inferredEarly) {
-        return inferredEarly;
+      const hasPool = Boolean(opts.pool && opts.pool.length > 0);
+      if (!(hasPool && expectedKind === "number" && !/(\d+(?:[.,]\d+)?)\s*([+\-x*÷:/])\s*(\d+(?:[.,]\d+)?)/.test(qLower))) {
+        const inferredEarly = inferBlindNumericOrYearGuess(qLower, qNorm, isAllowed, rng, expectedKind);
+        if (inferredEarly) {
+          return inferredEarly;
+        }
       }
     }
 
@@ -3027,16 +3483,17 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     }
 
     const asksForPerson =
-      /\b(ai la|la ai|la nguoi nao|nguoi nao da|nguoi nao la|ai da|ai duoc|ten cua tac gia|ten nha|tac gia cua|tac gia la)\b/.test(
-        qNorm
-      ) ||
-      /\b(tac gia|nha van|nha tho|nha khoa hoc|nha toan hoc|nha vat ly|nha hoa hoc|nha sinh hoc|nha quan tri|nha quan ly|nha kinh te|nhac si|hoa si|danh tuong|vi vua|anh hung|vi anh hung|nhan vat|vi lanh tu)\s+(?:nao|la ai)\b/.test(
-        qNorm
-      );
+      currentEntityType === "person" || matchesAsksForPerson(stripAccentsLower(qRaw));
 
     if (asksForPerson) {
       let personList = GENERAL_PERSON_DISTRACTORS;
-      if (isManagementOrEconQ || /\b(nha quan tri|nha quan ly|nha kinh te)\b/.test(qNorm)) {
+      if (
+        /\b(van dong vien|vdv|xa thu|cau thu|tay vot|ky luc gia|huan luyen vien|do vat|kiem si|cua ro|vo si|the thao|olympic|sea games|world cup|huy chuong|ban sung|dien kinh|boi loi|bong da|cau long|cu ta)\b/.test(
+          qNorm
+        )
+      ) {
+        personList = ATHLETE_PERSON_DISTRACTORS;
+      } else if (isManagementOrEconQ || /\b(nha quan tri|nha quan ly|nha kinh te)\b/.test(qNorm)) {
         personList = MANAGEMENT_PERSON_DISTRACTORS;
       } else if (/\b(nha van|nha tho|tac pham|bai tho|truyen ngan|tieu thuyet|van hoc)\b/.test(qNorm)) {
         personList = LITERATURE_PERSON_DISTRACTORS;
@@ -3059,7 +3516,10 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       if (picked) return picked;
     }
 
-    if (/\b(tac pham nao|bai tho nao|truyen ngan nao|tieu thuyet nao|tuyen ngon|bai hich)\b/.test(qNorm)) {
+    if (
+      currentEntityType === "work" ||
+      /\b(tac pham nao|bai tho nao|truyen ngan nao|tieu thuyet nao|tuyen ngon|bai hich)\b/.test(qNorm)
+    ) {
       const picked = pickNonMatching(LITERATURE_WORK_DISTRACTORS);
       if (picked) return picked;
     }
@@ -3121,6 +3581,10 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       const picked = pickNonMatching(["Châu Á", "Châu Âu", "Châu Phi", "Châu Mỹ", "Châu Đại Dương", "Châu Nam Cực"]);
       if (picked) return picked;
     }
+    if (currentEntityType === "place") {
+      const picked = pickNonMatching(PLACE_DISTRACTORS);
+      if (picked) return picked;
+    }
 
     if (
       /\b(nguyen to nao|nguyen to hoa hoc|kim loai nao)\b/.test(qNorm) ||
@@ -3129,8 +3593,11 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       const picked = pickNonMatching(["Oxy", "Hydro", "Nitơ", "Cacbon", "Sắt", "Đồng", "Nhôm", "Natri", "Clo", "Heli", "Lưu huỳnh", "Kẽm", "Bạc"]);
       if (picked) return picked;
     }
-    if (/\b(axit nao|hop chat nao|chat nao)\b/.test(qNorm) && opts.domain === "ly_hoa") {
-      const picked = pickNonMatching(["Axit sunfuric", "Natri clorua", "Amoniac", "Metan", "Etilen", "Axit axetic", "Canxi cacbonat", "Glucozo"]);
+    if (
+      (/\b(axit nao|hop chat nao|chat nao)\b/.test(qNorm) && opts.domain === "ly_hoa") ||
+      currentEntityType === "chemical"
+    ) {
+      const picked = pickNonMatching(CHEMICAL_DISTRACTORS);
       if (picked) return picked;
     }
     if (/\b(don vi nao|don vi do)\b/.test(qNorm)) {
@@ -3176,7 +3643,10 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       const picked = pickNonMatching(["Tiếng Anh", "Tiếng Pháp", "Tiếng Tây Ban Nha", "Tiếng Trung", "Tiếng Bồ Đào Nha", "Tiếng Ả Rập", "Tiếng Đức", "Tiếng Nhật", "Tiếng Nga"]);
       if (picked) return picked;
     }
-    if (/\b(mon the thao|olympic|sea games|world cup|giai dau|van dong vien)\b/.test(qNorm)) {
+    if (
+      currentEntityType === "general" &&
+      /\b(mon the thao|olympic|sea games|world cup|giai dau)\b/.test(qNorm)
+    ) {
       const picked = pickNonMatching(["Điền kinh", "Bơi lội", "Bóng đá", "Cầu lông", "Bắn súng", "Cử tạ", "Thể dục dụng cụ", "Taekwondo", "Bóng chuyền"]);
       if (picked) return picked;
     }
@@ -3224,13 +3694,15 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       if (picked) return picked;
     }
 
-    const inferredNum = inferBlindNumericOrYearGuess(qLower, qNorm, isAllowed, rng);
-    if (inferredNum) {
-      return inferredNum;
+    if (!(opts.pool && opts.pool.length > 0)) {
+      const inferredNum = inferBlindNumericOrYearGuess(qLower, qNorm, isAllowed, rng);
+      if (inferredNum) {
+        return inferredNum;
+      }
     }
   }
 
-  // 2. Public pool ONLY when >= 3 non-stopword content tokens overlap (with >= 2 strong 4+ char tokens), same domain, AND answer type agrees
+  // 2. Public pool ONLY when >= 3 non-stopword content tokens overlap (with >= 2 strong 4+ char tokens), same domain, AND strict entity type agrees
   const VI_POOL_STOPWORDS = new Set([
     "nao", "cua", "cho", "voi", "trong", "khi", "tai", "sau", "truoc", "nhu", "the", "mot", "hai",
     "nhung", "cac", "nay", "kia", "day", "lam", "duoc", "nhieu", "ten", "goi", "viet", "nam",
@@ -3238,6 +3710,9 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     "thang", "nam", "theo", "bang", "tu", "den", "qua", "ve", "thu", "chinh", "hien",
     "nhan", "phuong", "phat", "trien", "gioi", "quoc", "gia", "thuc",
     "cong", "thanh", "nha", "su", "van", "hoa", "sinh", "vat", "ly", "toan", "dia", "anh",
+    "dau", "tien", "mang", "nhat", "lich", "huy", "chuong", "vang", "bac", "thao", "giai",
+    "lan", "moi", "tung", "da", "se", "dang", "hon", "cung", "nhau", "khac", "rieng",
+    "toan", "tuyen", "chi", "bai", "hay",
   ]);
   const expectedKind = inferExpectedAnswerKind(qLower, qNorm);
   const qAsksNumberOrYear = expectedKind !== "text";
@@ -3262,6 +3737,15 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     .map((p) => {
       if (!p.text || !isAllowed(p.text)) return null;
       if (!isCandidateCompatibleWithKind(expectedKind, p.text)) return null;
+      const entryEntityType: QuestionEntityType =
+        p.entityType ??
+        (p.questionText
+          ? classifyQuestionEntityType(p.questionText)
+          : inferEntityTypeFromCandidate(p.text));
+      if (entryEntityType !== currentEntityType) return null;
+      if (!isCandidateCompatibleWithEntity(currentEntityType, p.text, p.questionText)) {
+        return null;
+      }
       const combinedSource = [p.questionText, p.text].filter(Boolean).join(" ");
       const pWords = new Set(
         stripAccentsLower(combinedSource)
@@ -3287,15 +3771,27 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     return topPool[Math.floor(rng() * topPool.length)].text;
   }
 
+  if (opts.pool && opts.pool.length > 0 && qNorm) {
+    const inferredNumAfterPool = inferBlindNumericOrYearGuess(qLower, qNorm, isAllowed, rng);
+    if (inferredNumAfterPool) {
+      return inferredNumAfterPool;
+    }
+  }
+
   // 3. Question-type-guarded domain fallback; NEVER leak unrelated jargon ("Phương pháp định lượng", "Quang hợp") into mismatched questions!
-  const qAsksPersonBroad = /\b(ai la|la ai|nguoi nao|tac gia|nha van|nha tho|nha khoa hoc|vi vua|danh tuong)\b/.test(qNorm);
-  const qAsksPlaceBroad = /\b(o dau|noi nao|tinh nao|thanh pho nao|quoc gia nao|nuoc nao|chau luc nao)\b/.test(qNorm);
+  const qAsksPersonBroad =
+    currentEntityType === "person" ||
+    /\b(ai la|la ai|nguoi nao|tac gia|nha van|nha tho|nha khoa hoc|vi vua|danh tuong)\b/.test(qNorm);
+  const qAsksPlaceBroad =
+    currentEntityType === "place" ||
+    /\b(o dau|noi nao|tinh nao|thanh pho nao|quoc gia nao|nuoc nao|chau luc nao)\b/.test(qNorm);
   const allowBroadDomainFallback =
     !isManagementOrEconQ &&
     opts.domain !== "hieu_biet_chung" &&
     !qAsksNumberOrYear &&
     !qAsksPersonBroad &&
-    !qAsksPlaceBroad;
+    !qAsksPlaceBroad &&
+    currentEntityType === "general";
   if (opts.mode === "tangToc") {
     if (opts.forceConcreteGuess && expectedKind !== "text") {
       const typedNums = numericFallbackForKind(expectedKind).filter(isAllowed);
@@ -3343,8 +3839,10 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
         );
         if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
       }
-      const safeConcrete = ["Nguyên lý cơ bản", "Hệ thống mở", "Phản ứng dây chuyền", "Hiệu ứng cộng hưởng"].filter(isAllowed);
-      if (safeConcrete.length > 0) return safeConcrete[Math.floor(rng() * safeConcrete.length)];
+      if (!opts.suppressGenericJargon) {
+        const safeConcrete = ["Nguyên lý cơ bản", "Hệ thống mở", "Phản ứng dây chuyền", "Hiệu ứng cộng hưởng"].filter(isAllowed);
+        if (safeConcrete.length > 0) return safeConcrete[Math.floor(rng() * safeConcrete.length)];
+      }
     }
     if (opts.veDichOwnerMode) {
       return hesitantBlankOral();
@@ -3367,14 +3865,22 @@ export function generatePlausibleWrongAnswer(opts: {
   mode: "vcnv" | "tangToc" | "oral";
   questionText?: string;
   visibleSubject?: string | null;
+  entityType?: QuestionEntityType;
   vcnvTargetLength?: number;
-  pool?: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }>;
+  pool?: Array<{
+    text: string;
+    domain: BotSubjectDomain;
+    entityType?: QuestionEntityType;
+    questionText?: string;
+  }>;
+  priorRoundEntities?: Array<{ text: string; entityType: QuestionEntityType }>;
   allowSkip?: boolean;
   skipChance?: number;
   rulesetId?: RulesetId;
   veDichOwnerMode?: boolean;
   forceConcreteGuess?: boolean;
   difficultyTier?: QuestionDifficultyTier;
+  aiShouldPass?: boolean;
   forbiddenAnswers?: string[];
   rng?: () => number;
 }): string {
@@ -3387,14 +3893,17 @@ export function generatePlausibleWrongAnswer(opts: {
     mode: opts.mode,
     questionText: opts.questionText,
     visibleSubject: opts.visibleSubject,
+    entityType: opts.entityType,
     vcnvTargetLength: inferredVcnvLen,
     pool: opts.pool,
+    priorRoundEntities: opts.priorRoundEntities,
     allowSkip: opts.allowSkip,
     skipChance: opts.skipChance,
     rulesetId: opts.rulesetId,
     veDichOwnerMode: opts.veDichOwnerMode,
     forceConcreteGuess: opts.forceConcreteGuess,
     difficultyTier: opts.difficultyTier,
+    aiShouldPass: opts.aiShouldPass,
     forbiddenAnswers: [...(opts.forbiddenAnswers ?? []), opts.correctAnswer].filter(Boolean),
     rng: opts.rng,
   });
@@ -3540,17 +4049,29 @@ export function planBotTypedAnswer(opts: {
   timerMs: number;
   questionText?: string;
   visibleSubject?: string | null;
+  entityType?: QuestionEntityType;
   vcnvTargetLength?: number;
   difficultyDelta?: number;
   difficulty?: QuestionDifficultyEstimate;
   /** Minimum delay before submitting when visual/video clues arrive progressively */
   minClueDelayMs?: number;
-  pool?: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }>;
+  pool?: Array<{
+    text: string;
+    domain: BotSubjectDomain;
+    entityType?: QuestionEntityType;
+    questionText?: string;
+  }>;
+  priorRoundEntities?: Array<{ text: string; entityType: QuestionEntityType }>;
   aiDistractors?: string[];
+  aiCandidateAnswer?: string | null;
+  aiConfidence?: number;
+  aiShouldPass?: boolean;
   forbiddenAnswers?: string[];
   rng?: () => number;
 }): TypedAnswerPlan {
   const rng = opts.rng ?? Math.random;
+  const resolvedEntityType: QuestionEntityType =
+    opts.entityType ?? classifyQuestionEntityType(opts.questionText, opts.visibleSubject);
   const diff =
     opts.difficulty ??
     (opts.questionText
@@ -3629,49 +4150,79 @@ export function planBotTypedAnswer(opts: {
 
   if (!knowsAnswer) {
     const isTangTocMode = opts.mode === "tangToc";
-    const baseBlank = isOrderingOrNumericPrompt
-      ? 0.03
-      : isTangTocMode
-      ? 0.04 + (1 - opts.profile.boldness / 100) * 0.07
-      : isHardDiff && style !== "cau_kho"
-      ? 0.36
-      : 0.20 + (1 - opts.profile.boldness / 100) * 0.18;
-    const blankChance = isOrderingOrNumericPrompt
-      ? 0.03
-      : isTangTocMode
-      ? diff?.tier === "trivial"
-        ? 0
-        : diff?.tier === "easy"
-        ? 0.02
-        : clamp(baseBlank + (diff?.blankChanceDelta ?? 0) * 0.25, 0.03, 0.14)
-      : diff?.tier === "trivial"
-      ? 0
-      : diff?.tier === "easy"
-      ? clamp(baseBlank + (diff?.blankChanceDelta ?? -0.28), 0, 0.02)
-      : clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.04, 0.78);
-    if (rng() < blankChance) {
+    const forbiddenNorm = new Set(
+      (opts.forbiddenAnswers ?? []).map((f) => normalizeAnswer(f)).filter(Boolean)
+    );
+    const mismatchedPriorNorm = new Set(
+      (opts.priorRoundEntities ?? [])
+        .filter((e) => e && e.entityType !== resolvedEntityType)
+        .map((e) => normalizeAnswer(e.text))
+        .filter(Boolean)
+    );
+    const cleanAiCand = String(opts.aiCandidateAnswer ?? "").trim();
+    const aiCandNorm = normalizeAnswer(cleanAiCand);
+    const canUseAiCand =
+      Boolean(cleanAiCand) &&
+      !isNonAnswerExcuseText(cleanAiCand) &&
+      !forbiddenNorm.has(aiCandNorm) &&
+      !mismatchedPriorNorm.has(aiCandNorm) &&
+      isCandidateCompatibleWithEntity(resolvedEntityType, cleanAiCand);
+
+    if (opts.aiShouldPass === true && !canUseAiCand) {
       planShouldSubmit = false;
       initialText = "";
+    } else if (canUseAiCand) {
+      const formattedAi = opts.mode === "vcnv" ? cleanAiCand.toUpperCase() : cleanAiCand;
+      planWillBeCorrect = isBlindAnswerCorrect(formattedAi, opts.correctAnswer, opts.acceptedAnswers);
+      initialText = formattedAi;
     } else {
-      const wrongText = generateBlindContestantGuess({
-        domain: opts.domain,
-        mode: opts.mode,
-        questionText: opts.questionText,
-        visibleSubject: opts.visibleSubject,
-        vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
-        pool: opts.pool,
-        difficultyTier: diff?.tier,
-        aiDistractors: opts.aiDistractors,
-        forceConcreteGuess: isTangTocMode || isOrderingOrNumericPrompt,
-        forbiddenAnswers: opts.forbiddenAnswers,
-        rng,
-      });
-      if (!wrongText.trim()) {
+      const baseBlank = isOrderingOrNumericPrompt
+        ? 0.03
+        : isTangTocMode
+        ? 0.04 + (1 - opts.profile.boldness / 100) * 0.07
+        : isHardDiff && style !== "cau_kho"
+        ? 0.36
+        : 0.20 + (1 - opts.profile.boldness / 100) * 0.18;
+      const blankChance = isOrderingOrNumericPrompt
+        ? 0.03
+        : isTangTocMode
+        ? diff?.tier === "trivial"
+          ? 0
+          : diff?.tier === "easy"
+          ? 0.02
+          : clamp(baseBlank + (diff?.blankChanceDelta ?? 0) * 0.25, 0.03, 0.14)
+        : diff?.tier === "trivial"
+        ? 0
+        : diff?.tier === "easy"
+        ? clamp(baseBlank + (diff?.blankChanceDelta ?? -0.28), 0, 0.02)
+        : clamp(baseBlank + (diff?.blankChanceDelta ?? 0), 0.04, 0.78);
+      if (rng() < blankChance) {
         planShouldSubmit = false;
         initialText = "";
       } else {
-        planWillBeCorrect = isBlindAnswerCorrect(wrongText, opts.correctAnswer, opts.acceptedAnswers);
-        initialText = wrongText;
+        const wrongText = generateBlindContestantGuess({
+          domain: opts.domain,
+          mode: opts.mode,
+          questionText: opts.questionText,
+          visibleSubject: opts.visibleSubject,
+          entityType: resolvedEntityType,
+          vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
+          pool: opts.pool,
+          priorRoundEntities: opts.priorRoundEntities,
+          difficultyTier: diff?.tier,
+          aiDistractors: opts.aiDistractors,
+          aiShouldPass: opts.aiShouldPass,
+          forceConcreteGuess: isTangTocMode || isOrderingOrNumericPrompt,
+          forbiddenAnswers: opts.forbiddenAnswers,
+          rng,
+        });
+        if (!wrongText.trim() || isNonAnswerExcuseText(wrongText)) {
+          planShouldSubmit = false;
+          initialText = "";
+        } else {
+          planWillBeCorrect = isBlindAnswerCorrect(wrongText, opts.correctAnswer, opts.acceptedAnswers);
+          initialText = wrongText;
+        }
       }
     }
   } else {
@@ -3885,6 +4436,195 @@ export function planBotTypedAnswer(opts: {
   };
 }
 
+export interface BlindTypedAnswerResult {
+  shouldSubmit: boolean;
+  initialText: string;
+  initialDelayMs: number;
+  physicalTypingMs: number;
+  confidence: number;
+  shouldPass: boolean;
+  entityType: QuestionEntityType;
+}
+
+export interface BlindAiReasoningInput {
+  entityType?: QuestionEntityType;
+  candidateAnswer?: string | null;
+  wrongGuesses?: string[];
+  confidence?: number;
+  shouldPass?: boolean;
+}
+
+function buildProfileFromPersona(persona: BotPersonaProfile, seatId: number): OlympiaBotProfile {
+  const preset = BOT_TIER_PRESETS[persona.tier] ?? BOT_TIER_PRESETS.tuan;
+  const speedFromPersona =
+    "speed" in persona && typeof (persona as { speed?: unknown }).speed === "number"
+      ? (persona as { speed: number }).speed
+      : preset.speed;
+  return {
+    seatId,
+    enabled: true,
+    tier: persona.tier,
+    playstyle: persona.playstyle,
+    secondaryPlaystyle: persona.secondaryPlaystyle,
+    adaptiveMode: true,
+    knowledge: persona.knowledge,
+    speed: speedFromPersona,
+    boldness: persona.boldness,
+    composure: persona.composure,
+  };
+}
+
+/**
+ * Strictly Answer-Blind typed contestant planner (VCNV / Tăng Tốc).
+ * Never accepts `correctAnswer`, `acceptedAnswers`, `keyword`, or `explanation`.
+ */
+export function planBlindTypedContestantAnswer(opts: {
+  ctx: BlindQuestionContext;
+  mentalEval?: MentalEvaluation;
+  timerMs: number;
+  domain?: BotSubjectDomain;
+  difficulty?: QuestionDifficultyEstimate;
+  minClueDelayMs?: number;
+  pool?: Array<{
+    text: string;
+    domain: BotSubjectDomain;
+    entityType?: QuestionEntityType;
+    questionText?: string;
+  }>;
+  aiResult?: BlindAiReasoningInput | null;
+  rng?: () => number;
+}): BlindTypedAnswerResult {
+  const rng = opts.rng ?? Math.random;
+  const { ctx } = opts;
+  const mode: "vcnv" | "tangToc" = ctx.round === "vcnv" ? "vcnv" : "tangToc";
+  const profile = buildProfileFromPersona(ctx.persona, ctx.seatId);
+  const mentalEval =
+    opts.mentalEval ??
+    evaluateBotMentalState(
+      profile,
+      { ...createInitialMentalState(), mood: ctx.mood ?? "calm" },
+      { round: ctx.round, seatScore: 100, leaderScore: 100 }
+    );
+  const domain = opts.domain ?? classifyQuestionDomain(ctx.visibleSubject, ctx.questionText);
+  const entityType: QuestionEntityType =
+    ctx.entityType ??
+    opts.aiResult?.entityType ??
+    classifyQuestionEntityType(ctx.questionText, ctx.visibleSubject);
+  const diff = opts.difficulty ?? estimateBlindQuestionDifficulty(ctx);
+  const maxUsableMs = Math.max(2500, opts.timerMs - 1100);
+
+  const forbiddenNorm = new Set(
+    (ctx.forbiddenAnswers ?? []).map((f) => normalizeAnswer(f)).filter(Boolean)
+  );
+  const mismatchedPriorNorm = new Set(
+    (ctx.priorRoundEntities ?? [])
+      .filter((e) => e && e.entityType !== entityType)
+      .map((e) => normalizeAnswer(e.text))
+      .filter(Boolean)
+  );
+
+  const aiCandRaw = String(opts.aiResult?.candidateAnswer ?? "").trim();
+  const aiCandNorm = normalizeAnswer(aiCandRaw);
+  const aiCandValid =
+    Boolean(aiCandRaw) &&
+    !isNonAnswerExcuseText(aiCandRaw) &&
+    !forbiddenNorm.has(aiCandNorm) &&
+    !mismatchedPriorNorm.has(aiCandNorm) &&
+    isCandidateCompatibleWithEntity(entityType, aiCandRaw);
+
+  let chosen = "";
+  let shouldPass = false;
+  let confidence = clamp(
+    typeof opts.aiResult?.confidence === "number"
+      ? opts.aiResult.confidence
+      : aiCandValid
+      ? 0.72
+      : 0.3,
+    0,
+    1
+  );
+
+  if (opts.aiResult?.shouldPass === true && !aiCandValid) {
+    shouldPass = true;
+    chosen = "";
+  } else if (aiCandValid) {
+    chosen = mode === "vcnv" ? aiCandRaw.toUpperCase() : aiCandRaw;
+    shouldPass = false;
+  } else {
+    const qNorm = stripAccentsLower(ctx.questionText ?? "");
+    const isOrderingOrNumericPrompt =
+      mode === "tangToc" &&
+      (extractVisibleOrderingTokens(ctx.questionText ?? "").length >= 3 ||
+        /\b(sap xep|thu tu|trinh tu|lan luot|dien so|con thieu|bao nhieu|gia tri|ket qua|so nao|nam nao|the ky)\b/.test(
+          qNorm
+        ));
+    const guess = generateBlindContestantGuess({
+      domain,
+      mode,
+      questionText: ctx.questionText,
+      visibleSubject: ctx.visibleSubject,
+      entityType,
+      vcnvTargetLength: mode === "vcnv" ? ctx.vcnvTargetLength ?? undefined : undefined,
+      pool: opts.pool,
+      priorRoundEntities: ctx.priorRoundEntities,
+      difficultyTier: diff.tier,
+      aiDistractors: opts.aiResult?.wrongGuesses,
+      aiShouldPass: opts.aiResult?.shouldPass,
+      forceConcreteGuess: isOrderingOrNumericPrompt,
+      forbiddenAnswers: ctx.forbiddenAnswers,
+      rng,
+    });
+    if (!guess.trim() || isNonAnswerExcuseText(guess)) {
+      shouldPass = true;
+      chosen = "";
+      confidence = Math.min(confidence, 0.25);
+    } else {
+      chosen = guess;
+      shouldPass = false;
+    }
+  }
+
+  const typingProfile = estimateTypingDurationMs({
+    text: chosen || "1234",
+    speed: profile.speed,
+    composure: profile.composure,
+    mode,
+    rng,
+  });
+  const speedNorm = clamp(profile.speed / 100, 0, 1);
+  const floorMs = Math.max(
+    typingProfile.isShortDirect ? typingProfile.typingMs : Math.min(maxUsableMs, Math.max(1150, typingProfile.typingMs)),
+    Math.min(opts.minClueDelayMs ?? 0, maxUsableMs)
+  );
+  const rawDelay =
+    (floorMs + opts.timerMs * (0.12 + rng() * 0.28 - speedNorm * 0.05)) *
+    mentalEval.delayMultiplier *
+    diff.speedMultiplier;
+  const initialDelayMs = Math.round(clamp(rawDelay, floorMs, maxUsableMs));
+
+  if (shouldPass || !chosen) {
+    return {
+      shouldSubmit: false,
+      initialText: "",
+      initialDelayMs,
+      physicalTypingMs: typingProfile.typingMs,
+      confidence,
+      shouldPass: true,
+      entityType,
+    };
+  }
+
+  return {
+    shouldSubmit: true,
+    initialText: chosen,
+    initialDelayMs,
+    physicalTypingMs: typingProfile.typingMs,
+    confidence,
+    shouldPass: false,
+    entityType,
+  };
+}
+
 export interface BuzzDecision {
   shouldBuzz: boolean;
   delayMs: number;
@@ -4018,13 +4758,25 @@ export function planBotBuzzDecision(opts: {
   /** Forward-looking match forecast */
   lookahead?: MatchLookaheadContext;
   rulesetId?: RulesetId;
-  pool?: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }>;
+  pool?: Array<{
+    text: string;
+    domain: BotSubjectDomain;
+    entityType?: QuestionEntityType;
+    questionText?: string;
+  }>;
+  priorRoundEntities?: Array<{ text: string; entityType: QuestionEntityType }>;
   heardWrongAnswers?: string[];
   visibleSubject?: string | null;
+  entityType?: QuestionEntityType;
   aiDistractors?: string[];
+  aiCandidateAnswer?: string | null;
+  aiConfidence?: number;
+  aiShouldPass?: boolean;
   rng?: () => number;
 }): BuzzDecision {
   const rng = opts.rng ?? Math.random;
+  const resolvedEntityType: QuestionEntityType =
+    opts.entityType ?? classifyQuestionEntityType(opts.questionText, opts.visibleSubject);
   const diff =
     opts.difficulty ??
     (opts.questionText
@@ -4267,36 +5019,385 @@ export function planBotBuzzDecision(opts: {
     )
   );
 
+  if (!knows && opts.aiShouldPass === true && !opts.aiCandidateAnswer) {
+    return {
+      shouldBuzz: false,
+      delayMs: 0,
+      willBeCorrect: false,
+      spokenAnswer: "",
+    };
+  }
+
+  const heardNorm = new Set(
+    (opts.heardWrongAnswers ?? []).map((h) => normalizeAnswer(h)).filter(Boolean)
+  );
+  const mismatchedPriorNorm = new Set(
+    (opts.priorRoundEntities ?? [])
+      .filter((e) => e && e.entityType !== resolvedEntityType)
+      .map((e) => normalizeAnswer(e.text))
+      .filter(Boolean)
+  );
+  const aiCandClean = String(opts.aiCandidateAnswer ?? "").trim();
+  const aiCandNorm = normalizeAnswer(aiCandClean);
+  const canUseAiCand =
+    Boolean(aiCandClean) &&
+    !isNonAnswerExcuseText(aiCandClean) &&
+    !heardNorm.has(aiCandNorm) &&
+    !mismatchedPriorNorm.has(aiCandNorm) &&
+    isCandidateCompatibleWithEntity(resolvedEntityType, aiCandClean);
+
   const spokenAnswer = knows
     ? opts.correctAnswer
+    : canUseAiCand
+    ? aiCandClean
     : generateBlindContestantGuess({
         domain: opts.domain,
         mode: "oral",
         questionText: opts.questionText,
         visibleSubject: opts.visibleSubject,
+        entityType: resolvedEntityType,
         pool: opts.pool,
+        priorRoundEntities: opts.priorRoundEntities,
         allowSkip: false,
-        forceConcreteGuess: Boolean(opts.isSteal || opts.maxWindowMs >= 4500),
+        forceConcreteGuess: Boolean((opts.isSteal || opts.maxWindowMs >= 4500) && !opts.aiShouldPass),
+        suppressGenericJargon: true,
         aiDistractors: opts.aiDistractors,
+        aiShouldPass: opts.aiShouldPass,
         forbiddenAnswers: opts.heardWrongAnswers,
         rng,
       });
   const effectiveCorrect =
     knows || isBlindAnswerCorrect(spokenAnswer, opts.correctAnswer);
 
-  // Never allow buzzing just to utter a non-answer / give-up excuse ("em chưa rõ", "quên", etc.)
-  const isNonAnswerExcuse =
-    !spokenAnswer ||
-    !spokenAnswer.trim() ||
-    /^(?:bỏ qua|thôi bỏ qua|em quên|em không nhớ|em chịu|cho qua|em không chắc|em chưa nhớ|em chưa rõ|nhường)/i.test(
-      spokenAnswer.trim()
-    );
-  const hasConcreteAnswer = !isNonAnswerExcuse;
+  // Never allow buzzing just to utter a non-answer / give-up excuse ("em chưa rõ", "quên", etc.) or an entity-mismatched guess
+  const isNonAnswerExcuse = isNonAnswerExcuseText(spokenAnswer);
+  const isEntityCompatible =
+    knows || isCandidateCompatibleWithEntity(resolvedEntityType, spokenAnswer);
+  const hasConcreteAnswer = !isNonAnswerExcuse && isEntityCompatible;
   return {
     shouldBuzz: shouldBuzz && hasConcreteAnswer,
     delayMs,
     willBeCorrect: effectiveCorrect,
     spokenAnswer: hasConcreteAnswer ? spokenAnswer : "",
+  };
+}
+
+export interface BlindBuzzDecisionResult {
+  shouldBuzz: boolean;
+  delayMs: number;
+  spokenAnswer: string;
+  confidence: number;
+  shouldPass: boolean;
+  entityType: QuestionEntityType;
+}
+
+/**
+ * Strictly Answer-Blind buzzer decision planner (Khởi Động shared, Về Đích steal, CHP).
+ * Never accepts `correctAnswer`, `acceptedAnswers`, `keyword`, or `explanation`.
+ * Cleanly abstains (`shouldBuzz: false, spokenAnswer: ""`) instead of fabricating off-entity jargon.
+ */
+export function planBlindBuzzDecision(opts: {
+  ctx: BlindQuestionContext;
+  mentalEval?: MentalEvaluation;
+  maxWindowMs: number;
+  isSteal?: boolean;
+  domain?: BotSubjectDomain;
+  difficulty?: QuestionDifficultyEstimate;
+  seatScore?: number;
+  opponents?: OpponentThreatSnapshot[];
+  isOpponentDominating?: boolean;
+  lookahead?: MatchLookaheadContext;
+  rulesetId?: RulesetId;
+  pool?: Array<{
+    text: string;
+    domain: BotSubjectDomain;
+    entityType?: QuestionEntityType;
+    questionText?: string;
+  }>;
+  aiResult?: BlindAiReasoningInput | null;
+  rng?: () => number;
+}): BlindBuzzDecisionResult {
+  const rng = opts.rng ?? Math.random;
+  const { ctx } = opts;
+  const profile = buildProfileFromPersona(ctx.persona, ctx.seatId);
+  const mentalEval =
+    opts.mentalEval ??
+    evaluateBotMentalState(
+      profile,
+      { ...createInitialMentalState(), mood: ctx.mood ?? "calm" },
+      {
+        round: ctx.round,
+        seatScore: opts.seatScore ?? 100,
+        leaderScore: opts.seatScore ?? 100,
+        isStealAttempt: Boolean(opts.isSteal),
+        isCauHoiPhu: ctx.round === "cauHoiPhu",
+      }
+    );
+  const domain = opts.domain ?? classifyQuestionDomain(ctx.visibleSubject, ctx.questionText);
+  const entityType: QuestionEntityType =
+    ctx.entityType ??
+    opts.aiResult?.entityType ??
+    classifyQuestionEntityType(ctx.questionText, ctx.visibleSubject);
+  const diff = opts.difficulty ?? estimateBlindQuestionDifficulty(ctx);
+
+  const forbiddenNorm = new Set(
+    (ctx.forbiddenAnswers ?? []).map((f) => normalizeAnswer(f)).filter(Boolean)
+  );
+  const mismatchedPriorNorm = new Set(
+    (ctx.priorRoundEntities ?? [])
+      .filter((e) => e && e.entityType !== entityType)
+      .map((e) => normalizeAnswer(e.text))
+      .filter(Boolean)
+  );
+
+  const aiCandRaw = String(opts.aiResult?.candidateAnswer ?? "").trim();
+  const aiCandNorm = normalizeAnswer(aiCandRaw);
+  const aiCandValid =
+    Boolean(aiCandRaw) &&
+    !isNonAnswerExcuseText(aiCandRaw) &&
+    !forbiddenNorm.has(aiCandNorm) &&
+    !mismatchedPriorNorm.has(aiCandNorm) &&
+    isCandidateCompatibleWithEntity(entityType, aiCandRaw);
+
+  if (opts.aiResult?.shouldPass === true && !aiCandValid) {
+    return {
+      shouldBuzz: false,
+      delayMs: 0,
+      spokenAnswer: "",
+      confidence: clamp(opts.aiResult.confidence ?? 0.2, 0, 1),
+      shouldPass: true,
+      entityType,
+    };
+  }
+
+  let candidate = "";
+  if (aiCandValid) {
+    candidate = aiCandRaw;
+  } else {
+    candidate = generateBlindContestantGuess({
+      domain,
+      mode: "oral",
+      questionText: ctx.questionText,
+      visibleSubject: ctx.visibleSubject,
+      entityType,
+      pool: opts.pool,
+      priorRoundEntities: ctx.priorRoundEntities,
+      allowSkip: true,
+      forceConcreteGuess: false,
+      difficultyTier: diff.tier,
+      aiDistractors: opts.aiResult?.wrongGuesses,
+      aiShouldPass: opts.aiResult?.shouldPass,
+      forbiddenAnswers: ctx.forbiddenAnswers,
+      rng,
+    });
+  }
+
+  if (
+    !candidate ||
+    isNonAnswerExcuseText(candidate) ||
+    !isCandidateCompatibleWithEntity(entityType, candidate)
+  ) {
+    return {
+      shouldBuzz: false,
+      delayMs: 0,
+      spokenAnswer: "",
+      confidence: clamp(opts.aiResult?.confidence ?? 0.2, 0, 1),
+      shouldPass: true,
+      entityType,
+    };
+  }
+
+  const confidence = clamp(
+    typeof opts.aiResult?.confidence === "number"
+      ? opts.aiResult.confidence
+      : aiCandValid
+      ? 0.72
+      : clamp((profile.knowledge / 100) * 0.65 + (diff.tier === "easy" || diff.tier === "trivial" ? 0.2 : 0), 0.15, 0.85),
+    0,
+    1
+  );
+  const look = opts.lookahead ? evaluateMatchLookahead(profile, opts.lookahead) : null;
+  if (look?.canCoastSafely && confidence < 0.75) {
+    return {
+      shouldBuzz: false,
+      delayMs: 0,
+      spokenAnswer: "",
+      confidence,
+      shouldPass: true,
+      entityType,
+    };
+  }
+  const buzzThreshold = clamp(
+    confidence + (profile.boldness / 100 - 0.5) * 0.25 + (opts.isOpponentDominating ? 0.08 : 0),
+    0.05,
+    0.96
+  );
+  if (rng() >= buzzThreshold) {
+    return {
+      shouldBuzz: false,
+      delayMs: 0,
+      spokenAnswer: "",
+      confidence,
+      shouldPass: true,
+      entityType,
+    };
+  }
+
+  const speedNorm = clamp(profile.speed / 100, 0, 1);
+  const rawDelay = (350 + rng() * 950 - speedNorm * 180) * mentalEval.delayMultiplier * diff.speedMultiplier;
+  const delayMs = Math.round(clamp(rawDelay, 120, Math.max(350, opts.maxWindowMs - 220)));
+  return {
+    shouldBuzz: true,
+    delayMs,
+    spokenAnswer: candidate,
+    confidence,
+    shouldPass: false,
+    entityType,
+  };
+}
+
+export interface BlindContestantResponse {
+  entityType: QuestionEntityType;
+  answer: string;
+  spokenText: string;
+  shouldSubmit: boolean;
+  shouldPass: boolean;
+  confidence: number;
+}
+
+/**
+ * Unified Answer-Blind contestant response decision across all Olympia rounds.
+ * Emits natural Vietnamese hesitation/pass when uncertain rather than fabricating off-entity guesses.
+ */
+export function decideBlindContestantResponse(
+  ctx: BlindQuestionContext,
+  aiResult?: BlindAiReasoningInput | null,
+  opts?: {
+    domain?: BotSubjectDomain;
+    timerMs?: number;
+    veDichOwnerMode?: boolean;
+    rapidFire?: boolean;
+    pool?: Array<{
+      text: string;
+      domain: BotSubjectDomain;
+      entityType?: QuestionEntityType;
+      questionText?: string;
+    }>;
+    rng?: () => number;
+  }
+): BlindContestantResponse {
+  const rng = opts?.rng ?? Math.random;
+  const domain = opts?.domain ?? classifyQuestionDomain(ctx.visibleSubject, ctx.questionText);
+  const entityType: QuestionEntityType =
+    ctx.entityType ??
+    aiResult?.entityType ??
+    classifyQuestionEntityType(ctx.questionText, ctx.visibleSubject);
+
+  if (ctx.round === "vcnv" || ctx.round === "tangToc") {
+    const typed = planBlindTypedContestantAnswer({
+      ctx,
+      timerMs: opts?.timerMs ?? (ctx.round === "vcnv" ? 15000 : 30000),
+      domain,
+      pool: opts?.pool,
+      aiResult,
+      rng,
+    });
+    return {
+      entityType: typed.entityType,
+      answer: typed.initialText,
+      spokenText: typed.initialText,
+      shouldSubmit: typed.shouldSubmit,
+      shouldPass: typed.shouldPass,
+      confidence: typed.confidence,
+    };
+  }
+
+  const diff = estimateBlindQuestionDifficulty(ctx);
+  const forbiddenNorm = new Set(
+    (ctx.forbiddenAnswers ?? []).map((f) => normalizeAnswer(f)).filter(Boolean)
+  );
+  const mismatchedPriorNorm = new Set(
+    (ctx.priorRoundEntities ?? [])
+      .filter((e) => e && e.entityType !== entityType)
+      .map((e) => normalizeAnswer(e.text))
+      .filter(Boolean)
+  );
+
+  const aiCandRaw = String(aiResult?.candidateAnswer ?? "").trim();
+  const aiCandNorm = normalizeAnswer(aiCandRaw);
+  const aiCandValid =
+    Boolean(aiCandRaw) &&
+    !isNonAnswerExcuseText(aiCandRaw) &&
+    !forbiddenNorm.has(aiCandNorm) &&
+    !mismatchedPriorNorm.has(aiCandNorm) &&
+    isCandidateCompatibleWithEntity(entityType, aiCandRaw);
+
+  if (aiResult?.shouldPass === true && !aiCandValid) {
+    const passPhrases = opts?.veDichOwnerMode
+      ? ["Em không chắc lắm ạ!", "Em chưa nhớ chính xác ạ!", "Em chưa rõ lắm ạ!"]
+      : ["Em chưa nhớ ra ạ!", "Câu này em xin bỏ qua ạ!", "Em không chắc lắm ạ!"];
+    const spoken = passPhrases[Math.floor(rng() * passPhrases.length)];
+    return {
+      entityType,
+      answer: "",
+      spokenText: spoken,
+      shouldSubmit: false,
+      shouldPass: true,
+      confidence: clamp(aiResult.confidence ?? 0.2, 0, 1),
+    };
+  }
+
+  const guess = aiCandValid
+    ? aiCandRaw
+    : generateBlindContestantGuess({
+        domain,
+        mode: "oral",
+        questionText: ctx.questionText,
+        visibleSubject: ctx.visibleSubject,
+        entityType,
+        pool: opts?.pool,
+        priorRoundEntities: ctx.priorRoundEntities,
+        difficultyTier: diff.tier,
+        veDichOwnerMode: opts?.veDichOwnerMode,
+        aiDistractors: aiResult?.wrongGuesses,
+        aiShouldPass: aiResult?.shouldPass,
+        forbiddenAnswers: ctx.forbiddenAnswers,
+        rng,
+      });
+
+  const isPass = !guess || isNonAnswerExcuseText(guess);
+  const confidence = clamp(
+    typeof aiResult?.confidence === "number"
+      ? aiResult.confidence
+      : isPass
+      ? 0.2
+      : aiCandValid
+      ? 0.78
+      : 0.52,
+    0,
+    1
+  );
+  const spokenText = isPass
+    ? guess || "Em chưa nhớ ra ạ!"
+    : formatNaturalSpokenAnswer({
+        rawAnswer: guess,
+        isCorrect: false,
+        mood: ctx.mood ?? "calm",
+        rapidFire: opts?.rapidFire,
+        hesitant: confidence < 0.45,
+        confidence,
+        round: ctx.round,
+        questionText: ctx.questionText,
+        rng,
+      });
+
+  return {
+    entityType,
+    answer: isPass ? "" : guess,
+    spokenText,
+    shouldSubmit: !isPass,
+    shouldPass: isPass,
+    confidence,
   };
 }
 

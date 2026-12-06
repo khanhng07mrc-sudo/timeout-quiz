@@ -3117,6 +3117,7 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
           }
           olympiaSocketRef.current.emit("olympia:change_quiz_bank", {
             quizBankId: bankId || null,
+            quizBankTitle: selectedBank?.title || undefined,
             questionSet: oSet,
           });
         }
@@ -7178,7 +7179,13 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       const selectedBank = compatibleBanks.find((b) => b.id === selectedBankId);
       // Chỉ gửi questionSet nếu là bộ đề tự soạn của người dùng; các preset chuẩn đã có sẵn trên máy chủ để tránh vượt ngưỡng 413
       const isPreset = !selectedBankId || selectedBankId.startsWith("olympia_preset");
-      let olympiaQuestionSet = isPreset ? undefined : (selectedBank as any)?.set;
+      const olympiaQuestionSet = isPreset ? undefined : (selectedBank as any)?.set;
+
+      if (modeToUse === "OLYMPIA" && selectedBankId && !isPreset && !olympiaQuestionSet) {
+        throw new Error(
+          `Không đọc được dữ liệu bộ đề Olympia "${selectedBank?.title || selectedBankId}". Vui lòng kiểm tra lại bộ đề trước khi tạo phòng!`
+        );
+      }
 
       const chosenBankTitle = modeToUse === "OLYMPIA"
         ? (selectedBank?.title || `Đề Thi Olympia (${olympiaRulesetId})`)

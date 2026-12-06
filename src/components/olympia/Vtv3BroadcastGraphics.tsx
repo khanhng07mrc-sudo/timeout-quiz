@@ -1986,6 +1986,18 @@ export function ClassicUnifiedLowerThird({
       {subjectBadge && <HangingBrassSubjectPlacard subject={subjectBadge} />}
 
       <div className="relative z-10 w-full flex items-stretch gap-2.5 sm:gap-3.5 overflow-visible">
+      {/* Floating Hope Star Badge rising above outer top-right corner of the Classic lower-third — parity 164px */}
+      {hopeStarActive && (
+        <div
+          className="absolute right-[-66px] sm:right-[-84px] z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
+          style={{
+            top: "-116px",
+            filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
+          }}
+        >
+          <HopeStarBadge size={164} />
+        </div>
+      )}
       {/* ── 2. 6-SIDED 3D VOLUMETRIC PRISM (Rotates 3D around center wooden rod axis: rotateX 90° -> 0°) ── */}
       <motion.div
         initial={skipOpen ? false : { rotateX: 90, opacity: 0 }}
@@ -2001,18 +2013,6 @@ export function ClassicUnifiedLowerThird({
           transformStyle: "preserve-3d",
         }}
       >
-        {/* Floating Hope Star Badge rising above top-right corner of the Classic question box — parity 164px */}
-        {hopeStarActive && (
-          <div
-            className="absolute right-2 sm:right-4 z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
-            style={{
-              top: "-116px",
-              filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
-            }}
-          >
-            <HopeStarBadge size={164} />
-          </div>
-        )}
         {/* ── 3D PRISM BACK FACE (Z = -12px, rotateY: 180deg) - Solid dark polished mahogany with embossed seal ── */}
         <div
           className="absolute inset-0 rounded-2xl overflow-hidden pointer-events-none shadow-2xl flex items-center justify-center border-4 border-amber-600/70"
@@ -5808,7 +5808,7 @@ export function EconovaLowerThirdV3({
   const timerClipPath = `polygon(${(tLx0 - timerMinX).toFixed(1)}px 0, ${(tRx0 - timerMinX).toFixed(1)}px 0, ${(tRx1 - timerMinX).toFixed(1)}px 100%, ${(tLx1 - timerMinX).toFixed(1)}px 100%)`;
 
   const starSize = 164;
-  const starCx = isVeDich && lt?.clusterX ? (lt.clusterX(0) + shell.edgeR(0)) / 2 : (shell.endX - 70);
+  const starCx = isVeDich ? shell.endX + 68 : (shell.endX - 44);
   const starLeft = Math.round(starCx - starSize / 2);
   const starTop = -Math.round(starSize * 0.72);
   const { closedClip, openClip } = getHexClipPoints(shell);
@@ -6471,7 +6471,7 @@ export function ClassicVeDichGoldenTabletsGraphic({
 
       {Boolean(vd?.hopeStarActive) && (
         <div
-          className="absolute right-4 sm:right-8 z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
+          className="absolute right-[-66px] sm:right-[-84px] z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
           style={{
             top: "-116px",
             filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
@@ -6834,7 +6834,7 @@ export function VeDichSlantedGridGraphic({
             <div
               className="absolute z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
               style={{
-                left: `${Math.round(shell.endX - 70 - 164 / 2)}px`,
+                left: `${Math.round(shell.endX + 68 - 164 / 2)}px`,
                 top: `${-Math.round(164 * 0.72)}px`,
                 width: "164px",
                 height: "164px",

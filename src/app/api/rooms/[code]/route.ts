@@ -3,21 +3,31 @@ import { prisma } from "@/lib/prisma";
 import { verifyHostOrAdmin, verifyAdminRequest } from "@/lib/security";
 import { ensureQuizBankExists } from "@/lib/quiz-bank-seeder";
 import { resolvePresetOlympiaBank } from "@/lib/olympia/olympia-storage";
+import { getOfflineRoom, updateOfflineRoom, deleteOfflineRoom } from "@/lib/olympia/offline-room-store";
+
+async function findRoomByCode(code: string) {
+  try {
+    const dbRoom = await prisma.room.findUnique({
+      where: { code },
+      include: {
+        teams: { include: { players: true, powerupCards: true } },
+        players: true,
+        powerupCards: { where: { ownerType: "SHARED" } },
+        quizBank: { select: { title: true, id: true, _count: { select: { questions: true } } } },
+      },
+    });
+    if (dbRoom) return { room: dbRoom, fromOffline: false };
+  } catch {}
+  const off = getOfflineRoom(code);
+  return off ? { room: off as any, fromOffline: true } : { room: null, fromOffline: false };
+}
 
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ code: string }> }
 ) {
   const { code } = await params;
-  const room = await prisma.room.findUnique({
-    where: { code },
-    include: {
-      teams: { include: { players: true, powerupCards: true } },
-      players: true,
-      powerupCards: { where: { ownerType: "SHARED" } },
-      quizBank: { select: { title: true, id: true, _count: { select: { questions: true } } } },
-    },
-  });
+  const { room } = await findRoomByCode(code);
 
   if (!room) {
     return NextResponse.json({ error: "Không tìm thấy phòng" }, { status: 404 });
@@ -37,7 +47,7 @@ export async function PATCH(
   { params }: { params: Promise<{ code: string }> }
 ) {
   const { code } = await params;
-  const room = await prisma.room.findUnique({ where: { code } });
+  const { room, fromOffline } = await findRoomByCode(code);
   if (!room) {
     return NextResponse.json({ error: "Không tìm thấy phòng" }, { status: 404 });
   }
@@ -81,42 +91,62 @@ export async function PATCH(
   }
 
   if (safeUpdates.quizBankId !== undefined) {
+    const rawRequestedBankId = safeUpdates.quizBankId ? String(safeUpdates.quizBankId) : "";
+    const resolvedPreset =
+      room.mode === "OLYMPIA"
+        ? resolvePresetOlympiaBank(rawRequestedBankId, body.quizBankTitle)
+        : null;
+    const olympiaSet =
+      body.olympiaQuestionSet || resolvedPreset?.set || undefined;
+
     if (safeUpdates.quizBankId) {
       const verifiedBankId = await ensureQuizBankExists(safeUpdates.quizBankId);
       if (verifiedBankId) {
         safeUpdates.quizBankId = verifiedBankId;
       } else {
-        // Bộ đề không tồn tại trong DB (ví dụ đề Local chỉ lưu ở Client)
-        // Đặt quizBankId = null để không vi phạm ràng buộc Foreign Key Room_quizBankId_fkey
+        // Bộ đề không tồn tại trong DB (ví dụ đề Local hoặc Preset Olympia)
+        // Đặt quizBankId = null để không vi phạm Foreign Key, nhưng vẫn lưu quizBankId + olympiaQuestionSet vào room.config!
         safeUpdates.quizBankId = null;
-        if (localBank) {
-          const currentConfig = (typeof room.config === "object" && room.config !== null) ? (room.config as any) : {};
-          safeUpdates.config = {
-            ...currentConfig,
-            customQuestions: localBank.questions,
-            customBankTitle: localBank.title,
-            ...(body.config || {}),
-          };
-        }
       }
     } else {
       safeUpdates.quizBankId = null;
-      if (localBank) {
-        const currentConfig = (typeof room.config === "object" && room.config !== null) ? (room.config as any) : {};
-        safeUpdates.config = {
-          ...currentConfig,
-          customQuestions: localBank.questions,
-          customBankTitle: localBank.title,
-          ...(body.config || {}),
-        };
-      }
     }
-  } else if (localBank) {
-    const currentConfig = (typeof room.config === "object" && room.config !== null) ? (room.config as any) : {};
+
+    const currentConfig =
+      typeof room.config === "object" && room.config !== null ? { ...(room.config as any) } : {};
+    if (localBank || olympiaSet || rawRequestedBankId || body.quizBankTitle) {
+      delete currentConfig.olympiaSnapshot;
+      safeUpdates.config = {
+        ...currentConfig,
+        ...(localBank ? { customQuestions: localBank.questions, customBankTitle: localBank.title } : {}),
+        ...(rawRequestedBankId ? { quizBankId: rawRequestedBankId } : {}),
+        ...(body.quizBankTitle ? { customBankTitle: body.quizBankTitle } : {}),
+        ...(olympiaSet
+          ? {
+              olympia: {
+                ...(currentConfig.olympia || {}),
+                questionSet: olympiaSet,
+              },
+            }
+          : {}),
+        ...(body.config || {}),
+      };
+    }
+  } else if (localBank || body.olympiaQuestionSet) {
+    const currentConfig = (typeof room.config === "object" && room.config !== null) ? { ...(room.config as any) } : {};
+    delete currentConfig.olympiaSnapshot;
     safeUpdates.config = {
       ...currentConfig,
-      customQuestions: localBank.questions,
-      customBankTitle: localBank.title,
+      ...(localBank ? { customQuestions: localBank.questions, customBankTitle: localBank.title } : {}),
+      ...(body.quizBankTitle ? { customBankTitle: body.quizBankTitle } : {}),
+      ...(body.olympiaQuestionSet
+        ? {
+            olympia: {
+              ...(currentConfig.olympia || {}),
+              questionSet: body.olympiaQuestionSet,
+            },
+          }
+        : {}),
       ...(body.config || {}),
     };
   }
@@ -137,6 +167,14 @@ export async function PATCH(
     if (allowedRoomFields.has(key)) {
       sanitizedData[key] = value;
     }
+  }
+
+  if (fromOffline) {
+    const updatedOffline = updateOfflineRoom(code, sanitizedData as any);
+    if (!updatedOffline) {
+      return NextResponse.json({ error: "Không tìm thấy phòng" }, { status: 404 });
+    }
+    return NextResponse.json({ room: updatedOffline });
   }
 
   try {
@@ -176,7 +214,7 @@ export async function DELETE(
 ) {
   const { code } = await params;
 
-  const room = await prisma.room.findUnique({ where: { code } });
+  const { room, fromOffline } = await findRoomByCode(code);
   if (!room) {
     return NextResponse.json({ error: "Không tìm thấy phòng" }, { status: 404 });
   }
@@ -202,8 +240,14 @@ export async function DELETE(
   };
   globalForSockets.cleanupRoomInMemory?.(room.id);
 
-  // 2. Cascade delete handled by Prisma schema
-  await prisma.room.delete({ where: { code } });
+  // 2. Cascade delete handled by Prisma schema (or offline store)
+  if (fromOffline) {
+    deleteOfflineRoom(code);
+  } else {
+    await prisma.room.delete({ where: { code } }).catch(() => {
+      deleteOfflineRoom(code);
+    });
+  }
 
   return NextResponse.json({ success: true, message: "Đã xóa phòng thành công" });
 }

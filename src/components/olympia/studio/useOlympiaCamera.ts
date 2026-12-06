@@ -153,6 +153,27 @@ export interface VeDichLiveCue {
   stealerSpokenDone?: boolean;
 }
 
+/**
+ * Pure helper determining whether the 100ms React camera ticker should run during Về Đích.
+ * Returns false for idle+onStage, choosing, packageReady, thinking, seatDone, and result
+ * (thinking runs at 60fps in CameraController useFrame; seatDone & result use exact boundary setTimeouts).
+ * Returns true strictly during stealing when a contestant has buzzed.
+ */
+export function shouldRunVeDichCameraTicker(
+  state: Pick<OlympiaState, "currentRound" | "veDich"> | null | undefined,
+  now?: number,
+  phaseEnteredAt?: number
+): boolean {
+  if (state?.currentRound !== "veDich" || !state.veDich) return false;
+  const vd = state.veDich;
+  if (vd.phase === "stealing" && vd.steal?.buzzedSeat != null) {
+    return true;
+  }
+  void now;
+  void phaseEnteredAt;
+  return false;
+}
+
 export function evaluateVeDichCameraState(
   vd: NonNullable<OlympiaState["veDich"]>,
   now: number,
@@ -171,17 +192,8 @@ export function evaluateVeDichCameraState(
     const verdict = vd.lastVerdict;
 
     if (verdict === "correct") {
-      // 0..1.1s: brief MC announcement on CAM 3 (no graphics) if MC is speaking;
-      // 1.1s..3.2s+: cut to contestant CAM 17 with scoreboard + applause (score commits at +1.0s);
+      // Cut to contestant CAM 17 with scoreboard + applause (score commits at +1.0s);
       // after >= 3.2s when MC TTS continues speaking (explanation/next Q/NSHV), cut back to CAM 3 (no graphics).
-      if (resultElapsed < 1.1 && liveCue?.isMcSpeaking) {
-        return {
-          camAngle: 3,
-          transitionMode: "CUT",
-          isOverlayHidden: true,
-          pushInProgress: 0,
-        };
-      }
       if (resultElapsed >= 3.2 && liveCue?.isMcSpeaking) {
         return {
           camAngle: 3,
@@ -383,6 +395,15 @@ export function evaluateVeDichCameraState(
   }
 
   if (vd.phase === "seatDone") {
+    const seatDoneElapsed = Math.max(0, (now - phaseEnteredAt) / 1000);
+    if (seatDoneElapsed < 0.48) {
+      return {
+        camAngle: 17,
+        transitionMode: "CUT",
+        isOverlayHidden: false,
+        pushInProgress: 0,
+      };
+    }
     return {
       camAngle: 1,
       transitionMode: "CUT",
@@ -444,15 +465,43 @@ export function useOlympiaCameraState(
     at: 0,
   });
 
+  const vdPhaseCtxRef = useRef<{ isVd: boolean; phase: string; thinkingExpired: boolean }>({
+    isVd: false,
+    phase: "",
+    thinkingExpired: false,
+  });
+  vdPhaseCtxRef.current = {
+    isVd: state?.currentRound === "veDich",
+    phase: state?.veDich?.phase ?? "",
+    thinkingExpired: Boolean(
+      state?.currentRound === "veDich" &&
+        state?.veDich?.phase === "thinking" &&
+        state?.veDich?.timer?.startedAt == null &&
+        (state?.veDich?.timer?.remainingMs ?? 1) <= 0
+    ),
+  };
+
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onTtsState = (e: Event) => {
       const detail = (e as CustomEvent)?.detail;
       if (!detail) return;
-      ttsStateRef.current = {
+      const prev = ttsStateRef.current;
+      const next = {
         speaking: detail.state === "speaking",
         segment: detail.segment ?? null,
       };
+      ttsStateRef.current = next;
+      const vdCtx = vdPhaseCtxRef.current;
+      if (
+        vdCtx.isVd &&
+        (vdCtx.phase === "result" ||
+          vdCtx.phase === "stealing" ||
+          (vdCtx.phase === "thinking" && vdCtx.thinkingExpired)) &&
+        (prev.speaking !== next.speaking || prev.segment !== next.segment)
+      ) {
+        setTick((t) => (t + 1) % 100000);
+      }
     };
     window.addEventListener("olympia:tts-state", onTtsState);
     return () => window.removeEventListener("olympia:tts-state", onTtsState);
@@ -504,20 +553,30 @@ export function useOlympiaCameraState(
   }, [state?.introTimer, state?.entranceState?.active, state?.banner]);
 
   // Synchronously update phase entered timestamp on Frame 0 so segmentDone 0.75x->1.25x zoom
-  // never computes a stale elapsed time from the previous phase.
-  const curPhaseSync = state?.khoiDong?.phase || state?.veDich?.phase || "";
+  // and Về Đích seatDone/result boundary timers never compute a stale elapsed time.
+  const curPhaseSync =
+    state?.currentRound === "veDich"
+      ? state?.veDich?.phase || ""
+      : state?.currentRound === "khoiDong"
+      ? state?.khoiDong?.phase || ""
+      : state?.khoiDong?.phase || state?.veDich?.phase || "";
   if (curPhaseSync && curPhaseSync !== lastPhaseRef.current) {
     lastPhaseRef.current = curPhaseSync;
     phaseEnteredAtRef.current = getNow();
   }
 
   useEffect(() => {
-    const curPhase = state?.khoiDong?.phase || state?.veDich?.phase || "";
+    const curPhase =
+      state?.currentRound === "veDich"
+        ? state?.veDich?.phase || ""
+        : state?.currentRound === "khoiDong"
+        ? state?.khoiDong?.phase || ""
+        : state?.khoiDong?.phase || state?.veDich?.phase || "";
     if (curPhase && curPhase !== lastPhaseRef.current) {
       lastPhaseRef.current = curPhase;
       phaseEnteredAtRef.current = getNow();
     }
-  }, [state?.khoiDong?.phase, state?.veDich?.phase]);
+  }, [state?.currentRound, state?.khoiDong?.phase, state?.veDich?.phase]);
 
   const vdState = state?.veDich;
   const vdTurnIdxCur = vdState?.turnIdx ?? 0;
@@ -539,19 +598,18 @@ export function useOlympiaCameraState(
   // Run 100ms ticker when a time-critical camera transition is active:
   // - Entrance sequence, intro video / post-intro hold
   // - Active buzzer press across any round (held for 1.0s before auto-cutting to contestant)
-  // - Active thinking countdown with dynamic camera director pacing
-  // - Về Đích stage walk / package ready
+  // - VCNV active thinking countdown (Về Đích thinking runs at 60fps in CameraController useFrame with 0 React re-renders)
   const hasActiveBuzzer = Boolean(
-    state?.khoiDong?.buzzedSeat != null ||
-      state?.veDich?.steal?.buzzedSeat != null ||
-      Boolean(state?.vcnv?.bells && state.vcnv.bells.length > 0) ||
-      state?.cauHoiPhu?.buzzedSeat != null
+    (state?.currentRound === "khoiDong" && state?.khoiDong?.buzzedSeat != null) ||
+      (state?.currentRound === "veDich" &&
+        state?.veDich?.phase === "stealing" &&
+        state?.veDich?.steal?.buzzedSeat != null) ||
+      (state?.currentRound === "vcnv" && Boolean(state?.vcnv?.bells && state.vcnv.bells.length > 0)) ||
+      (state?.currentRound === "cauHoiPhu" && state?.cauHoiPhu?.buzzedSeat != null)
   );
 
   const isThinking = Boolean(
-    (state?.currentRound === "veDich" &&
-      (state?.veDich?.phase === "thinking" || state?.veDich?.phase === "result")) ||
-      (state?.currentRound === "vcnv" && state?.vcnv?.timer?.startedAt)
+    state?.currentRound === "vcnv" && state?.vcnv?.timer?.startedAt
   );
 
   const needsTimedCameraTicker = Boolean(
@@ -564,19 +622,12 @@ export function useOlympiaCameraState(
       isThinking ||
       (state?.currentRound === "khoiDong" && state?.khoiDong?.phase === "segmentDone") ||
       Boolean(state?.summaryState?.active) ||
-      (state?.currentRound === "veDich" &&
-        state?.veDich &&
-        ((state.veDich.phase === "idle" && state.veDich.onStage) ||
-          state.veDich.phase === "choosing" ||
-          state.veDich.phase === "packageReady" ||
-          state.veDich.phase === "thinking" ||
-          state.veDich.phase === "stealing" ||
-          (state.veDich.phase === "result" && getNow() < phaseEnteredAtRef.current + 2500)))
+      shouldRunVeDichCameraTicker(state, getNow(), phaseEnteredAtRef.current)
   );
 
   // Only run 30fps React ticker during brief segmentDone CAM 18 optical push (1.5s at end of turn).
-  // startCooldownUntil (CAM 14 -> CAM 10 -> curved orbit) runs purely at 60fps inside CameraController useFrame
-  // using exact boundary timeouts below, avoiding full DisplayScreen re-render storms on round start.
+  // startCooldownUntil (CAM 14 -> CAM 10 -> curved orbit) and Về Đích thinking/result/seatDone
+  // avoid 10Hz DisplayScreen re-render storms via 60fps useFrame + exact boundary timeouts below.
   const isHighFreqCameraTransition = Boolean(
     state?.currentRound === "khoiDong" && state?.khoiDong?.phase === "segmentDone"
   );
@@ -607,6 +658,26 @@ export function useOlympiaCameraState(
       for (const timer of timers) clearTimeout(timer);
     };
   }, [state?.currentRound, state?.khoiDong?.startCooldownUntil]);
+
+  // Exact boundary timers for Về Đích seatDone (480ms exitCollapsing -> 500ms hide) & result (2.0s / 3.2s / 4.0s cuts)
+  useEffect(() => {
+    if (state?.currentRound !== "veDich" || !state.veDich) return;
+    const phase = state.veDich.phase;
+    if (phase !== "seatDone" && phase !== "result") return;
+    const now = getNow();
+    const enteredAt = phaseEnteredAtRef.current;
+    const offsets = phase === "seatDone" ? [500] : [2000, 3200, 4000];
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    for (const ms of offsets) {
+      const targetAt = enteredAt + ms;
+      if (now < targetAt) {
+        timers.push(setTimeout(() => setTick((t) => (t + 1) % 100000), targetAt - now + 16));
+      }
+    }
+    return () => {
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [state?.currentRound, state?.veDich?.phase, state?.veDich?.turnIdx, state?.veDich?.qIdx]);
 
   const baseCameraState = useMemo<OlympiaCameraState>(() => {
     // Default fallback
@@ -1264,8 +1335,22 @@ export function useOlympiaCameraState(
       const isLiveSpeechCut =
         speakingSeat !== null ||
         (vd.phase === "stealing" && vdStealerSpokenRef.current.done && nextCam.camAngle === 3);
+      const thinkingExpired =
+        vd.phase === "thinking" &&
+        vd.current?.q?.type !== "practice" &&
+        vd.timer?.startedAt == null &&
+        (vd.timer?.remainingMs ?? 1) <= 0;
+      const seatDoneElapsed =
+        vd.phase === "seatDone" ? Math.max(0, (now - phaseEnteredAtRef.current) / 1000) : 0;
+      const resultElapsed =
+        vd.phase === "result" ? Math.max(0, (now - phaseEnteredAtRef.current) / 1000) : 0;
+      const bypassDwell =
+        thinkingExpired ||
+        (vd.phase === "seatDone" && seatDoneElapsed >= 0.48) ||
+        (vd.phase === "result" && resultElapsed >= 3.2 && nextCam.camAngle === 3);
       const minDwellMs = isLiveSpeechCut ? 250 : 1100;
       if (
+        !bypassDwell &&
         (nextCam.camAngle !== vdCutDwellRef.current.camAngle ||
           nextCam.isOverlayHidden !== vdCutDwellRef.current.isOverlayHidden) &&
         now - vdCutDwellRef.current.at < minDwellMs
@@ -1371,11 +1456,13 @@ export function useOlympiaCameraState(
     state?.vcnv?.bells,
     state?.veDich?.phase,
     state?.veDich?.turnIdx,
+    state?.veDich?.qIdx,
     state?.veDich?.onStage,
     state?.veDich?.onStageAt,
     state?.veDich?.packageReadyAt,
     state?.veDich?.hopeStarActive,
     state?.veDich?.timer?.startedAt,
+    state?.veDich?.timer?.remainingMs,
     state?.veDich?.steal?.buzzedSeat,
     state?.cauHoiPhu?.buzzedSeat,
     tick,

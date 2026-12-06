@@ -1426,6 +1426,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           season: effectiveAudioSeason,
           baseRate: summaryBaseRate,
           preferServer: true,
+          queueAfterActive: true,
         });
       }
       return;
@@ -2128,11 +2129,7 @@ export default function DisplayScreen({ code }: { code: string }) {
       const isCenter = curIdx === 4;
       const rawQ = isCenter ? (state.vcnv.centerQuestion?.q || "") : (state.vcnv.rows[curIdx]?.hint || "");
       const baseQ = stripVcnvLetterCount(rawQ);
-      currentQ = baseQ
-        ? /^Với nội dung/i.test(baseQ)
-          ? baseQ
-          : `Với nội dung câu hỏi như sau: ${baseQ}`
-        : "";
+      currentQ = baseQ || "";
     } else if (state.currentRound === "tangToc" && state.tangToc?.phase === "question") {
       const tt = state.tangToc;
       currentQ = tt.questions[tt.qIdx]?.q || "";
@@ -2216,10 +2213,7 @@ export default function DisplayScreen({ code }: { code: string }) {
       const rawPrompt = curRow === 4 ? v.centerQuestion?.q : (curRow >= 0 && curRow < 4 ? v.rows?.[curRow]?.hint : undefined);
       const cleanPrompt = rawPrompt ? stripVcnvLetterCount(rawPrompt) : "";
       if (cleanPrompt && v.phase === "selecting") {
-        const prefetchedQ = /^Với nội dung/i.test(cleanPrompt)
-          ? cleanPrompt
-          : `Với nội dung câu hỏi như sau: ${cleanPrompt}`;
-        prefetchOlympiaTtsAudio(prefetchedQ, {
+        prefetchOlympiaTtsAudio(cleanPrompt, {
           season: effectiveTtsSeason,
           round: "vcnv",
           rowIdx: curRow,

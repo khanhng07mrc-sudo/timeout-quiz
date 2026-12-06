@@ -688,6 +688,25 @@ export function useOlympiaSandboxBots(opts: {
   const triedWrongCnvAttemptsRef = useRef<PriorWrongCnvAttempt[]>([]);
   const cnvBellAttemptCountRef = useRef<number>(0);
   const cnvSessionKeyRef = useRef<string>("");
+  const pendingCnvBellPlansRef = useRef<
+    Map<
+      number,
+      {
+        seatId: number;
+        botName: string;
+        spokenKeyword: string;
+        willBeCorrect: boolean;
+        mood: BotMood;
+        answerLine: string;
+        reasoningLine: string;
+        actualOpenedRows: number;
+        actualPiecesCount: number;
+        isEarlyBuzz: boolean;
+      }
+    >
+  >(new Map());
+  const interviewedCnvBellSeatsRef = useRef<Set<number>>(new Set());
+  const cnvInterviewActiveRef = useRef<boolean>(false);
   const vdOwnerWrongAnswersRef = useRef<Record<string, string[]>>({});
   const pendingVdHopeStarUntilRef = useRef<number>(0);
   const completedSummaryRoundsRef = useRef<Set<string>>(new Set());
@@ -882,7 +901,7 @@ export function useOlympiaSandboxBots(opts: {
               ahEval.step.actionType !== "chp:timer" &&
               ahEval.step.actionType !== "kd:timer" &&
               Date.now() - (scheduledAutoHostAtRef.current.get(ahEval.step.key) ?? Date.now()) >=
-                (ahEval.step.delayMs ?? 0) + 4500))
+                Math.max(18000, (ahEval.step.delayMs ?? 0) + 12000)))
         ) {
           const prevRetries =
             dispatchedAutoHostRef.current?.key === ahEval.step.key
@@ -975,24 +994,32 @@ export function useOlympiaSandboxBots(opts: {
           }
 
           if (isTangTocFinalLeadIn && s.tangToc) {
-            const ttCurQ = s.tangToc.questions[s.tangToc.qIdx];
-            const spokenAns = formatFullOlympiaAnswer(ttCurQ?.answer || "") || (ttCurQ?.answer || "");
-            const targetNorm = normalizeAnswer(ttCurQ?.answer || "");
-            const subs = Object.values(s.tangToc.submissions || {});
-            const correctCount = subs.filter((sub) => {
-              const txt = (sub as any)?.answer ?? (sub as any)?.text ?? "";
-              return txt && targetNorm && normalizeAnswer(String(txt)) === targetNorm;
-            }).length;
+            const q4LeadKey = `tt-q4-leadin:${s.tangToc.qIdx}`;
+            if (!executedKeysRef.current.has(q4LeadKey)) {
+              executedKeysRef.current.add(q4LeadKey);
+              const ttCurQ = s.tangToc.questions[s.tangToc.qIdx];
+              const spokenAns = formatFullOlympiaAnswer(ttCurQ?.answer || "") || (ttCurQ?.answer || "");
+              const targetNorm = normalizeAnswer(ttCurQ?.answer || "");
+              const subs = Object.values(s.tangToc.submissions || {});
+              const correctCount = subs.filter((sub) => {
+                const txt = (sub as any)?.answer ?? (sub as any)?.text ?? "";
+                return txt && targetNorm && normalizeAnswer(String(txt)) === targetNorm;
+              }).length;
 
-            let q4LeadIn = "";
-            if (correctCount >= 3) {
-              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc! Chúng ta đã biết đáp án là ${spokenAns}. Vấn đề bây giờ là thời gian — ai là người trả lời nhanh nhất và chính xác nhất! Sau đây là kết quả!`;
-            } else if (correctCount >= 1) {
-              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc. Chúng ta đã biết đáp án là ${spokenAns}. Ở câu hỏi khá thử thách này, chỉ có ${correctCount} bạn đưa ra câu trả lời chính xác. Hãy cùng xem kết quả!`;
-            } else {
-              q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc. Đáp án chính xác là ${spokenAns}. Rất tiếc là chưa có thí sinh nào trả lời chính xác ở câu hỏi cuối cùng này.`;
+              let q4LeadIn = "";
+              if (correctCount >= 3) {
+                q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc! Chúng ta đã biết đáp án là ${spokenAns}. Vấn đề bây giờ là thời gian — ai là người trả lời nhanh nhất và chính xác nhất! Sau đây là kết quả!`;
+              } else if (correctCount >= 1) {
+                q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc. Chúng ta đã biết đáp án là ${spokenAns}. Ở câu hỏi khá thử thách này, chỉ có ${correctCount} bạn đưa ra câu trả lời chính xác. Hãy cùng xem kết quả!`;
+              } else {
+                q4LeadIn = `Đây là câu hỏi cuối cùng của phần thi Tăng tốc. Đáp án chính xác là ${spokenAns}. Rất tiếc là chưa có thí sinh nào trả lời chính xác ở câu hỏi cuối cùng này.`;
+              }
+              emitOptionalMcLine(s, q4LeadIn, "tangToc", "ngoc_huy", true);
+              if (ttsEnabled) {
+                pendingMcStartUntilRef.current = Date.now() + 3000;
+                mcQuietSinceRef.current = 0;
+              }
             }
-            emitOptionalMcLine(s, q4LeadIn, "tangToc", "ngoc_huy", true);
             effectiveDelayMs = ttsEnabled ? Math.max(effectiveDelayMs, 4200) : 2200;
           }
 
@@ -1042,6 +1069,10 @@ export function useOlympiaSandboxBots(opts: {
                       "khanh_vy",
                       true
                     );
+                    if (Boolean(stExp.ttsSettings?.enabled)) {
+                      pendingMcStartUntilRef.current = Date.now() + 3000;
+                      mcQuietSinceRef.current = 0;
+                    }
                   },
                   1100,
                   ttsEnabled,
@@ -1066,11 +1097,7 @@ export function useOlympiaSandboxBots(opts: {
           const isEventDrivenTtsStep =
             ttsEnabled &&
             !isKdStrictTimeout &&
-            (isTimerStartStep ||
-              step.actionType === "tt:reveal" ||
-              step.actionType === "tt:grade" ||
-              (step.actionType === "tt:next" && s.tangToc?.phase === "graded") ||
-              step.actionType === "summary:start");
+            isTimerStartStep;
           const strictTimeoutDelayMs = isKdStrictTimeout
             ? isContestantSpeakingRef.current
               ? 650
@@ -1113,11 +1140,17 @@ export function useOlympiaSandboxBots(opts: {
               };
               if (
                 step.actionType === "tt:reveal" ||
+                step.actionType === "tt:grade" ||
                 step.actionType === "vcnv:revealAll" ||
+                step.actionType === "vcnv:end" ||
+                step.actionType === "round:finish" ||
+                step.actionType === "kd:next" ||
+                step.actionType === "tt:next" ||
+                step.actionType === "vd:nextSeat" ||
                 (step.actionType === "tt:timer" && s.tangToc?.qIdx === 3)
               ) {
                 // Hold Auto-Host until DisplayScreen emits "preparing"/"speaking" and finishes MC speech
-                pendingMcStartUntilRef.current = Date.now() + 2600;
+                pendingMcStartUntilRef.current = Date.now() + 3000;
                 mcQuietSinceRef.current = 0;
               }
               sendOlympiaAction(step.actionType, step.payload);
@@ -1994,10 +2027,256 @@ export function useOlympiaSandboxBots(opts: {
           v.phase === "question" && v.currentRow != null
             ? (v.currentRow === 4 ? v.centerQuestion?.q : v.rows[v.currentRow]?.hint) || ""
             : "";
+        const runNextCnvBellInterview = () => {
+          const stNow = liveStateRef.current;
+          const vCur = stNow?.vcnv;
+          if (!stNow || !vCur || vCur.phase === "done" || vCur.solvedBy != null || stNow.pendingCnvWin) {
+            cnvInterviewActiveRef.current = false;
+            return;
+          }
+          const pendingBells = (vCur.bells || []).filter((b) => !(b as any).judgedWrong);
+          if (pendingBells.length === 0) {
+            cnvInterviewActiveRef.current = false;
+            return;
+          }
+
+          const nextBell = pendingBells.find((b) => !interviewedCnvBellSeatsRef.current.has(b.seat));
+          const shouldAutoGradeBell = autoJudgeRef.current && autoHostRef.current;
+
+          if (nextBell) {
+            const plan = pendingCnvBellPlansRef.current.get(nextBell.seat);
+            if (!plan) {
+              // Human contestant has a pending bell — pause for human Host/Player
+              cnvInterviewActiveRef.current = false;
+              return;
+            }
+            cnvInterviewActiveRef.current = true;
+            interviewedCnvBellSeatsRef.current.add(nextBell.seat);
+            cnvBellAttemptCountRef.current += 1;
+            const attemptNum = cnvBellAttemptCountRef.current;
+
+            const mcAskLine =
+              attemptNum === 1
+                ? `Tín hiệu chuông trả lời Chướng ngại vật từ bạn ${plan.botName}! Câu trả lời của bạn là gì?`
+                : `Còn bạn ${plan.botName}, tín hiệu chuông tiếp theo — câu trả lời Chướng ngại vật của bạn là gì?`;
+            const latestTtsOn = Boolean(stNow.ttsSettings?.enabled);
+            emitOptionalMcLine(stNow, mcAskLine, "vcnv", attemptNum % 2 === 1 ? "khanh_vy" : "ngoc_huy", false);
+            if (latestTtsOn) {
+              pendingMcStartUntilRef.current = Date.now() + 2600;
+              mcQuietSinceRef.current = 0;
+            }
+
+            setLatestBotSpeech({
+              id: `vcnv-bell-${plan.seatId}-${Date.now()}`,
+              seatId: plan.seatId,
+              seatName: plan.botName,
+              roundLabel: "Chuông CNV",
+              spokenAnswer: plan.spokenKeyword,
+              correctAnswer: vCur.keyword.toUpperCase(),
+              isCorrect: plan.willBeCorrect,
+              mood: plan.mood,
+              autoGraded: shouldAutoGradeBell,
+              correctAction: { type: "vcnv:correctCNV", payload: { seat: plan.seatId } },
+              wrongAction: { type: "vcnv:wrongCNV", payload: { seat: plan.seatId } },
+              timestamp: Date.now(),
+            });
+
+            scheduleTtsAware(
+              () => {
+                const stAns = liveStateRef.current;
+                if (!stAns || !stAns.vcnv || stAns.vcnv.phase === "done" || stAns.vcnv.solvedBy != null) {
+                  cnvInterviewActiveRef.current = false;
+                  return;
+                }
+                const ansTtsOn = Boolean(stAns.ttsSettings?.enabled);
+                const spAnsId = speakContestantAnswer(
+                  stAns,
+                  plan.seatId,
+                  "vcnv",
+                  "Chuông CNV",
+                  plan.answerLine,
+                  plan.willBeCorrect,
+                  plan.mood,
+                  false
+                );
+
+                waitForContestantSpeechDone(
+                  spAnsId,
+                  () => {
+                    const stFollow = liveStateRef.current;
+                    if (!stFollow || !stFollow.vcnv || stFollow.vcnv.phase === "done" || stFollow.vcnv.solvedBy != null) {
+                      cnvInterviewActiveRef.current = false;
+                      return;
+                    }
+                    const followTtsOn = Boolean(stFollow.ttsSettings?.enabled);
+                    const actualOpenedRows = (stFollow.vcnv.rows || []).filter((r) => r.opened).length;
+                    const actualPiecesCount = (stFollow.vcnv.piecesRevealed || []).filter(Boolean).length;
+                    const followUpQuestion = buildDynamicCnvMcFollowUp({
+                      botName: plan.botName,
+                      spokenKeyword: plan.spokenKeyword,
+                      actualOpenedRows,
+                      actualPiecesCount,
+                      attemptNumber: attemptNum,
+                      prevWrongKeywords: triedWrongCnvKeywordsRef.current,
+                    });
+
+                    if (!followUpQuestion) {
+                      runNextCnvBellInterview();
+                      return;
+                    }
+
+                    emitOptionalMcLine(stFollow, followUpQuestion, "vcnv", "ngoc_huy", false);
+                    if (followTtsOn) {
+                      pendingMcStartUntilRef.current = Date.now() + 2600;
+                      mcQuietSinceRef.current = 0;
+                    }
+
+                    scheduleTtsAware(
+                      () => {
+                        const stReason = liveStateRef.current;
+                        if (!stReason || !stReason.vcnv || stReason.vcnv.phase === "done" || stReason.vcnv.solvedBy != null) {
+                          cnvInterviewActiveRef.current = false;
+                          return;
+                        }
+                        addLog(`💬🤖 ${plan.botName} giải thích CNV: "${plan.reasoningLine}"`);
+                        const reasonTtsOn = Boolean(stReason.ttsSettings?.enabled);
+                        const spReasonId = speakContestantAnswer(
+                          stReason,
+                          plan.seatId,
+                          "vcnv",
+                          "Giải thích CNV",
+                          plan.reasoningLine,
+                          plan.willBeCorrect,
+                          plan.mood,
+                          false
+                        );
+
+                        waitForContestantSpeechDone(
+                          spReasonId,
+                          () => runNextCnvBellInterview(),
+                          350,
+                          reasonTtsOn ? Math.max(15500, plan.reasoningLine.length * 105 + 5500) : 1500
+                        );
+                      },
+                      350,
+                      followTtsOn,
+                      followTtsOn ? Math.max(15000, followUpQuestion.length * 105 + 5000) : 1800,
+                      600
+                    );
+                  },
+                  320,
+                  ansTtsOn ? Math.max(10500, plan.answerLine.length * 105 + 4500) : 1400
+                );
+              },
+              350,
+              latestTtsOn,
+              latestTtsOn ? Math.max(12000, mcAskLine.length * 105 + 4500) : 1400,
+              550
+            );
+            return;
+          }
+
+          // All pending bells have been interviewed!
+          if (!shouldAutoGradeBell || pendingBells.some((b) => !pendingCnvBellPlansRef.current.has(b.seat))) {
+            cnvInterviewActiveRef.current = false;
+            return;
+          }
+
+          // Evaluate pending bells in chronological order: first matching keyword wins!
+          const winnerBell = pendingBells.find((b) => {
+            const p = pendingCnvBellPlansRef.current.get(b.seat);
+            if (!p) return false;
+            return cleanVcnvWord(p.spokenKeyword) === cleanVcnvWord(vCur.keyword) || p.willBeCorrect;
+          });
+          const leadPlan =
+            (winnerBell ? pendingCnvBellPlansRef.current.get(winnerBell.seat) : undefined) ??
+            pendingCnvBellPlansRef.current.get(pendingBells[pendingBells.length - 1].seat);
+          if (!leadPlan) {
+            cnvInterviewActiveRef.current = false;
+            return;
+          }
+
+          const suspenseTtsOn = Boolean(stNow.ttsSettings?.enabled);
+          const suspenseLine =
+            pendingBells.length >= 2 && winnerBell && winnerBell.seat !== pendingBells[0].seat
+              ? `Và sau khi lắng nghe các tín hiệu chuông, đáp án ${leadPlan.spokenKeyword} của bạn ${leadPlan.botName} có chính xác không?`
+              : leadPlan.isEarlyBuzz
+              ? `Một pha bấm chuông cực kỳ táo bạo! Liệu ${leadPlan.spokenKeyword} có mang về điểm số tối đa cho bạn ${leadPlan.botName} hay không?`
+              : `Hãy cùng kiểm tra đáp án ${leadPlan.spokenKeyword} của bạn ${leadPlan.botName} nhé!`;
+
+          emitOptionalMcLine(stNow, suspenseLine, "vcnv", "khanh_vy", false);
+          if (suspenseTtsOn) {
+            pendingMcStartUntilRef.current = Date.now() + 2600;
+            mcQuietSinceRef.current = 0;
+          }
+
+          scheduleTtsAware(
+            () => {
+              const checkV = liveStateRef.current?.vcnv;
+              if (!checkV || checkV.phase === "done" || checkV.solvedBy != null) {
+                cnvInterviewActiveRef.current = false;
+                return;
+              }
+              const latestPending = (checkV.bells || []).filter((b) => !(b as any).judgedWrong);
+              const latestWinner = latestPending.find((b) => {
+                const p = pendingCnvBellPlansRef.current.get(b.seat);
+                if (!p) return false;
+                return cleanVcnvWord(p.spokenKeyword) === cleanVcnvWord(checkV.keyword) || p.willBeCorrect;
+              });
+
+              if (latestWinner) {
+                pendingCnvBellPlansRef.current.clear();
+                interviewedCnvBellSeatsRef.current.clear();
+                cnvInterviewActiveRef.current = false;
+                sendOlympiaAction("vcnv:correctCNV", { seat: latestWinner.seat });
+              } else if (latestPending.length > 0) {
+                const openedCnt = (checkV.rows || []).filter((r) => r.opened).length;
+                const piecesCnt = (checkV.piecesRevealed || []).filter(Boolean).length;
+                for (const pb of latestPending) {
+                  const p = pendingCnvBellPlansRef.current.get(pb.seat);
+                  if (p?.spokenKeyword) {
+                    triedWrongCnvKeywordsRef.current = [...triedWrongCnvKeywordsRef.current, p.spokenKeyword];
+                    triedWrongCnvAttemptsRef.current = [
+                      ...triedWrongCnvAttemptsRef.current,
+                      {
+                        seatName: p.botName,
+                        keyword: p.spokenKeyword,
+                        openedRowsCount: openedCnt,
+                        piecesRevealedCount: piecesCnt,
+                      },
+                    ];
+                  }
+                  pendingCnvBellPlansRef.current.delete(pb.seat);
+                  interviewedCnvBellSeatsRef.current.delete(pb.seat);
+                }
+                cnvInterviewActiveRef.current = false;
+                sendOlympiaAction("vcnv:wrongCNV", { seat: latestPending[0].seat });
+              } else {
+                cnvInterviewActiveRef.current = false;
+              }
+            },
+            leadPlan.isEarlyBuzz ? 1200 : 850,
+            suspenseTtsOn,
+            suspenseTtsOn ? Math.max(15000, suspenseLine.length * 105 + 5000) : 1400,
+            600
+          );
+        };
+
+        // If a pending bot bell is waiting and interview loop isn't running yet, start it!
+        const hasPendingBotToInterview = (v.bells || []).some(
+          (b) =>
+            !(b as any).judgedWrong &&
+            pendingCnvBellPlansRef.current.has(b.seat) &&
+            !interviewedCnvBellSeatsRef.current.has(b.seat)
+        );
+        if (hasPendingBotToInterview && !cnvInterviewActiveRef.current) {
+          cnvInterviewActiveRef.current = true;
+          schedule(() => runNextCnvBellInterview(), 900);
+        }
+
         const hasSingleRowQuestion =
           v.phase === "question" && v.currentRow != null && activeRowQuestionText.trim().length > 0;
         if (
-          !hasVcnvBells &&
           !s.pendingCnvWin &&
           v.gridRevealed &&
           s.graphicsOnAir !== false &&
@@ -2015,6 +2294,9 @@ export function useOlympiaSandboxBots(opts: {
               triedWrongCnvKeywordsRef.current = [];
               triedWrongCnvAttemptsRef.current = [];
               cnvBellAttemptCountRef.current = 0;
+              pendingCnvBellPlansRef.current.clear();
+              interviewedCnvBellSeatsRef.current.clear();
+              cnvInterviewActiveRef.current = false;
             }
             const allRowAnswers = (v.rows || [])
               .filter((r) => r.opened && r.answer)
@@ -2033,7 +2315,6 @@ export function useOlympiaSandboxBots(opts: {
                 !vNow ||
                 vNow.phase === "done" ||
                 vNow.solvedBy != null ||
-                (vNow.bells && vNow.bells.length > 0) ||
                 stAfterSample.pendingCnvWin
               ) {
                 if (vNow && vNow.phase !== "done" && vNow.solvedBy == null) {
@@ -2044,6 +2325,7 @@ export function useOlympiaSandboxBots(opts: {
               for (const bot of activeProfiles) {
                 if (vNow.eliminatedSeats?.includes(bot.seatId)) continue;
                 if (vNow.bells?.some((b) => b.seat === bot.seatId)) continue;
+                if (pendingCnvBellPlansRef.current.has(bot.seatId)) continue;
                 const mentalEval = evalMental(bot);
                 const bellPlan = planBotCnvBell({
                   profile: bot,
@@ -2065,224 +2347,84 @@ export function useOlympiaSandboxBots(opts: {
                 });
                 if (!bellPlan.shouldRing) continue;
 
-              schedule(() => {
-                const latestSt = liveStateRef.current;
-                const latestV = latestSt?.vcnv;
-                if (
-                  !latestSt ||
-                  !latestV ||
-                  latestV.phase === "done" ||
-                  latestV.solvedBy != null ||
-                  !latestV.gridRevealed ||
-                  latestSt.graphicsOnAir === false ||
-                  latestSt.pendingCnvWin ||
-                  (latestV.bells && latestV.bells.length > 0)
-                ) {
-                  if (latestV && latestV.phase !== "done" && latestV.solvedBy == null) {
-                    executedKeysRef.current.delete(bellKey);
+                schedule(() => {
+                  const latestSt = liveStateRef.current;
+                  const latestV = latestSt?.vcnv;
+                  if (
+                    !latestSt ||
+                    !latestV ||
+                    latestV.phase === "done" ||
+                    latestV.solvedBy != null ||
+                    !latestV.gridRevealed ||
+                    latestSt.graphicsOnAir === false ||
+                    latestSt.pendingCnvWin ||
+                    latestV.eliminatedSeats?.includes(bot.seatId) ||
+                    latestV.bells?.some((b) => b.seat === bot.seatId)
+                  ) {
+                    return;
                   }
-                  return;
-                }
-                emitBot({ kind: "buzz", seatId: bot.seatId });
-                const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-                const botName = getSeatName(bot.seatId);
-                const matchesProgramKeyword =
-                  cleanVcnvWord(bellPlan.spokenKeyword) === cleanVcnvWord(latestV.keyword);
-                const finalWillBeCorrect = matchesProgramKeyword || bellPlan.willBeCorrect;
-                const liveOpenedRows = (latestV.rows || []).filter((r) => r.opened);
-                const liveOpenedRowTexts = liveOpenedRows.map((r) => r.answer || "");
-                const liveOpenedRowDetails = liveOpenedRows.map((r) => ({
-                  answer: r.answer || "",
-                  hint: r.hint,
-                  explanation: r.explanation,
-                }));
-                const liveOpenedRowsCount = liveOpenedRowTexts.length;
-                const livePiecesCount = (latestV.piecesRevealed || []).filter(Boolean).length;
-                addLog(
-                  `🚨🤖 ${botName} [${moodMeta.icon} ${moodMeta.label}] BẤM CHUÔNG CNV: "${bellPlan.spokenKeyword}"`
-                );
-                // 1. MC ONLY asks for the CNV answer first (authentic VTV3 pacing!)
-                const mcAskLine = `Tín hiệu chuông trả lời Chướng ngại vật từ bạn ${botName}! Câu trả lời của bạn là gì?`;
-                emitOptionalMcLine(latestSt, mcAskLine, "vcnv", "khanh_vy", false);
-
-                const isEarlyBuzz = liveOpenedRowsCount <= 2;
-                const answerLine = `Dạ, câu trả lời của em là ${bellPlan.spokenKeyword} ạ!`;
-                const humanPriorAttempts: PriorWrongCnvAttempt[] = (latestV.bells || [])
-                  .filter((b) => Boolean((b as any).judgedWrong) && b.seat !== bot.seatId)
-                  .map((b) => ({
-                    seatName: getSeatName(b.seat),
-                    keyword: "phương án trước đó",
+                  emitBot({ kind: "buzz", seatId: bot.seatId });
+                  const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                  const botName = getSeatName(bot.seatId);
+                  const matchesProgramKeyword =
+                    cleanVcnvWord(bellPlan.spokenKeyword) === cleanVcnvWord(latestV.keyword);
+                  const finalWillBeCorrect = matchesProgramKeyword || bellPlan.willBeCorrect;
+                  const liveOpenedRows = (latestV.rows || []).filter((r) => r.opened);
+                  const liveOpenedRowTexts = liveOpenedRows.map((r) => r.answer || "");
+                  const liveOpenedRowDetails = liveOpenedRows.map((r) => ({
+                    answer: r.answer || "",
+                    hint: r.hint,
+                    explanation: r.explanation,
                   }));
-                const mergedWrongAttempts: PriorWrongCnvAttempt[] =
-                  triedWrongCnvAttemptsRef.current.length > 0
-                    ? triedWrongCnvAttemptsRef.current
-                    : humanPriorAttempts;
-                const reasoningLine = buildRealisticCnvReasoning({
-                  spokenKeyword: bellPlan.spokenKeyword,
-                  openedRowAnswers: liveOpenedRowTexts.length > 0 ? liveOpenedRowTexts : openedRowTexts,
-                  openedRowDetails: liveOpenedRowDetails,
-                  keywordLength: latestV.keywordLength || latestV.keyword.replace(/\s+/g, "").length,
-                  piecesRevealedCount: livePiecesCount,
-                  willBeCorrect: finalWillBeCorrect,
-                  visualClues,
-                  cornerLabels,
-                  pieceDescriptions: latestV.pieceDescriptions,
-                  piecesRevealed: latestV.piecesRevealed,
-                  prevWrongAttempts: mergedWrongAttempts,
-                });
-                const shouldAutoGradeBell = autoJudgeRef.current && autoHostRef.current;
+                  const liveOpenedRowsCount = liveOpenedRowTexts.length;
+                  const livePiecesCount = (latestV.piecesRevealed || []).filter(Boolean).length;
+                  addLog(
+                    `🚨🤖 ${botName} [${moodMeta.icon} ${moodMeta.label}] BẤM CHUÔNG CNV: "${bellPlan.spokenKeyword}"`
+                  );
 
-                setLatestBotSpeech({
-                  id: `${bellKey}-${bot.seatId}-${Date.now()}`,
-                  seatId: bot.seatId,
-                  seatName: botName,
-                  roundLabel: "Chuông CNV",
-                  spokenAnswer: bellPlan.spokenKeyword,
-                  correctAnswer: latestV.keyword.toUpperCase(),
-                  isCorrect: finalWillBeCorrect,
-                  mood: mentalEval.mental.mood,
-                  autoGraded: shouldAutoGradeBell,
-                  correctAction: { type: "vcnv:correctCNV", payload: { seat: bot.seatId } },
-                  wrongAction: { type: "vcnv:wrongCNV", payload: { seat: bot.seatId } },
-                  timestamp: Date.now(),
-                });
+                  const humanPriorAttempts: PriorWrongCnvAttempt[] = (latestV.bells || [])
+                    .filter((b) => Boolean((b as any).judgedWrong) && b.seat !== bot.seatId)
+                    .map((b) => ({
+                      seatName: getSeatName(b.seat),
+                      keyword: "phương án trước đó",
+                    }));
+                  const mergedWrongAttempts: PriorWrongCnvAttempt[] =
+                    triedWrongCnvAttemptsRef.current.length > 0
+                      ? triedWrongCnvAttemptsRef.current
+                      : humanPriorAttempts;
+                  const reasoningLine = buildRealisticCnvReasoning({
+                    spokenKeyword: bellPlan.spokenKeyword,
+                    openedRowAnswers: liveOpenedRowTexts.length > 0 ? liveOpenedRowTexts : openedRowTexts,
+                    openedRowDetails: liveOpenedRowDetails,
+                    keywordLength: latestV.keywordLength || latestV.keyword.replace(/\s+/g, "").length,
+                    piecesRevealedCount: livePiecesCount,
+                    willBeCorrect: finalWillBeCorrect,
+                    visualClues,
+                    cornerLabels,
+                    pieceDescriptions: latestV.pieceDescriptions,
+                    piecesRevealed: latestV.piecesRevealed,
+                    prevWrongAttempts: mergedWrongAttempts,
+                  });
 
-                const latestTtsOn = Boolean(latestSt.ttsSettings?.enabled);
-                // 2. Strictly wait for MC ask line to finish -> Contestant states the CNV keyword cleanly
-                scheduleTtsAware(
-                  () => {
-                    const stAns = liveStateRef.current;
-                    if (!stAns || !stAns.vcnv || stAns.vcnv.phase === "done" || stAns.vcnv.solvedBy != null) return;
-                    const ansTtsOn = Boolean(stAns.ttsSettings?.enabled);
-                    const spAnsId = speakContestantAnswer(
-                      stAns,
-                      bot.seatId,
-                      "vcnv",
-                      "Chuông CNV",
-                      answerLine,
-                      finalWillBeCorrect,
-                      mentalEval.mental.mood,
-                      false
-                    );
+                  pendingCnvBellPlansRef.current.set(bot.seatId, {
+                    seatId: bot.seatId,
+                    botName,
+                    spokenKeyword: bellPlan.spokenKeyword,
+                    willBeCorrect: finalWillBeCorrect,
+                    mood: mentalEval.mental.mood,
+                    answerLine: `Dạ, câu trả lời của em là ${bellPlan.spokenKeyword} ạ!`,
+                    reasoningLine,
+                    actualOpenedRows: liveOpenedRowsCount,
+                    actualPiecesCount: livePiecesCount,
+                    isEarlyBuzz: liveOpenedRowsCount <= 2,
+                  });
 
-                    // 3. Strictly wait for Contestant voice to finish -> Dynamic MC follow-up (scales down for later bells!)
-                    waitForContestantSpeechDone(
-                      spAnsId,
-                      () => {
-                        const stFollow = liveStateRef.current;
-                        if (!stFollow || !stFollow.vcnv || stFollow.vcnv.phase === "done" || stFollow.vcnv.solvedBy != null) return;
-                        const followTtsOn = Boolean(stFollow.ttsSettings?.enabled);
-                        const actualOpenedRows = (stFollow.vcnv.rows || []).filter((r) => r.opened).length;
-                        const actualPiecesCount = (stFollow.vcnv.piecesRevealed || []).filter(Boolean).length;
-                        const isActuallyEarly = actualOpenedRows <= 2;
-                        cnvBellAttemptCountRef.current += 1;
-                        const attemptNum = cnvBellAttemptCountRef.current;
-                        const followUpQuestion = buildDynamicCnvMcFollowUp({
-                          botName,
-                          spokenKeyword: bellPlan.spokenKeyword,
-                          actualOpenedRows,
-                          actualPiecesCount,
-                          attemptNumber: attemptNum,
-                          prevWrongKeywords: triedWrongCnvKeywordsRef.current,
-                        });
-
-                        const dispatchVerdict = () => {
-                          if (!shouldAutoGradeBell) return;
-                          const stSuspense = liveStateRef.current;
-                          if (!stSuspense || !stSuspense.vcnv || stSuspense.vcnv.phase === "done" || stSuspense.vcnv.solvedBy != null) return;
-                          const suspenseTtsOn = Boolean(stSuspense.ttsSettings?.enabled);
-                          const suspenseLine =
-                            attemptNum >= 3
-                              ? `Hãy cùng kiểm tra đáp án ${bellPlan.spokenKeyword} của bạn ${botName}!`
-                              : isActuallyEarly
-                              ? `Một pha bấm chuông cực kỳ táo bạo! Liệu ${bellPlan.spokenKeyword} có mang về điểm số tối đa cho bạn ${botName} hay không?`
-                              : `Một lập luận rất rõ ràng! Hãy cùng xem ${bellPlan.spokenKeyword} có phải là Chướng ngại vật của chương trình không!`;
-                          emitOptionalMcLine(stSuspense, suspenseLine, "vcnv", "khanh_vy", false);
-
-                          scheduleTtsAware(
-                            () => {
-                              const checkV = liveStateRef.current?.vcnv;
-                              if (!checkV || checkV.phase === "done" || checkV.solvedBy != null) return;
-                              const latestKeywordMatch =
-                                cleanVcnvWord(bellPlan.spokenKeyword) === cleanVcnvWord(checkV.keyword);
-                              const isWin = latestKeywordMatch || finalWillBeCorrect;
-                              if (!isWin && bellPlan.spokenKeyword) {
-                                triedWrongCnvKeywordsRef.current = [
-                                  ...triedWrongCnvKeywordsRef.current,
-                                  bellPlan.spokenKeyword,
-                                ];
-                                triedWrongCnvAttemptsRef.current = [
-                                  ...triedWrongCnvAttemptsRef.current,
-                                  {
-                                    seatName: botName,
-                                    keyword: bellPlan.spokenKeyword,
-                                    openedRowsCount: (checkV.rows || []).filter((r) => r.opened).length,
-                                    piecesRevealedCount: (checkV.piecesRevealed || []).filter(Boolean).length,
-                                  },
-                                ];
-                              }
-                              sendOlympiaAction(isWin ? "vcnv:correctCNV" : "vcnv:wrongCNV", {
-                                seat: bot.seatId,
-                              });
-                            },
-                            isActuallyEarly ? 1200 : 850,
-                            suspenseTtsOn,
-                            suspenseTtsOn ? Math.max(15000, suspenseLine.length * 105 + 5000) : 1400,
-                            600
-                          );
-                        };
-
-                        if (!followUpQuestion) {
-                          dispatchVerdict();
-                          return;
-                        }
-
-                        emitOptionalMcLine(stFollow, followUpQuestion, "vcnv", "ngoc_huy", false);
-
-                        // 4. Strictly wait for MC follow-up to finish -> Contestant explains with concrete visual & row links!
-                        scheduleTtsAware(
-                          () => {
-                            const stReason = liveStateRef.current;
-                            if (!stReason || !stReason.vcnv || stReason.vcnv.phase === "done" || stReason.vcnv.solvedBy != null) return;
-                            addLog(`💬🤖 ${botName} giải thích CNV: "${reasoningLine}"`);
-                            const reasonTtsOn = Boolean(stReason.ttsSettings?.enabled);
-                            const spReasonId = speakContestantAnswer(
-                              stReason,
-                              bot.seatId,
-                              "vcnv",
-                              "Giải thích CNV",
-                              reasoningLine,
-                              finalWillBeCorrect,
-                              mentalEval.mental.mood,
-                              false
-                            );
-
-                            // 5. Strictly wait for Contestant explanation to finish -> MC suspense -> Judge!
-                            if (shouldAutoGradeBell) {
-                              waitForContestantSpeechDone(
-                                spReasonId,
-                                dispatchVerdict,
-                                350,
-                                reasonTtsOn ? Math.max(15500, reasoningLine.length * 105 + 5500) : 1500
-                              );
-                            }
-                          },
-                          350,
-                          followTtsOn,
-                          followTtsOn ? Math.max(15000, followUpQuestion.length * 105 + 5000) : 1800,
-                          600
-                        );
-                      },
-                      320,
-                      ansTtsOn ? Math.max(10500, answerLine.length * 105 + 4500) : 1400
-                    );
-                  },
-                  350,
-                  latestTtsOn,
-                  latestTtsOn ? Math.max(12000, mcAskLine.length * 105 + 4500) : 1400,
-                  550
-                );
-              }, bellPlan.delayMs);
+                  if (!cnvInterviewActiveRef.current) {
+                    cnvInterviewActiveRef.current = true;
+                    // Brief 950ms window so concurrent bells from other contestants land together before MC starts interviewing
+                    schedule(() => runNextCnvBellInterview(), 950);
+                  }
+                }, bellPlan.delayMs);
               }
             });
           }
@@ -2318,10 +2460,14 @@ export function useOlympiaSandboxBots(opts: {
                   "khanh_vy",
                   true
                 );
+                if (Boolean(latestState.ttsSettings?.enabled)) {
+                  pendingMcStartUntilRef.current = Date.now() + 3000;
+                  mcQuietSinceRef.current = 0;
+                }
               },
               900,
               ttsEnabled,
-              6000
+              18000
             );
           }
         }

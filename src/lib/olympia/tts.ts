@@ -3653,21 +3653,21 @@ function speakOlympiaTTSInternal(
     return Promise.resolve(false);
   }
 
-  // Prevent accidental duplicate/looped TTS triggers for the exact same utterance within 3.5s
+  // Prevent accidental duplicate/looped TTS triggers for the exact same utterance
   if (!options?.allowRepeat && trackTopLevel) {
     const dedupeRole = resolveMCRole(options);
-    const dedupeSeg = options?.segment ?? "";
     const dedupeNorm = cleanText.toLowerCase().replace(/\s+/g, " ");
-    const dedupeKey = `${dedupeRole}|${dedupeSeg}|${dedupeNorm}`;
+    const dedupeWindowMs = dedupeNorm.length >= 18 ? 9000 : 3500;
+    const dedupeKey = `${dedupeRole}|${dedupeNorm}`;
     const nowTs = Date.now();
     const prevTs = recentSpokenUtterances.get(dedupeKey);
-    if (prevTs != null && nowTs - prevTs < 3500) {
+    if (prevTs != null && nowTs - prevTs < dedupeWindowMs) {
       return Promise.resolve(false);
     }
     recentSpokenUtterances.set(dedupeKey, nowTs);
     if (recentSpokenUtterances.size > 60) {
       for (const [k, ts] of recentSpokenUtterances.entries()) {
-        if (nowTs - ts >= 5000) recentSpokenUtterances.delete(k);
+        if (nowTs - ts >= 10000) recentSpokenUtterances.delete(k);
       }
     }
   }
@@ -4940,7 +4940,7 @@ export function buildVcnvRowBridgeSegment(options: {
       role,
       kind: "round_transition",
       pauseAfterMs: 0,
-      text: "Và bây giờ là câu hỏi gợi ý cuối cùng tại ô trung tâm của Vượt Chướng Ngại Vật!",
+      text: "Và bây giờ là câu hỏi gợi ý cuối cùng tại ô trung tâm của Vượt Chướng Ngại Vật, với nội dung câu hỏi như sau:",
     };
   }
   const unit = options.unit || "chữ cái";
@@ -4954,8 +4954,8 @@ export function buildVcnvRowBridgeSegment(options: {
     seatId: options.selectorSeat ?? undefined,
     pauseAfterMs: 0,
     text: cleanSelector
-      ? `Bạn ${cleanSelector} lựa chọn hàng ngang số ${rowIdx + 1}${lenText}.`
-      : `Hàng ngang số ${rowIdx + 1}${lenText}.`,
+      ? `Bạn ${cleanSelector} lựa chọn hàng ngang số ${rowIdx + 1}${lenText}, với nội dung câu hỏi như sau:`
+      : `Hàng ngang số ${rowIdx + 1}${lenText}, với nội dung câu hỏi như sau:`,
   };
 }
 

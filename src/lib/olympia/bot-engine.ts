@@ -1581,23 +1581,23 @@ export function buildDynamicCnvMcFollowUp(opts: {
   if (attemptNumber >= 3) {
     if (rng() < 0.5) return null;
     const ultraShort = [
-      `Nhanh gọn thôi ${botName}, cơ sở nào để bạn chốt ${spokenKeyword}?`,
-      `${botName} có thể nói thật ngắn lý do chọn ${spokenKeyword} không?`,
+      `Nhanh gọn thôi ${botName}, cơ sở nào để bạn giải thích cho đáp án vừa rồi?`,
+      `${botName} có thể giải thích thật ngắn lý do bạn đưa ra đáp án này không?`,
     ];
     return ultraShort[Math.floor(rng() * ultraShort.length)];
   }
 
-  // 2nd contestant ringing CNV: shorter 1-line contextual follow-up acknowledging prior attempt
+  // 2nd contestant ringing CNV: shorter 1-line contextual follow-up asking for explanation (never repeating the keyword!)
   if (attemptNumber === 2) {
     const secondTemplates = prevWrongCount > 0
       ? [
-          `Sau câu trả lời chưa chính xác vừa rồi, điều gì khiến ${botName} tự tin chọn ${spokenKeyword}?`,
-          `Bạn ${botName} chọn hướng khác là ${spokenKeyword} — ngắn gọn thôi, bạn căn cứ vào dữ kiện nào?`,
-          `Không ngại áp lực sau lượt trước, vì sao ${botName} lại chốt ${spokenKeyword}?`,
+          `Sau câu trả lời chưa chính xác vừa rồi, bạn ${botName} có thể giải thích vì sao mình lại chọn đáp án này không?`,
+          `Ngắn gọn thôi ${botName}, bạn căn cứ vào những dữ kiện nào để giải thích cho đáp án vừa rồi?`,
+          `Không ngại áp lực sau lượt trước, bạn ${botName} hãy giải thích cơ sở cho câu trả lời của mình nhé!`,
         ]
       : [
-          `Còn bạn ${botName}, ngắn gọn thôi, dữ kiện nào giúp bạn nghĩ tới ${spokenKeyword}?`,
-          `Vì sao bạn ${botName} lại quyết định chốt từ khóa ${spokenKeyword}?`,
+          `Còn bạn ${botName}, ngắn gọn thôi, dữ kiện nào giúp bạn giải thích cho đáp án vừa rồi?`,
+          `Bạn ${botName} có thể giải thích ngắn gọn vì sao mình lại đưa ra đáp án này không?`,
         ];
     return secondTemplates[Math.floor(rng() * secondTemplates.length)];
   }

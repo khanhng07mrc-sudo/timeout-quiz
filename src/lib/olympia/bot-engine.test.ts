@@ -2151,3 +2151,59 @@ test("Chart/textbook questions classify as trivial/easy, ban 'không biết/chư
     `History question with "kế hoạch" must NEVER emit management research jargon, got: ${historyWithKeyword}`
   );
 });
+
+test("Strict answer-type alignment: numbers return digits, ratios return ratios/%, text rejects numbers & avoids off-topic guesses", () => {
+  // 1. Econ/chart questions asking for a number MUST return digits, never concept words
+  for (let i = 0; i < 12; i++) {
+    const breakEvenNum = generateBlindContestantGuess({
+      domain: "hieu_biet_chung",
+      mode: "oral",
+      questionText: "Biết giá bán 50.000đ, biến phí 30.000đ, định phí 100 triệu. Sản lượng hòa vốn là bao nhiêu?",
+      aiDistractors: ["Định phí", "Biến phí đơn vị", "5000"],
+      forceConcreteGuess: true,
+      rng: () => (i * 0.08 + 0.02) % 0.99,
+    });
+    assert.ok(/\d/.test(breakEvenNum), `Number question must return digits, got: ${breakEvenNum}`);
+  }
+
+  // 2. Ratio / probability questions MUST return ratio/fraction/%, never words
+  for (let i = 0; i < 12; i++) {
+    const ratioGuess = generateBlindContestantGuess({
+      domain: "toan_tin",
+      mode: "oral",
+      questionText: "Tính tỷ lệ giữa số bi đỏ và số bi xanh trong hộp?",
+      aiDistractors: ["Xác suất thống kê", "3:4", "Phương pháp đếm"],
+      forceConcreteGuess: true,
+      rng: () => (i * 0.08 + 0.03) % 0.99,
+    });
+    assert.ok(
+      /^\d+(?:[.,]\d+)?\s*[:/%]|\d+\s*\/\s*\d+/.test(ratioGuess),
+      `Ratio question must return ratio/fraction/%, got: ${ratioGuess}`
+    );
+  }
+
+  // 3. Text questions reject pure numbers from aiDistractors and avoid random domain jargon when not forced
+  const textGuess = generateBlindContestantGuess({
+    domain: "sinh_dia",
+    mode: "oral",
+    questionText: "Tên gọi hiện tượng cây xanh hấp thụ ánh sáng để tạo chất hữu cơ là gì?",
+    aiDistractors: ["1945", "50%", "Quang hợp nhân tạo"],
+    forceConcreteGuess: false,
+    rng: () => 0.1,
+  });
+  assert.ok(!/^\d+%?$/.test(textGuess), `Text question must reject pure numbers, got: ${textGuess}`);
+
+  const cautiousText = generateBlindContestantGuess({
+    domain: "sinh_dia",
+    mode: "oral",
+    questionText: "Tác phẩm thơ nào nổi tiếng nhất của tác giả này trong giai đoạn 1930?",
+    difficultyTier: "medium",
+    forceConcreteGuess: false,
+    allowSkip: false,
+    rng: () => 0.2,
+  });
+  assert.ok(
+    !/vịt|quang hợp|bóng đá/i.test(cautiousText),
+    `Unforced text question without matched clues must not blurt random domain distractors, got: ${cautiousText}`
+  );
+});

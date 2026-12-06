@@ -72,7 +72,10 @@ Trả về DUY NHẤT 1 JSON object có key "items" là mảng đúng ${items.le
 
 Quy tắc:
 1. "trivial": kiến thức phổ thông cơ bản/tính nhẩm/biểu đồ cơ bản (95-99% học sinh biết). "easy": 1 dữ kiện ngắn SGK. "medium": chuẩn Olympia. "hard": suy luận nhiều bước/30đ. "extreme": rất khó/40đ.
-2. "wrongGuesses": 3 phương án sai CỤ THỂ, NGẮN GỌN (1-5 từ), ĐÚNG LĨNH VỰC với câu hỏi (vd câu Kinh tế/Quản trị phải đoán thuật ngữ Kinh tế/Quản trị, tuyệt đối không đoán "Quang hợp" hay "Trái Đất"). Không dùng "không biết", "bỏ qua".
+2. "wrongGuesses": 3 phương án sai CỤ THỂ, NGẮN GỌN (1-5 từ), ĐÚNG KIỂU ĐÁP ÁN VÀ ĐÚNG LĨNH VỰC với câu hỏi:
+   - Câu hỏi số / năm / thế kỷ / giá trị -> BẮT BUỘC 3 phương án sai phải là số / năm / thế kỷ (tuyệt đối không trả chữ).
+   - Câu hỏi tỷ lệ / tỉ lệ / xác suất / % -> BẮT BUỘC phải là tỷ lệ / phân số / % (vd "2:3", "3/4", "40%"), tuyệt đối không trả chữ.
+   - Câu hỏi chữ / tên riêng / địa danh / khái niệm -> BẮT BUỘC phải là chữ đúng chủ đề (vd Kinh tế phải đoán thuật ngữ Kinh tế, tuyệt đối không đoán "Quang hợp" hay số). Không dùng "không biết", "bỏ qua".
 3. "banterHook": nếu câu hỏi (đặc biệt ở tangToc, veDich, cauHoiPhu) có một chi tiết đời thường gần gũi (chơi bi, nấu ăn, nghe nhạc, đi tàu, bóng đá, đọc truyện, cà phê, du lịch, v.v.), trả về { "ask": "câu hỏi vui ngắn của MC hỏi các thí sinh (<= 18 từ)", "topicNoun": "cụm 2-4 từ (vd: chơi bi)" }; nếu câu hỏi thuần học thuật khô khan, đặt null.`;
 
   try {

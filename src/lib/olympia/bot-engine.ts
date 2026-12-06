@@ -2417,13 +2417,96 @@ function inferOrderingCountAndKind(qNorm: string): { count: number; prefersNumbe
   return { count: 4, prefersNumbers };
 }
 
+export type ExpectedAnswerKind =
+  | "percent"
+  | "ratio"
+  | "century"
+  | "year"
+  | "number"
+  | "text";
+
+export function inferExpectedAnswerKind(
+  qLower: string,
+  qNorm: string
+): ExpectedAnswerKind {
+  if (
+    /\b(bao nhieu phan tram|ty le phan tram|ti le phan tram|chiem bao nhieu %|phan tram nao)\b/.test(
+      qNorm
+    ) ||
+    qLower.includes("%")
+  ) {
+    return "percent";
+  }
+  if (
+    /\b(ty le|ti le|xac suat|phan so|ti so|ty so|gap may lan|bang may phan)\b/.test(
+      qNorm
+    )
+  ) {
+    return "ratio";
+  }
+  if (/\bthe ky (nao|thu may|may)\b/.test(qNorm)) {
+    return "century";
+  }
+  if (
+    /\b(nam nao|vao nam|nam bao nhieu|dien ra nam|thanh lap nam|ra doi nam|mat nam|sinh nam|tu nam nao)\b/.test(
+      qNorm
+    )
+  ) {
+    return "year";
+  }
+  if (
+    /\b(co bao nhieu|co may|gom bao nhieu|bao nhieu|may lan|so nao|so may|gia tri|ket qua|con so|dien so|so thich hop|con thieu|tinh tong|tinh hieu|tinh tich|tinh thuong|bang bao nhieu|chu vi|dien tich|the tich|khoi luong|van toc|toc do|nong do|so mol|nhiet do|chieu cao|chieu dai|do dai|ban kinh|duong kinh|tuoi|toa do|hoanh do|tung do|he so)\b/.test(
+      qNorm
+    ) ||
+    /(\d+(?:[.,]\d+)?)\s*([+\-x*÷:/])\s*(\d+(?:[.,]\d+)?)/.test(qLower)
+  ) {
+    return "number";
+  }
+  return "text";
+}
+
+export function isCandidateCompatibleWithKind(
+  kind: ExpectedAnswerKind,
+  candidate: string
+): boolean {
+  const clean = String(candidate ?? "").trim();
+  if (!clean) return false;
+  const norm = stripAccentsLower(clean);
+  const pureNumeric = /^\d+(?:[.,]\d+)?$/.test(clean);
+  const hasAnyDigit = /\d/.test(clean);
+  const looksPercent = /^\d+(?:[.,]\d+)?\s*%$/.test(clean);
+  const looksRatio =
+    /^\d+(?:[.,]\d+)?\s*[:/]\s*\d+(?:[.,]\d+)?$/.test(clean) ||
+    looksPercent ||
+    /^0[.,]\d+$/.test(clean);
+
+  switch (kind) {
+    case "percent":
+      return looksPercent || pureNumeric;
+    case "ratio":
+      return looksRatio || pureNumeric;
+    case "century":
+      return /\bthe ky\b/.test(norm) || /^(?:[ivxlcdm]+|\d{1,2})$/i.test(clean);
+    case "year":
+      return /^-?\d{3,4}(?:\s*(?:tcn|scn))?$/i.test(clean) || /\bnam\s+\d{3,4}\b/.test(norm);
+    case "number":
+      return hasAnyDigit && clean.length <= 28;
+    case "text":
+      // Asking for text/word/entity: reject pure standalone numbers, percentages, or fractions
+      return !pureNumeric && !looksPercent && !looksRatio;
+  }
+}
+
 function inferBlindNumericOrYearGuess(
   qLower: string,
   qNorm: string,
   isAllowed: (cand: string) => boolean,
-  rng: () => number
+  rng: () => number,
+  expectedKind?: ExpectedAnswerKind
 ): string | null {
-  if (/\bthe ky (nao|thu may|may)\b/.test(qNorm)) {
+  const kind = expectedKind ?? inferExpectedAnswerKind(qLower, qNorm);
+
+  if (kind === "century") {
     const centuries = /\b(hien dai|cach mang|the chien|cong nghe|internet|may tinh|vu tru)\b/.test(qNorm)
       ? ["Thế kỷ 19", "Thế kỷ 20", "Thế kỷ 21", "Thế kỷ 18"]
       : /\b(nha ly|nha tran|nha le|phong kien|co dai|trung dai)\b/.test(qNorm)
@@ -2433,7 +2516,7 @@ function inferBlindNumericOrYearGuess(
     if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];
   }
 
-  if (/\b(nam nao|vao nam|nam bao nhieu|dien ra nam|thanh lap nam|ra doi nam|mat nam|sinh nam)\b/.test(qNorm)) {
+  if (kind === "year") {
     let yearPool: string[];
     if (/\b(phap|dien bien|viet minh|cach mang thang tam|khang chien chong phap)\b/.test(qNorm)) {
       yearPool = ["1945", "1946", "1947", "1950", "1951", "1953", "1954", "1930", "1941"];
@@ -2454,9 +2537,15 @@ function inferBlindNumericOrYearGuess(
     if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];
   }
 
-  if (/\b(bao nhieu phan tram|ty le phan tram|ti le phan tram|chiem bao nhieu %|%)\b/.test(qNorm) || qLower.includes("%")) {
+  if (kind === "percent") {
     const pctPool = ["20%", "25%", "30%", "40%", "50%", "60%", "70%", "75%", "80%"];
     const valid = pctPool.filter(isAllowed);
+    if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];
+  }
+
+  if (kind === "ratio") {
+    const ratioPool = ["1:2", "2:3", "1:3", "3:4", "1/2", "1/3", "2/3", "3/4", "2/5", "25%", "50%"];
+    const valid = ratioPool.filter(isAllowed);
     if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];
   }
 
@@ -2478,22 +2567,15 @@ function inferBlindNumericOrYearGuess(
     }
   }
 
-  if (/\b(co bao nhieu|co may|gom bao nhieu|bao nhieu)\b/.test(qNorm)) {
+  if (kind === "number" || /\b(co bao nhieu|co may|gom bao nhieu|bao nhieu)\b/.test(qNorm)) {
     const countPool = /\b(tinh|thanh pho)\b/.test(qNorm)
       ? ["34", "58", "61", "63", "64"]
       : /\b(hanh tinh|he mat troi)\b/.test(qNorm)
       ? ["7", "8", "9"]
       : /\b(thanh vien|quoc gia)\b/.test(qNorm)
       ? ["10", "11", "27", "193"]
-      : ["2", "3", "4", "5", "6", "7", "8", "12", "15", "24"];
+      : ["2", "3", "4", "5", "6", "7", "8", "10", "12", "15", "18", "20", "24", "25", "30", "36", "45", "50"];
     const valid = countPool.filter(isAllowed);
-    if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];
-  }
-
-  // General numeric-fill / missing-number prompt fallback (ONLY when prompt explicitly asks for a number!)
-  if (/\b(dien so|con so|gia tri|ket qua|so thich hop|con thieu|so may|tinh tong|tinh hieu|tinh tich|chu vi|dien tich|the tich)\b/.test(qNorm)) {
-    const generalNums = ["4", "6", "8", "9", "10", "12", "15", "16", "18", "20", "24", "25", "30", "36", "42", "48", "50", "64", "72", "100"];
-    const valid = generalNums.filter(isAllowed);
     if (valid.length > 0) return valid[Math.floor(rng() * valid.length)];
   }
 
@@ -2781,6 +2863,23 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       }
     }
 
+    const expectedKind = inferExpectedAnswerKind(qLower, qNorm);
+
+    if (opts.aiDistractors && opts.aiDistractors.length > 0) {
+      const compatibleAi = opts.aiDistractors.filter((c) =>
+        isCandidateCompatibleWithKind(expectedKind, c)
+      );
+      const aiPicked = pickNonMatching(compatibleAi);
+      if (aiPicked) return aiPicked;
+    }
+
+    if (expectedKind !== "text") {
+      const inferredEarly = inferBlindNumericOrYearGuess(qLower, qNorm, isAllowed, rng, expectedKind);
+      if (inferredEarly) {
+        return inferredEarly;
+      }
+    }
+
     if (/\b(hoa von|dinh phi|bien phi|chi phi|gia ban|san luong|loi nhuan|doanh thu)\b/.test(qNorm)) {
       const econPicked = pickNonMatching([
         "Biến phí đơn vị",
@@ -2792,11 +2891,6 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
         "Lợi nhuận gộp",
       ]);
       if (econPicked) return econPicked;
-    }
-
-    if (opts.aiDistractors && opts.aiDistractors.length > 0) {
-      const aiPicked = pickNonMatching(opts.aiDistractors);
-      if (aiPicked) return aiPicked;
     }
 
     if (/\b(bieu do|do thi)\b/.test(qNorm)) {
@@ -3086,15 +3180,29 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     "nhan", "phuong", "phat", "trien", "gioi", "quoc", "gia", "thuc",
     "cong", "thanh", "nha", "su", "van", "hoa", "sinh", "vat", "ly", "toan", "dia", "anh",
   ]);
-  const qAsksNumberOrYear = /\b(bao nhieu|nam nao|the ky|so nao|tuoi|phan tram|ty le|diem|gia tri|ket qua|chieu cao|chieu dai|dien tich|van toc)\b/.test(qNorm);
+  const expectedKind = inferExpectedAnswerKind(qLower, qNorm);
+  const qAsksNumberOrYear = expectedKind !== "text";
+  const numericFallbackForKind = (kind: ExpectedAnswerKind): string[] => {
+    switch (kind) {
+      case "percent":
+        return ["20%", "25%", "40%", "50%", "75%"];
+      case "ratio":
+        return ["1:2", "2:3", "1/2", "3/4", "25%"];
+      case "century":
+        return ["Thế kỷ 18", "Thế kỷ 19", "Thế kỷ 20"];
+      case "year":
+        return ["1945", "1954", "1975", "1986"];
+      default:
+        return ["2", "3", "4", "10", "12", "20"];
+    }
+  };
   const qWords = new Set(
     qNorm.split(/[^a-z0-9]+/).filter((w) => w.length >= 3 && !VI_POOL_STOPWORDS.has(w))
   );
   const scoredPool = (opts.pool ?? [])
     .map((p) => {
       if (!p.text || !isAllowed(p.text)) return null;
-      const pIsNumeric = /^\d+(?:[.,]\d+)?(?:\s*%|\s*[a-z]{1,4})?$/i.test(p.text.trim());
-      if (qAsksNumberOrYear !== pIsNumeric) return null;
+      if (!isCandidateCompatibleWithKind(expectedKind, p.text)) return null;
       const combinedSource = [p.questionText, p.text].filter(Boolean).join(" ");
       const pWords = new Set(
         stripAccentsLower(combinedSource)
@@ -3130,13 +3238,19 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     !qAsksPersonBroad &&
     !qAsksPlaceBroad;
   if (opts.mode === "tangToc") {
+    if (opts.forceConcreteGuess && expectedKind !== "text") {
+      const typedNums = numericFallbackForKind(expectedKind).filter(isAllowed);
+      if (typedNums.length > 0) return typedNums[Math.floor(rng() * typedNums.length)];
+    }
     if (opts.forceConcreteGuess && allowBroadDomainFallback) {
-      const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(isAllowed);
+      const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(
+        (c) => isAllowed(c) && isCandidateCompatibleWithKind(expectedKind, c)
+      );
       if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
     }
     if (opts.forceConcreteGuess) {
       const neutralTangToc = qAsksNumberOrYear
-        ? ["2", "3", "4", "10", "50%", "1975"].filter(isAllowed)
+        ? numericFallbackForKind(expectedKind).filter(isAllowed)
         : ["Phương án A", "Phương án B", "Hình 1", "Hình 2"].filter(isAllowed);
       if (neutralTangToc.length > 0) return neutralTangToc[Math.floor(rng() * neutralTangToc.length)];
     }
@@ -3144,25 +3258,33 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
   }
 
   if (opts.mode === "oral") {
-    if (isManagementOrEconQ && /\b(phuong phap|nghien cuu|thu thap|du lieu|khao sat)\b/.test(qNorm)) {
+    if (isManagementOrEconQ && expectedKind === "text" && /\b(phuong phap|nghien cuu|thu thap|du lieu|khao sat)\b/.test(qNorm)) {
       const mgmtPicked = pickNonMatching(RESEARCH_METHOD_DISTRACTORS);
       if (mgmtPicked) return mgmtPicked;
     }
-    if (opts.forceConcreteGuess || isEasyOrMediumTier) {
+    if (expectedKind !== "text") {
+      if (opts.forceConcreteGuess) {
+        const typedNums = numericFallbackForKind(expectedKind).filter(isAllowed);
+        if (typedNums.length > 0) return typedNums[Math.floor(rng() * typedNums.length)];
+      }
+      return hesitantBlankOral();
+    }
+    if (opts.forceConcreteGuess) {
+      if (qAsksPersonBroad) {
+        const safePeople = GENERAL_PERSON_DISTRACTORS.filter(isAllowed);
+        if (safePeople.length > 0) return safePeople[Math.floor(rng() * safePeople.length)];
+      }
+      if (qAsksPlaceBroad) {
+        const safePlaces = ["Hà Nội", "Huế", "Đà Nẵng", "Việt Nam", "Pháp", "Nhật Bản"].filter(isAllowed);
+        if (safePlaces.length > 0) return safePlaces[Math.floor(rng() * safePlaces.length)];
+      }
       if (allowBroadDomainFallback) {
-        const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(isAllowed);
+        const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(
+          (c) => isAllowed(c) && isCandidateCompatibleWithKind("text", c)
+        );
         if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
       }
-      if (!opts.forceConcreteGuess) {
-        return hesitantBlankOral();
-      }
-      // Concrete guess required (e.g. Về Đích / buzzed): pick plausible type-compatible guess instead of unrelated jargon
-      const fallbackPool = qAsksPersonBroad
-        ? GENERAL_PERSON_DISTRACTORS
-        : qAsksPlaceBroad
-        ? ["Hà Nội", "Huế", "Đà Nẵng", "Việt Nam", "Pháp", "Nhật Bản"]
-        : ["Thế kỷ 20", "Nguyên lý cơ bản", "Hệ thống mở", "Phản ứng dây chuyền", "Hiệu ứng cộng hưởng"];
-      const safeConcrete = fallbackPool.filter(isAllowed);
+      const safeConcrete = ["Nguyên lý cơ bản", "Hệ thống mở", "Phản ứng dây chuyền", "Hiệu ứng cộng hưởng"].filter(isAllowed);
       if (safeConcrete.length > 0) return safeConcrete[Math.floor(rng() * safeConcrete.length)];
     }
     if (opts.veDichOwnerMode) {

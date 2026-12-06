@@ -4,6 +4,7 @@ import { useMemo, useState, useEffect, useRef } from "react";
 import type { OlympiaState } from "@/lib/olympia/types";
 import { getEntranceSeatTiming } from "@/lib/olympia/entrance-geometry";
 import { isRoundPostIntroStandby } from "./CameraController";
+import { getChpPodiumMapping } from "./chpPodiumMap";
 
 export interface OlympiaCameraState {
   camAngle: number;
@@ -1292,6 +1293,8 @@ export function useOlympiaCameraState(
     // ── 7. CÂU HỎI PHỤ ───────────────────────────────────────────────────────
     if (round === "cauHoiPhu" && state.cauHoiPhu) {
       const chp = state.cauHoiPhu;
+      const chpMap = getChpPodiumMapping(state, activeCount);
+      const useTightChpCam = chpMap.active || Boolean(chp.seatsConfirmed);
       if (chp.buzzedSeat != null && chp.buzzedSeat >= 0 && chp.buzzedSeat < activeCount) {
         if (lastChpBuzzedSeatRef.current !== chp.buzzedSeat) {
           lastChpBuzzedSeatRef.current = chp.buzzedSeat;
@@ -1302,14 +1305,17 @@ export function useOlympiaCameraState(
           : (now - chpBuzzedAtRef.current) / 1000 < 2.2;
         if (holdActive) {
           return {
-            camAngle: 10,
+            camAngle: useTightChpCam ? 31 : 10,
             transitionMode: "CUT",
             isOverlayHidden: false,
             pushInProgress: 0.05,
           };
         }
+        const targetPodium = chpMap.active
+          ? (chpMap.seatToPodium[chp.buzzedSeat] ?? chp.buzzedSeat)
+          : chp.buzzedSeat;
         return {
-          camAngle: getCameraForSeat(chp.buzzedSeat, activeCount),
+          camAngle: getCameraForSeat(targetPodium, activeCount),
           transitionMode: "CUT",
           isOverlayHidden: false,
           pushInProgress: 0.25,
@@ -1319,7 +1325,7 @@ export function useOlympiaCameraState(
         chpBuzzedAtRef.current = 0;
       }
       return {
-        camAngle: 2,
+        camAngle: useTightChpCam ? 31 : 2,
         transitionMode: "CUT",
         isOverlayHidden: false,
         pushInProgress: 0,

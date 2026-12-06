@@ -810,3 +810,41 @@ test("Về Đích round:finish schedules post-match summary:start BEFORE awards:
   const sAwards = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 5000, completedRef);
   assert.equal(sAwards.step?.actionType, "awards:start");
 });
+
+test("Về Đích 1st-place tie jumps straight to round:force(cauHoiPhu) without premature summary, then runs summary -> awards after CHP", () => {
+  const { g, now } = makeActiveRoundGame("O26", "veDich");
+  // Simulate 2 tied top-scorers AND roundIdx=0 (as happens when rounds were entered via round:force)
+  g.state.roundIdx = 0;
+  g.state.seats[0].score = 220;
+  g.state.seats[1].score = 220;
+  g.state.seats[2].score = 150;
+  g.state.seats[3].score = 120;
+  assert.equal(g.hostAction({ type: "round:finish" }, now).ok, true);
+
+  const completedRef = new Set<string>();
+  const tieEval = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 500, completedRef);
+  assert.equal(tieEval.step?.actionType, "round:force", "Must use round:force (never round:next which can jump to VCNV)");
+  assert.equal(tieEval.step?.payload?.round, "cauHoiPhu");
+
+  // Enter Câu Hỏi Phụ -> win -> finish -> summary:start -> summary:stop -> awards:start
+  assert.equal(g.hostAction({ type: "round:force", round: "cauHoiPhu" }, now + 1000).ok, true);
+  assert.equal(g.state.currentRound, "cauHoiPhu");
+  if (g.state.banner) g.hostAction({ type: "banner:hide" }, now + 8000);
+  assert.equal(g.hostAction({ type: "chp:selectSeats", seats: [0, 1] }, now + 8200).ok, true);
+  assert.equal(g.hostAction({ type: "chp:openNext" }, now + 8400).ok, true);
+  if (g.state.cauHoiPhu!.timer.startedAt == null) {
+    assert.equal(g.hostAction({ type: "chp:timer" }, now + 8600).ok, true);
+  }
+  assert.equal(g.playerBuzz(0, now + 8800).ok, true);
+  assert.equal(g.hostAction({ type: "chp:correct" }, now + 9000).ok, true);
+  assert.equal(g.hostAction({ type: "chp:finish" }, now + 9200).ok, true);
+
+  const postChpSum = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 9500, completedRef);
+  assert.equal(postChpSum.step?.actionType, "summary:start");
+  assert.equal(g.hostAction({ type: "summary:start" }, now + 9500).ok, true);
+  completedRef.add(`cauHoiPhu:${g.state.roundIdx}`);
+  assert.equal(g.hostAction({ type: "summary:stop" }, now + 10000).ok, true);
+
+  const postChpAwards = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 10500, completedRef);
+  assert.equal(postChpAwards.step?.actionType, "awards:start");
+});

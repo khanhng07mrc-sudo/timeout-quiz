@@ -272,8 +272,29 @@ export function planNextAutoHostAction(
   const round = state.currentRound;
   const summaryRoundKey = `${round ?? "match"}:${state.roundIdx}`;
 
-  // Helper: End-of-round transition -> Summary first, then Next Round or Awards!
+  // Helper: End-of-round transition -> If final round ends in a 1st-place tie, jump straight to Câu Hỏi Phụ!
+  // Otherwise, wait for MC closing speech -> Score Summary -> Next Round or 3D Awards!
   const planEndOfRoundTransition = (roundLabel: string): AutoHostEvaluation => {
+    const curPos = round && state.rounds ? state.rounds.indexOf(round) : state.roundIdx;
+    const hasMoreScheduledRounds = curPos >= 0 && curPos + 1 < (state.rounds?.length ?? 0);
+
+    // Tied for 1st after final regular round (e.g. Về Đích): NEVER summarize first & NEVER use round:next (which can jump to VCNV).
+    // Immediately force-enter Câu Hỏi Phụ; post-match summary & awards will run after Câu Hỏi Phụ finishes!
+    if (!hasMoreScheduledRounds && round !== "cauHoiPhu" && hasTopTie(state)) {
+      return {
+        step: {
+          key: `ah:round:chp:${summaryRoundKey}`,
+          actionType: "round:force",
+          payload: { round: "cauHoiPhu" },
+          delayMs: ttsEnabled ? 4200 : 2200,
+          minDelayMs: ttsEnabled ? 3400 : 1600,
+          statusText: "Bằng điểm dẫn đầu — Chuyển ngay sang vòng Câu Hỏi Phụ",
+        },
+        statusLabel: "Có thí sinh đồng dẫn đầu — Chuyển sang Câu Hỏi Phụ...",
+        waitingForHuman: false,
+      };
+    }
+
     const alreadyCompletedSummary =
       completedSummaryRounds.has(summaryRoundKey) ||
       Boolean(state.summaryCompletedRounds?.includes(summaryRoundKey));
@@ -287,6 +308,10 @@ export function planNextAutoHostAction(
           ? ttsEnabled
             ? 4600
             : 4400
+          : round === "cauHoiPhu" || round === "veDich"
+          ? ttsEnabled
+            ? 4400
+            : 2200
           : ttsEnabled
           ? 3200
           : 2200;
@@ -297,6 +322,10 @@ export function planNextAutoHostAction(
             : 2200
           : round === "khoiDong"
           ? 4200
+          : round === "cauHoiPhu" || round === "veDich"
+          ? ttsEnabled
+            ? 3600
+            : 1800
           : undefined;
       return {
         step: {
@@ -311,8 +340,6 @@ export function planNextAutoHostAction(
       };
     }
 
-    const curPos = round && state.rounds ? state.rounds.indexOf(round) : state.roundIdx;
-    const hasMoreScheduledRounds = curPos >= 0 && curPos + 1 < (state.rounds?.length ?? 0);
     if (hasMoreScheduledRounds) {
       const nextRoundId = state.rounds[curPos + 1];
       return {
@@ -324,20 +351,6 @@ export function planNextAutoHostAction(
           statusText: "Chuyển sang vòng thi tiếp theo",
         },
         statusLabel: "Chuyển sang vòng thi kế tiếp...",
-        waitingForHuman: false,
-      };
-    }
-
-    // Final round finished: if tied for 1st and not yet in CHP -> start CHP; else Awards!
-    if (round !== "cauHoiPhu" && hasTopTie(state)) {
-      return {
-        step: {
-          key: `ah:round:chp:${summaryRoundKey}`,
-          actionType: "round:next",
-          delayMs: 2200,
-          statusText: "Bằng điểm dẫn đầu — Mở vòng Câu Hỏi Phụ",
-        },
-        statusLabel: "Chuẩn bị vòng Câu Hỏi Phụ...",
         waitingForHuman: false,
       };
     }
@@ -1277,7 +1290,7 @@ export function planNextAutoHostAction(
   // ── 5. CÂU HỎI PHỤ ────────────────────────────────────────────────────────
   if (round === "cauHoiPhu" && state.cauHoiPhu) {
     const chp = state.cauHoiPhu;
-    if (chp.phase === "done") {
+    if (chp.phase === "done" || state.roundStatus?.cauHoiPhu === "done") {
       return planEndOfRoundTransition("Câu Hỏi Phụ");
     }
 

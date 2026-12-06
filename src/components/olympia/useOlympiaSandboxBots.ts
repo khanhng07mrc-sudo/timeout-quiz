@@ -1031,6 +1031,41 @@ export function useOlympiaSandboxBots(opts: {
             effectiveDelayMs = ttsEnabled ? Math.max(effectiveDelayMs, 4200) : 2200;
           }
 
+          // MC lead-in before jumping straight to Câu Hỏi Phụ on 1st-place tie
+          if (step.actionType === "round:force" && step.payload?.round === "cauHoiPhu") {
+            const chpLeadKey = `chp-tie-leadin:${s.roundIdx}`;
+            if (!executedKeysRef.current.has(chpLeadKey)) {
+              executedKeysRef.current.add(chpLeadKey);
+              const tieLine =
+                "Kết thúc phần thi Về Đích, hiện đang có các thí sinh cùng đạt số điểm cao nhất! Ngay bây giờ, chúng ta sẽ bước vào phần thi Câu hỏi phụ để tìm ra chủ nhân của vòng nguyệt quế!";
+              emitOptionalMcLine(s, tieLine, s.currentRound || "veDich", "khanh_vy", true);
+              if (ttsEnabled) {
+                pendingMcStartUntilRef.current = Date.now() + 3000;
+                mcQuietSinceRef.current = 0;
+              }
+            }
+          }
+
+          // MC closing transition speech before Score Summary after Về Đích / Câu Hỏi Phụ
+          if (
+            step.actionType === "summary:start" &&
+            (s.currentRound === "veDich" || s.currentRound === "cauHoiPhu")
+          ) {
+            const closeKey = `closing-speech:${s.currentRound}:${s.roundIdx}`;
+            if (!executedKeysRef.current.has(closeKey)) {
+              executedKeysRef.current.add(closeKey);
+              const closeLine =
+                s.currentRound === "cauHoiPhu"
+                  ? "Phần thi Câu hỏi phụ đã khép lại và chúng ta đã xác định được thí sinh xuất sắc nhất! Sau đây xin mời quý vị cùng nhìn lại bảng tổng kết điểm chung cuộc."
+                  : "Phần thi Về Đích đã chính thức khép lại! Ngay sau đây, chúng ta hãy cùng đến với phần tổng kết điểm chung cuộc của cả bốn thí sinh.";
+              emitOptionalMcLine(s, closeLine, s.currentRound, "ngoc_huy", true);
+              if (ttsEnabled) {
+                pendingMcStartUntilRef.current = Date.now() + 3000;
+                mcQuietSinceRef.current = 0;
+              }
+            }
+          }
+
           // Tăng Tốc Q1-Q3 (not Q4!): normally explain answer BEFORE revealing/grading points (~78% prob),
           // or probabilistically grade first & explain after (~22% prob).
           let isTtPreGradeExplain = false;
@@ -3762,7 +3797,26 @@ export function useOlympiaSandboxBots(opts: {
                       () => {
                         const checkChp = liveStateRef.current?.cauHoiPhu;
                         if (!checkChp || checkChp.buzzedSeat !== chpBot.seatId) return;
-                        sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
+                        if (!chpTtsOn) {
+                          sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
+                          return;
+                        }
+                        const chpActorName = getSeatName(chpBot.seatId);
+                        const padLine = isCorrect
+                          ? `Đó là câu trả lời của bạn ${chpActorName}... Hãy cùng xem đáp án!`
+                          : `Bạn ${chpActorName} đã đưa ra câu trả lời rất nhanh... Liệu có chính xác không?`;
+                        speakMcPreVerdictAndWait(
+                          padLine,
+                          "ngoc_huy",
+                          true,
+                          undefined,
+                          () => {
+                            const checkChp2 = liveStateRef.current?.cauHoiPhu;
+                            if (!checkChp2 || checkChp2.buzzedSeat !== chpBot.seatId) return;
+                            sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
+                          },
+                          Math.max(5500, estimateReadingMs(padLine, true) + 2400)
+                        );
                       },
                       350,
                       chpTtsOn ? Math.max(8500, spoken.length * 95 + 4200) : 1400
@@ -3771,9 +3825,33 @@ export function useOlympiaSandboxBots(opts: {
                 },
                 Math.max(900, chpHoldRemMs + 950),
                 ttsEnabled,
-                7500
+                14000
               );
             }
+          }
+        }
+      }
+      // Câu Hỏi Phụ 15s timeout without buzz -> MC announces the answer before advancing
+      if (
+        round === "cauHoiPhu" &&
+        s.cauHoiPhu?.phase === "question" &&
+        s.cauHoiPhu.buzzedSeat == null &&
+        s.cauHoiPhu.qIdx >= 0 &&
+        s.cauHoiPhu.timer?.startedAt != null &&
+        Date.now() - s.cauHoiPhu.timer.startedAt >= s.cauHoiPhu.timer.remainingMs &&
+        autoHost
+      ) {
+        const chp = s.cauHoiPhu;
+        const rawChpAns = chp.questions?.[chp.qIdx]?.a?.trim();
+        const timeoutKey = `chp-timeout-ans:${chp.qIdx}`;
+        if (rawChpAns && !executedKeysRef.current.has(timeoutKey)) {
+          executedKeysRef.current.add(timeoutKey);
+          const cleanChpAns = formatFullOlympiaAnswer(rawChpAns) || rawChpAns;
+          const timeoutLine = `Đã hết 15 giây nhưng chưa có tín hiệu chuông nào! Đáp án của câu hỏi phụ này là: ${cleanChpAns}.`;
+          emitOptionalMcLine(s, timeoutLine, "cauHoiPhu", "ngoc_huy", true);
+          if (ttsEnabled) {
+            pendingMcStartUntilRef.current = Date.now() + 3000;
+            mcQuietSinceRef.current = 0;
           }
         }
       }
@@ -3802,10 +3880,14 @@ export function useOlympiaSandboxBots(opts: {
                 ttsEnabled: Boolean(latestState.ttsSettings?.enabled),
               });
               emitOptionalMcLine(latestState, `Giải thích đáp án: ${expText}`, "cauHoiPhu", "ngoc_huy", true);
+              if (Boolean(latestState.ttsSettings?.enabled)) {
+                pendingMcStartUntilRef.current = Date.now() + 3000;
+                mcQuietSinceRef.current = 0;
+              }
             },
             700,
             ttsEnabled,
-            5500
+            16000
           );
         }
       }

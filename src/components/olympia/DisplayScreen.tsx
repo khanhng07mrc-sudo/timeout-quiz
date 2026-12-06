@@ -164,7 +164,7 @@ function hasActiveRoundContent(state: OlympiaState): boolean {
     case "cauHoiPhu": {
       const chp = state.cauHoiPhu;
       if (!chp) return false;
-      return chp.phase === "question" || chp.phase === "result" || Boolean(chp.seatsConfirmed);
+      return chp.phase === "question" || chp.phase === "result";
     }
     default:
       return false;
@@ -3145,11 +3145,30 @@ export default function DisplayScreen({ code }: { code: string }) {
       const chp = state.cauHoiPhu;
       const chpWon = chp.winner != null;
       const chpAns = chp.questions?.[chp.qIdx]?.a || undefined;
-      const vKey = `chp-${chp.qIdx}-${chp.buzzedSeat}-${chpWon ? "win" : "miss"}`;
+      const allLockedOut =
+        (chp.tied?.length ?? 0) > 0 &&
+        chp.tied.every((sid) => (chp.buzzedThisQuestion || []).includes(sid));
+      const vKey = `chp-${chp.qIdx}-${chp.buzzedSeat}-${chpWon ? "win" : allLockedOut ? "allmiss" : "miss"}`;
       if (vKey !== prevVerdictRef.current) {
         prevVerdictRef.current = vKey;
         smoothStopOlympiaTTS(20, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
-        speakOlympiaResult(chpWon, chpAns, { season: effectiveAudioSeason, round: "cauHoiPhu" });
+        if (chpWon) {
+          speakOlympiaResult(true, chpAns, { season: effectiveAudioSeason, round: "cauHoiPhu" });
+        } else if (allLockedOut && chpAns) {
+          const cleanChpAns = formatFullOlympiaAnswer(chpAns) || chpAns;
+          speakOlympiaTTS(
+            `Rất tiếc, chưa có thí sinh nào trả lời chính xác! Đáp án của câu hỏi này là: ${cleanChpAns}.`,
+            {
+              role: "ngoc_huy",
+              segment: "result",
+              round: "cauHoiPhu",
+              season: effectiveAudioSeason,
+              queueAfterActive: true,
+            }
+          );
+        } else {
+          speakOlympiaResult(false, undefined, { season: effectiveAudioSeason, round: "cauHoiPhu" });
+        }
       }
     }
   }, [
@@ -4239,7 +4258,7 @@ function Chp({ state, serverNow, isFullscreen }: P) {
   return (
     <div className={isFullscreen ? "w-full max-w-[94vw] 2xl:max-w-[1540px] mx-auto text-center space-y-2 my-auto flex flex-col justify-center items-center" : "w-full max-w-[94vw] 2xl:max-w-[95vw] mx-auto text-center space-y-2"}>
       {state.themeMode === "o26_classic" ? (
-        (q || isChpResult || cp.seatsConfirmed) ? (
+        (q && (cp.phase === "question" || isChpResult)) ? (
           <ClassicUnifiedLowerThird
             state={state}
             round="cauHoiPhu"
@@ -4255,7 +4274,7 @@ function Chp({ state, serverNow, isFullscreen }: P) {
             answerReveal={null}
           />
         ) : null
-      ) : (q || cp.seatsConfirmed) ? (
+      ) : (q && (cp.phase === "question" || isChpResult)) ? (
         <EconovaLowerThirdV3
           key="chp-lower-third"
           state={state}

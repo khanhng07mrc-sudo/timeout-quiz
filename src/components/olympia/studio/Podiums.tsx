@@ -5,6 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
 import type { OlympiaState } from "@/lib/olympia/types";
 import { isSeatBuzzedIn3D, computeTargetLightingMode } from "./useOlympiaLightingState";
+import { getChpPodiumMapping } from "./chpPodiumMap";
 import { getContestantArcParams } from "./CameraController";
 import {
   getVictoryPodiumSlotWorldPos,
@@ -7340,38 +7341,51 @@ export function Podiums({
 
       {/* ── SINGLE PERSISTENT CONTESTANT ENTITIES (Seats 0..activeCount-1) ── */}
       <group name="persistent-contestant-entities">
-        {contestantConfigs.map((cfg) => {
-          const isBuzzed = isSeatBuzzedIn3D(cfg.seatId, state);
-          const isDimmed = Boolean(
-            isContestantDimmed &&
-            activeMainContestantSeat !== null &&
-            activeMainContestantSeat !== cfg.seatId
-          );
-          return (
-            <PersistentContestantEntity
-              key={cfg.seatId}
-              seatId={cfg.seatId}
-              targetCfg={cfg}
-              totalSeats={activeCount}
-              state={state}
-              quality={quality}
-              serverNow={serverNow}
-              isBuzzed={isBuzzed}
-              isDimmed={isDimmed}
-            />
-          );
-        })}
+        {(() => {
+          const chpMap = getChpPodiumMapping(state, activeCount);
+          return contestantConfigs.map((cfg) => {
+            if (chpMap.active && chpMap.seatToPodium[cfg.seatId] === undefined) {
+              return null;
+            }
+            const targetCfg =
+              chpMap.active && chpMap.seatToPodium[cfg.seatId] !== undefined
+                ? (contestantConfigs[chpMap.seatToPodium[cfg.seatId]] ?? cfg)
+                : cfg;
+            const isBuzzed = isSeatBuzzedIn3D(cfg.seatId, state);
+            const isDimmed = Boolean(
+              isContestantDimmed &&
+              activeMainContestantSeat !== null &&
+              activeMainContestantSeat !== cfg.seatId
+            );
+            return (
+              <PersistentContestantEntity
+                key={cfg.seatId}
+                seatId={cfg.seatId}
+                targetCfg={targetCfg}
+                totalSeats={activeCount}
+                state={state}
+                quality={quality}
+                serverNow={serverNow}
+                isBuzzed={isBuzzed}
+                isDimmed={isDimmed}
+              />
+            );
+          });
+        })()}
       </group>
 
       {/* N Contestant Arc Podiums on Raised Dais (Group shifted slightly right to align with background screen) */}
       <group position={[0.22, 0, 0]}>
         <SharedBuzzerAccentLight contestantConfigs={contestantConfigs} state={state} />
         {contestantConfigs.map((cfg) => {
-        const seat = state?.seats?.[cfg.seatId];
-        const name = seat?.name || `Thí sinh ${cfg.seatId + 1}`;
-        const score = seat?.score ?? 0;
-        const school = seat?.school;
-        const isBuzzed = isSeatBuzzedIn3D(cfg.seatId, state);
+        const chpMap = getChpPodiumMapping(state, activeCount);
+        const displaySeatId = chpMap.active ? chpMap.podiumToSeat[cfg.seatId] : cfg.seatId;
+        const isChpUnusedPodium = chpMap.active && displaySeatId == null;
+        const seat = displaySeatId != null ? state?.seats?.[displaySeatId] : undefined;
+        const name = isChpUnusedPodium ? "OLYMPIA" : (seat?.name || `Thí sinh ${(displaySeatId ?? cfg.seatId) + 1}`);
+        const score = isChpUnusedPodium ? 0 : (seat?.score ?? 0);
+        const school = isChpUnusedPodium ? undefined : seat?.school;
+        const isBuzzed = displaySeatId != null ? isSeatBuzzedIn3D(displaySeatId, state) : false;
 
         const isEntrancePhase = isEntranceActive
           ? cfg.seatId <= currentEntranceSeat
@@ -7416,7 +7430,7 @@ export function Podiums({
         );
         const isMinimalZeroOrFive = score <= 0 || score === 5;
         let screenMode: PodiumScreenMode = "logo";
-        if (isPostMatchOrAwardsPodiumMask && isMinimalZeroOrFive) {
+        if (isChpUnusedPodium || (isPostMatchOrAwardsPodiumMask && isMinimalZeroOrFive)) {
           screenMode = "logo";
         } else if (isCompetitionRound) {
           screenMode = "name_score";
@@ -7430,16 +7444,9 @@ export function Podiums({
           screenMode = "logo";
         }
 
-        const isThisContestantInVeDichTurn = isVdActive && cfg.seatId === activeSeat;
-
-        // Physical Continuity & Contestant Entrance (Zero Cloning):
-        // - Pre-match / lobby / intro standby before entrance: Podiums are completely empty (showFigure = false).
-        //   Contestants stand waiting exclusively behind the doorway arches at the grandstand top plinth.
-        // - Entrance walk active: Contestants are rendered seamlessly by ContestantEntranceWalkingFigures
-        //   (walking down stairs, posing at center dais, walking along rear corridor, arriving at desk).
-        //   Only after finishing entrance does the podium figure appear.
-        // - Entrance completed or competition round active: Podiums take over static contestant rendering.
+        const isThisContestantInVeDichTurn = isVdActive && displaySeatId === activeSeat;
         const showFigure =
+          !isChpUnusedPodium &&
           !isThisContestantInVeDichTurn &&
           (hasEntranceCompleted || isCompetitionRound || (isEntranceActive && hasFinishedEntrance));
 

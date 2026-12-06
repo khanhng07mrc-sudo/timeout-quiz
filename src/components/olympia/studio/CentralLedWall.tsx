@@ -1059,7 +1059,14 @@ function renderAudienceLowerThirdMirrorToCanvas(
 ): void {
   const isClassic = state.themeMode === "o26_classic";
   const fontFam = getScreenFontFamily(isClassic);
-  const seats = (state.seats || []).slice(0, 8);
+  const allSeats = (state.seats || []).slice(0, 8);
+  const chpTiedIds =
+    opts.round === "cauHoiPhu" && state.cauHoiPhu?.tied?.length
+      ? state.cauHoiPhu.tied
+      : null;
+  const seats = chpTiedIds
+    ? allSeats.filter((s) => chpTiedIds.includes(s.id))
+    : allSeats;
   const n = Math.max(1, seats.length);
   const cx = width / 2;
 

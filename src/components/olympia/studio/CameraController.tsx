@@ -436,9 +436,43 @@ export const OLYMPIA_CAM_PRESETS: Record<number, CameraPreset> = {
   },
 };
 
+export function getChpGroupCameraPreset(
+  activePodiums: number[],
+  totalSeats: number = 4
+): CameraPreset {
+  const activeCount = Math.min(8, Math.max(1, totalSeats || 4));
+  const sorted = [...activePodiums].filter((p) => p >= 0 && p < activeCount).sort((a, b) => a - b);
+  const first = sorted[0] ?? 0;
+  const last = sorted[sorted.length - 1] ?? (activeCount - 1);
+  const { radius, startPhi, endPhi } = getContestantArcParams(activeCount);
+  const fracFirst = activeCount === 1 ? 0.5 : first / (activeCount - 1);
+  const fracLast = activeCount === 1 ? 0.5 : last / (activeCount - 1);
+  const midPhi = startPhi + ((fracFirst + fracLast) / 2) * (endPhi - startPhi);
+
+  const [x1, , z1] = getContestantPodiumWorldPos(first, activeCount);
+  const [x2, , z2] = getContestantPodiumWorldPos(last, activeCount);
+  const midX = +(((x1 + x2) / 2) + 0.22).toFixed(3);
+  const midZ = +((z1 + z2) / 2).toFixed(3);
+
+  const nx = Math.cos(midPhi);
+  const nz = Math.sin(midPhi);
+  const k = Math.max(1, sorted.length);
+  const dist = k === 1 ? 2.45 : k === 2 ? 3.55 : k === 3 ? 4.65 : 5.55;
+  const fov = k === 1 ? 38 : k === 2 ? 36 : k === 3 ? 38 : 42;
+
+  return {
+    id: 31,
+    label: `Cận Nhóm Câu Hỏi Phụ (${k} Bục)`,
+    pos: [+(midX + dist * nx).toFixed(3), 1.65, +(midZ + dist * nz).toFixed(3)],
+    target: [midX, 1.12, midZ],
+    fov,
+  };
+}
+
 interface CameraControllerProps {
   totalSeats?: number;
   activeSeat?: number;
+  chpActivePodiums?: number[];
   sweepProgress?: number;
   camAngle: number;
   transitionMode?: "CUT" | "MORPH";
@@ -530,6 +564,7 @@ export function CameraController({
   camAngle = 1,
   totalSeats = 4,
   activeSeat = 0,
+  chpActivePodiums,
   sweepProgress,
   transitionMode = "CUT",
   pushInProgress = 0,
@@ -586,8 +621,15 @@ export function CameraController({
         ? getContestantCameraPreset(activeSeat, effectiveTotalSeats, "wide_with_podium")
         : camAngle === 29
         ? getWideStageLeftTiltedPreset(effectiveTotalSeats)
+        : camAngle === 31
+        ? getChpGroupCameraPreset(
+            chpActivePodiums && chpActivePodiums.length > 0
+              ? chpActivePodiums
+              : Array.from({ length: effectiveTotalSeats }, (_, i) => i),
+            effectiveTotalSeats
+          )
         : (OLYMPIA_CAM_PRESETS[camAngle] || getWideStageCameraPreset(effectiveTotalSeats)),
-    [camAngle, activeSeat, effectiveTotalSeats, isContestantCam]
+    [camAngle, activeSeat, effectiveTotalSeats, isContestantCam, chpActivePodiums]
   );
   const targetPos = useMemo(
     () => {

@@ -71,6 +71,7 @@ import {
 } from "./studio/CameraController";
 import { CentralLedWall } from "./studio/CentralLedWall";
 import { Podiums } from "./studio/Podiums";
+import { getChpPodiumMapping } from "./studio/chpPodiumMap";
 import { VictoryPodium3D } from "./studio/VictoryPodium3D";
 import { LaurelWreathVitrine } from "./studio/LaurelWreathVitrine";
 import { StudioLighting } from "./studio/StudioLighting";
@@ -502,6 +503,7 @@ export function OlympiaStudio3DScene({
         <CameraController
           camAngle={effectiveCam}
           totalSeats={state?.seats?.length || 4}
+          chpActivePodiums={getChpPodiumMapping(state, state?.seats?.length || 4).activePodiums}
           activeSeat={
             propActiveSeat ??
             (state?.summaryState?.active

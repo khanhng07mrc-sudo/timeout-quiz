@@ -754,6 +754,8 @@ export interface OlympiaState {
   summaryMode?: "graphic" | "cinematic_o27";
   /** State for the lower-third sequence summarizing contestant points from lowest to highest */
   summaryState?: OlympiaSummaryState | null;
+  /** Round keys ("round:roundIdx") whose end-of-round score summary has already been started/completed */
+  summaryCompletedRounds?: string[];
   /** Manual Video Control (For Khởi Động, VCNV, Về Đích, Câu Hỏi Phụ) */
   manualMediaState?: {
     isOpen: boolean;

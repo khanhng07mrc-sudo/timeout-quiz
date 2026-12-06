@@ -1491,28 +1491,45 @@ export function interpretVisualCornerImagery(opts: {
   pieceDescriptions?: string[];
   piecesRevealed?: boolean[];
 }): string {
-  // 1. Prefer verified real descriptions of the ACTUALLY revealed pieces (no fabricated regex guesses!)
+  const revealed = opts.piecesRevealed ?? [];
+  const centerOpen = Boolean(revealed[4]);
+  const openCornerCount = [0, 1, 2, 3].filter((i) => Boolean(revealed[i])).length;
+  const rawClues = (opts.visualClues || []).filter(Boolean);
+
+  // 1. Prefer verified real descriptions of the ACTUALLY revealed pieces.
+  // When Center Piece #5 is still covered, do NOT present occluded center content as definitive;
+  // only speculate tentatively if enough unoccluded visual ratio/detail is available.
   if (Array.isArray(opts.pieceDescriptions) && opts.pieceDescriptions.length > 0 && Array.isArray(opts.piecesRevealed)) {
     const visibleDescs: string[] = [];
     opts.piecesRevealed.forEach((open, idx) => {
       if (open && opts.pieceDescriptions?.[idx]?.trim()) {
         const label = VCNV_CORNER_LABELS[idx] || `mảnh ghép số ${idx + 1}`;
-        visibleDescs.push(`${label} cho thấy ${opts.pieceDescriptions[idx].trim()}`);
+        visibleDescs.push(
+          centerOpen
+            ? `${label} cho thấy ${opts.pieceDescriptions[idx].trim()}`
+            : `phần rìa lộ ra ở ${label} gợi đoán ${opts.pieceDescriptions[idx].trim()}`
+        );
       }
     });
     if (visibleDescs.length === 1) return visibleDescs[0];
     if (visibleDescs.length >= 2) return `${visibleDescs[0]} cùng với ${visibleDescs[1]}`;
   }
 
-  // 2. Fallback to honest pixel-measured clues from the visible L-shaped / center patch
-  const rawClues = (opts.visualClues || []).filter(Boolean);
+  // 2. Fallback to honest pixel-measured clues from the visible L-shaped / center patch.
+  // When Center Piece #5 is covered and unoccluded patches lack strong detail, skip visual analysis rather than guessing blindly.
+  if (!centerOpen && rawClues.length === 0) {
+    return "";
+  }
   if (rawClues.length >= 2) {
     return `${rawClues[0]} và ${rawClues[1]}`;
   }
   if (rawClues.length === 1) {
     return rawClues[0];
   }
-  const corner = opts.cornerLabels?.[0] || "mảnh ghép vừa mở";
+  if (!centerOpen) {
+    return "";
+  }
+  const corner = opts.cornerLabels?.[0] || "ô trung tâm";
   return `${corner} vừa lật mở đã gợi lên bối cảnh trực quan khá rõ`;
 }
 
@@ -2521,17 +2538,53 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
 
   // 1. Prompt-only Question Entity & Semantic Classification (ZERO peeking at correctAnswer!)
   if (qNorm) {
-    if (opts.mode === "tangToc" && /\b(sap xep|thu tu|theo trinh tu|trinh tu|lan luot|xep cac|ghep cac|cac buoc|cac o)\b/.test(qNorm)) {
-      const tokens = extractVisibleOrderingTokens(qRaw);
-      if (tokens.length >= 3) {
-        const shuffled = [...tokens];
-        for (let i = shuffled.length - 1; i > 0; i--) {
-          const j = Math.floor(rng() * (i + 1));
-          [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    const isOrderingQ =
+      /\b(sap xep|thu tu|theo trinh tu|trinh tu|lan luot|xep cac|ghep cac|cac buoc|cac o|tu be den lon|tu lon den be|tu truoc den sau|theo chieu)\b/.test(
+        qNorm
+      );
+    const isSelectionOrImageFilterQ =
+      /\b(hinh nao|nhung hinh nao|cac hinh nao|hinh anh nao|anh nao|nhung anh nao|o nao|nhung o nao|phuong an nao|dap an nao|chon cac|loc cac|loc ra|chi ra)\b/.test(
+        qNorm
+      ) &&
+      (/\b(hinh|anh|o|phuong an|dap an|muc|a\s*,\s*b|1\s*,\s*2)\b/.test(qNorm) || opts.mode === "tangToc");
+
+    if (isOrderingQ || isSelectionOrImageFilterQ) {
+      let tokens = extractVisibleOrderingTokens(qRaw);
+      if (tokens.length < 2) {
+        const prefersNumbers = /\b(hinh\s*1|o\s*1|so\s*1|buoc\s*1|1\s*[-,]\s*2)\b/.test(qNorm);
+        tokens = prefersNumbers ? ["1", "2", "3", "4"] : ["A", "B", "C", "D"];
+      }
+      const sep = qRaw.includes("-") ? "-" : isSelectionOrImageFilterQ ? ", " : "";
+      if (isOrderingQ) {
+        for (let attempt = 0; attempt < 12; attempt++) {
+          const shuffled = [...tokens];
+          for (let i = shuffled.length - 1; i > 0; i--) {
+            const j = Math.floor(rng() * (i + 1));
+            [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+          }
+          const cand = shuffled.join(sep);
+          if (isAllowed(cand)) return cand;
         }
-        const sep = qRaw.includes("-") ? "-" : "";
-        const cand = shuffled.join(sep);
-        if (isAllowed(cand)) return cand;
+        return [...tokens].reverse().join(sep);
+      } else {
+        // Image filtering / multi-or-single choice: strictly return letter(s) or index(es) from tokens
+        const isPlural = /\b(nhung|cac)\b/.test(qNorm);
+        const candidates: string[] = [];
+        if (!isPlural) {
+          candidates.push(...tokens);
+        }
+        for (let i = 0; i < tokens.length; i++) {
+          for (let j = i + 1; j < tokens.length; j++) {
+            candidates.push(`${tokens[i]}${sep}${tokens[j]}`);
+          }
+        }
+        if (tokens.length >= 3) {
+          candidates.push(`${tokens[0]}${sep}${tokens[1]}${sep}${tokens[2]}`);
+          candidates.push(`${tokens[0]}${sep}${tokens[2]}${sep}${tokens[3] ?? tokens[1]}`);
+        }
+        const picked = pickNonMatching(candidates);
+        if (picked) return picked;
+        return tokens[0];
       }
     }
 
@@ -4088,7 +4141,25 @@ export async function sampleImagePatchDetails(
             : "chi tiết hình ảnh gợi ý";
 
         const label = VCNV_CORNER_LABELS[idx] || `mảnh ghép số ${idx + 1}`;
-        visualClues.push(`${label} với ${strokeDesc} trên ${bgDesc}`);
+        // When Center Piece #5 covers the central subject, only emit a tentative speculation
+        // if the unoccluded outer ratio/edge density is genuinely informative; otherwise omit
+        // so the bot never hallucinates occluded center content.
+        if (idx < 4 && centerCovered) {
+          const patchClarity = clamp(meanPatchEdge / 26, 0, 1);
+          const hasDistinctDetail =
+            meanPatchEdge >= 12.5 &&
+            patchClarity >= 0.42 &&
+            (warmAccent / patchSamples > 0.04 ||
+              (brightPixels / patchSamples > 0.16 && avgLum < 120) ||
+              patchEdgeV > patchEdgeH * 1.32 ||
+              patchEdgeH > patchEdgeV * 1.32 ||
+              meanPatchEdge > 15);
+          if (hasDistinctDetail) {
+            visualClues.push(`phần rìa ${label} (khi ô trung tâm còn che) mới chỉ gợi đoán có ${strokeDesc} trên ${bgDesc}`);
+          }
+        } else {
+          visualClues.push(`${label} với ${strokeDesc} trên ${bgDesc}`);
+        }
       }
     });
 

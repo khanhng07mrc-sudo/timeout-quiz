@@ -2638,8 +2638,8 @@ export default function DisplayScreen({ code }: { code: string }) {
       if (ttsActive && buzzerSeat != null) {
         const contestantName = state.seats[buzzerSeat]?.name || `Thí sinh ${buzzerSeat + 1}`;
         if (state.currentRound === "veDich") {
-          // Wait for the server's random 2.0-3.0s wide-podium hold before host calls name
-          smoothStopOlympiaTTS(30);
+          // Wait for the server's random 2.0-3.0s wide-podium hold before host calls name;
+          // keep any ongoing MC question speech alive until the co-host steps in.
           const holdDelayMs = state.veDich?.steal?.buzzHoldUntil
             ? Math.max(500, state.veDich.steal.buzzHoldUntil - serverNow())
             : 2500;
@@ -3280,8 +3280,8 @@ export default function DisplayScreen({ code }: { code: string }) {
         </div>
       )}
 
-      {/* ── 3. BROADCAST TOP HEADER BAR (Z-30) ── */}
-      <div className="shrink-0 flex items-center justify-between px-3 py-1.5 border-b border-white/10 bg-black/40 backdrop-blur-md z-30">
+      {/* ── 3. BROADCAST TOP HEADER BAR (Z-40) ── */}
+      <div className="relative shrink-0 flex items-center justify-between px-3 py-1.5 border-b border-white/10 bg-black/40 backdrop-blur-md z-40 pointer-events-auto">
         <div className="flex items-center gap-2">
           <span className="text-lg">🏔️</span>
           <span
@@ -3296,6 +3296,30 @@ export default function DisplayScreen({ code }: { code: string }) {
           </span>
         </div>
         <div className="flex items-center gap-2 text-xs text-violet-300/70">
+          {/* Quick Camera Auto/Reset Button (placed at left edge of right-side controls so graphics aren't obscured) */}
+          <button
+            type="button"
+            onClick={handleResetCamera}
+            className={`px-2 py-1 border rounded-lg transition text-xs font-bold cursor-pointer flex items-center gap-1.5 ${
+              isCameraOverridden
+                ? "border-amber-400/80 bg-amber-500/20 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.4)] animate-pulse"
+                : "border-white/15 bg-white/5 text-slate-300 hover:border-cyan-400/60 hover:bg-white/10 hover:text-cyan-200"
+            }`}
+            title={
+              isCameraOverridden
+                ? `Góc C${cameraState.camAngle} (${isCameraManual ? "Thủ công" : "Lệch PTZ"}). Bấm hoặc nhấn phím 'R' để đặt lại Auto Director`
+                : `Góc C${cameraState.camAngle} đang ở chế độ Tự động chuẩn. Bấm hoặc nhấn 'R' để đặt lại`
+            }
+          >
+            <span>🎥</span>
+            <span className="font-mono text-[11px] text-cyan-300">C{cameraState.camAngle}</span>
+            {isCameraOverridden && (
+              <span className="text-[10px] px-1 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 uppercase">
+                {isCameraManual ? "Thủ công" : "PTZ"}
+              </span>
+            )}
+            <span className="hidden sm:inline text-white/90">↺ Đặt lại (R)</span>
+          </button>
           {state.currentRound && (
             <span className="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/30 text-violet-200 font-bold">
               {ROUND_LABELS[state.currentRound]}
@@ -3330,24 +3354,6 @@ export default function DisplayScreen({ code }: { code: string }) {
           >
             {audioOn ? "🔊" : "🔈"}
           </button>
-          {/* Quick Camera Auto/Reset Button (R3) */}
-          <button
-            type="button"
-            onClick={handleResetCamera}
-            className={`px-2 py-1 border rounded-lg transition text-xs cursor-pointer flex items-center gap-1 ${
-              isCameraOverridden
-                ? "border-amber-400/60 bg-amber-500/20 text-amber-200 shadow-[0_0_10px_rgba(245,158,11,0.4)] animate-pulse"
-                : "border-white/10 text-slate-400 hover:bg-white/5 hover:text-slate-200"
-            }`}
-            title={
-              isCameraOverridden
-                ? "Camera đang chỉnh thủ công / lệch góc. Bấm hoặc nhấn phím 'R' để đặt lại về Auto Director"
-                : "Đặt lại camera về Auto Director (Phím R)"
-            }
-          >
-            <span>🎥</span>
-            <span className="hidden sm:inline">↺ Auto (R)</span>
-          </button>
           {/* Quick Studio 3D Pure View Toggle Button (H) */}
           <button
             type="button"
@@ -3364,39 +3370,6 @@ export default function DisplayScreen({ code }: { code: string }) {
           </button>
           <span>{connected ? "🟢" : "🔴"}</span>
         </div>
-      </div>
-
-      {/* ── 3.5. ACCESSIBLE CAMERA AUTO & RESET FLOATING BADGE (R3) ── */}
-      <div className="fixed top-13 right-3 sm:top-14 sm:right-4 z-40 pointer-events-auto flex items-center gap-1.5 animate-fade-in">
-        <button
-          type="button"
-          onClick={handleResetCamera}
-          className={`px-3 py-1.5 rounded-full backdrop-blur-md border text-xs font-bold flex items-center gap-2 shadow-2xl transition-all cursor-pointer ${
-            isCameraOverridden
-              ? "bg-slate-950/95 hover:bg-amber-950/80 border-amber-400 text-amber-300 shadow-[0_0_15px_rgba(245,158,11,0.4)] animate-pulse"
-              : "bg-slate-950/70 hover:bg-slate-900/90 border-white/15 text-slate-300 hover:border-cyan-400/60 hover:text-cyan-200 opacity-60 hover:opacity-100"
-          }`}
-          title={
-            isCameraOverridden
-              ? `Góc C${cameraState.camAngle} (${isCameraManual ? "Thủ công" : "Lệch PTZ"}). Bấm hoặc nhấn phím 'R' để đặt lại Auto Director`
-              : `Góc C${cameraState.camAngle} đang ở chế độ Tự động chuẩn. Bấm hoặc nhấn 'R' để đặt lại`
-          }
-        >
-          <span className="flex items-center gap-1">
-            <span>🎥</span>
-            <span className="font-mono text-[11px] text-cyan-300">C{cameraState.camAngle}</span>
-            {isCameraOverridden && (
-              <span className="text-[10px] px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-400/40 uppercase">
-                {isCameraManual ? "Thủ công" : "PTZ"}
-              </span>
-            )}
-          </span>
-          <span className="h-3 w-px bg-white/20" />
-          <span className="flex items-center gap-1 text-[11px] font-black text-white">
-            <span>↺</span>
-            <span>Đặt lại (R)</span>
-          </span>
-        </button>
       </div>
 
       {/* ── 4.5. BROADCAST CONTESTANT INTRO LOWER-THIRD CHYRON (Z-40) ── */}

@@ -190,6 +190,10 @@ test("Khởi Động O26 solo enforces strict 5s timeout -> kd:wrong", () => {
   now += 4000;
   assert.equal(g.hostAction({ type: "kd:next" }, now).ok, true);
 
+  const timerStep = planNextAutoHostAction(g.state, botSeats, now + 100);
+  assert.equal(timerStep.step?.actionType, "kd:timer");
+  assert.equal(g.hostAction({ type: "kd:timer" }, now + 100).ok, true);
+
   const mid = planNextAutoHostAction(g.state, botSeats, now + 2000);
   assert.equal(mid.step, null);
 
@@ -232,7 +236,11 @@ test("Auto-Host cleanly PAUSES for Human TS1 solo Khởi Động turn", () => {
   now += 500 + (e2.step?.delayMs ?? 4000);
   assert.equal(g.hostAction({ type: "kd:next" }, now).ok, true);
 
-  const e3 = planNextAutoHostAction(g.state, botSeats, now + 500);
+  const e3Timer = planNextAutoHostAction(g.state, botSeats, now + 500);
+  assert.equal(e3Timer.step?.actionType, "kd:timer");
+  assert.equal(g.hostAction({ type: "kd:timer" }, now + 500).ok, true);
+
+  const e3 = planNextAutoHostAction(g.state, botSeats, now + 1000);
   assert.equal(e3.step, null);
   assert.equal(e3.waitingForHuman, true);
 });
@@ -588,9 +596,9 @@ test("Khởi Động protects against early turn-end while keeping CAM 3 MC verd
   assert.equal(gO26.hostAction({ type: "kd:start" }, t26).ok, true);
   assert.equal(gO26.hostAction({ type: "kd:next" }, t26 + 4000).ok, true);
   const readMs = estimateReadingMs(gO26.state.khoiDong!.current?.q, true);
-  // Timer NOT started yet: right at readMs + 5100ms, must still wait safely
+  // Timer NOT started yet: right at readMs + 5100ms, Auto-Host schedules kd:timer (never kd:wrong prematurely)
   const preTimerStep = planNextAutoHostAction(gO26.state, allBots, t26 + 4000 + readMs + 5100).step;
-  assert.equal(preTimerStep, null, "Must not auto-mark wrong before 5s timer runs or fallback buffer elapses");
+  assert.equal(preTimerStep?.actionType, "kd:timer", "Must start 5s timer instead of auto-marking wrong before timer runs");
 
   // 4. Camera keeps CAM 3 cut on Khởi Động result across all seasons (no isRapidActiveStreak suppression)
   const camSrc = fs.readFileSync(path.resolve(process.cwd(), "src/components/olympia/studio/useOlympiaCamera.ts"), "utf8");
@@ -679,4 +687,59 @@ test("Classic Arial CSS override, Tăng Tốc XX.XX format without s, and frozen
     "DisplayScreen must queue Về Đích questions after active MC speech and stabilize verdict timers via ref"
   );
   assert.ok(displaySrc.includes("scaleX(") && displaySrc.includes("translate3d("), "DisplayTimerBar must use GPU scaleX + translate3d");
+});
+
+test("O23-O27 Auto-Host Khởi Động presses kd:timer in Solo & Shared (after buzz/read) while preserving buzzer unlock delay", () => {
+  const { g: g26, now: startNow } = makeActiveRoundGame("O26", "khoiDong");
+  let now = startNow;
+  assert.equal(g26.hostAction({ type: "kd:start" }, now).ok, true);
+  now += 4200;
+  assert.equal(g26.hostAction({ type: "kd:next" }, now).ok, true);
+  assert.equal(g26.state.khoiDong!.questionRevealed, true);
+  assert.equal(g26.state.khoiDong!.timer.startedAt, null);
+
+  // 1. O26 Solo: Auto-Host plans kd:timer after MC finishes reading
+  const soloTimerStep = planNextAutoHostAction(g26.state, new Set([0, 1, 2, 3]), now + 100).step;
+  assert.equal(soloTimerStep?.actionType, "kd:timer");
+  assert.equal(g26.hostAction({ type: "kd:timer" }, now + 100).ok, true);
+  assert.ok(g26.state.khoiDong!.timer.startedAt != null, "Solo 5s timer started via kd:timer");
+
+  // Once 5s expires, Auto-Host plans kd:wrong (soloTimeout)
+  const soloTimeoutStep = planNextAutoHostAction(g26.state, new Set([0, 1, 2, 3]), now + 5200).step;
+  assert.equal(soloTimeoutStep?.actionType, "kd:wrong");
+
+  // 2. O26 Shared: preserves buzzUnlockAt (5s) when kd:timer is pressed, and plans kd:timer on buzz or after read
+  g26.hostAction({ type: "kd:selectSegment", kind: "shared" }, now + 6000);
+  const sharedStart = now + 6500;
+  assert.equal(g26.hostAction({ type: "kd:next" }, sharedStart).ok, true);
+  assert.equal(g26.state.khoiDong!.buzzUnlockAt, sharedStart + 5000);
+
+  const sharedTimerStep = planNextAutoHostAction(g26.state, new Set([0, 1, 2, 3]), sharedStart + 100).step;
+  assert.equal(sharedTimerStep?.actionType, "kd:timer");
+  // Pressing kd:timer at 3000ms (before buzzUnlockAt 5000ms) MUST NOT prematurely open buzzOpen
+  assert.equal(g26.hostAction({ type: "kd:timer" }, sharedStart + 3000).ok, true);
+  assert.equal(g26.state.khoiDong!.buzzOpen, false, "Buzzer delay stays locked until buzzUnlockAt");
+
+  // After buzzUnlockAt expires (while 3s timer is still active) and seat 1 buzzes, playerBuzz pauses kd.timer; Auto-Host plans kd:timer (buzzTimer)
+  g26.tick(sharedStart + 5000);
+  assert.equal(g26.state.khoiDong!.buzzOpen, true);
+  // Reset timer to full 3s paused state to simulate buzz before read-end timer
+  g26.state.khoiDong!.timer = { totalMs: 3000, remainingMs: 3000, startedAt: null };
+  assert.equal(g26.playerBuzz(1, sharedStart + 5100).ok, true);
+  const buzzTimerStep = planNextAutoHostAction(g26.state, new Set([0, 1, 2, 3]), sharedStart + 5200).step;
+  assert.equal(buzzTimerStep?.actionType, "kd:timer");
+  assert.ok(buzzTimerStep?.key.startsWith("ah:kd:buzzTimer:"));
+});
+
+test("Score summary never loops: engine summaryCompletedRounds blocks re-opening summary:start even with empty ref", () => {
+  const { g, now } = makeActiveRoundGame("O26", "vcnv");
+  assert.equal(g.hostAction({ type: "round:finish" }, now).ok, true);
+  assert.equal(g.hostAction({ type: "summary:start" }, now + 100).ok, true);
+  assert.ok(g.state.summaryCompletedRounds?.includes(`vcnv:${g.state.roundIdx}`));
+  assert.equal(g.hostAction({ type: "summary:stop" }, now + 500).ok, true);
+
+  // Even if client-side completedSummaryRounds Set is fresh/empty (e.g. reconnect/refresh), Auto-Host advances to next round instead of looping summary:start
+  const nextEval = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 1000, new Set());
+  assert.notEqual(nextEval.step?.actionType, "summary:start", "Must never re-trigger summary:start for same round");
+  assert.equal(nextEval.step?.actionType, "round:force");
 });

@@ -872,6 +872,10 @@ export function useOlympiaSandboxBots(opts: {
           setAutoHostStatus("Đợi thí sinh xác nhận Ngôi sao hy vọng...");
         } else if (ahEval.step && !executedKeysRef.current.has(ahEval.step.key)) {
           const step = ahEval.step;
+          if (s.summaryState?.active || step.actionType === "summary:start") {
+            const activeSumKey = `${s.currentRound ?? "match"}:${s.roundIdx}`;
+            completedSummaryRoundsRef.current.add(activeSumKey);
+          }
           executedKeysRef.current.add(step.key);
           scheduledAutoHostAtRef.current.set(step.key, Date.now());
           if (dispatchedAutoHostRef.current?.key !== step.key) {
@@ -897,7 +901,8 @@ export function useOlympiaSandboxBots(opts: {
             step.actionType === "vcnv:timer" ||
             step.actionType === "tt:timer" ||
             step.actionType === "vd:timer" ||
-            step.actionType === "chp:timer";
+            step.actionType === "chp:timer" ||
+            step.actionType === "kd:timer";
           // Major broadcast transitions (Round Intro, Entrance, Summary, VCNV Close, Awards) MUST NEVER cut off MC's speech!
           const isMajorTransition =
             step.actionType === "round:force" ||
@@ -924,7 +929,10 @@ export function useOlympiaSandboxBots(opts: {
                 Math.round(step.delayMs * (0.78 + Math.random() * 0.44))
               );
           if (isTimerStartStep && ttsEnabled) {
-            effectiveDelayMs = Math.max(effectiveDelayMs, 2600);
+            effectiveDelayMs = Math.max(
+              effectiveDelayMs,
+              step.actionType === "kd:timer" ? 450 : 2600
+            );
           }
           if (isMajorTransition && ttsEnabled) {
             const minMajorDelay =
@@ -1259,7 +1267,9 @@ export function useOlympiaSandboxBots(opts: {
           if (seg.kind === "solo" && typeof seg.seat === "number") {
             const bot = bySeat.get(seg.seat);
             const key = `kd-solo:${kd.segIdx}:${kd.qIdx}:${cur.q}`;
-            if (bot && !executedKeysRef.current.has(key)) {
+            // In O23-O27 Solo with Auto-Host ON, wait until Auto-Host presses TÍNH GIỜ (kd:timer) after MC finishes reading
+            const waitSoloTimerStart = !kd.globalTimer && autoHostRef.current && kd.timer?.startedAt == null;
+            if (bot && !waitSoloTimerStart && !executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
               const mentalEval = evalMental(bot);
               const kdDiff = estimateQuestionDifficulty({

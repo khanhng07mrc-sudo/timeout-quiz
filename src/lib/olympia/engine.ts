@@ -2293,6 +2293,13 @@ export class OlympiaGame {
         if (!canStartScoreSummary(st)) {
           return fail("Chỉ có thể mở Tổng kết điểm sau khi phần thi hiện tại đã kết thúc hoàn toàn!");
         }
+        const sumKey = `${st.currentRound ?? "match"}:${st.roundIdx}`;
+        if (!Array.isArray(st.summaryCompletedRounds)) {
+          st.summaryCompletedRounds = [];
+        }
+        if (!st.summaryCompletedRounds.includes(sumKey)) {
+          st.summaryCompletedRounds.push(sumKey);
+        }
         const isPostMatch = a.isPostMatch != null ? Boolean(a.isPostMatch) : isPostMatchSummaryContext(st);
         const effectiveMode: "graphic" | "cinematic_o27" =
           (a.mode as any) || st.summaryMode || "cinematic_o27";

@@ -6210,12 +6210,6 @@ export function handleBuzzerInterrupt(
 ): void {
   cancelBuzzerInterrupt();
 
-  // 1. Natural word/phrase boundary stop
-  const stopDelayMs = smoothStopOlympiaTTS(
-    45,
-    options?.reflexStopMaxMs ?? KD_CHP_REFLEX_PAUSE_MS
-  );
-
   if (!contestantName) return;
 
   const spokenKey = getContestantSpokenName(contestantName) || contestantName;
@@ -6225,12 +6219,14 @@ export function handleBuzzerInterrupt(
       : lastBuzzedContestant === spokenKey;
   lastBuzzedContestant = spokenKey;
 
-  const requestedDelay = options?.reflexPauseMs ?? KD_CHP_POST_BELL_CALLOUT_MS;
-  const effectiveDelayMs = Math.max(requestedDelay, stopDelayMs > 0 ? stopDelayMs + 40 : 0);
+  const effectiveDelayMs = Math.max(0, options?.reflexPauseMs ?? KD_CHP_POST_BELL_CALLOUT_MS);
 
-  // 2. Post-bell callout (~500ms default, ~180ms-320ms in rapid Khởi Động)
+  // Post-bell callout (~500ms default, ~180ms-320ms in rapid Khởi Động):
+  // Let the reading MC keep speaking naturally up until the co-host calls the contestant's name,
+  // then smoothly hand over to the co-host's buzzer callout without an abrupt dead silence.
   buzzerPauseTimer = setTimeout(() => {
     buzzerPauseTimer = null;
+    smoothStopOlympiaTTS(25, 0);
     const callout = generateBuzzerCallout(
       contestantName,
       isConsecutive,

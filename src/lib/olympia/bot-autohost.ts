@@ -274,7 +274,10 @@ export function planNextAutoHostAction(
 
   // Helper: End-of-round transition -> Summary first, then Next Round or Awards!
   const planEndOfRoundTransition = (roundLabel: string): AutoHostEvaluation => {
-    if (!completedSummaryRounds.has(summaryRoundKey) && canStartScoreSummary(state)) {
+    const alreadyCompletedSummary =
+      completedSummaryRounds.has(summaryRoundKey) ||
+      Boolean(state.summaryCompletedRounds?.includes(summaryRoundKey));
+    if (!alreadyCompletedSummary && canStartScoreSummary(state)) {
       const summaryDelayMs =
         round === "vcnv"
           ? ttsEnabled
@@ -506,7 +509,20 @@ export function planNextAutoHostAction(
 
     if (kd.phase === "question" && kd.questionRevealed) {
       if (seg.kind === "solo" && typeof seg.seat === "number") {
-        // O24-O27 solo: 5s after 5s timer actually runs (or generous TTS safety fallback so MC isn't cut short)
+        // O23-O27 solo (no globalTimer): start 5s timer via kd:timer after MC finishes reading
+        if (!kd.globalTimer && kd.timer?.startedAt == null && !isTimerExpired(kd.timer, now)) {
+          return {
+            step: {
+              key: `ah:kd:timer:${kd.segIdx}:${kd.qIdx}`,
+              actionType: "kd:timer",
+              delayMs: ttsEnabled ? 350 : 600,
+              statusText: "Bắt đầu đếm ngược 5 giây Khởi Động",
+            },
+            statusLabel: "Đợi MC đọc xong để bấm Tính giờ 5s...",
+            waitingForHuman: false,
+          };
+        }
+        // O23-O27 solo: 5s after 5s timer actually runs (or generous TTS safety fallback if timer was never started)
         const soloLimitMs = seg.perQuestionMs || 5000;
         const readBudgetMs = ttsEnabled ? estimateReadingMs(kd.current?.q, true) : 0;
         const soloTimerStartedExpired = Boolean(kd.timer?.startedAt != null && isTimerExpired(kd.timer, now));
@@ -545,7 +561,19 @@ export function planNextAutoHostAction(
 
       // Shared / Turn Khởi Động (O22-O23 & O24+ shared)
       if (kd.buzzedSeat != null) {
-        if (isTimerExpired(kd.timer, now)) {
+        if (!kd.globalTimer && kd.timer?.startedAt == null && !isTimerExpired(kd.timer, now)) {
+          return {
+            step: {
+              key: `ah:kd:buzzTimer:${kd.segIdx}:${kd.qIdx}:${kd.buzzedSeat}`,
+              actionType: "kd:timer",
+              delayMs: ttsEnabled ? 350 : 500,
+              statusText: "Bắt đầu tính giờ sau khi thí sinh bấm chuông",
+            },
+            statusLabel: `Đợi MC gọi tên ${seatName(kd.buzzedSeat)} để bấm Tính giờ...`,
+            waitingForHuman: false,
+          };
+        }
+        if (kd.timer?.startedAt != null && isTimerExpired(kd.timer, now)) {
           return {
             step: {
               key: `ah:kd:buzzTimeout:${kd.segIdx}:${kd.qIdx}:${kd.buzzedSeat}`,
@@ -567,6 +595,20 @@ export function planNextAutoHostAction(
         return {
           step: null,
           statusLabel: `Bot ${seatName(kd.buzzedSeat)} đang trả lời (3s)...`,
+          waitingForHuman: false,
+        };
+      }
+
+      // O23-O27 shared (no globalTimer): start 3s buzz timer via kd:timer after MC finishes reading
+      if (!kd.globalTimer && kd.timer?.startedAt == null && !isTimerExpired(kd.timer, now)) {
+        return {
+          step: {
+            key: `ah:kd:timer:${kd.segIdx}:${kd.qIdx}`,
+            actionType: "kd:timer",
+            delayMs: ttsEnabled ? 350 : 600,
+            statusText: "Bắt đầu đếm ngược 3 giây bấm chuông",
+          },
+          statusLabel: "Đợi MC đọc xong để bấm Tính giờ 3s...",
           waitingForHuman: false,
         };
       }

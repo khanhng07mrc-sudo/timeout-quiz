@@ -3859,16 +3859,28 @@ test("O13-21 Khởi Động uses crisp verdicts & concise buzzer callout mode", 
     assert.equal(spoken[0].text, "Đúng!");
     assert.ok(/^(?:Sai! )?Đáp án: Nguyễn Du$/.test(spoken[1].text), `Expected crisp answer announcement, got: ${spoken[1].text}`);
 
+    let cancelledImmediately = false;
+    const origCancel = (globalThis as any).window?.speechSynthesis?.cancel;
+    if ((globalThis as any).window?.speechSynthesis) {
+      (globalThis as any).window.speechSynthesis.cancel = () => {
+        cancelledImmediately = true;
+        if (origCancel) origCancel();
+      };
+    }
     handleBuzzerInterrupt("Thí sinh Quỳnh Phương", {
       readingHost: "ngoc_huy",
       coHost: "khanh_vy",
       season: "O22",
       round: "khoiDong",
       calloutStyle: "concise",
-      reflexPauseMs: 30,
+      reflexPauseMs: 40,
       reflexStopMaxMs: 30,
     });
-    await new Promise((r) => setTimeout(r, 90));
+    assert.equal(cancelledImmediately, false, "Buzzer interrupt must keep MC question reading until co-host callout speaks");
+    await new Promise((r) => setTimeout(r, 110));
+    if ((globalThis as any).window?.speechSynthesis && origCancel) {
+      (globalThis as any).window.speechSynthesis.cancel = origCancel;
+    }
     assert.ok(spoken.length >= 3, "Concise Khởi Động buzzer callout must speak");
     assert.ok(spoken[2].text.length <= 24 && spoken[2].text.includes("Quỳnh Phương"), `Expected concise callout, got: ${spoken[2].text}`);
   });

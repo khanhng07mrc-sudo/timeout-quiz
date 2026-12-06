@@ -1007,7 +1007,16 @@ test("VCNV smart bot: forbids horizontal row answers & prior wrong guesses, scal
     ],
   });
   assert.ok(imagery.includes("xe đẩy siêu thị"), `Expected real piece #3 description, got: ${imagery}`);
+  assert.ok(imagery.includes("gợi đoán"), `Expected tentative phrasing when center is covered: ${imagery}`);
   assert.ok(!imagery.includes("biểu đồ"), `Must not fabricate chart when only shopping cart piece #3 is open: ${imagery}`);
+
+  const occludedNoClue = interpretVisualCornerImagery({
+    keyword: "THỊ TRƯỜNG",
+    contextText: "ĐỊNH LƯỢNG",
+    piecesRevealed: [true, false, false, false, false],
+    visualClues: [],
+  });
+  assert.equal(occludedNoClue, "", "Must not fabricate visual analysis when center #5 is covered and outer ratio is weak");
 });
 
 test("AI trivial accuracy >= 99% & zero blanks, hard/extreme buzz/typed slow floors, & VCNV 1-row-question rare risky bell", () => {
@@ -1884,4 +1893,41 @@ test("Voice personas, natural phrasing, ruleset skip ladder, multi-factor oral c
     }
   }
   assert.ok(sawSelfDoubtLoss, "Hesitation under nerves should allow switching away from an initial correct answer");
+});
+
+test("Ordering & image-filtering questions strictly constrain AI bot answers to valid option letters/numbers", () => {
+  for (let i = 0; i < 15; i++) {
+    const sortGuess = generateBlindContestantGuess({
+      domain: "hieu_biet_chung",
+      mode: "tangToc",
+      questionText: "Sắp xếp các hình ảnh sau theo đúng trình tự thời gian",
+      allowSkip: false,
+      rng: () => ((i * 0.071) % 0.99),
+    });
+    assert.ok(/^[A-D]{4}$/.test(sortGuess), `Ordering guess must be A-D permutation, got: ${sortGuess}`);
+
+    const filterGuess = generateBlindContestantGuess({
+      domain: "sinh_dia",
+      mode: "tangToc",
+      questionText: "Trong các hình ảnh dưới đây, những hình nào là công trình kiến trúc ở Hà Nội?",
+      allowSkip: false,
+      rng: () => ((i * 0.083) % 0.99),
+    });
+    assert.ok(
+      /^[A-D](?:,\s*[A-D]){0,2}$/.test(filterGuess),
+      `Image filter guess must only use A-D letters, got: ${filterGuess}`
+    );
+
+    const singleImgGuess = generateBlindContestantGuess({
+      domain: "ly_hoa",
+      mode: "tangToc",
+      questionText: "Hình nào mô tả đúng hiện tượng khúc xạ ánh sáng?",
+      allowSkip: false,
+      rng: () => ((i * 0.067) % 0.99),
+    });
+    assert.ok(
+      /^[A-D](?:,\s*[A-D]){0,2}$/.test(singleImgGuess),
+      `Single image selection must only use A-D letters, got: ${singleImgGuess}`
+    );
+  }
 });

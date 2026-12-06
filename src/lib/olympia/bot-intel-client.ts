@@ -6,6 +6,11 @@ export interface CachedBotIntel {
   banterHook?: { ask: string; topicNoun: string } | null;
 }
 
+interface AnalystCacheEntry {
+  tier: QuestionDifficultyTier;
+  banterHook?: { ask: string; topicNoun: string } | null;
+}
+
 const VALID_TIERS = new Set<QuestionDifficultyTier>([
   "trivial",
   "easy",
@@ -14,7 +19,10 @@ const VALID_TIERS = new Set<QuestionDifficultyTier>([
   "extreme",
 ]);
 
-const clientIntelCache = new Map<string, CachedBotIntel>();
+// Stream 1: Host / Question Analyst cache (difficulty tier & banterHook only — never contestant guesses)
+const analystCache = new Map<string, AnalystCacheEntry>();
+// Stream 2: Independent per-seat + playstyle contestant distractor cache
+const seatDistractorCache = new Map<string, string[]>();
 const inflightRequests = new Map<string, Promise<void>>();
 let geminiUnavailableOnServer = false;
 
@@ -23,35 +31,70 @@ function buildIntelKey(questionText: string, round?: string, points?: number): s
   return `${round ?? ""}:${points ?? ""}:${q}`;
 }
 
+function buildSeatKey(
+  questionText: string,
+  round?: string,
+  points?: number,
+  seatId?: number,
+  playstyle?: string
+): string {
+  const seatTag = typeof seatId === "number" ? `s${seatId}` : "anon";
+  const styleTag = playstyle || "toan_dien";
+  return `${seatTag}:${styleTag}:${buildIntelKey(questionText, round, points)}`;
+}
+
 /**
- * Synchronously reads cached Gemini difficulty + distractor intel (0ms).
- * Returns null if not yet cached or if the server fell back to local heuristics.
+ * Synchronously reads cached Host Analyst intel (`tier`, `banterHook`) plus ONLY
+ * this contestant seat's independent `wrongGuesses` if prefetched (0ms).
+ * Never shares one AI wrong-guess list across multiple contestants.
  */
 export function getCachedBotIntel(
   questionText?: string | null,
   round?: string,
-  points?: number
+  points?: number,
+  seatId?: number,
+  playstyle?: string
 ): CachedBotIntel | null {
   const q = String(questionText ?? "").trim();
   if (!q) return null;
-  return clientIntelCache.get(buildIntelKey(q, round, points)) ?? null;
+  const analyst = analystCache.get(buildIntelKey(q, round, points));
+  const seatGuesses =
+    typeof seatId === "number"
+      ? seatDistractorCache.get(buildSeatKey(q, round, points, seatId, playstyle)) ?? []
+      : [];
+  if (!analyst && seatGuesses.length === 0) return null;
+  return {
+    tier: analyst?.tier ?? "medium",
+    wrongGuesses: seatGuesses,
+    banterHook: analyst?.banterHook ?? null,
+  };
 }
 
 /**
- * Fires a non-blocking background prefetch to `/api/olympia/bot-intel` (1.5s server timeout).
- * Never throws and never delays any countdown timer.
+ * Fires a non-blocking per-seat persona prefetch to `/api/olympia/bot-intel` (1.5s server timeout).
+ * Each seat+playstyle gets an independent model call & cache entry so bots never share one hallucination.
  */
 export function prefetchBotIntel(opts: {
   questionText?: string | null;
   subject?: string | null;
   round?: string;
   points?: number;
+  seatId?: number;
+  playstyle?: string;
+  forbiddenGuesses?: string[];
 }): void {
   if (typeof window === "undefined" || geminiUnavailableOnServer) return;
   const q = String(opts.questionText ?? "").trim();
   if (!q || q.length < 8) return;
-  const key = buildIntelKey(q, opts.round, opts.points);
-  if (clientIntelCache.has(key) || inflightRequests.has(key)) return;
+  const aKey = buildIntelKey(q, opts.round, opts.points);
+  const sKey = buildSeatKey(q, opts.round, opts.points, opts.seatId, opts.playstyle);
+  const cacheTargetKey = typeof opts.seatId === "number" ? sKey : aKey;
+  if (
+    (typeof opts.seatId === "number" ? seatDistractorCache.has(sKey) : analystCache.has(aKey)) ||
+    inflightRequests.has(cacheTargetKey)
+  ) {
+    return;
+  }
 
   const task = fetch("/api/olympia/bot-intel", {
     method: "POST",
@@ -61,6 +104,9 @@ export function prefetchBotIntel(opts: {
       subject: opts.subject ?? undefined,
       round: opts.round,
       points: opts.points,
+      seatId: opts.seatId,
+      playstyle: opts.playstyle,
+      forbiddenGuesses: opts.forbiddenGuesses,
     }),
   })
     .then(async (res) => {
@@ -81,30 +127,36 @@ export function prefetchBotIntel(opts: {
       const wrongGuesses = Array.isArray(data.wrongGuesses)
         ? data.wrongGuesses.map((x) => String(x ?? "").trim()).filter(Boolean)
         : [];
-      if (clientIntelCache.size >= 300) {
-        const oldest = clientIntelCache.keys().next().value;
-        if (oldest !== undefined) clientIntelCache.delete(oldest);
+      if (!analystCache.has(aKey)) {
+        if (analystCache.size >= 300) {
+          const oldest = analystCache.keys().next().value;
+          if (oldest !== undefined) analystCache.delete(oldest);
+        }
+        analystCache.set(aKey, { tier: data.tier as QuestionDifficultyTier });
       }
-      clientIntelCache.set(key, {
-        tier: data.tier as QuestionDifficultyTier,
-        wrongGuesses,
-      });
+      if (typeof opts.seatId === "number") {
+        if (seatDistractorCache.size >= 400) {
+          const oldest = seatDistractorCache.keys().next().value;
+          if (oldest !== undefined) seatDistractorCache.delete(oldest);
+        }
+        seatDistractorCache.set(sKey, wrongGuesses);
+      }
     })
     .catch(() => {
       // Silent fallback to local 0ms Bot Engine
     })
     .finally(() => {
-      inflightRequests.delete(key);
+      inflightRequests.delete(cacheTargetKey);
     });
 
-  inflightRequests.set(key, task);
+  inflightRequests.set(cacheTargetKey, task);
 }
 
 const batchInflight = new Set<string>();
 
 /**
- * Batch-prefetches up to 24 upcoming questions in a single `/api/olympia/bot-intel/batch` request
- * at round/segment start so Gemini difficulty + domain-accurate wrongGuesses are cached before Bots answer.
+ * Batch-prefetches Host Question Analyst metadata (`tier`, `banterHook`) for up to 24 questions
+ * via `/api/olympia/bot-intel/batch`. Intentionally does NOT populate contestant wrongGuesses.
  */
 export function prefetchBotIntelBatch(
   items: Array<{
@@ -128,7 +180,7 @@ export function prefetchBotIntelBatch(
     const q = String(it?.questionText ?? "").trim();
     if (!q || q.length < 8) continue;
     const key = buildIntelKey(q, it.round, it.points);
-    if (seenKeys.has(key) || clientIntelCache.has(key) || inflightRequests.has(key) || batchInflight.has(key)) {
+    if (seenKeys.has(key) || analystCache.has(key) || batchInflight.has(key)) {
       continue;
     }
     seenKeys.add(key);
@@ -166,7 +218,6 @@ export function prefetchBotIntelBatch(
           string,
           {
             tier?: string;
-            wrongGuesses?: unknown;
             banterHook?: { ask?: unknown; topicNoun?: unknown } | null;
           }
         >;
@@ -179,12 +230,9 @@ export function prefetchBotIntelBatch(
       for (const p of pending) {
         const entry = results[p.key];
         if (!entry || !VALID_TIERS.has(entry.tier as QuestionDifficultyTier)) continue;
-        const wrongGuesses = Array.isArray(entry.wrongGuesses)
-          ? entry.wrongGuesses.map((x) => String(x ?? "").trim()).filter(Boolean)
-          : [];
-        if (clientIntelCache.size >= 300) {
-          const oldest = clientIntelCache.keys().next().value;
-          if (oldest !== undefined) clientIntelCache.delete(oldest);
+        if (analystCache.size >= 300) {
+          const oldest = analystCache.keys().next().value;
+          if (oldest !== undefined) analystCache.delete(oldest);
         }
         const banterHook =
           entry.banterHook &&
@@ -192,9 +240,8 @@ export function prefetchBotIntelBatch(
           typeof entry.banterHook.topicNoun === "string"
             ? { ask: entry.banterHook.ask.trim(), topicNoun: entry.banterHook.topicNoun.trim() }
             : null;
-        clientIntelCache.set(p.key, {
+        analystCache.set(p.key, {
           tier: entry.tier as QuestionDifficultyTier,
-          wrongGuesses,
           banterHook,
         });
       }

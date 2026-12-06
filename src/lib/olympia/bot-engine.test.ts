@@ -2207,3 +2207,187 @@ test("Strict answer-type alignment: numbers return digits, ratios return ratios/
     `Unforced text question without matched clues must not blurt random domain distractors, got: ${cautiousText}`
   );
 });
+
+test("Về Đích multi-turn simulation: natural owner accuracy on 10/20pt, 5s no-buzz timeouts, and realistic steal hits & misses", () => {
+  // Deterministic LCG PRNG for reproducible multi-turn simulation
+  let seed = 133742;
+  const simRng = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+
+  const seats = [
+    createBotProfile(0, "chung_ket_nam", true, "toan_dien"),
+    createBotProfile(1, "thang", true, "but_pha"),
+    createBotProfile(2, "tuan", true, "cau_kho"),
+    createBotProfile(3, "tap_su", true, "toc_do"),
+  ];
+
+  const sampleQuestions = [
+    { q: "Thành phần nào chiếm tỷ lệ lớn nhất trong không khí?", a: "Nitơ", pts: 10, dom: "ly_hoa" as const },
+    { q: "Vị vua nào dời đô về Thăng Long năm 1010?", a: "Lý Thái Tổ", pts: 10, dom: "van_su" as const },
+    { q: "Cơ quan nào thực hiện quá trình quang hợp chủ yếu ở thực vật?", a: "Lá cây", pts: 20, dom: "sinh_dia" as const },
+    { q: "Trong tam giác vuông, bình phương cạnh huyền bằng tổng bình phương hai cạnh góc vuông là định lý nào?", a: "Định lý Pytago", pts: 20, dom: "toan_tin" as const },
+    { q: "Phân tích cơ chế điều hòa hoạt động gen của Operon Lac ở sinh vật nhân sơ khi không có lactose?", a: "Protein ức chế gắn vào vùng vận hành", pts: 30, dom: "sinh_dia" as const },
+    { q: "Giải hệ phương trình phức hợp kết hợp bất đẳng thức Cô-si nâng cao trong không gian?", a: "4", pts: 30, dom: "toan_tin" as const },
+  ];
+
+  let ownerEasyMedTotal = 0;
+  let ownerEasyMedCorrect = 0;
+  let stealOpportunities = 0;
+  let noStealCount = 0;
+  let stealCorrectCount = 0;
+  let stealWrongCount = 0;
+
+  for (let turn = 0; turn < 36; turn++) {
+    const ownerIdx = turn % seats.length;
+    const owner = seats[ownerIdx];
+    const qItem = sampleQuestions[turn % sampleQuestions.length];
+    const diff = estimateQuestionDifficulty({
+      questionText: qItem.q,
+      correctAnswer: qItem.a,
+      round: "veDich",
+      points: qItem.pts,
+    });
+    const ownerMental = evaluateBotMentalState(
+      owner,
+      { streak: turn % 3 === 2 ? -2 : 0, recentMissCount: turn % 3 === 2 ? 2 : 0, mood: "calm", pressureLevel: 0.3 },
+      { round: "veDich", seatScore: 140, leaderScore: 180 }
+    );
+    const ownerProb = computeCorrectProbability({
+      profile: owner,
+      mentalEval: ownerMental,
+      domain: qItem.dom,
+      difficulty: diff,
+      difficultyDelta: qItem.pts <= 10 ? 0.08 : qItem.pts === 20 ? 0 : -0.1,
+      questionText: qItem.q,
+      correctAnswer: qItem.a,
+    });
+    const ownerRight = simRng() < ownerProb;
+    if (qItem.pts <= 20) {
+      ownerEasyMedTotal += 1;
+      if (ownerRight) ownerEasyMedCorrect += 1;
+    }
+
+    if (!ownerRight) {
+      stealOpportunities += 1;
+      const buzzers: Array<{ seatId: number; delayMs: number; willBeCorrect: boolean }> = [];
+      for (const stealer of seats) {
+        if (stealer.seatId === owner.seatId) continue;
+        const stealerMental = evaluateBotMentalState(stealer, createInitialMentalState(), {
+          round: "veDich",
+          seatScore: 135,
+          leaderScore: 180,
+          isStealAttempt: true,
+        });
+        const dec = planBotBuzzDecision({
+          profile: stealer,
+          mentalEval: stealerMental,
+          correctAnswer: qItem.a,
+          questionText: qItem.q,
+          domain: qItem.dom,
+          difficulty: diff,
+          difficultyDelta: qItem.pts <= 10 ? 0.08 : qItem.pts === 20 ? 0 : -0.1,
+          maxWindowMs: 4500,
+          isSteal: true,
+          questionPoints: qItem.pts,
+          seatScore: 135,
+          heardWrongAnswers: ["Phương án khác"],
+          rng: simRng,
+        });
+        if (dec.shouldBuzz) {
+          buzzers.push({ seatId: stealer.seatId, delayMs: dec.delayMs, willBeCorrect: dec.willBeCorrect });
+        }
+      }
+      if (buzzers.length === 0) {
+        noStealCount += 1;
+      } else {
+        buzzers.sort((a, b) => a.delayMs - b.delayMs);
+        if (buzzers[0].willBeCorrect) stealCorrectCount += 1;
+        else stealWrongCount += 1;
+      }
+    }
+  }
+
+  const ownerEasyMedRate = ownerEasyMedCorrect / Math.max(1, ownerEasyMedTotal);
+  assert.ok(
+    ownerEasyMedRate >= 0.45,
+    `Về Đích owner accuracy on 10/20pt should be natural (>= 45%), got ${(ownerEasyMedRate * 100).toFixed(1)}% (${ownerEasyMedCorrect}/${ownerEasyMedTotal})`
+  );
+  if (stealOpportunities >= 4) {
+    assert.ok(
+      noStealCount >= 1 || stealWrongCount >= 1,
+      `Steal outcomes must include misses or 5s timeouts instead of 100% steal hits (correct=${stealCorrectCount}, wrong=${stealWrongCount}, noSteal=${noStealCount})`
+    );
+    const totalBuzzes = stealCorrectCount + stealWrongCount;
+    if (totalBuzzes >= 3) {
+      assert.ok(
+        stealWrongCount >= 1,
+        `Stealers must have realistic misses rather than 100% accuracy (correct=${stealCorrectCount}, wrong=${stealWrongCount})`
+      );
+    }
+  }
+});
+
+test("Relative factor model: identical-stat seats vary by topic affinity & 5s steal pressure overrides static 'easy' floor", () => {
+  const b0 = createBotProfile(0, "tuan", true);
+  const b1 = { ...createBotProfile(0, "tuan", true), seatId: 1 };
+  const calmMental = evaluateBotMentalState(b0, createInitialMentalState(), {
+    round: "veDich",
+    seatScore: 120,
+    leaderScore: 140,
+  });
+  const stealNervousMental = evaluateBotMentalState(b1, { ...createInitialMentalState(), streak: -2 }, {
+    round: "veDich",
+    seatScore: 90,
+    leaderScore: 160,
+    isStealAttempt: true,
+  });
+  const medDiff = estimateQuestionDifficulty({
+    questionText: "Tác phẩm nào tiêu biểu cho phong trào Thơ mới giai đoạn 1932-1945?",
+    correctAnswer: "Vội vàng",
+    round: "veDich",
+    points: 20,
+  });
+  const easyDiff = estimateQuestionDifficulty({
+    questionText: "Sông nào dài nhất thế giới chảy qua Ai Cập?",
+    correctAnswer: "Sông Nile",
+    round: "veDich",
+    points: 10,
+  });
+  const pSeat0 = computeCorrectProbability({
+    profile: b0,
+    mentalEval: calmMental,
+    domain: "van_su",
+    difficulty: medDiff,
+    questionText: "Tác phẩm nào tiêu biểu cho phong trào Thơ mới giai đoạn 1932-1945?",
+    correctAnswer: "Vội vàng",
+  });
+  const pSeat1 = computeCorrectProbability({
+    profile: b1,
+    mentalEval: calmMental,
+    domain: "van_su",
+    difficulty: medDiff,
+    questionText: "Tác phẩm nào tiêu biểu cho phong trào Thơ mới giai đoạn 1932-1945?",
+    correctAnswer: "Vội vàng",
+  });
+  assert.notEqual(
+    Number(pSeat0.toFixed(4)),
+    Number(pSeat1.toFixed(4)),
+    "Different contestants with identical stats should exhibit natural per-topic affinity variance"
+  );
+  const pStealPanicked = computeCorrectProbability({
+    profile: { ...b1, knowledge: 52, composure: 40 },
+    mentalEval: stealNervousMental,
+    domain: "sinh_dia",
+    difficulty: easyDiff,
+    questionText: "Sông nào dài nhất thế giới chảy qua Ai Cập?",
+    correctAnswer: "Sông Nile",
+    heardWrongAnswers: ["Sông Amazon"],
+    isStealAttempt: true,
+  });
+  assert.ok(
+    pStealPanicked < 0.72,
+    `Steal pressure + nerves + wrong-answer interference must override static 'easy' floor (got ${pStealPanicked})`
+  );
+});

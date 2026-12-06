@@ -5526,8 +5526,10 @@ export class OlympiaGame {
     if (s.khoiDong) {
       delete s.khoiDong.seatQueues;
       delete s.khoiDong.sharedQueue;
+      delete (s.khoiDong as { usedKeys?: unknown }).usedKeys;
       if (s.khoiDong.current && s.khoiDong.phase !== "result" && s.khoiDong.lastVerdict == null) {
         delete (s.khoiDong.current as { a?: string }).a;
+        delete (s.khoiDong.current as { acceptedAnswers?: string[] }).acceptedAnswers;
         if (role === "player") {
           delete (s.khoiDong.current as { explanation?: string }).explanation;
           delete (s.khoiDong.current as { hint?: string }).hint;
@@ -5548,11 +5550,19 @@ export class OlympiaGame {
       s.vcnv.rows.forEach((r, i) => {
         if (!r.opened && !(s.vcnv!.answersRevealed && s.vcnv!.currentRow === i)) {
           r.answer = "";
+          delete (r as { acceptedAnswers?: string[] }).acceptedAnswers;
           if (role === "player") {
             delete (r as { explanation?: string }).explanation;
           }
         }
       });
+      if (Array.isArray(s.vcnv.pieceDescriptions)) {
+        s.vcnv.pieceDescriptions = s.vcnv.pieceDescriptions.map((desc, idx) =>
+          s.vcnv!.piecesRevealed?.[idx] || s.vcnv!.solvedBy != null || s.vcnv!.phase === "done"
+            ? desc
+            : ""
+        );
+      }
       if (s.vcnv.solvedBy == null && s.vcnv.phase !== "done") s.vcnv.keyword = s.vcnv.keyword.replace(/[^\s]/g, "•");
       if (!s.vcnv.answersRevealed) {
         if (role === "display") {
@@ -5572,18 +5582,21 @@ export class OlympiaGame {
       }
       if (s.vcnv.centerQuestion) {
         if (s.vcnv.currentRow === 4 || s.vcnv.centerOpened || s.vcnv.solvedBy != null || s.vcnv.phase === "done") {
-          const showCenterAns =
-            s.vcnv.centerOpened ||
-            s.vcnv.currentRow === 4 ||
-            s.vcnv.solvedBy != null ||
-            s.vcnv.phase === "done";
           const centerRevealed =
-            s.vcnv.centerOpened || s.vcnv.solvedBy != null || s.vcnv.phase === "done";
+            s.vcnv.solvedBy != null ||
+            s.vcnv.phase === "done" ||
+            Boolean(s.vcnv.piecesRevealed?.[4]) ||
+            Boolean(s.vcnv.revealedCorrectAnswer) ||
+            Boolean(role === "display" && s.vcnv.answersRevealed && s.vcnv.currentRow === 4);
           s.vcnv.centerQuestion = {
             ...s.vcnv.centerQuestion,
-            a: showCenterAns ? s.vcnv.centerQuestion.a : "",
+            a: centerRevealed ? s.vcnv.centerQuestion.a : "",
+            ...(centerRevealed ? {} : { acceptedAnswers: undefined }),
             ...(role === "player" && !centerRevealed ? { explanation: undefined, hint: undefined } : {}),
           };
+          if (!centerRevealed) {
+            delete (s.vcnv.centerQuestion as { acceptedAnswers?: string[] }).acceptedAnswers;
+          }
           if (role === "player" && !centerRevealed) {
             delete (s.vcnv.centerQuestion as { explanation?: string }).explanation;
             delete (s.vcnv.centerQuestion as { hint?: string }).hint;
@@ -5594,12 +5607,22 @@ export class OlympiaGame {
       }
     }
     if (s.tangToc) {
+      const ttAnswerRevealed = Boolean(s.tangToc.revealedCorrectAnswer || s.tangToc.phase === "graded");
+      if (role === "player" ? !ttAnswerRevealed : (s.tangToc.phase === "idle" || s.tangToc.phase === "question" || s.tangToc.phase === "waitingAnswer")) {
+        delete (s.tangToc as { correctAnswer?: string }).correctAnswer;
+      }
+      delete (s.tangToc as { backupQuestions?: unknown }).backupQuestions;
       s.tangToc.questions = s.tangToc.questions.map((q, i) => {
-        const revealed = i === s.tangToc!.qIdx && s.tangToc!.phase !== "idle" && s.tangToc!.phase !== "question";
+        const revealed =
+          i === s.tangToc!.qIdx &&
+          (role === "player"
+            ? ttAnswerRevealed
+            : s.tangToc!.phase !== "idle" && s.tangToc!.phase !== "question" && s.tangToc!.phase !== "waitingAnswer");
         const shown = i === s.tangToc!.qIdx && s.tangToc!.phase !== "idle";
         const mapped = {
           ...q,
           answer: revealed ? q.answer : "",
+          acceptedAnswers: revealed ? q.acceptedAnswers : undefined,
           answerImage: revealed ? q.answerImage : undefined,
           // media only for the current question once it is shown
           media: shown ? q.media : undefined,
@@ -5608,6 +5631,9 @@ export class OlympiaGame {
           clueImages: shown ? q.clueImages : undefined,
           q: shown ? q.q : undefined,
         };
+        if (!revealed) {
+          delete (mapped as { acceptedAnswers?: string[] }).acceptedAnswers;
+        }
         if (role === "player" && !revealed) {
           delete (mapped as { explanation?: string }).explanation;
         }
@@ -5633,7 +5659,8 @@ export class OlympiaGame {
         vd.phase === "result" && vd.lastVerdict != null && vd.lastVerdict !== "wrong";
       const showAns = isFinalSettledResult && role !== "display";
       delete (s.veDich as any).usedKeys;
-      if (isFinalSettledResult && this.state.veDich?.current?.q?.a) {
+      delete (s.veDich as any).lastGradeUndo;
+      if (isFinalSettledResult && role === "display" && this.state.veDich?.current?.q?.a) {
         vd.ttsAnswer = this.state.veDich.current.q.a;
       } else {
         delete vd.ttsAnswer;
@@ -5657,6 +5684,7 @@ export class OlympiaGame {
             ...vd.current.q,
             q: real?.q?.q || "",
             a: showAns ? (real?.q?.a || "") : "",
+            acceptedAnswers: showAns ? real?.q?.acceptedAnswers : undefined,
             media: real?.q?.media,
             mediaType: real?.q?.mediaType,
             subject: real?.q?.subject,
@@ -5664,7 +5692,10 @@ export class OlympiaGame {
             vdZone: real?.q?.vdZone,
           },
         };
-        if (role === "player" && !isFinalSettledResult) {
+        if (!showAns) {
+          delete (vd.current.q as { acceptedAnswers?: string[] }).acceptedAnswers;
+        }
+        if (role === "display" || (role === "player" && !isFinalSettledResult)) {
           delete (vd.current.q as { explanation?: string }).explanation;
           delete (vd.current.q as { hint?: string }).hint;
         }
@@ -5678,7 +5709,11 @@ export class OlympiaGame {
           const mapped: QA = {
             ...q,
             a: revealed ? q.a : "",
+            acceptedAnswers: revealed ? q.acceptedAnswers : undefined,
           };
+          if (!revealed) {
+            delete (mapped as { acceptedAnswers?: string[] }).acceptedAnswers;
+          }
           if (role === "display" || (role === "player" && !revealed)) {
             delete (mapped as { explanation?: string }).explanation;
             delete (mapped as { hint?: string }).hint;

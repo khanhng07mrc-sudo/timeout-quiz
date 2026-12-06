@@ -557,7 +557,6 @@ export function useOlympiaSandboxBots(opts: {
       chorus?: boolean;
       roundLabel: string;
       text: string;
-      isCorrect?: boolean;
       mood?: BotMood;
       ttsEnabled: boolean;
     }) => {
@@ -617,7 +616,6 @@ export function useOlympiaSandboxBots(opts: {
         chorus,
         roundLabel,
         text: spokenAnswer,
-        isCorrect,
         mood,
         ttsEnabled,
       });
@@ -1471,8 +1469,16 @@ export function useOlympiaSandboxBots(opts: {
                 questionText: cur.q,
                 subject: cur.subject,
                 round: "khoiDong",
+                seatId: bot.seatId,
+                playstyle: bot.playstyle,
               });
-              const cachedKdIntel = getCachedBotIntel(cur.q, "khoiDong");
+              const cachedKdIntel = getCachedBotIntel(
+                cur.q,
+                "khoiDong",
+                undefined,
+                bot.seatId,
+                bot.playstyle
+              );
               const mentalEval = evalMental(bot);
               const kdDiff = estimateQuestionDifficulty({
                 questionText: cur.q,
@@ -1744,8 +1750,16 @@ export function useOlympiaSandboxBots(opts: {
                   questionText: cur.q,
                   subject: cur.subject,
                   round: "khoiDong",
+                  seatId: bot.seatId,
+                  playstyle: bot.playstyle,
                 });
-                const cachedSharedIntel = getCachedBotIntel(cur.q, "khoiDong");
+                const cachedSharedIntel = getCachedBotIntel(
+                  cur.q,
+                  "khoiDong",
+                  undefined,
+                  bot.seatId,
+                  bot.playstyle
+                );
                 const mentalEval = evalMental(bot);
                 const kdSharedDiff = estimateQuestionDifficulty({
                   questionText: cur.q,
@@ -2652,25 +2666,35 @@ export function useOlympiaSandboxBots(opts: {
             const hasProgressiveVisual = Boolean(
               (ttCur.clueImages && ttCur.clueImages.length > 1) || hasVideoClue
             );
-            prefetchBotIntel({
-              questionText: ttCur.q,
-              subject: (ttCur as { subject?: string }).subject,
-              round: "tangToc",
-            });
-            const cachedTtIntel = getCachedBotIntel(ttCur.q, "tangToc");
+            const cachedTtAnalyst = getCachedBotIntel(ttCur.q, "tangToc");
             const ttDiff = estimateQuestionDifficulty({
               questionText: ttCur.q,
               correctAnswer: ttCur.answer,
               round: "tangToc",
               qIdx: tt.qIdx,
               hasVideo: hasVideoClue,
-              overrideTier: cachedTtIntel?.tier,
+              overrideTier: cachedTtAnalyst?.tier,
             });
 
             const scheduledTangTocTimes: number[] = [];
 
             for (const bot of activeProfiles) {
               if (tt.submissions?.[bot.seatId]?.answer) continue;
+              prefetchBotIntel({
+                questionText: ttCur.q,
+                subject: (ttCur as { subject?: string }).subject,
+                round: "tangToc",
+                seatId: bot.seatId,
+                playstyle: bot.playstyle,
+                forbiddenGuesses: Array.from(usedMatchGuessesRef.current).slice(-6),
+              });
+              const cachedSeatTtIntel = getCachedBotIntel(
+                ttCur.q,
+                "tangToc",
+                undefined,
+                bot.seatId,
+                bot.playstyle
+              );
               const mentalEval = evalMental(bot);
               const plan = planBotTypedAnswer({
                 profile: bot,
@@ -2683,7 +2707,7 @@ export function useOlympiaSandboxBots(opts: {
                 questionText: ttCur.q,
                 difficulty: ttDiff,
                 pool,
-                aiDistractors: cachedTtIntel?.wrongGuesses,
+                aiDistractors: cachedSeatTtIntel?.wrongGuesses,
                 forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
               });
               if (!plan.shouldSubmit) continue;
@@ -2776,24 +2800,24 @@ export function useOlympiaSandboxBots(opts: {
             if (!executedKeysRef.current.has(cKey)) {
               executedKeysRef.current.add(cKey);
               if (vd.lastVerdict === "stealCorrect" || (vd.hopeStarActive && vd.lastVerdict === "correct")) {
-                playCrowdReaction("cheer");
+                playCrowdReaction("cheer", { eventKey: cKey });
               } else if (vd.lastVerdict === "correct") {
-                playCrowdReaction("applause");
+                playCrowdReaction("applause", { eventKey: cKey });
               } else if (vd.lastVerdict === "stealWrong" || (vd.lastVerdict === "wrong" && Math.random() < 0.45)) {
-                playCrowdReaction("humorous_gasp");
+                playCrowdReaction("humorous_gasp", { eventKey: cKey });
               }
             }
           } else if (vd.phase === "stealing" && vd.steal?.open) {
             const sKey = `crowd-vd-steal:${vd.turnIdx}:${vd.qIdx}`;
             if (!executedKeysRef.current.has(sKey)) {
               executedKeysRef.current.add(sKey);
-              playCrowdReaction("suspense_silence");
+              playCrowdReaction("suspense_silence", { eventKey: sKey });
             }
           } else if (vd.phase === "seatDone") {
             const dKey = `crowd-vd-done:${vd.turnIdx}`;
             if (!executedKeysRef.current.has(dKey)) {
               executedKeysRef.current.add(dKey);
-              playCrowdReaction("applause");
+              playCrowdReaction("applause", { eventKey: dKey });
             }
           }
         } else if (round === "cauHoiPhu" && s.cauHoiPhu) {
@@ -2802,20 +2826,20 @@ export function useOlympiaSandboxBots(opts: {
             const wKey = `crowd-chp-win:${cp.winner}`;
             if (!executedKeysRef.current.has(wKey)) {
               executedKeysRef.current.add(wKey);
-              playCrowdReaction("cheer");
+              playCrowdReaction("cheer", { eventKey: wKey });
             }
           } else if (cp.phase === "question" && cp.buzzOpen) {
             const spKey = `crowd-chp-susp:${cp.qIdx}:${(cp.buzzedThisQuestion || []).length}`;
             if (!executedKeysRef.current.has(spKey)) {
               executedKeysRef.current.add(spKey);
-              playCrowdReaction("suspense_silence");
+              playCrowdReaction("suspense_silence", { eventKey: spKey });
             }
           }
         } else if (round === "vcnv" && s.vcnv?.solvedBy != null) {
           const vKey = `crowd-vcnv-win:${s.vcnv.solvedBy}`;
           if (!executedKeysRef.current.has(vKey)) {
             executedKeysRef.current.add(vKey);
-            playCrowdReaction("cheer");
+            playCrowdReaction("cheer", { eventKey: vKey });
           }
         }
       }
@@ -3147,8 +3171,16 @@ export function useOlympiaSandboxBots(opts: {
               subject: vd.current.q.subject,
               round: "veDich",
               points: pts,
+              seatId: ownerBot.seatId,
+              playstyle: ownerBot.playstyle,
             });
-            const cachedVdIntel = getCachedBotIntel(vd.current.q.q, "veDich", pts);
+            const cachedVdIntel = getCachedBotIntel(
+              vd.current.q.q,
+              "veDich",
+              pts,
+              ownerBot.seatId,
+              ownerBot.playstyle
+            );
             const mentalEval = evalMental(ownerBot, { isHopeStar: vd.hopeStarActive });
             const domain = classifyQuestionDomain(getVisibleSubject(vd.current.q.subject), vd.current.q.q);
             // Automatic 5-tier difficulty analysis combined with 10/20/30/40đ point value
@@ -3166,6 +3198,7 @@ export function useOlympiaSandboxBots(opts: {
               difficulty: vdDiff,
               questionText: vd.current.q.q,
               correctAnswer: vd.current.q.a,
+              rng: Math.random,
             });
             const isCorrectRoll = Math.random() < prob;
             const vdAnswer = vd.current.q.a;
@@ -3193,6 +3226,9 @@ export function useOlympiaSandboxBots(opts: {
               isCorrectRoll || isBlindAnswerCorrect(rawFinal, vdAnswer, vdAccepted);
             if (!isCorrect && rawFinal.trim()) {
               recordUsedMatchGuess(rawFinal);
+              const ownerWrongKey = `${vd.turnIdx}:${vd.qIdx}`;
+              const prevWrong = vdOwnerWrongAnswersRef.current[ownerWrongKey] ?? [];
+              vdOwnerWrongAnswersRef.current[ownerWrongKey] = [...prevWrong, rawFinal.trim()];
             }
             // Direct, authentic single oral answer in Về Đích (no artificial wrong-then-correct script)
             const didReviseAloud = false;
@@ -3506,6 +3542,13 @@ export function useOlympiaSandboxBots(opts: {
                   rulesetId: s.rulesetId,
                   visibleSubject: getVisibleSubject(vd.current.q.subject),
                   heardWrongAnswers: vdOwnerWrongAnswersRef.current[`${vd.turnIdx}:${vd.qIdx}`] ?? [],
+                  aiDistractors: getCachedBotIntel(
+                    vd.current.q.q,
+                    "veDich",
+                    pts,
+                    bot.seatId,
+                    bot.playstyle
+                  )?.wrongGuesses,
                   pool,
                 });
                 if (!decision.shouldBuzz) continue;
@@ -3537,15 +3580,23 @@ export function useOlympiaSandboxBots(opts: {
               const ownerWrongKey = `${vd.turnIdx}:${vd.qIdx}`;
               const ownerWrongGuesses = vdOwnerWrongAnswersRef.current[ownerWrongKey] ?? [];
               const mentalEval = evalMental(stealerBot, { isStealAttempt: true });
+              const vdStealAnsDiff = estimateQuestionDifficulty({
+                questionText: vd.current.q.q,
+                correctAnswer: vdAnswer,
+                round: "veDich",
+                points: pts,
+              });
               const prob = computeCorrectProbability({
                 profile: stealerBot,
                 mentalEval,
                 domain,
                 difficultyDelta: diffDelta,
+                difficulty: vdStealAnsDiff,
                 questionText: vd.current.q.q,
                 correctAnswer: vdAnswer,
                 heardWrongAnswers: ownerWrongGuesses,
                 isStealAttempt: true,
+                rng: Math.random,
               });
               const intendedSteal = intendedBuzzAnswersRef.current.get(key);
               const isStealRoll = intendedSteal ? intendedSteal.willBeCorrect : Math.random() < prob;

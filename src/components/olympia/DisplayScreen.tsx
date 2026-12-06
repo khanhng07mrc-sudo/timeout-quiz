@@ -32,6 +32,7 @@ import {
   AwardsCeremonyLowerThird,
 } from "./Vtv3BroadcastGraphics";
 import { preloadOlympiaIntroVideos } from "@/lib/olympia/assetCache";
+import { playCrowdReaction } from "@/lib/olympia/crowd-audio";
 import { getVcnvUnit } from "@/lib/olympia/engine";
 import {
   isTtsEnabled,
@@ -734,7 +735,6 @@ export default function DisplayScreen({ code }: { code: string }) {
     seatName?: string;
     roundLabel: string;
     text: string;
-    isCorrect?: boolean;
     ts: number;
   } | null>(null);
   const liveSpeechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -796,7 +796,6 @@ export default function DisplayScreen({ code }: { code: string }) {
         seatName: d.seatName,
         roundLabel: d.roundLabel || "",
         text: d.text,
-        isCorrect: d.isCorrect,
         ts: d.ts || Date.now(),
       });
       if (liveSpeechTimerRef.current) clearTimeout(liveSpeechTimerRef.current);
@@ -3038,6 +3037,14 @@ export default function DisplayScreen({ code }: { code: string }) {
       const vKey = `vd-${vd.turnIdx}-${vd.qIdx}-${verdict}`;
       if (vKey !== prevVerdictRef.current) {
         prevVerdictRef.current = vKey;
+        const crowdKey = `crowd-vd-res:${vd.turnIdx}:${vd.qIdx}:${verdict}`;
+        if (verdict === "stealCorrect" || (vd.hopeStarActive && verdict === "correct")) {
+          playCrowdReaction("cheer", { eventKey: crowdKey });
+        } else if (verdict === "correct") {
+          playCrowdReaction("applause", { eventKey: crowdKey });
+        } else if (verdict === "stealWrong") {
+          playCrowdReaction("humorous_gasp", { eventKey: crowdKey });
+        }
         smoothStopOlympiaTTS(20, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
         const ownerSeat = vd.order[vd.turnIdx];
         const ownerName = state.seats[ownerSeat]?.name || `Thí sinh ${ownerSeat + 1}`;
@@ -3152,6 +3159,9 @@ export default function DisplayScreen({ code }: { code: string }) {
       const vKey = `chp-${chp.qIdx}-${chp.buzzedSeat}-${chpWon ? "win" : allLockedOut ? "allmiss" : "miss"}`;
       if (vKey !== prevVerdictRef.current) {
         prevVerdictRef.current = vKey;
+        if (chpWon && chp.winner != null) {
+          playCrowdReaction("cheer", { eventKey: `crowd-chp-win:${chp.winner}` });
+        }
         smoothStopOlympiaTTS(20, 160, { onlySegments: ["question", "round_intro", "round_transition", "breather"] });
         if (chpWon) {
           speakOlympiaResult(true, chpAns, { season: effectiveAudioSeason, round: "cauHoiPhu" });

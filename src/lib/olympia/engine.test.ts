@@ -3771,25 +3771,38 @@ test("M1: VCNV center row selection constraint (all 4 rows required unless force
 });
 
 test("M1: VCNV Center Keyword Auto-Reveal and view() non-host visibility", () => {
-  // Scenario 1: Host selects row 4 -> center keyword is revealed to non-host views
+  // Scenario 1: Host selects row 4 -> centerQuestion.a stays strictly redacted from non-host until revealed/tile opened!
   const g1 = game("O26", ["vcnv"], 4);
   act(g1, "game:start");
   act(g1, "vcnv:selectRow", { row: 4, force: true });
   assert.equal(g1.state.vcnv?.centerOpened, true);
 
-  const displayView1 = g1.view("display");
-  assert.ok(displayView1.vcnv?.centerQuestion, "centerQuestion exists on display view");
+  const displayViewBefore = g1.view("display");
+  assert.ok(displayViewBefore.vcnv?.centerQuestion, "centerQuestion exists on display view");
   assert.equal(
-    displayView1.vcnv?.centerQuestion?.a,
-    g1.state.vcnv?.centerQuestion?.a,
-    "Display view sees center keyword when row 4 is selected"
+    displayViewBefore.vcnv?.centerQuestion?.a,
+    "",
+    "Display view MUST NOT leak center keyword merely when row 4 is selected"
   );
 
-  const playerView1 = g1.view("player", 0);
+  const playerViewBefore = g1.view("player", 0);
   assert.equal(
-    playerView1.vcnv?.centerQuestion?.a,
+    playerViewBefore.vcnv?.centerQuestion?.a,
+    "",
+    "Player view MUST NOT leak center keyword merely when row 4 is selected"
+  );
+
+  // Once tile 4 is revealed, display & player views see the revealed center answer
+  act(g1, "vcnv:revealTile", { row: 4 });
+  assert.equal(
+    g1.view("display").vcnv?.centerQuestion?.a,
     g1.state.vcnv?.centerQuestion?.a,
-    "Player view sees center keyword when row 4 is selected"
+    "Display view sees center answer after tile 4 reveal"
+  );
+  assert.equal(
+    g1.view("player", 0).vcnv?.centerQuestion?.a,
+    g1.state.vcnv?.centerQuestion?.a,
+    "Player view sees center answer after tile 4 reveal"
   );
 
   // Scenario 2: CNV is solved on row 0 -> center question and keyword are automatically revealed
@@ -5373,4 +5386,55 @@ test("Tăng Tốc tt:grade does NOT split tight 'A/B' answers into 'A' or 'B'", 
   assert.equal(r0.wrong, false, "Exact 'A/B' must be graded correct");
   assert.equal(r1.wrong, true, "Partial 'B' must NOT be graded correct for 'A/B'");
   assert.equal(r2.wrong, true, "Partial 'A' must NOT be graded correct for 'A/B'");
+});
+
+test("view('player') & view('display') NEVER leak VCNV centerQuestion.a on currentRow=4, Tăng Tốc unrevealed answers, or acceptedAnswers", () => {
+  // 1. VCNV currentRow === 4 MUST NOT reveal centerQuestion.a (= CNV keyword!) or acceptedAnswers before solved/opened
+  const gVcnv = game("O26", ["vcnv"], 4);
+  act(gVcnv, "game:start", {}, 100);
+  act(gVcnv, "banner:skip", {}, 120);
+  gVcnv.state.vcnv!.pieceDescriptions = ["D0", "D1", "D2", "D3", "D4"];
+  gVcnv.state.vcnv!.rows[0].acceptedAnswers = ["ALT_ROW0"];
+  gVcnv.state.vcnv!.centerQuestion = { q: "Ô trung tâm?", a: "BI MAT CNV", acceptedAnswers: ["BIMATCNV"] };
+  act(gVcnv, "vcnv:showGrid", {}, 140);
+  const vcnvBeforeRow4 = gVcnv.view("player", 0).vcnv!;
+  assert.equal((vcnvBeforeRow4.rows[0] as any).acceptedAnswers, undefined, "Unopened VCNV row strips acceptedAnswers");
+  assert.deepEqual(vcnvBeforeRow4.pieceDescriptions, ["", "", "", "", ""], "Unrevealed pieceDescriptions are redacted");
+  gVcnv.state.vcnv!.rows.forEach((r) => { r.opened = true; });
+  gVcnv.state.vcnv!.openedCount = 4;
+  act(gVcnv, "vcnv:selectRow", { row: 4 }, 160);
+  const vcnvPlayer = gVcnv.view("player", 0).vcnv!;
+  const vcnvDisplay = gVcnv.view("display").vcnv!;
+  assert.equal(vcnvPlayer.centerQuestion?.a, "", "Player view must NEVER receive centerQuestion.a when row 4 is selected");
+  assert.equal((vcnvPlayer.centerQuestion as any)?.acceptedAnswers, undefined, "Player view must strip center acceptedAnswers");
+  assert.equal(vcnvDisplay.centerQuestion?.a, "", "Display view must NEVER receive centerQuestion.a when row 4 is selected");
+
+  // 2. Tăng Tốc ranking (before tt:revealCorrect / tt:grade) strips correctAnswer/acceptedAnswers on player & future backupQuestions
+  const gTt = game("O26", ["tangToc"], 4);
+  act(gTt, "game:start", {}, 100);
+  act(gTt, "banner:skip", {}, 120);
+  act(gTt, "tt:next", {}, 140);
+  gTt.state.tangToc!.questions[0].acceptedAnswers = ["SECRET_ALT"];
+  act(gTt, "tt:show", {}, 160);
+  act(gTt, "tt:timer", {}, 200);
+  gTt.tick(21000);
+  act(gTt, "tt:reveal", {}, 21100);
+  const ttPlayerBeforeGrade = gTt.view("player", 0).tangToc!;
+  assert.equal(ttPlayerBeforeGrade.correctAnswer, undefined, "Player must NOT receive tangToc.correctAnswer during ranking before tt:revealCorrect/tt:grade");
+  assert.equal(ttPlayerBeforeGrade.questions[0].answer, "", "Player must NOT receive tangToc questions[0].answer before reveal/grade");
+  assert.equal((ttPlayerBeforeGrade.questions[0] as any).acceptedAnswers, undefined, "Player must NOT receive acceptedAnswers");
+  assert.equal((ttPlayerBeforeGrade as any).backupQuestions, undefined, "backupQuestions must be stripped from player view");
+
+  // 3. Khởi Động & Về Đích & Câu Hỏi Phụ strip acceptedAnswers & player ttsAnswer
+  const gKd = game("O26", ["khoiDong"], 4);
+  act(gKd, "game:start", {}, 100);
+  act(gKd, "banner:skip", {}, 120);
+  act(gKd, "kd:start", {}, 140);
+  act(gKd, "kd:next", {}, 4000);
+  if (gKd.state.khoiDong?.current) {
+    (gKd.state.khoiDong.current as any).acceptedAnswers = ["KD_ALT"];
+  }
+  const kdPlayer = gKd.view("player", 0).khoiDong!;
+  assert.equal((kdPlayer.current as any)?.a, undefined, "Khởi Động unanswered current.a must be hidden");
+  assert.equal((kdPlayer.current as any)?.acceptedAnswers, undefined, "Khởi Động unanswered acceptedAnswers must be stripped");
 });

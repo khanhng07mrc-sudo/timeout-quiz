@@ -803,12 +803,12 @@ export function evaluateBotMentalState(
   const composureNorm = clamp(profile.composure / 100, 0, 1);
 
   let pressure = 0.15;
-  if (ctx.round === "veDich") pressure += 0.22;
+  if (ctx.round === "veDich") pressure += ctx.isHopeStar || ctx.isStealAttempt ? 0.22 : 0.12;
   if (ctx.round === "tangToc") pressure += 0.12;
   if (ctx.isHopeStar) pressure += 0.35;
   if (ctx.isCauHoiPhu) pressure += 0.42;
   if (ctx.isStealAttempt) pressure += 0.18;
-  if (scoreGap >= 30 && ctx.round === "veDich") pressure += 0.18;
+  if (scoreGap >= 30 && ctx.round === "veDich") pressure += ctx.isHopeStar || ctx.isStealAttempt ? 0.18 : 0.11;
   if (prev.streak <= -2) pressure += 0.22;
   if (prev.streak >= 2) pressure -= 0.12;
   pressure = clamp(pressure, 0.05, 1);
@@ -842,7 +842,11 @@ export function evaluateBotMentalState(
     // Low composure feels heavy accuracy & speed penalty; high composure absorbs stage pressure
     const streakDrag = prev.streak <= -2 ? Math.min(0.08, Math.abs(prev.streak + 1) * 0.025) : 0;
     const penalty = (0.07 + effectiveNerves * 0.16 + streakDrag) * (1 - composureNorm * 0.55);
-    accuracyDelta = -clamp(penalty, 0.04, 0.22);
+    const maxNervousPenalty =
+      ctx.round === "veDich" && !ctx.isHopeStar && !ctx.isStealAttempt && !ctx.isCauHoiPhu
+        ? 0.11
+        : 0.22;
+    accuracyDelta = -clamp(penalty, 0.04, maxNervousPenalty);
     delayMultiplier = 1.09 + effectiveNerves * 0.28;
   } else if (mood === "clutch") {
     accuracyDelta = +0.05 * composureNorm;
@@ -1106,6 +1110,8 @@ export interface AccuracyInput {
   /** Answer(s) already heard/ruled out from an opponent (anchoring interference when nervous/rushed) */
   heardWrongAnswers?: string[];
   isStealAttempt?: boolean;
+  /** Optional random generator for live focus/form fluctuation */
+  rng?: () => number;
 }
 
 const MENTAL_RUT_PAIRS: Array<[string, string]> = [
@@ -1301,13 +1307,34 @@ export function evaluateMatchLookahead(
 }
 
 /**
- * Computes final probability (0.05..0.99) that the Bot knows the correct answer.
- * Models Bot Playstyle x QuestionTraits, stage psychology, cognitive tunnel-vision traps,
- * and automatic question difficulty — never pure static knowledge alone.
+ * Relative seat x question affinity ("câu tủ" vs personal blind spot) so two bots with identical stats
+ * naturally perform differently on the same topic without fixed uniform coefficients.
+ */
+function computeSeatQuestionAffinity(
+  seatId: number,
+  domain: BotSubjectDomain | undefined,
+  questionText?: string
+): number {
+  const seed = `${seatId}:${domain ?? "general"}:${(questionText ?? "").slice(0, 64)}`;
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const norm = ((hash >>> 0) % 1000) / 1000; // 0..0.999
+  return (norm - 0.48) * 0.14; // ~ -0.067 .. +0.073
+}
+
+/**
+ * Computes relative probability (0.04..0.99) that the Bot recalls or deduces the correct answer.
+ * Treats coefficients strictly as relative situational pressures interacting dynamically:
+ * playstyle x question traits, seat-topic affinity ("câu tủ"/blind spot), stage psychology,
+ * 5s steal pressure, wrong-answer interference, and momentary focus variance.
  */
 export function computeCorrectProbability({
   profile,
   mentalEval,
+  domain,
   traits,
   difficultyDelta = 0,
   difficulty,
@@ -1315,8 +1342,9 @@ export function computeCorrectProbability({
   correctAnswer,
   heardWrongAnswers,
   isStealAttempt,
+  rng,
 }: AccuracyInput): number {
-  let p = clamp(profile.knowledge / 100, 0.05, 0.98);
+  let p = clamp(profile.knowledge / 100, 0.05, 0.97);
 
   const round = traits?.round;
   const style = resolveEffectivePlaystyle(profile, {
@@ -1327,20 +1355,25 @@ export function computeCorrectProbability({
   const isHard = difficulty?.tier === "hard" || difficulty?.tier === "extreme" || traits?.isDeepComplex;
   const isEasyOrShort = difficulty?.tier === "trivial" || difficulty?.tier === "easy" || traits?.isShortRecall;
 
+  // Individual topic affinity ("trúng tủ" vs slight blind spot) when question context exists
+  if (questionText && questionText.trim().length > 0 && difficulty?.tier !== "trivial") {
+    p += computeSeatQuestionAffinity(profile.seatId, domain, questionText);
+  }
+
   if (style === "toc_do") {
-    if (isEasyOrShort || round === "khoiDong") p += 0.11;
+    if (isEasyOrShort || round === "khoiDong") p += 0.1;
     if (isHard) p -= 0.04;
   } else if (style === "cau_kho") {
-    if (isHard || traits?.isCalculation || (traits?.points ?? 0) >= 30) p += 0.14;
+    if (isHard || traits?.isCalculation || (traits?.points ?? 0) >= 30) p += 0.13;
     else p += 0.03;
   } else if (style === "truc_quan") {
-    if (traits?.isVisual || round === "vcnv" || round === "tangToc") p += 0.13;
+    if (traits?.isVisual || round === "vcnv" || round === "tangToc") p += 0.12;
   } else if (style === "but_pha") {
     if (mentalEval.mental.mood === "hyped" || mentalEval.mental.mood === "clutch") p += 0.11;
     else if (mentalEval.mental.mood === "nervous") p -= 0.06;
     if ((traits?.points ?? 0) >= 30) p += 0.06;
   } else {
-    p += 0.04;
+    p += 0.035;
   }
 
   p += difficulty ? difficulty.accuracyDelta : difficultyDelta;
@@ -1358,13 +1391,39 @@ export function computeCorrectProbability({
       (0.07 + (1 - composureNorm) * 0.11 + rushOverconfidence) * (difficulty?.tier === "trivial" ? 0.15 : 1);
     p -= trapPenalty;
   }
+  if (isStealAttempt) {
+    // 5-second steal pressure & hard/extreme uncertainty under VTV3 stage pressure
+    const stealPressure =
+      0.09 +
+      (isHard ? 0.06 : 0) +
+      (1 - composureNorm) * 0.09;
+    p -= stealPressure;
+  }
   if ((isStealAttempt || round === "veDich") && heardWrongAnswers && heardWrongAnswers.length > 0) {
-    const interference = (1 - composureNorm) * (mentalEval.mental.mood === "nervous" ? 0.09 : 0.05);
+    const interference =
+      (isStealAttempt ? 0.04 : 0.01) +
+      (1 - composureNorm) * (mentalEval.mental.mood === "nervous" ? 0.09 : 0.05);
     p -= interference;
   }
 
-  const floor = difficulty?.minAccuracyFloor ?? 0.05;
-  return clamp(Math.max(p, floor), 0.05, 0.99);
+  // Momentary cognitive focus / stage fluctuation when sampled dynamically
+  if (rng) {
+    const streakBoost = mentalEval.mental.streak >= 2 ? 0.025 : mentalEval.mental.streak <= -2 ? -0.025 : 0;
+    const jitterScale = isStealAttempt ? 0.16 : 0.12;
+    p += (rng() - 0.5) * jitterScale + streakBoost;
+  }
+
+  // Coefficients are relative: NEVER hard-lock easy/trivial questions if under steal panic, nerves, traps, or interference
+  const calmStandardConditions =
+    !isStealAttempt &&
+    mentalEval.mental.mood !== "nervous" &&
+    !hasTrap &&
+    (!heardWrongAnswers || heardWrongAnswers.length === 0);
+  const softFloor = calmStandardConditions
+    ? (difficulty?.minAccuracyFloor ?? 0.05)
+    : Math.min(difficulty?.minAccuracyFloor ?? 0.05, isStealAttempt ? 0.18 : 0.55);
+
+  return clamp(Math.max(p, softFloor), 0.04, 0.99);
 }
 
 /**
@@ -3962,6 +4021,7 @@ export function planBotBuzzDecision(opts: {
   pool?: Array<{ text: string; domain: BotSubjectDomain; questionText?: string }>;
   heardWrongAnswers?: string[];
   visibleSubject?: string | null;
+  aiDistractors?: string[];
   rng?: () => number;
 }): BuzzDecision {
   const rng = opts.rng ?? Math.random;
@@ -3990,9 +4050,19 @@ export function planBotBuzzDecision(opts: {
     difficulty: diff,
     questionText: opts.questionText,
     correctAnswer: opts.correctAnswer,
+    heardWrongAnswers: opts.heardWrongAnswers,
+    isStealAttempt: Boolean(opts.isSteal),
   });
 
-  const knows = rng() < prob;
+  // Roll #1: recall / clue check (preserves deterministic PRNG slot #1 before Roll #2 blocking)
+  const initialRecall = rng() < prob;
+  const composureNorm = clamp(opts.profile.composure / 100, 0, 1);
+  // Live execution slip under 5s steal pressure or distraction: "having a hunch/clue" can still slip into a wrong answer!
+  const slipChance =
+    opts.isSteal && diff?.tier !== "trivial"
+      ? clamp((1 - composureNorm) * 0.14 + (opts.heardWrongAnswers?.length ? 0.05 : 0), 0.04, 0.19)
+      : 0;
+  const knows = initialRecall && !(slipChance > 0 && rng() < slipChance);
   const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
   const speedNorm = clamp(opts.profile.speed / 100, 0, 1);
   const style = resolveEffectivePlaystyle(opts.profile, {
@@ -4007,8 +4077,15 @@ export function planBotBuzzDecision(opts: {
   const diffPenalty = opts.difficulty ? opts.difficulty.accuracyDelta : (opts.difficultyDelta ?? 0);
   const resolvedRuleset = opts.rulesetId ?? opts.lookahead?.rulesetId;
   const isO22SharedFast = !opts.isSteal && resolvedRuleset === "O22";
-  // Strictly refuse buzzing blindly when contestant has almost no clue or cannot risk losing score/turn
-  const completelyClueless = !knows && prob < (isO22SharedFast ? 0.14 : 0.18);
+  // "Knows" means having at least a small logical clue/hunch rather than 100% certainty; bold/trailing contestants try lower-floor hunches
+  const cluelessFloor = opts.isSteal
+    ? boldnessNorm >= 0.58 || opts.isOpponentDominating
+      ? 0.09
+      : 0.15
+    : isO22SharedFast
+    ? 0.14
+    : 0.18;
+  const completelyClueless = !knows && prob < cluelessFloor;
 
   let blockingChance = 0;
   let nobodyExpectedToKnow = false;
@@ -4058,7 +4135,7 @@ export function planBotBuzzDecision(opts: {
       }
     }
 
-    if (maxOpponentKnowProb < 0.38 || (opts.difficulty?.tier === "extreme" && maxOpponentKnowProb < 0.42)) {
+    if ((opts.difficulty?.tier === "extreme" && maxOpponentKnowProb < 0.42) || maxOpponentKnowProb < 0.28) {
       nobodyExpectedToKnow = true;
     }
 
@@ -4112,6 +4189,15 @@ export function planBotBuzzDecision(opts: {
           // O22 fast 2s-lock format encourages sharper speculative buzzes when in a non-leading sprint
           blockingChance = clamp(0.08 + boldnessNorm * 0.08, 0.06, 0.18);
         }
+        if (opts.isSteal && (threatensTop1 || threatensTop2 || isTightTopRace || desperateLateSteal || opts.isOpponentDominating) && (boldnessNorm >= 0.56 || isTightTopRace || desperateLateSteal)) {
+          const stealSpeculative = clamp(
+            (0.06 + boldnessNorm * 0.14 + (isTightTopRace ? 0.05 : 0) + (desperateLateSteal ? 0.06 : 0)) *
+              Math.min(1.35, urgencyFactor),
+            0.05,
+            0.32
+          );
+          blockingChance = Math.max(blockingChance, stealSpeculative);
+        }
       }
     }
   } else if (!completelyClueless && !traits.isCalculation && (myScore > 15 || isO22SharedFast)) {
@@ -4119,16 +4205,17 @@ export function planBotBuzzDecision(opts: {
     const baseGamble = isO22SharedFast
       ? 0.09 + boldnessNorm * 0.1
       : opts.isSteal
-      ? 0.02 + boldnessNorm * 0.05
+      ? 0.07 + boldnessNorm * 0.13
       : 0.03 + boldnessNorm * 0.05;
-    blockingChance = clamp(baseGamble + blockingBonus, 0.02, isO22SharedFast ? 0.22 : 0.12);
+    blockingChance = clamp(baseGamble + blockingBonus, 0.02, isO22SharedFast ? 0.22 : opts.isSteal ? 0.26 : 0.12);
   }
 
   const shouldBuzz = knows || (!nobodyExpectedToKnow && !completelyClueless && blockingChance > 0 && rng() < blockingChance);
 
   // Natural 3-tier buzzer reflex distribution calibrated by question difficulty
+  // Speculative steal buzzers with high boldness/speed can still snap early and win the race (allowing realistic wrong steals)
   const rawFastTier = clamp(
-    (knows ? 0.32 : 0.10) +
+    (knows ? 0.32 : opts.isSteal ? 0.18 + boldnessNorm * 0.1 : 0.1) +
       speedNorm * 0.18 +
       (style === "toc_do" ? 0.14 : style === "but_pha" ? 0.08 : 0) +
       (opts.mentalEval.mental.mood === "hyped" ? 0.1 : 0) +
@@ -4138,14 +4225,16 @@ export function planBotBuzzDecision(opts: {
   );
   const fastTierChance =
     diff?.tier === "extreme"
-      ? 0
+      ? opts.isSteal
+        ? 0.06
+        : 0
       : diff?.tier === "hard"
-      ? Math.min(rawFastTier, 0.04)
+      ? Math.min(rawFastTier, opts.isSteal ? 0.12 : 0.04)
       : rawFastTier;
   const baseLateTier = clamp(
-    (knows ? 0.14 : 0.38) +
+    (knows ? 0.14 : opts.isSteal ? 0.26 : 0.38) +
       (opts.mentalEval.mental.mood === "nervous" ? 0.12 : 0) -
-      speedNorm * 0.10 -
+      speedNorm * 0.1 -
       (diff?.tier === "trivial" || diff?.tier === "easy" ? 0.08 : 0),
     0.05,
     0.55
@@ -4188,6 +4277,7 @@ export function planBotBuzzDecision(opts: {
         pool: opts.pool,
         allowSkip: false,
         forceConcreteGuess: Boolean(opts.isSteal || opts.maxWindowMs >= 4500),
+        aiDistractors: opts.aiDistractors,
         forbiddenAnswers: opts.heardWrongAnswers,
         rng,
       });

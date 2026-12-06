@@ -2307,7 +2307,10 @@ export function smoothStopOlympiaTTS(
   const delay = Math.max(30, Math.min(fadeMs, maxWaitMs));
   const executeCancel = () => {
     try {
-      window.speechSynthesis.cancel();
+      // Preserve active contestant Web Speech utterance so MC stop never clips a speaking contestant
+      if (activeContestantVoiceCount === 0) {
+        window.speechSynthesis.cancel();
+      }
     } catch {}
     stopRequested = false;
     currentUtterance = null;
@@ -2634,7 +2637,7 @@ function cancelPlaybackOnly(): void {
   activeSpeakerSessionId = 0;
   emitTtsSpeaker(null);
 
-  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+  if (typeof window !== "undefined" && "speechSynthesis" in window && activeContestantVoiceCount === 0) {
     try {
       window.speechSynthesis.cancel();
     } catch {}
@@ -3698,6 +3701,14 @@ function speakOlympiaTTSInternal(
           ]);
         } catch {}
       }
+      if (activeContestantPlaybackPromise) {
+        try {
+          await Promise.race([
+            activeContestantPlaybackPromise,
+            new Promise<void>((resolve) => setTimeout(resolve, 4800)),
+          ]);
+        } catch {}
+      }
       if (queuedEpoch !== playbackEpoch || !ttsEnabled) return false;
       if (options?.segment === "question" && queuedQEpoch !== queuedQuestionEpoch) {
         return false;
@@ -3923,6 +3934,15 @@ export function speakDualMcScriptAsync(
         await Promise.race([
           prevPlayback,
           new Promise<void>((resolve) => setTimeout(resolve, 24000)),
+        ]);
+      } catch {}
+      if (epoch !== playbackEpoch || !ttsEnabled) return false;
+    }
+    if (queueAfter && activeContestantPlaybackPromise) {
+      try {
+        await Promise.race([
+          activeContestantPlaybackPromise,
+          new Promise<void>((resolve) => setTimeout(resolve, 4800)),
         ]);
       } catch {}
       if (epoch !== playbackEpoch || !ttsEnabled) return false;
@@ -7691,6 +7711,11 @@ export function handleVcnvBellInterrupt(
 }
 
 let activeContestantVoiceCount = 0;
+let activeContestantPlaybackPromise: Promise<boolean> | null = null;
+
+export function isContestantSpeakingNow(): boolean {
+  return activeContestantVoiceCount > 0 || activeContestantPlaybackPromise !== null;
+}
 
 function emitContestantBgmDuck(active: boolean): void {
   if (typeof window === "undefined") return;
@@ -7877,6 +7902,12 @@ export async function playContestantVoiceAsync(
   }
   const queued = contestantPlaybackTail.then(execute, execute);
   contestantPlaybackTail = queued.catch(() => false);
+  activeContestantPlaybackPromise = queued;
+  void queued.finally(() => {
+    if (activeContestantPlaybackPromise === queued) {
+      activeContestantPlaybackPromise = null;
+    }
+  });
   return queued;
 }
 

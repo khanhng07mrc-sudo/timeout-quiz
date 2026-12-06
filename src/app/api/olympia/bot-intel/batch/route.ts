@@ -24,8 +24,18 @@ function itemKey(item: BatchItem): string {
   return `${item.round ?? ""}:${item.points ?? ""}:${q}`;
 }
 
+const FORBIDDEN_SECRET_KEYS = [
+  "correctAnswer",
+  "answer",
+  "a",
+  "acceptedAnswers",
+  "solution",
+  "keyword",
+  "explanation",
+] as const;
+
 export async function POST(req: NextRequest) {
-  let body: { items?: BatchItem[] };
+  let body: { items?: Array<BatchItem & Record<string, unknown>> };
   try {
     body = await req.json();
   } catch {
@@ -33,6 +43,19 @@ export async function POST(req: NextRequest) {
   }
 
   const rawItems = Array.isArray(body?.items) ? body.items : [];
+  if (
+    rawItems.some(
+      (it) =>
+        it &&
+        typeof it === "object" &&
+        FORBIDDEN_SECRET_KEYS.some((k) => k in it && it[k] !== undefined)
+    )
+  ) {
+    return NextResponse.json(
+      { fallback: true, error: "Secret answer fields are forbidden in Host Question Analyst", results: {} },
+      { status: 400 }
+    );
+  }
   const items = rawItems
     .map((it) => ({
       questionText: String(it?.questionText ?? "").trim(),
@@ -59,24 +82,20 @@ export async function POST(req: NextRequest) {
     )
     .join("\n");
 
-  const prompt = `Bạn là chuyên gia ra đề và đánh giá thí sinh Đường lên đỉnh Olympia (VTV3).
-Phân tích danh sách ${items.length} câu hỏi sau (KHÔNG cần trả lời đáp án đúng):
+  const prompt = `Bạn là chuyên gia phân tích độ khó đề thi và biên tập dẫn dắt MC Đường lên đỉnh Olympia (VTV3).
+Phân tích danh sách ${items.length} câu hỏi sau (tuyệt đối KHÔNG sinh đáp án thí sinh hay đáp án đúng):
 ${numbered}
 
 Trả về DUY NHẤT 1 JSON object có key "items" là mảng đúng ${items.length} phần tử theo đúng thứ tự:
 {
   "items": [
-    { "idx": 1, "tier": "trivial" | "easy" | "medium" | "hard" | "extreme", "wrongGuesses": ["sai1", "sai2", "sai3"], "banterHook": { "ask": "...", "topicNoun": "..." } | null }
+    { "idx": 1, "tier": "trivial" | "easy" | "medium" | "hard" | "extreme", "banterHook": { "ask": "...", "topicNoun": "..." } | null }
   ]
 }
 
 Quy tắc:
 1. "trivial": kiến thức phổ thông cơ bản/tính nhẩm/biểu đồ cơ bản (95-99% học sinh biết). "easy": 1 dữ kiện ngắn SGK. "medium": chuẩn Olympia. "hard": suy luận nhiều bước/30đ. "extreme": rất khó/40đ.
-2. "wrongGuesses": 3 phương án sai CỤ THỂ, NGẮN GỌN (1-5 từ), ĐÚNG KIỂU ĐÁP ÁN VÀ ĐÚNG LĨNH VỰC với câu hỏi:
-   - Câu hỏi số / năm / thế kỷ / giá trị -> BẮT BUỘC 3 phương án sai phải là số / năm / thế kỷ (tuyệt đối không trả chữ).
-   - Câu hỏi tỷ lệ / tỉ lệ / xác suất / % -> BẮT BUỘC phải là tỷ lệ / phân số / % (vd "2:3", "3/4", "40%"), tuyệt đối không trả chữ.
-   - Câu hỏi chữ / tên riêng / địa danh / khái niệm -> BẮT BUỘC phải là chữ đúng chủ đề (vd Kinh tế phải đoán thuật ngữ Kinh tế, tuyệt đối không đoán "Quang hợp" hay số). Không dùng "không biết", "bỏ qua".
-3. "banterHook": nếu câu hỏi (đặc biệt ở tangToc, veDich, cauHoiPhu) có một chi tiết đời thường gần gũi (chơi bi, nấu ăn, nghe nhạc, đi tàu, bóng đá, đọc truyện, cà phê, du lịch, v.v.), trả về { "ask": "câu hỏi vui ngắn của MC hỏi các thí sinh (<= 18 từ)", "topicNoun": "cụm 2-4 từ (vd: chơi bi)" }; nếu câu hỏi thuần học thuật khô khan, đặt null.`;
+2. "banterHook": nếu câu hỏi (đặc biệt ở tangToc, veDich, cauHoiPhu) có một chi tiết đời thường gần gũi (chơi bi, nấu ăn, nghe nhạc, đi tàu, bóng đá, đọc truyện, cà phê, du lịch, v.v.), trả về { "ask": "câu hỏi vui ngắn của MC hỏi các thí sinh (<= 18 từ)", "topicNoun": "cụm 2-4 từ (vd: chơi bi)" }; nếu câu hỏi thuần học thuật khô khan, đặt null.`;
 
   try {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${resolvedApiKey}`;
@@ -109,7 +128,6 @@ Quy tắc:
       items?: Array<{
         idx?: number;
         tier?: string;
-        wrongGuesses?: unknown;
         banterHook?: { ask?: unknown; topicNoun?: unknown } | null;
       }>;
     };
@@ -117,7 +135,6 @@ Quy tắc:
       string,
       {
         tier: QuestionDifficultyTier;
-        wrongGuesses: string[];
         banterHook?: { ask: string; topicNoun: string } | null;
       }
     > = {};
@@ -128,17 +145,6 @@ Quy tắc:
       const tier: QuestionDifficultyTier = VALID_TIERS.has(match.tier as QuestionDifficultyTier)
         ? (match.tier as QuestionDifficultyTier)
         : "medium";
-      const wrongGuesses = Array.isArray(match.wrongGuesses)
-        ? match.wrongGuesses
-            .map((x) => String(x ?? "").trim())
-            .filter(
-              (x) =>
-                x.length > 0 &&
-                x.length <= 60 &&
-                !/^(?:không biết|chưa rõ|bỏ qua|em chịu|em quên)/i.test(x)
-            )
-            .slice(0, 4)
-        : [];
       const rawHook = match.banterHook;
       const banterHook =
         rawHook &&
@@ -148,7 +154,7 @@ Quy tắc:
         rawHook.topicNoun.trim().length >= 2
           ? { ask: rawHook.ask.trim().slice(0, 140), topicNoun: rawHook.topicNoun.trim().slice(0, 40) }
           : null;
-      results[itemKey(items[i])] = { tier, wrongGuesses, banterHook };
+      results[itemKey(items[i])] = { tier, banterHook };
     }
     return NextResponse.json({ results }, { status: 200 });
   } catch {

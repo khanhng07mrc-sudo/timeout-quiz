@@ -112593,8 +112593,10 @@ var OlympiaGame = class _OlympiaGame {
     if (s.khoiDong) {
       delete s.khoiDong.seatQueues;
       delete s.khoiDong.sharedQueue;
+      delete s.khoiDong.usedKeys;
       if (s.khoiDong.current && s.khoiDong.phase !== "result" && s.khoiDong.lastVerdict == null) {
         delete s.khoiDong.current.a;
+        delete s.khoiDong.current.acceptedAnswers;
         if (role === "player") {
           delete s.khoiDong.current.explanation;
           delete s.khoiDong.current.hint;
@@ -112615,11 +112617,17 @@ var OlympiaGame = class _OlympiaGame {
       s.vcnv.rows.forEach((r, i) => {
         if (!r.opened && !(s.vcnv.answersRevealed && s.vcnv.currentRow === i)) {
           r.answer = "";
+          delete r.acceptedAnswers;
           if (role === "player") {
             delete r.explanation;
           }
         }
       });
+      if (Array.isArray(s.vcnv.pieceDescriptions)) {
+        s.vcnv.pieceDescriptions = s.vcnv.pieceDescriptions.map(
+          (desc, idx) => s.vcnv.piecesRevealed?.[idx] || s.vcnv.solvedBy != null || s.vcnv.phase === "done" ? desc : ""
+        );
+      }
       if (s.vcnv.solvedBy == null && s.vcnv.phase !== "done") s.vcnv.keyword = s.vcnv.keyword.replace(/[^\s]/g, "\u2022");
       if (!s.vcnv.answersRevealed) {
         if (role === "display") {
@@ -112639,13 +112647,16 @@ var OlympiaGame = class _OlympiaGame {
       }
       if (s.vcnv.centerQuestion) {
         if (s.vcnv.currentRow === 4 || s.vcnv.centerOpened || s.vcnv.solvedBy != null || s.vcnv.phase === "done") {
-          const showCenterAns = s.vcnv.centerOpened || s.vcnv.currentRow === 4 || s.vcnv.solvedBy != null || s.vcnv.phase === "done";
-          const centerRevealed = s.vcnv.centerOpened || s.vcnv.solvedBy != null || s.vcnv.phase === "done";
+          const centerRevealed = s.vcnv.solvedBy != null || s.vcnv.phase === "done" || Boolean(s.vcnv.piecesRevealed?.[4]) || Boolean(s.vcnv.revealedCorrectAnswer) || Boolean(role === "display" && s.vcnv.answersRevealed && s.vcnv.currentRow === 4);
           s.vcnv.centerQuestion = {
             ...s.vcnv.centerQuestion,
-            a: showCenterAns ? s.vcnv.centerQuestion.a : "",
+            a: centerRevealed ? s.vcnv.centerQuestion.a : "",
+            ...centerRevealed ? {} : { acceptedAnswers: void 0 },
             ...role === "player" && !centerRevealed ? { explanation: void 0, hint: void 0 } : {}
           };
+          if (!centerRevealed) {
+            delete s.vcnv.centerQuestion.acceptedAnswers;
+          }
           if (role === "player" && !centerRevealed) {
             delete s.vcnv.centerQuestion.explanation;
             delete s.vcnv.centerQuestion.hint;
@@ -112656,12 +112667,18 @@ var OlympiaGame = class _OlympiaGame {
       }
     }
     if (s.tangToc) {
+      const ttAnswerRevealed = Boolean(s.tangToc.revealedCorrectAnswer || s.tangToc.phase === "graded");
+      if (role === "player" ? !ttAnswerRevealed : s.tangToc.phase === "idle" || s.tangToc.phase === "question" || s.tangToc.phase === "waitingAnswer") {
+        delete s.tangToc.correctAnswer;
+      }
+      delete s.tangToc.backupQuestions;
       s.tangToc.questions = s.tangToc.questions.map((q, i) => {
-        const revealed = i === s.tangToc.qIdx && s.tangToc.phase !== "idle" && s.tangToc.phase !== "question";
+        const revealed = i === s.tangToc.qIdx && (role === "player" ? ttAnswerRevealed : s.tangToc.phase !== "idle" && s.tangToc.phase !== "question" && s.tangToc.phase !== "waitingAnswer");
         const shown = i === s.tangToc.qIdx && s.tangToc.phase !== "idle";
         const mapped = {
           ...q,
           answer: revealed ? q.answer : "",
+          acceptedAnswers: revealed ? q.acceptedAnswers : void 0,
           answerImage: revealed ? q.answerImage : void 0,
           // media only for the current question once it is shown
           media: shown ? q.media : void 0,
@@ -112670,6 +112687,9 @@ var OlympiaGame = class _OlympiaGame {
           clueImages: shown ? q.clueImages : void 0,
           q: shown ? q.q : void 0
         };
+        if (!revealed) {
+          delete mapped.acceptedAnswers;
+        }
         if (role === "player" && !revealed) {
           delete mapped.explanation;
         }
@@ -112694,7 +112714,8 @@ var OlympiaGame = class _OlympiaGame {
       const isFinalSettledResult = vd.phase === "result" && vd.lastVerdict != null && vd.lastVerdict !== "wrong";
       const showAns = isFinalSettledResult && role !== "display";
       delete s.veDich.usedKeys;
-      if (isFinalSettledResult && this.state.veDich?.current?.q?.a) {
+      delete s.veDich.lastGradeUndo;
+      if (isFinalSettledResult && role === "display" && this.state.veDich?.current?.q?.a) {
         vd.ttsAnswer = this.state.veDich.current.q.a;
       } else {
         delete vd.ttsAnswer;
@@ -112717,6 +112738,7 @@ var OlympiaGame = class _OlympiaGame {
             ...vd.current.q,
             q: real?.q?.q || "",
             a: showAns ? real?.q?.a || "" : "",
+            acceptedAnswers: showAns ? real?.q?.acceptedAnswers : void 0,
             media: real?.q?.media,
             mediaType: real?.q?.mediaType,
             subject: real?.q?.subject,
@@ -112724,7 +112746,10 @@ var OlympiaGame = class _OlympiaGame {
             vdZone: real?.q?.vdZone
           }
         };
-        if (role === "player" && !isFinalSettledResult) {
+        if (!showAns) {
+          delete vd.current.q.acceptedAnswers;
+        }
+        if (role === "display" || role === "player" && !isFinalSettledResult) {
           delete vd.current.q.explanation;
           delete vd.current.q.hint;
         }
@@ -112737,8 +112762,12 @@ var OlympiaGame = class _OlympiaGame {
           const revealed = cp.phase === "result";
           const mapped = {
             ...q,
-            a: revealed ? q.a : ""
+            a: revealed ? q.a : "",
+            acceptedAnswers: revealed ? q.acceptedAnswers : void 0
           };
+          if (!revealed) {
+            delete mapped.acceptedAnswers;
+          }
           if (role === "display" || role === "player" && !revealed) {
             delete mapped.explanation;
             delete mapped.hint;

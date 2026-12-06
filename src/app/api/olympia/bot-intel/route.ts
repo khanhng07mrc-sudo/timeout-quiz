@@ -9,6 +9,9 @@ interface BotIntelRequest {
   subject?: string;
   round?: string;
   points?: number;
+  seatId?: number;
+  playstyle?: string;
+  forbiddenGuesses?: string[];
 }
 
 export interface BotIntelResult {
@@ -30,7 +33,9 @@ const intelCache = new Map<string, { tier: QuestionDifficultyTier; wrongGuesses:
 
 function cacheKey(req: BotIntelRequest): string {
   const q = req.questionText.trim().toLowerCase().replace(/\s+/g, " ");
-  return `${req.round ?? ""}:${req.points ?? ""}:${q}`;
+  const seatTag = typeof req.seatId === "number" ? `s${req.seatId}` : "anon";
+  const styleTag = req.playstyle || "toan_dien";
+  return `${seatTag}:${styleTag}:${req.round ?? ""}:${req.points ?? ""}:${q}`;
 }
 
 function setCache(key: string, val: { tier: QuestionDifficultyTier; wrongGuesses: string[] }) {
@@ -41,12 +46,34 @@ function setCache(key: string, val: { tier: QuestionDifficultyTier; wrongGuesses
   intelCache.set(key, val);
 }
 
+const FORBIDDEN_SECRET_KEYS = [
+  "correctAnswer",
+  "answer",
+  "a",
+  "acceptedAnswers",
+  "solution",
+  "keyword",
+  "explanation",
+] as const;
+
 export async function POST(req: NextRequest) {
-  let body: BotIntelRequest;
+  let body: BotIntelRequest & Record<string, unknown>;
   try {
     body = await req.json();
   } catch {
     return NextResponse.json({ fallback: true, error: "Invalid JSON" }, { status: 400 });
+  }
+
+  // Hard boundary: reject any secret/answer field so blind contestant AI can NEVER see answers
+  if (
+    body &&
+    typeof body === "object" &&
+    FORBIDDEN_SECRET_KEYS.some((k) => k in body && body[k] !== undefined)
+  ) {
+    return NextResponse.json(
+      { fallback: true, error: "Secret answer fields are forbidden in blind contestant AI" },
+      { status: 400 }
+    );
   }
 
   const questionText = String(body?.questionText ?? "").trim();
@@ -69,21 +96,38 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ fallback: true, reason: "no_api_key" }, { status: 200 });
   }
 
-  const prompt = `Bạn là chuyên gia ra đề và đánh giá thí sinh Đường lên đỉnh Olympia (VTV3).
-Hãy phân tích câu hỏi sau (KHÔNG cần trả lời đáp án đúng):
+  const seatIdx = typeof body.seatId === "number" ? Math.max(0, body.seatId) : 0;
+  const playstyle = String(body.playstyle ?? "toan_dien").trim();
+  const styleDesc =
+    playstyle === "toc_do"
+      ? "thiên về phản xạ nhanh, hay đoán trực giác ngắn gọn khi chưa chắc chắn"
+      : playstyle === "cau_kho"
+      ? "thiên về tư duy hàn lâm, hay nhầm sang khái niệm/công thức chuyên sâu gần giống"
+      : playstyle === "truc_quan"
+      ? "thiên về liên tưởng hình ảnh/sơ đồ/từ khóa bề mặt"
+      : playstyle === "but_pha"
+      ? "thiên về suy đoán táo bạo, dễ lệch sang con số/sự kiện nổi bật"
+      : "học sinh THPT tư duy cân bằng, dễ nhầm các phương án cùng nhóm kiến thức";
+  const forbiddenNote =
+    Array.isArray(body.forbiddenGuesses) && body.forbiddenGuesses.length > 0
+      ? `\n- Tránh lặp lại các đáp án đã có: ${body.forbiddenGuesses.slice(0, 6).join(", ")}`
+      : "";
+  const seatTemp = Number((0.35 + (seatIdx % 4) * 0.14).toFixed(2));
+
+  const prompt = `Bạn đang đóng vai MỘT thí sinh THPT độc lập (vị trí số ${seatIdx + 1}, phong cách: ${styleDesc}) đang thi Đường lên đỉnh Olympia.
+Bạn KHÔNG biết trước đáp án đúng. Hãy suy đoán 2-3 phương án sai hợp logic mà riêng thí sinh này có thể nghĩ nhầm khi đọc đề:
 - Vòng: ${body.round || "chung"} | Điểm: ${body.points ?? "?"} | Lĩnh vực: ${body.subject || "chưa rõ"}
-- Câu hỏi: "${questionText}"
+- Câu hỏi: "${questionText}"${forbiddenNote}
 
 Yêu cầu trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
 {
   "tier": "trivial" | "easy" | "medium" | "hard" | "extreme",
-  "wrongGuesses": ["đáp án sai hợp lý 1", "đáp án sai hợp lý 2", "đáp án sai hợp lý 3"]
+  "wrongGuesses": ["suy đoán sai 1", "suy đoán sai 2", "suy đoán sai 3"]
 }
 
 Quy tắc:
-1. "trivial": kiến thức phổ thông cực cơ bản, tính nhẩm, biểu đồ cơ bản (vd: biểu đồ tròn biểu thị cơ cấu/tỉ lệ %), định nghĩa hiển nhiên -> 95-99% học sinh THPT biết.
-2. "easy": nhớ 1 dữ kiện ngắn trực diện SGK. "medium": kiến thức chuẩn Olympia. "hard": câu suy luận nhiều bước/30đ. "extreme": câu cực khó/40đ/mật mã.
-3. "wrongGuesses": đúng 3 phương án sai CỤ THỂ, NGẮN GỌN (1-5 từ), cùng loại/cùng trường nghĩa với câu hỏi (vd hỏi về biểu đồ tròn thì đoán "Tốc độ tăng trưởng", "Số lượng tuyệt đối"...). TUYỆT ĐỐI KHÔNG viết "không biết", "bỏ qua", "chưa rõ".`;
+1. "trivial": kiến thức phổ thông cơ bản/tính nhẩm/biểu đồ cơ bản. "easy": 1 dữ kiện ngắn SGK. "medium": chuẩn Olympia. "hard": suy luận nhiều bước/30đ. "extreme": cực khó/40đ.
+2. "wrongGuesses": 3 phương án sai CỤ THỂ, NGẮN GỌN (1-5 từ), ĐÚNG KIỂU ĐÁP ÁN VÀ ĐÚNG LĨNH VỰC (hỏi số -> bắt buộc trả số; hỏi tỷ lệ/% -> bắt buộc trả tỷ lệ/phân số/%; hỏi chữ -> bắt buộc trả chữ đúng chủ đề). TUYỆT ĐỐI KHÔNG viết "không biết", "bỏ qua", "chưa rõ".`;
 
   try {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${resolvedApiKey}`;
@@ -94,7 +138,7 @@ Quy tắc:
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.25,
+          temperature: seatTemp,
           maxOutputTokens: 220,
           responseMimeType: "application/json",
         },

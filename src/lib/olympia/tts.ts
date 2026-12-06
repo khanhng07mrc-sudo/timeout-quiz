@@ -92,6 +92,7 @@ export interface SpeakTTSOptions {
   voiceConfig?: McVoiceCustomization;
   noCancel?: boolean;
   queueAfterActive?: boolean;
+  allowRepeat?: boolean;
   rulesetId?: RulesetId;
   seatCount?: number;
   tangTocTimers?: number[];
@@ -2365,7 +2366,10 @@ export function cancelTTS(): void {
  * Resets all per-session TTS state across sandbox room switches, deletions, and lobby resets
  * without erasing persisted user settings (`ttsEnabled`, `olympiaTtsVolume`, `ttsBaseRate`).
  */
+const recentSpokenUtterances = new Map<string, number>();
+
 export function resetOlympiaTtsSession(): void {
+  recentSpokenUtterances.clear();
   cancelTTS();
   isOlympiaTtsPausedState = false;
   activeGainNodeRef = null;
@@ -3616,8 +3620,28 @@ function speakOlympiaTTSInternal(
   options: SpeakTTSOptions | undefined,
   trackTopLevel: boolean
 ): Promise<boolean> {
-  if (typeof window === "undefined" || !ttsEnabled) {
+  const cleanText = text?.trim() || "";
+  if (typeof window === "undefined" || !ttsEnabled || !cleanText) {
     return Promise.resolve(false);
+  }
+
+  // Prevent accidental duplicate/looped TTS triggers for the exact same utterance within 3.5s
+  if (!options?.allowRepeat && trackTopLevel) {
+    const dedupeRole = resolveMCRole(options);
+    const dedupeSeg = options?.segment ?? "";
+    const dedupeNorm = cleanText.toLowerCase().replace(/\s+/g, " ");
+    const dedupeKey = `${dedupeRole}|${dedupeSeg}|${dedupeNorm}`;
+    const nowTs = Date.now();
+    const prevTs = recentSpokenUtterances.get(dedupeKey);
+    if (prevTs != null && nowTs - prevTs < 3500) {
+      return Promise.resolve(false);
+    }
+    recentSpokenUtterances.set(dedupeKey, nowTs);
+    if (recentSpokenUtterances.size > 60) {
+      for (const [k, ts] of recentSpokenUtterances.entries()) {
+        if (nowTs - ts >= 5000) recentSpokenUtterances.delete(k);
+      }
+    }
   }
 
   const trackIntroBridge = trackTopLevel && isIntroOrBridgeSegment(options?.segment);
@@ -3632,7 +3656,10 @@ function speakOlympiaTTSInternal(
     const queuedPromise = (async () => {
       if (prev) {
         try {
-          await prev;
+          await Promise.race([
+            prev,
+            new Promise<void>((resolve) => setTimeout(resolve, 9500)),
+          ]);
         } catch {}
       }
       if (queuedEpoch !== playbackEpoch || !ttsEnabled) return false;
@@ -3857,7 +3884,10 @@ export function speakDualMcScriptAsync(
   const scriptPromise = (async () => {
     if (prevPlayback) {
       try {
-        await prevPlayback;
+        await Promise.race([
+          prevPlayback,
+          new Promise<void>((resolve) => setTimeout(resolve, 9500)),
+        ]);
       } catch {}
       if (epoch !== playbackEpoch || !ttsEnabled) return false;
     }

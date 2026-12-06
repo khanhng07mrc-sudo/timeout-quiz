@@ -849,9 +849,7 @@ test("Về Đích: correct, wrong+steal, hope star", () => {
 
   act(g, "vd:correct", {}, 0);
 
-  assert.equal(g.state.seats[0].score, 0, "Score commit is delayed 1.0s so camera cut shows score update");
-  g.tick(1000);
-  assert.equal(g.state.seats[0].score, 20);
+  assert.equal(g.state.seats[0].score, 20, "Score commit + sound execute atomically when vd:correct is pressed");
 
   act(g, "vd:startQuestion"); // 30 pts
 
@@ -867,9 +865,7 @@ test("Về Đích: correct, wrong+steal, hope star", () => {
 
   act(g, "vd:correctSteal", {}, 200);
 
-  assert.equal(g.state.seats[1].score, 0, "Stealer score commit is also delayed 1.0s");
-  g.tick(1200);
-  assert.equal(g.state.seats[1].score, 30);
+  assert.equal(g.state.seats[1].score, 30, "Stealer score commit executes atomically when vd:correctSteal is pressed");
 
   assert.equal(g.state.seats[0].score, 0, "owner not deducted twice and clamped at 0");
 

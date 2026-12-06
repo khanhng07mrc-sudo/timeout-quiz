@@ -748,19 +748,20 @@ export default function DisplayScreen({ code }: { code: string }) {
       if (!d || d.kind === "contestant_done" || d.kind === "mc_pre_verdict_done") return;
       if (d.kind === "mc_pre_verdict" && typeof d.text === "string" && d.text.trim()) {
         const speechId = typeof d.speechId === "string" ? d.speechId : undefined;
-        if (typeof d.markAnnouncedKey === "string") {
-          preVerdictAnnouncedKeyRef.current = d.markAnnouncedKey;
-        }
+        let spokeOk = false;
         void (async () => {
           try {
             if (d.ttsEnabled) {
-              await speakOlympiaTTSAsync(d.text.trim(), {
+              spokeOk = await speakOlympiaTTSAsync(d.text.trim(), {
                 role: d.role === "khanh_vy" ? "khanh_vy" : "ngoc_huy",
                 segment: "result",
                 round: "veDich",
                 season: latestSeasonRef.current,
                 queueAfterActive: true,
               });
+            }
+            if (spokeOk && typeof d.markAnnouncedKey === "string") {
+              preVerdictAnnouncedKeyRef.current = d.markAnnouncedKey;
             }
           } finally {
             if (speechId) {
@@ -2336,6 +2337,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           seatId: questionSeatId,
           segIdx: state.currentRound === "khoiDong" ? state.khoiDong?.segIdx : undefined,
           rowIdx: state.currentRound === "vcnv" ? state.vcnv?.currentRow : undefined,
+          allowRepeat: true,
         });
       }
     };
@@ -3087,6 +3089,18 @@ export default function DisplayScreen({ code }: { code: string }) {
                 season: effectiveAudioSeason,
                 queueAfterActive: true,
               });
+            } else if (hasMore && verdict !== "wrong") {
+              const bridgeRole = detailed.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy";
+              speakOlympiaTTS(
+                `Chúng ta cùng đến với câu hỏi tiếp theo trị giá ${nextPts} điểm trong gói câu hỏi của bạn ${ownerName}.`,
+                {
+                  role: bridgeRole,
+                  segment: "round_transition",
+                  round: "veDich",
+                  season: effectiveAudioSeason,
+                  queueAfterActive: true,
+                }
+              );
             }
             return;
           }
@@ -3196,7 +3210,8 @@ export default function DisplayScreen({ code }: { code: string }) {
   // In automatic mode, lock DSK visibility 0ms directly to resolved camera transitions (`cameraState.isOverlayHidden`);
   // when Host manually toggles DSK (`graphicsSource === "manual"`), honor the manual override strictly.
   const isManualGraphicsOverride =
-    state.graphicsSource === "manual" || state.manualHideOverlay !== undefined;
+    state.graphicsSource === "manual" ||
+    (state.graphicsSource === undefined && state.manualHideOverlay !== undefined);
   const effectiveGraphicsOnAir = isManualGraphicsOverride
     ? state.graphicsOnAir !== undefined
       ? Boolean(state.graphicsOnAir)

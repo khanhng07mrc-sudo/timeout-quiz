@@ -431,6 +431,17 @@ export function useOlympiaCameraState(
     active: false,
     done: false,
   });
+  const vdSpeakGraceRef = useRef<{ seat: number | null; seatUntil: number; mcUntil: number }>({
+    seat: null,
+    seatUntil: 0,
+    mcUntil: 0,
+  });
+  const vdCutDwellRef = useRef<{ qKey: string; camAngle: number; isOverlayHidden: boolean; at: number }>({
+    qKey: "",
+    camAngle: 1,
+    isOverlayHidden: true,
+    at: 0,
+  });
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -1191,7 +1202,24 @@ export function useOlympiaCameraState(
     if (round === "veDich" && state.veDich) {
       const speakingSeatRaw =
         typeof window !== "undefined" ? (window as any).__olympiaSpeakingSeat : null;
-      const speakingSeat = typeof speakingSeatRaw === "number" ? speakingSeatRaw : null;
+      const rawSpeakingSeat = typeof speakingSeatRaw === "number" ? speakingSeatRaw : null;
+      // Smooth brief <= 480ms inter-sentence gaps so CAM 17 <-> CAM 3 never jitters on TTS boundaries
+      if (rawSpeakingSeat !== null) {
+        vdSpeakGraceRef.current.seat = rawSpeakingSeat;
+        vdSpeakGraceRef.current.seatUntil = now + 480;
+      }
+      const speakingSeat =
+        rawSpeakingSeat !== null
+          ? rawSpeakingSeat
+          : now < vdSpeakGraceRef.current.seatUntil
+          ? vdSpeakGraceRef.current.seat
+          : null;
+      if (ttsStateRef.current.speaking) {
+        vdSpeakGraceRef.current.mcUntil = now + 480;
+      }
+      const isMcSpeakingStable =
+        ttsStateRef.current.speaking || now < vdSpeakGraceRef.current.mcUntil;
+
       const vd = state.veDich;
       const stealQKey = `${vd.turnIdx}:${vd.qIdx}:${vd.steal?.buzzedSeat ?? "none"}`;
       if (vd.phase !== "stealing" || vd.steal?.buzzedSeat == null) {
@@ -1206,7 +1234,7 @@ export function useOlympiaCameraState(
           vdStealerSpokenRef.current.done = true;
         }
       }
-      return evaluateVeDichCameraState(
+      const nextCam = evaluateVeDichCameraState(
         state.veDich,
         now,
         phaseEnteredAtRef.current,
@@ -1217,11 +1245,44 @@ export function useOlympiaCameraState(
         vdBuzzHoldDoneRef,
         {
           speakingSeat,
-          isMcSpeaking: ttsStateRef.current.speaking,
+          isMcSpeaking: isMcSpeakingStable,
           ttsSegment: ttsStateRef.current.segment,
           stealerSpokenDone: vdStealerSpokenRef.current.done,
         }
       );
+      const vdDwellKey = `${vd.turnIdx}:${vd.qIdx}:${vd.phase}:${vd.steal?.buzzedSeat ?? "none"}`;
+      if (vdCutDwellRef.current.qKey !== vdDwellKey) {
+        vdCutDwellRef.current = {
+          qKey: vdDwellKey,
+          camAngle: nextCam.camAngle,
+          isOverlayHidden: nextCam.isOverlayHidden,
+          at: now,
+        };
+        return nextCam;
+      }
+      if (
+        (nextCam.camAngle !== vdCutDwellRef.current.camAngle ||
+          nextCam.isOverlayHidden !== vdCutDwellRef.current.isOverlayHidden) &&
+        now - vdCutDwellRef.current.at < 1100
+      ) {
+        return {
+          ...nextCam,
+          camAngle: vdCutDwellRef.current.camAngle,
+          isOverlayHidden: vdCutDwellRef.current.isOverlayHidden,
+        };
+      }
+      if (
+        nextCam.camAngle !== vdCutDwellRef.current.camAngle ||
+        nextCam.isOverlayHidden !== vdCutDwellRef.current.isOverlayHidden
+      ) {
+        vdCutDwellRef.current = {
+          qKey: vdDwellKey,
+          camAngle: nextCam.camAngle,
+          isOverlayHidden: nextCam.isOverlayHidden,
+          at: now,
+        };
+      }
+      return nextCam;
     }
 
     // ── 7. CÂU HỎI PHỤ ───────────────────────────────────────────────────────

@@ -476,22 +476,22 @@ export function useOlympiaSandboxBots(opts: {
       role: "khanh_vy" | "ngoc_huy",
       ttsEnabled: boolean,
       markAnnouncedKey: string | undefined,
-      onDone: () => void,
+      onDone: (completedBySpeech?: boolean) => void,
       maxWaitMs = 15000
     ) => {
       if (!ttsEnabled || !text.trim() || typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
-        onDone();
+        onDone(false);
         return;
       }
       const speechId = `mc-pv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
       let finished = false;
-      const doneOnce = () => {
+      const finish = (completedBySpeech: boolean) => {
         if (finished) return;
         finished = true;
         pendingMcPreVerdictDoneRef.current.delete(speechId);
-        onDone();
+        onDone(completedBySpeech);
       };
-      pendingMcPreVerdictDoneRef.current.set(speechId, doneOnce);
+      pendingMcPreVerdictDoneRef.current.set(speechId, () => finish(true));
       try {
         const ch = new BroadcastChannel("quizorra_olympia_bot_speech");
         ch.postMessage({
@@ -505,10 +505,10 @@ export function useOlympiaSandboxBots(opts: {
         });
         ch.close();
       } catch {
-        doneOnce();
+        finish(false);
         return;
       }
-      setTimeout(doneOnce, Math.max(2500, maxWaitMs));
+      setTimeout(() => finish(false), Math.max(2500, maxWaitMs));
     },
     []
   );
@@ -2831,16 +2831,20 @@ export function useOlympiaSandboxBots(opts: {
                   true,
                   announcedKey,
                   () => {
-                    const stCommit = liveStateRef.current;
-                    if (!stCommit || !opts.isStillValid(stCommit)) return;
-                    addLog(`${opts.verdict === "stealWrong" ? "❌" : "✅"} Chấm Về Đích ${actorName}: ${opts.verdict === "stealWrong" ? "Cướp SAI" : opts.verdict === "stealCorrect" ? "Cướp ĐÚNG" : "ĐÚNG"}`);
-                    sendOlympiaAction(opts.actionType);
+                    // Wait 1.0s before pressing the grading button so sound, camera, and new score fire together
+                    setTimeout(() => {
+                      const stCommit = liveStateRef.current;
+                      if (!stCommit || !opts.isStillValid(stCommit)) return;
+                      addLog(`${opts.verdict === "stealWrong" ? "❌" : "✅"} Chấm Về Đích ${actorName}: ${opts.verdict === "stealWrong" ? "Cướp SAI" : opts.verdict === "stealCorrect" ? "Cướp ĐÚNG" : "ĐÚNG"}`);
+                      sendOlympiaAction(opts.actionType);
+                    }, 1000);
                   },
                   revealWaitMs
                 );
               };
 
-              if (!shouldAsk) {
+              const mcTtsOn = Boolean(liveStateRef.current?.ttsSettings?.enabled ?? true);
+              if (!shouldAsk || !mcTtsOn) {
                 playRevealAndCommit(false);
                 return;
               }
@@ -2856,11 +2860,16 @@ export function useOlympiaSandboxBots(opts: {
               speakMcPreVerdictAndWait(
                 mcAsk.text,
                 mcAsk.role,
-                true,
+                mcTtsOn,
                 undefined,
-                () => {
+                (completedBySpeech) => {
                   const stReply = liveStateRef.current;
                   if (!stReply || !opts.isStillValid(stReply)) return;
+                  if (!completedBySpeech) {
+                    // MC follow-up timed out or did not play — skip awkward unprompted contestant reply
+                    playRevealAndCommit(false);
+                    return;
+                  }
                   const replyText = buildContestantMcFollowUpReply({
                     mood: opts.mood,
                     confidence: opts.confidence,
@@ -3326,15 +3335,19 @@ export function useOlympiaSandboxBots(opts: {
                             true,
                             announcedKey,
                             () => {
-                              if (!isValidSteal(liveStateRef.current)) return;
-                              addLog(`${isCorrect ? "✅" : "❌"} Chấm Cướp điểm ${stealerName}: ${isCorrect ? "ĐÚNG" : "SAI"}`);
-                              sendOlympiaAction(actionType);
+                              // Wait 1.0s before pressing the grading button so sound, camera, and new score fire together
+                              setTimeout(() => {
+                                if (!isValidSteal(liveStateRef.current)) return;
+                                addLog(`${isCorrect ? "✅" : "❌"} Chấm Cướp điểm ${stealerName}: ${isCorrect ? "ĐÚNG" : "SAI"}`);
+                                sendOlympiaAction(actionType);
+                              }, 1000);
                             },
                             Math.max(8500, estimateReadingMs(reveal.text, true) + 3200)
                           );
                         };
 
-                        if (!shouldAsk) {
+                        const mcTtsOnSteal = Boolean(liveStateRef.current?.ttsSettings?.enabled ?? true);
+                        if (!shouldAsk || !mcTtsOnSteal) {
                           playStealRevealAndCommit(false);
                           return;
                         }
@@ -3349,11 +3362,15 @@ export function useOlympiaSandboxBots(opts: {
                         speakMcPreVerdictAndWait(
                           mcAsk.text,
                           mcAsk.role,
-                          true,
+                          mcTtsOnSteal,
                           undefined,
-                          () => {
+                          (completedBySpeech) => {
                             const stReply = liveStateRef.current;
                             if (!isValidSteal(stReply) || !stReply) return;
+                            if (!completedBySpeech) {
+                              playStealRevealAndCommit(false);
+                              return;
+                            }
                             const replyText = buildContestantMcFollowUpReply({
                               mood: mentalEval.mental.mood,
                               confidence: oralEval.confidence,

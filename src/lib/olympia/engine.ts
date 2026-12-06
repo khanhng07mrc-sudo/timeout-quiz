@@ -4740,7 +4740,8 @@ export class OlympiaGame {
           prevVerdict: vd.lastVerdict,
           transcriptLenBefore,
         };
-        vd.pendingScoreCommits = [{ seatId: owner, delta, commitAt: now + 1000 }];
+        this.addScore(owner, delta);
+        vd.pendingScoreCommits = undefined;
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         this.pushTranscript({
           at: now,
@@ -4895,10 +4896,11 @@ export class OlympiaGame {
         if (!cur || !vd.steal || vd.steal.buzzedSeat == null) return fail("Chưa có ai bấm cướp");
         const stealer = vd.steal.buzzedSeat;
         const ownerPenalty = !vd.deductedOnSteal ? -cur.points : 0;
-        const commits: Array<{ seatId: number; delta: number; commitAt: number }> = [];
-        if (!vd.deductedOnSteal) commits.push({ seatId: owner, delta: -cur.points, commitAt: now + 1000 });
-        commits.push({ seatId: stealer, delta: cur.points, commitAt: now + 1000 });
-        vd.pendingScoreCommits = commits;
+        if (!vd.deductedOnSteal) {
+          this.addScore(owner, -cur.points);
+        }
+        this.addScore(stealer, cur.points);
+        vd.pendingScoreCommits = undefined;
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         const scoreChanges: Record<number, number> = { [stealer]: cur.points };
         if (ownerPenalty !== 0) scoreChanges[owner] = ownerPenalty;
@@ -4942,7 +4944,8 @@ export class OlympiaGame {
         if (!cur || !vd.steal || vd.steal.buzzedSeat == null) return fail("Chưa có ai bấm cướp");
         const stealer = vd.steal.buzzedSeat;
         const penalty = -Math.floor(cur.points / rs.stealPenaltyDivisor);
-        vd.pendingScoreCommits = [{ seatId: stealer, delta: penalty, commitAt: now + 1000 }];
+        this.addScore(stealer, penalty);
+        vd.pendingScoreCommits = undefined;
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         const scoreChanges: Record<number, number> = { [stealer]: penalty };
         if (vd.deductedOnSteal) scoreChanges[owner] = -cur.points;

@@ -7309,6 +7309,102 @@ export function buildVeDichNoHopeStarPreQuestion(options: {
   return `Không chọn Ngôi sao hy vọng. Câu ${pts} điểm cho bạn ${cleanName}:`;
 }
 
+export function buildVeDichMcFollowUpQuestion(options: {
+  actorName: string;
+  points: number;
+  hopeStarActive?: boolean;
+  isSteal?: boolean;
+  qIdx?: number;
+}): { role: "khanh_vy" | "ngoc_huy"; text: string } {
+  const actor = getContestantSpokenName(options.actorName || "") || "bạn";
+  const pts = Math.max(10, Math.round(options.points || 20));
+  const turnIdx = Math.max(0, options.qIdx ?? 0);
+  const role: "khanh_vy" | "ngoc_huy" = turnIdx % 2 === 0 ? "ngoc_huy" : "khanh_vy";
+  const prompts = options.isSteal
+    ? [
+        `Cơ hội ${pts} điểm cho bạn ${actor}. Bạn có chắc chắn với phương án vừa rồi không ạ?`,
+        `Bạn ${actor} bấm chuông rất nhanh! Lúc nãy bạn có phân vân giữa đáp án nào khác không?`,
+        `Một pha giành quyền rất quyết đoán từ bạn ${actor}. Vì sao bạn lại chọn đáp án này?`,
+      ]
+    : [
+        `Bạn ${actor} đưa ra phương án khá nhanh cho câu ${pts} điểm${
+          options.hopeStarActive ? " cùng Ngôi sao hy vọng" : ""
+        }. Bạn có chắc chắn với câu trả lời vừa rồi không ạ?`,
+        `Lúc nãy bạn ${actor} có chút phân vân nào trước khi chốt đáp án này không?`,
+        `Dữ kiện nào khiến bạn ${actor} tự tin lựa chọn phương án vừa rồi?`,
+      ];
+  return {
+    role,
+    text: prompts[Math.floor(Math.random() * prompts.length)],
+  };
+}
+
+export function buildVeDichPreVerdictReveal(options: {
+  verdict: "correct" | "stealCorrect" | "stealWrong";
+  ownerName: string;
+  stealerName?: string;
+  points: number;
+  hopeStarActive?: boolean;
+  answer?: string;
+  explanation?: string;
+  hint?: string;
+  qIdx?: number;
+  askedFollowUp?: boolean;
+}): { role: "khanh_vy" | "ngoc_huy"; text: string } {
+  const owner = getContestantSpokenName(options.ownerName || "") || "bạn";
+  const stealer = options.stealerName ? getContestantSpokenName(options.stealerName) || "bạn" : undefined;
+  const actor = stealer || owner;
+  const pts = Math.max(10, Math.round(options.points || 20));
+  const cleanAns = options.answer ? summarizeOlympiaAnswer(options.answer) : "";
+  const expClean = (options.explanation || options.hint || "").trim().replace(/\.+$/, "");
+  const turnIdx = Math.max(0, options.qIdx ?? 0);
+  const role: "khanh_vy" | "ngoc_huy" = turnIdx % 2 === 0 ? "ngoc_huy" : "khanh_vy";
+  const answerLead = cleanAns ? `Đáp án chính xác là ${cleanAns}!` : "Câu trả lời hoàn toàn chính xác!";
+  const expSentence = expClean ? ` ${expClean}.` : "";
+
+  if (options.verdict === "correct") {
+    const gained = options.hopeStarActive ? pts * 2 : pts;
+    const starPart = options.hopeStarActive ? " với Ngôi sao hy vọng" : "";
+    if (options.askedFollowUp) {
+      return {
+        role,
+        text: `Và xin chúc mừng! ${answerLead}${expSentence} Bạn ${owner} ghi thêm ${gained} điểm${starPart}!`,
+      };
+    }
+    return {
+      role,
+      text: expClean
+        ? `Chúng ta cùng kiểm tra lại dữ kiện... ${expClean}. ${answerLead} Xin chúc mừng bạn ${owner} giành ${gained} điểm${starPart}!`
+        : `Một câu hỏi ${pts} điểm đầy bản lĩnh của bạn ${owner}... ${answerLead} Xin chúc mừng bạn ghi thêm ${gained} điểm${starPart}!`,
+    };
+  }
+
+  if (options.verdict === "stealCorrect") {
+    if (options.askedFollowUp) {
+      return {
+        role,
+        text: `Quá xuất sắc! ${answerLead}${expSentence} Xin chúc mừng bạn ${actor} giành được ${pts} điểm!`,
+      };
+    }
+    return {
+      role,
+      text: expClean
+        ? `Bạn ${actor} bấm chuông giành quyền rất nhanh... ${expClean}. ${answerLead} Chúc mừng bạn ghi thêm ${pts} điểm!`
+        : `Pha bấm chuông cực kỳ quyết đoán của bạn ${actor}... ${answerLead} Chúc mừng bạn giành thêm ${pts} điểm!`,
+    };
+  }
+
+  const lost = Math.floor(pts / 2);
+  const ansClause = cleanAns ? `Đáp án đúng là ${cleanAns}.` : "Câu trả lời chưa chính xác.";
+  const lead = options.askedFollowUp
+    ? `Rất tiếc, câu trả lời vừa rồi chưa chính xác!`
+    : `Rất hồi hộp chờ xem... Tiếc quá, phương án của bạn ${actor} chưa chính xác rồi!`;
+  return {
+    role,
+    text: `${lead}${expSentence} ${ansClause} Bạn ${actor} bị trừ ${lost} điểm.`,
+  };
+}
+
 export function buildVeDichDetailedVerdict(options: {
   verdict: "correct" | "wrong" | "stealCorrect" | "stealWrong" | "noSteal";
   ownerName: string;

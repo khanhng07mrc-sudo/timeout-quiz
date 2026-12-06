@@ -2298,9 +2298,6 @@ export function ClassicUnifiedLowerThird({
             >
               {activeSeatObj.score}
             </div>
-            <span className="mt-2 text-[11px] sm:text-xs font-black uppercase tracking-[0.22em] text-amber-300/85">
-              ĐIỂM HIỆN TẠI
-            </span>
           </div>
         </motion.div>
       )}
@@ -4883,9 +4880,6 @@ export function Vtv3ClassicSummaryGraphic({
             </div>
 
             <div className="shrink-0 text-right">
-              <div className="text-xs sm:text-sm font-bold text-amber-400/80 uppercase tracking-widest">
-                ĐIỂM HIỆN TẠI
-              </div>
               <div className="text-5xl sm:text-6xl md:text-7xl font-black text-amber-300 drop-shadow-[0_4px_16px_rgba(245,158,11,0.85)] tracking-tight">
                 {currentScore}
               </div>

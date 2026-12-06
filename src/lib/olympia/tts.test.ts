@@ -4047,7 +4047,8 @@ test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech
   // Anti-black-screen intro + Camera/Timer decoupling + Dynamic Tăng Tốc Q4 video pool
   assert.equal(gfxSrc.includes("bg-black overflow-hidden"), false, "BroadcastRoundIntroOverlay must not show pure bg-black while video decodes");
   assert.ok(gfxSrc.includes("(!isPlaying || hasError)"), "BroadcastRoundIntroOverlay must render broadcast backdrop beneath video until playing");
-  assert.ok(gfxSrc.includes("showClassicVdScoreBox") && gfxSrc.includes("ĐIỂM HIỆN TẠI"), "Classic Về Đích must show rounded-square main contestant score box next to shortened question card");
+  assert.ok(gfxSrc.includes("showClassicVdScoreBox") && !gfxSrc.includes("ĐIỂM HIỆN TẠI"), "Classic Về Đích must show rounded-square main contestant score box without ĐIỂM HIỆN TẠI label");
+  assert.ok(displaySrc.includes("mc_pre_verdict_done") && displaySrc.includes("preVerdictAnnouncedKeyRef"), "DisplayScreen must support MC pre-verdict handshake and skip duplicate verdict TTS");
   assert.equal(gfxSrc.includes("from-[#78350f] via-[#d97706] to-[#fde047]"), false, "Classic name badge must avoid glaring #fde047 highlight behind white text");
   assert.ok(
     !displaySrc.includes("vd.steal?.timer") && displaySrc.includes("? vd.timer"),

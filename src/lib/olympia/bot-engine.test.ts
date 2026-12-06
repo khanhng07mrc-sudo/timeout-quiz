@@ -9,6 +9,7 @@ import {
   CONTESTANT_VOICE_PERSONAS,
   allocateAntiClusterTypedTime,
   analyzeVisualClueState,
+  buildContestantMcFollowUpReply,
   buildDynamicCnvMcFollowUp,
   buildRealisticCnvReasoning,
   interpretVisualCornerImagery,
@@ -1813,4 +1814,34 @@ test("Voice personas, natural phrasing, ruleset skip ladder, multi-factor oral c
     /lục bát|thất ngôn|tự do|ngũ ngôn|chữ/i.test(meterGuess),
     `Expected poem meter guess for thể thơ prompt, got ${meterGuess}`
   );
+
+  // 9. Tăng Tốc encourages guessing over blanks when !knowsAnswer, and contestant replies to MC follow-ups naturally
+  let ttSubmitted = 0;
+  const avgBot = createBotProfile(1, "tuan", true);
+  avgBot.knowledge = 18;
+  avgBot.boldness = 50;
+  const avgMental = evaluateBotMentalState(avgBot, createInitialMentalState(), {
+    round: "tangToc",
+    seatScore: 100,
+    leaderScore: 140,
+  });
+  for (let i = 0; i < 40; i++) {
+    const tPlan = planBotTypedAnswer({
+      profile: avgBot,
+      mentalEval: avgMental,
+      correctAnswer: "Vịnh Hạ Long",
+      domain: "sinh_dia",
+      mode: "tangToc",
+      questionText: "Di sản thiên nhiên thế giới nào nằm ở tỉnh Quảng Ninh?",
+      timerMs: 30000,
+      rng: () => ((i * 0.024 + 0.01) % 0.99),
+    });
+    if (tPlan.shouldSubmit && tPlan.initialText.trim().length > 0) ttSubmitted++;
+  }
+  assert.ok(ttSubmitted >= 32, `Tăng Tốc should strongly favor guessing over blanks (>=32/40), got ${ttSubmitted}/40`);
+
+  const mcReplyHigh = buildContestantMcFollowUpReply({ mood: "hyped", confidence: 0.9, isCorrect: true, rng: () => 0.1 });
+  const mcReplyLow = buildContestantMcFollowUpReply({ mood: "nervous", confidence: 0.35, isCorrect: false, rng: () => 0.1 });
+  assert.ok(mcReplyHigh.length > 8 && /chắc chắn|chốt|quyết tâm/i.test(mcReplyHigh));
+  assert.ok(mcReplyLow.length > 8 && /hồi hộp|chưa chắc|phân vân/i.test(mcReplyLow));
 });

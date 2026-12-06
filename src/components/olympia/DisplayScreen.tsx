@@ -737,6 +737,7 @@ export default function DisplayScreen({ code }: { code: string }) {
     ts: number;
   } | null>(null);
   const liveSpeechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const preVerdictAnnouncedKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
@@ -744,7 +745,36 @@ export default function DisplayScreen({ code }: { code: string }) {
 
     ch.onmessage = (e: MessageEvent) => {
       const d = e.data;
-      if (!d || d.kind === "contestant_done" || typeof d.text !== "string" || !d.text.trim()) return;
+      if (!d || d.kind === "contestant_done" || d.kind === "mc_pre_verdict_done") return;
+      if (d.kind === "mc_pre_verdict" && typeof d.text === "string" && d.text.trim()) {
+        const speechId = typeof d.speechId === "string" ? d.speechId : undefined;
+        if (typeof d.markAnnouncedKey === "string") {
+          preVerdictAnnouncedKeyRef.current = d.markAnnouncedKey;
+        }
+        void (async () => {
+          try {
+            if (d.ttsEnabled) {
+              await speakOlympiaTTSAsync(d.text.trim(), {
+                role: d.role === "khanh_vy" ? "khanh_vy" : "ngoc_huy",
+                segment: "result",
+                round: "veDich",
+                season: latestSeasonRef.current,
+                queueAfterActive: true,
+              });
+            }
+          } finally {
+            if (speechId) {
+              try {
+                ch.postMessage({ kind: "mc_pre_verdict_done", speechId, ts: Date.now() });
+              } catch {
+                // ignore
+              }
+            }
+          }
+        })();
+        return;
+      }
+      if (typeof d.text !== "string" || !d.text.trim()) return;
       const isContestant = d.kind !== "explanation";
       if (isContestant && typeof d.seatId === "number") {
         (window as any).__olympiaSpeakingSeat = d.seatId;
@@ -3028,11 +3058,34 @@ export default function DisplayScreen({ code }: { code: string }) {
           !spokenBridgeKeysRef.current.has(askNextStarKey);
 
         const suspenseDelayMs = verdict === "wrong" ? 1300 : 1150;
+        const alreadyAnnouncedPreVerdict = preVerdictAnnouncedKeyRef.current === vKey;
+        if (alreadyAnnouncedPreVerdict) {
+          preVerdictAnnouncedKeyRef.current = null;
+        }
         if (vdVerdictTimerRef.current != null) {
           window.clearTimeout(vdVerdictTimerRef.current);
         }
         vdVerdictTimerRef.current = window.setTimeout(() => {
           vdVerdictTimerRef.current = null;
+          if (alreadyAnnouncedPreVerdict) {
+            if (canPromptNextStar) {
+              spokenBridgeKeysRef.current.add(askNextStarKey);
+              const starPrompt = buildVeDichHopeStarPrompt({
+                ownerName,
+                points: nextPts,
+                qIdx: nextQIdx,
+                role: detailed.role === "ngoc_huy" ? "khanh_vy" : "ngoc_huy",
+              });
+              speakOlympiaTTS(starPrompt.text, {
+                role: starPrompt.role,
+                segment: "breather",
+                round: "veDich",
+                season: effectiveAudioSeason,
+                queueAfterActive: true,
+              });
+            }
+            return;
+          }
           if (canPromptNextStar) {
             spokenBridgeKeysRef.current.add(askNextStarKey);
             const starPrompt = buildVeDichHopeStarPrompt({

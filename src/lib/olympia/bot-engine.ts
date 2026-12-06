@@ -2072,6 +2072,45 @@ export function formatNaturalSpokenAnswer(opts: {
 }
 
 /**
+ * Generates a natural contestant reply when MC follows up with a question (e.g. "Bạn có chắc chắn không?").
+ */
+export function buildContestantMcFollowUpReply(opts: {
+  mood: BotMood;
+  confidence?: number;
+  isCorrect: boolean;
+  hopeStarActive?: boolean;
+  rng?: () => number;
+}): string {
+  const rng = opts.rng ?? Math.random;
+  const conf = typeof opts.confidence === "number" ? opts.confidence : opts.isCorrect ? 0.78 : 0.45;
+  const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length) % arr.length];
+
+  if (conf >= 0.8 || opts.mood === "hyped" || opts.mood === "clutch") {
+    return pick([
+      "Dạ em khá chắc chắn với phương án này ạ!",
+      "Dạ em tin vào suy luận của mình nên chốt luôn ạ!",
+      opts.hopeStarActive
+        ? "Dạ đã đặt Ngôi sao hy vọng nên em quyết tâm giữ nguyên đáp án này ạ!"
+        : "Dạ em chắc chắn với câu trả lời vừa rồi ạ!",
+      "Dạ em đọc kỹ dữ kiện trong câu hỏi và giữ nguyên đáp án ạ!",
+    ]);
+  }
+  if (conf >= 0.52) {
+    return pick([
+      "Lúc đầu em hơi phân vân một chút nhưng em vẫn chốt phương án này ạ!",
+      "Dạ em suy luận từ dữ kiện câu hỏi, hy vọng là chính xác ạ!",
+      "Dạ em nghĩ khoảng 70-80%, nên em quyết định trả lời luôn ạ!",
+      "Em có cân nhắc qua lại nhưng đây là đáp án hợp lý nhất với em ạ!",
+    ]);
+  }
+  return pick([
+    "Dạ thật ra em cũng hơi hồi hộp, chỉ nhớ mang máng vậy thôi ạ!",
+    "Em chưa chắc lắm nhưng vẫn thử đưa ra câu trả lời ạ!",
+    "Dạ em hơi phân vân nhưng thời gian sắp hết nên em chọn luôn ạ!",
+  ]);
+}
+
+/**
  * Generates a realistic wrong answer (0ms, zero gibberish) tailored to the round:
  * - VCNV: matches exact (or ±1) letter count when possible.
  * - Tăng Tốc: numeric offset, sequence swap (A-C-B-D), rare (~10%) witty candid student answer, or same-domain distractor.
@@ -3052,13 +3091,22 @@ export function planBotTypedAnswer(opts: {
       ));
 
   if (!knowsAnswer) {
+    const isTangTocMode = opts.mode === "tangToc";
     const baseBlank = isOrderingOrNumericPrompt
       ? 0.03
+      : isTangTocMode
+      ? 0.04 + (1 - opts.profile.boldness / 100) * 0.07
       : isHardDiff && style !== "cau_kho"
       ? 0.36
       : 0.20 + (1 - opts.profile.boldness / 100) * 0.18;
     const blankChance = isOrderingOrNumericPrompt
       ? 0.03
+      : isTangTocMode
+      ? diff?.tier === "trivial"
+        ? 0
+        : diff?.tier === "easy"
+        ? 0.02
+        : clamp(baseBlank + (diff?.blankChanceDelta ?? 0) * 0.25, 0.03, 0.14)
       : diff?.tier === "trivial"
       ? 0
       : diff?.tier === "easy"
@@ -3076,7 +3124,7 @@ export function planBotTypedAnswer(opts: {
         vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
         pool: opts.pool,
         difficultyTier: diff?.tier,
-        forceConcreteGuess: isOrderingOrNumericPrompt,
+        forceConcreteGuess: isTangTocMode || isOrderingOrNumericPrompt,
         forbiddenAnswers: opts.forbiddenAnswers,
         rng,
       });

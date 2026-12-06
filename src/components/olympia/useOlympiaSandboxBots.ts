@@ -10,6 +10,7 @@ import {
   BOT_TIER_ORDER,
   allocateAntiClusterTypedTime,
   applyTierToProfile,
+  buildContestantMcFollowUpReply,
   buildDynamicCnvMcFollowUp,
   buildRealisticCnvReasoning,
   buildVeDichPackageSpeech,
@@ -49,6 +50,8 @@ import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
 import { RULESETS, cnvPointsFor } from "@/lib/olympia/rulesets";
 import {
   buildVeDichFormatFiller,
+  buildVeDichMcFollowUpQuestion,
+  buildVeDichPreVerdictReveal,
   buildVeDichUrgencyCountdown,
   formatFullOlympiaAnswer,
   smoothStopOlympiaTTS,
@@ -421,8 +424,9 @@ export function useOlympiaSandboxBots(opts: {
     [sendOlympiaAction]
   );
 
-  // Track pending contestant speech-completion callbacks (`contestant_done` from DisplayScreen)
+  // Track pending contestant speech-completion callbacks (`contestant_done` & `mc_pre_verdict_done` from DisplayScreen)
   const pendingSpeechDoneRef = useRef<Map<string, () => void>>(new Map());
+  const pendingMcPreVerdictDoneRef = useRef<Map<string, () => void>>(new Map());
   useEffect(() => {
     if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
     const ch = new BroadcastChannel("quizorra_olympia_bot_speech");
@@ -431,6 +435,14 @@ export function useOlympiaSandboxBots(opts: {
       if (d?.kind === "contestant_started") {
         isContestantSpeakingRef.current = true;
         contestantSpeakingSinceRef.current = Date.now();
+        return;
+      }
+      if (d?.kind === "mc_pre_verdict_done" && typeof d.speechId === "string") {
+        const cb = pendingMcPreVerdictDoneRef.current.get(d.speechId);
+        if (cb) {
+          pendingMcPreVerdictDoneRef.current.delete(d.speechId);
+          cb();
+        }
         return;
       }
       if (d?.kind === "contestant_done" && typeof d.speechId === "string") {
@@ -450,11 +462,55 @@ export function useOlympiaSandboxBots(opts: {
     };
     return () => {
       pendingSpeechDoneRef.current.clear();
+      pendingMcPreVerdictDoneRef.current.clear();
       isContestantSpeakingRef.current = false;
       contestantSpeakingSinceRef.current = 0;
       ch.close();
     };
   }, []);
+
+  const speakMcPreVerdictAndWait = useCallback(
+    (
+      text: string,
+      role: "khanh_vy" | "ngoc_huy",
+      ttsEnabled: boolean,
+      markAnnouncedKey: string | undefined,
+      onDone: () => void,
+      maxWaitMs = 15000
+    ) => {
+      if (!ttsEnabled || !text.trim() || typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
+        onDone();
+        return;
+      }
+      const speechId = `mc-pv-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+      let finished = false;
+      const doneOnce = () => {
+        if (finished) return;
+        finished = true;
+        pendingMcPreVerdictDoneRef.current.delete(speechId);
+        onDone();
+      };
+      pendingMcPreVerdictDoneRef.current.set(speechId, doneOnce);
+      try {
+        const ch = new BroadcastChannel("quizorra_olympia_bot_speech");
+        ch.postMessage({
+          kind: "mc_pre_verdict",
+          speechId,
+          text,
+          role,
+          ttsEnabled: true,
+          markAnnouncedKey,
+          ts: Date.now(),
+        });
+        ch.close();
+      } catch {
+        doneOnce();
+        return;
+      }
+      setTimeout(doneOnce, Math.max(2500, maxWaitMs));
+    },
+    []
+  );
 
   const broadcastSubtitle = useCallback(
     (payload: {
@@ -2682,7 +2738,112 @@ export function useOlympiaSandboxBots(opts: {
               !hasSkipLikePhrase(rawFinal);
 
             // Helper to schedule final grading strictly AFTER thinking timer fully expires
-            const scheduleFinalVdGrade = (spId: string) => {
+            const runVeDichPreVerdictDialogueAndGrade = (opts: {
+              verdict: "correct" | "stealCorrect" | "stealWrong";
+              actionType: "vd:correct" | "vd:correctSteal" | "vd:wrongSteal";
+              actorSeat: number;
+              mood: BotMood;
+              confidence?: number;
+              isStillValid: (stCheck: OlympiaState | null) => boolean;
+            }) => {
+              const stNow = liveStateRef.current;
+              const curVd = stNow?.veDich;
+              if (!stNow || !curVd || !opts.isStillValid(stNow)) return;
+              const curTts = Boolean(stNow.ttsSettings?.enabled);
+              if (!curTts) {
+                sendOlympiaAction(opts.actionType);
+                return;
+              }
+              const qObj = curVd.current?.q;
+              const qPts = curVd.current?.points ?? 20;
+              const ownerName = getSeatName(ownerSeat);
+              const stealerName = opts.verdict === "correct" ? undefined : getSeatName(opts.actorSeat);
+              const actorName = stealerName ?? ownerName;
+              const isSteal = opts.verdict !== "correct";
+              const askChance = opts.verdict === "stealWrong" ? 0.3 : 0.45;
+              const shouldAsk = Math.random() < askChance;
+              const announcedKey = `vd-${curVd.turnIdx}-${curVd.qIdx}-${opts.verdict}`;
+
+              const playRevealAndCommit = (askedFollowUp: boolean) => {
+                const stRev = liveStateRef.current;
+                if (!stRev || !opts.isStillValid(stRev)) return;
+                const reveal = buildVeDichPreVerdictReveal({
+                  verdict: opts.verdict,
+                  ownerName,
+                  stealerName,
+                  points: qPts,
+                  hopeStarActive: Boolean(stRev.veDich?.hopeStarActive),
+                  answer: qObj?.a,
+                  explanation: (qObj as { explanation?: string } | undefined)?.explanation,
+                  hint: (qObj as { hint?: string } | undefined)?.hint,
+                  qIdx: curVd.qIdx,
+                  askedFollowUp,
+                });
+                const revealWaitMs = Math.max(8500, estimateReadingMs(reveal.text, true) + 3200);
+                speakMcPreVerdictAndWait(
+                  reveal.text,
+                  reveal.role,
+                  true,
+                  announcedKey,
+                  () => {
+                    const stCommit = liveStateRef.current;
+                    if (!stCommit || !opts.isStillValid(stCommit)) return;
+                    sendOlympiaAction(opts.actionType);
+                  },
+                  revealWaitMs
+                );
+              };
+
+              if (!shouldAsk) {
+                playRevealAndCommit(false);
+                return;
+              }
+
+              const mcAsk = buildVeDichMcFollowUpQuestion({
+                actorName,
+                points: qPts,
+                hopeStarActive: Boolean(curVd.hopeStarActive),
+                isSteal,
+                qIdx: curVd.qIdx,
+              });
+              addLog(`🎙️ MC hỏi lại ${actorName}: "${mcAsk.text}"`);
+              speakMcPreVerdictAndWait(
+                mcAsk.text,
+                mcAsk.role,
+                true,
+                undefined,
+                () => {
+                  const stReply = liveStateRef.current;
+                  if (!stReply || !opts.isStillValid(stReply)) return;
+                  const replyText = buildContestantMcFollowUpReply({
+                    mood: opts.mood,
+                    confidence: opts.confidence,
+                    isCorrect: opts.verdict !== "stealWrong",
+                    hopeStarActive: Boolean(stReply.veDich?.hopeStarActive),
+                  });
+                  addLog(`💬🤖 ${actorName} trả lời MC: "${replyText}"`);
+                  const replySpId = speakContestantAnswer(
+                    stReply,
+                    opts.actorSeat,
+                    "veDich",
+                    `Phản hồi MC`,
+                    replyText,
+                    opts.verdict !== "stealWrong",
+                    opts.mood,
+                    false
+                  );
+                  waitForContestantSpeechDone(
+                    replySpId,
+                    () => playRevealAndCommit(true),
+                    240,
+                    5500
+                  );
+                },
+                7500
+              );
+            };
+
+            const scheduleFinalVdGrade = (spId: string, confidenceVal?: number) => {
               if (!autoJudgeRef.current) return;
               waitForContestantSpeechDone(
                 spId,
@@ -2697,7 +2858,20 @@ export function useOlympiaSandboxBots(opts: {
                   schedule(() => {
                     const finalVd = liveStateRef.current?.veDich;
                     if (!finalVd || finalVd.phase !== "thinking" || finalVd.qIdx !== vd.qIdx) return;
-                    sendOlympiaAction(isCorrect ? "vd:correct" : "vd:wrong");
+                    if (!isCorrect) {
+                      // Wrong -> keep immediate vd:wrong & 5s steal flow unchanged
+                      sendOlympiaAction("vd:wrong");
+                      return;
+                    }
+                    runVeDichPreVerdictDialogueAndGrade({
+                      verdict: "correct",
+                      actionType: "vd:correct",
+                      actorSeat: ownerSeat,
+                      mood: mentalEval.mental.mood,
+                      confidence: confidenceVal,
+                      isStillValid: (stCheck) =>
+                        Boolean(stCheck?.veDich && stCheck.veDich.phase === "thinking" && stCheck.veDich.qIdx === vd.qIdx),
+                    });
                   }, waitUntilEndMs);
                 },
                 220,
@@ -2890,7 +3064,7 @@ export function useOlympiaSandboxBots(opts: {
                     wrongAction: { type: "vd:wrong" },
                     timestamp: Date.now(),
                   });
-                  scheduleFinalVdGrade(spId);
+                  scheduleFinalVdGrade(spId, oralEval.confidence);
                 },
                 Math.max(600, delayMs),
                 ttsEnabled,
@@ -3074,7 +3248,94 @@ export function useOlympiaSandboxBots(opts: {
                       () => {
                         const checkVd = liveStateRef.current?.veDich;
                         if (!checkVd || checkVd.steal?.buzzedSeat !== stealerBot.seatId) return;
-                        sendOlympiaAction(isCorrect ? "vd:correctSteal" : "vd:wrongSteal");
+                        if (!stealTtsOn) {
+                          sendOlympiaAction(isCorrect ? "vd:correctSteal" : "vd:wrongSteal");
+                          return;
+                        }
+                        const qObj = checkVd.current?.q;
+                        const qPts = checkVd.current?.points ?? 20;
+                        const ownerName = getSeatName(checkVd.order[checkVd.turnIdx]);
+                        const stealerName = getSeatName(stealerBot.seatId);
+                        const verdictKind = isCorrect ? "stealCorrect" : "stealWrong";
+                        const actionType = isCorrect ? "vd:correctSteal" : "vd:wrongSteal";
+                        const announcedKey = `vd-${checkVd.turnIdx}-${checkVd.qIdx}-${verdictKind}`;
+                        const shouldAsk = Math.random() < (isCorrect ? 0.45 : 0.3);
+                        const isValidSteal = (stC: OlympiaState | null) =>
+                          Boolean(stC?.veDich && stC.veDich.steal?.buzzedSeat === stealerBot.seatId && stC.veDich.qIdx === vd.qIdx);
+
+                        const playStealRevealAndCommit = (askedFollowUp: boolean) => {
+                          const stRev = liveStateRef.current;
+                          if (!isValidSteal(stRev)) return;
+                          const reveal = buildVeDichPreVerdictReveal({
+                            verdict: verdictKind,
+                            ownerName,
+                            stealerName,
+                            points: qPts,
+                            hopeStarActive: Boolean(stRev?.veDich?.hopeStarActive),
+                            answer: qObj?.a,
+                            explanation: (qObj as { explanation?: string } | undefined)?.explanation,
+                            hint: (qObj as { hint?: string } | undefined)?.hint,
+                            qIdx: checkVd.qIdx,
+                            askedFollowUp,
+                          });
+                          speakMcPreVerdictAndWait(
+                            reveal.text,
+                            reveal.role,
+                            true,
+                            announcedKey,
+                            () => {
+                              if (!isValidSteal(liveStateRef.current)) return;
+                              sendOlympiaAction(actionType);
+                            },
+                            Math.max(8500, estimateReadingMs(reveal.text, true) + 3200)
+                          );
+                        };
+
+                        if (!shouldAsk) {
+                          playStealRevealAndCommit(false);
+                          return;
+                        }
+
+                        const mcAsk = buildVeDichMcFollowUpQuestion({
+                          actorName: stealerName,
+                          points: qPts,
+                          isSteal: true,
+                          qIdx: checkVd.qIdx,
+                        });
+                        addLog(`🎙️ MC hỏi lại ${stealerName}: "${mcAsk.text}"`);
+                        speakMcPreVerdictAndWait(
+                          mcAsk.text,
+                          mcAsk.role,
+                          true,
+                          undefined,
+                          () => {
+                            const stReply = liveStateRef.current;
+                            if (!isValidSteal(stReply) || !stReply) return;
+                            const replyText = buildContestantMcFollowUpReply({
+                              mood: mentalEval.mental.mood,
+                              confidence: oralEval.confidence,
+                              isCorrect,
+                            });
+                            addLog(`💬🤖 ${stealerName} trả lời MC: "${replyText}"`);
+                            const replySpId = speakContestantAnswer(
+                              stReply,
+                              stealerBot.seatId,
+                              "veDich",
+                              "Phản hồi MC",
+                              replyText,
+                              isCorrect,
+                              mentalEval.mental.mood,
+                              false
+                            );
+                            waitForContestantSpeechDone(
+                              replySpId,
+                              () => playStealRevealAndCommit(true),
+                              240,
+                              5500
+                            );
+                          },
+                          7500
+                        );
                       },
                       350,
                       stealTtsOn ? Math.max(8500, spoken.length * 95 + 4200) : 1400

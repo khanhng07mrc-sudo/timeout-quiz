@@ -239,6 +239,7 @@ export function useOlympiaSandboxBots(opts: {
   const dispatchedAutoHostRef = useRef<{ key: string; dispatchedAt: number; retries: number } | null>(null);
   const scheduledAutoHostAtRef = useRef<Map<string, number>>(new Map());
   const lastPhaseSigRef = useRef<string>("");
+  const prevBotRoundRef = useRef<string | null>(null);
   const usedMatchGuessesRef = useRef<Set<string>>(new Set());
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -785,6 +786,13 @@ export function useOlympiaSandboxBots(opts: {
         setAutoHostStatus("");
         setWaitingForHuman(false);
         return;
+      }
+
+      if (s.currentRound !== prevBotRoundRef.current) {
+        prevBotRoundRef.current = s.currentRound;
+        setLatestBotSpeech(null);
+      } else if (s.summaryState?.active || s.awardsState?.active) {
+        setLatestBotSpeech(null);
       }
 
       // 1. Update live psychology states from score deltas
@@ -3572,7 +3580,7 @@ export function useOlympiaSandboxBots(opts: {
                 },
                 Math.max(950, holdRemMs + 950),
                 ttsEnabled,
-                7500
+                14000
               );
             }
           }

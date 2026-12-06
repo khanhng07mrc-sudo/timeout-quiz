@@ -111990,6 +111990,9 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "vd:closeSteal": {
         if (!cur) return fail("Kh\xF4ng c\xF3 c\xE2u h\u1ECFi");
+        if (vd.steal?.buzzedSeat != null && !a.force) {
+          return fail("\u0110\xE3 c\xF3 th\xED sinh b\u1EA5m chu\xF4ng gi\xE0nh quy\u1EC1n tr\u1EA3 l\u1EDDi");
+        }
         if (vd.steal) {
           pauseTimer(vd.steal.timer, now);
           vd.steal.timer.remainingMs = 0;

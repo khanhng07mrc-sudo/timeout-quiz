@@ -4878,6 +4878,9 @@ export class OlympiaGame {
       }
       case "vd:closeSteal": {
         if (!cur) return fail("Không có câu hỏi");
+        if (vd.steal?.buzzedSeat != null && !a.force) {
+          return fail("Đã có thí sinh bấm chuông giành quyền trả lời");
+        }
         if (vd.steal) {
           pauseTimer(vd.steal.timer, now);
           vd.steal.timer.remainingMs = 0;

@@ -1001,14 +1001,16 @@ export function planNextAutoHostAction(
       // Strictly wait until the 20s/30s clock finishes before revealing Tăng Tốc answers!
       const expired = isTimerExpired(tt.timer, now);
       if (expired) {
+        const isFinalTtQ = tt.qIdx === (tt.questions?.length ? tt.questions.length - 1 : 3);
         return {
           step: {
             key: `ah:tt:reveal:${tt.qIdx}:${tt.timer.startedAt ?? 0}`,
             actionType: "tt:reveal",
-            delayMs: 1000,
+            delayMs: isFinalTtQ ? (ttsEnabled ? 8500 : 1000) : 1000,
+            minDelayMs: isFinalTtQ && ttsEnabled ? 7800 : undefined,
             statusText: "Hết giờ — Hiện đáp án & thời gian Tăng Tốc",
           },
-          statusLabel: "Hết giờ — Mở bảng đáp án Tăng Tốc...",
+          statusLabel: isFinalTtQ && ttsEnabled ? "Đợi MC dẫn đệm hết giờ câu 4 rồi mở đáp án..." : "Hết giờ — Mở bảng đáp án Tăng Tốc...",
           waitingForHuman: false,
         };
       }

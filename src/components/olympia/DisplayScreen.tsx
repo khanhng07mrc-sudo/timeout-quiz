@@ -738,6 +738,7 @@ export default function DisplayScreen({ code }: { code: string }) {
   } | null>(null);
   const liveSpeechTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const preVerdictAnnouncedKeyRef = useRef<string | null>(null);
+  const activeContestantVoicePromiseRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
@@ -751,7 +752,16 @@ export default function DisplayScreen({ code }: { code: string }) {
         let spokeOk = false;
         void (async () => {
           try {
+            if (activeContestantVoicePromiseRef.current) {
+              try {
+                await Promise.race([
+                  activeContestantVoicePromiseRef.current,
+                  new Promise<void>((r) => setTimeout(r, 6500)),
+                ]);
+              } catch {}
+            }
             if (d.ttsEnabled) {
+              (window as any).__olympiaSpeakingSeat = null;
               spokeOk = await speakOlympiaTTSAsync(d.text.trim(), {
                 role: d.role === "khanh_vy" ? "khanh_vy" : "ngoc_huy",
                 segment: "result",
@@ -805,7 +815,8 @@ export default function DisplayScreen({ code }: { code: string }) {
             // ignore
           }
         }
-        void (async () => {
+        let voiceTask: Promise<void> | null = null;
+        voiceTask = (async () => {
           try {
             await playContestantVoiceAsync(d.text.trim(), {
               seatId: typeof d.seatId === "number" ? d.seatId : undefined,
@@ -818,6 +829,10 @@ export default function DisplayScreen({ code }: { code: string }) {
               loudShout: Boolean(d.loudShout),
             });
           } finally {
+            if (activeContestantVoicePromiseRef.current === voiceTask) {
+              activeContestantVoicePromiseRef.current = null;
+              (window as any).__olympiaSpeakingSeat = null;
+            }
             if (speechId) {
               try {
                 ch.postMessage({ kind: "contestant_done", speechId, ts: Date.now() });
@@ -827,6 +842,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             }
           }
         })();
+        activeContestantVoicePromiseRef.current = voiceTask;
       } else if (isContestant && typeof d.speechId === "string") {
         const sid = d.speechId;
         setTimeout(() => {
@@ -2026,10 +2042,7 @@ export default function DisplayScreen({ code }: { code: string }) {
         }
       } else if (vd.onStage && vd.qIdx < 0) {
         const onStageKey = `vd-onstage-${vd.turnIdx}-${ownerSeat}`;
-        const preStageKey = `vd-prestage-${vd.turnIdx}-${ownerSeat}`;
-        if (vd.turnIdx === 0 && spokenBridgeKeysRef.current.has(preStageKey)) {
-          spokenBridgeKeysRef.current.add(onStageKey);
-        } else if (!spokenBridgeKeysRef.current.has(onStageKey)) {
+        if (!spokenBridgeKeysRef.current.has(onStageKey)) {
           spokenBridgeKeysRef.current.add(onStageKey);
           const seg = buildVeDichBridgeSegment({
             kind: "on_stage",
@@ -2043,7 +2056,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           });
           void speakDualMcScriptAsync([seg], { season: effectiveAudioSeason, preferServer: true, queueAfterActive: true });
         }
-      } else if (vd.turnIdx === 0 && vd.phase === "idle" && !vd.onStage && vd.qIdx < 0) {
+      } else if (vd.phase === "idle" && !vd.onStage && vd.qIdx < 0) {
         speakBridgeOnce(
           `vd-prestage-${vd.turnIdx}-${ownerSeat}`,
           buildVeDichBridgeSegment({
@@ -2479,7 +2492,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           speechRole = "ngoc_huy";
           speechText =
             tt.qIdx === 3
-              ? "Đã hết thời gian câu hỏi Tăng tốc cuối cùng!"
+              ? "Đã hết thời gian! Thời gian suy nghĩ của câu hỏi Tăng tốc cuối cùng đã khép lại. Số điểm tối đa ở câu hỏi thứ tư này sẽ tạo ra bước ngoặt cực kỳ quan trọng trên bảng điểm trước khi chúng ta bước vào phần thi quyết định Về Đích. Hãy cùng hồi hộp chờ xem đáp án và thời gian trả lời của cả bốn nhà leo núi ngay sau đây!"
               : "Đã hết thời gian!";
           delayMs = 400;
         }

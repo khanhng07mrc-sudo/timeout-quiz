@@ -509,6 +509,24 @@ function expandVietnameseAbbreviations(input: string): string {
   return t;
 }
 
+function twoDigitToVietnameseTts(n: number): string {
+  if (!Number.isFinite(n) || n < 10 || n > 99) return String(n);
+  const ones = ["", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"];
+  const tens = Math.floor(n / 10);
+  const rem = n % 10;
+  if (tens === 1) {
+    if (rem === 0) return "mười";
+    if (rem === 5) return "mười lăm";
+    return `mười ${ones[rem]}`;
+  }
+  const tensWord = `${ones[tens]} mươi`;
+  if (rem === 0) return tensWord;
+  if (rem === 1) return `${tensWord} mốt`;
+  if (rem === 4) return `${tensWord} tư`;
+  if (rem === 5) return `${tensWord} lăm`;
+  return `${tensWord} ${ones[rem]}`;
+}
+
 export function normalizeVietnameseTTS(rawText: string): string {
   if (!rawText) return "";
   let t = rawText;
@@ -601,6 +619,16 @@ export function normalizeVietnameseTTS(rawText: string): string {
       if (dateStr) return dateStr;
       return `${num} phần ${den}`;
     }
+  );
+  // Convert hyphen-separated point packages (e.g. "20 - 30 - 20" or "20-30-20")
+  // so Google TTS never spells them digit-by-digit ("hai không, ba không").
+  t = t.replace(
+    /\b(\d{2})\s*[-–]\s*(\d{2})(?:\s*[-–]\s*(\d{2}))?(?:\s*[-–]\s*(\d{2}))?\b/g,
+    (_m, a, b, c, d) =>
+      [a, b, c, d]
+        .filter(Boolean)
+        .map((x) => twoDigitToVietnameseTts(Number(x)))
+        .join(", ")
   );
   t = t.replace(/(?:°\s*C|°C|(?<![\p{L}\p{N}])độ\s+C(?![\p{L}\p{N}]))/giu, "độ xê");
   t = t.replace(/%/g, " phần trăm");
@@ -5074,8 +5102,10 @@ export function buildVeDichBridgeSegment(options: {
       : " Mỗi câu hỏi 20 hoặc 30 điểm đều có thể xoay chuyển cục diện trận đấu.";
     const text =
       options.turnIdx === 0
-        ? `Xin mời thí sinh đầu tiên bước lên vị trí Về Đích: bạn ${labelName}, ${scoreClause}.${formatNote}`
-        : `Xin mời thí sinh tiếp theo bước lên bục Về Đích: bạn ${labelName}, ${scoreClause}.${formatNote}`;
+        ? `Lượt thi Về Đích đầu tiên sẽ là phần thi của bạn ${labelName}, ${scoreClause}.${formatNote}`
+        : options.totalTurns > 1 && options.turnIdx >= options.totalTurns - 1
+          ? `Lượt thi Về Đích cuối cùng hôm nay sẽ là phần thi của bạn ${labelName}, ${scoreClause}.${formatNote}`
+          : `Tiếp theo sẽ là phần thi Về Đích của bạn ${labelName}, ${scoreClause}.${formatNote}`;
     return {
       role,
       kind: "round_transition",
@@ -5088,10 +5118,10 @@ export function buildVeDichBridgeSegment(options: {
     const scoreClause = options.score === 0 ? "chưa có điểm" : `${options.score} điểm`;
     const text =
       options.turnIdx === 0
-        ? `Mời bạn ${labelName} (${scoreClause}) hít một hơi thật sâu để bước vào lượt thi Về Đích đầu tiên.`
+        ? `Xin mời bạn ${labelName} (${scoreClause}) tự tin bước lên vị trí Về Đích để bắt đầu phần thi của mình.`
         : options.totalTurns > 1 && options.turnIdx >= options.totalTurns - 1
-          ? `Lượt thi Về Đích cuối cùng hôm nay: bạn ${labelName} (${scoreClause}), tất cả đang hướng về bạn.`
-          : `Tiếp theo là lượt thi của bạn ${labelName} (${scoreClause}). Chúc bạn thật bình tĩnh và tự tin!`;
+          ? `Xin mời bạn ${labelName} (${scoreClause}) bước lên bục Về Đích, tất cả đang hướng về bạn.`
+          : `Xin mời bạn ${labelName} (${scoreClause}) bước lên vị trí Về Đích. Chúc bạn thật bình tĩnh và tự tin!`;
     return {
       role,
       kind: "round_transition",
@@ -7383,15 +7413,21 @@ export function buildVeDichMcFollowUpQuestion(options: {
   const prompts = options.isSteal
     ? [
         `Cơ hội ${pts} điểm cho bạn ${actor}. Bạn có chắc chắn với phương án vừa rồi không ạ?`,
-        `Bạn ${actor} bấm chuông rất nhanh! Lúc nãy bạn có phân vân giữa đáp án nào khác không?`,
-        `Một pha giành quyền rất quyết đoán từ bạn ${actor}. Vì sao bạn lại chọn đáp án này?`,
+        `Bạn ${actor} bấm chuông giành quyền rất nhanh! Vì sao bạn lại chọn đáp án này?`,
+        `Một pha cướp điểm đầy bản lĩnh của bạn ${actor}. Dữ kiện nào giúp bạn chốt phương án vừa rồi?`,
+        `Áp lực ${pts} điểm khi giành quyền trả lời là không nhỏ, bạn ${actor} có phân vân giữa đáp án nào khác không?`,
+      ]
+    : options.hopeStarActive
+    ? [
+        `Câu hỏi ${pts} điểm cùng Ngôi sao hy vọng của bạn ${actor}! Bạn có chắc chắn với phương án vừa rồi không ạ?`,
+        `Với Ngôi sao hy vọng đang bật sáng, dữ kiện nào khiến bạn ${actor} tự tin lựa chọn đáp án này?`,
+        `Một câu trả lời rất dứt khoát cho ngôi sao ${pts * 2} điểm! Vì sao bạn ${actor} quyết định chọn phương án này?`,
       ]
     : [
-        `Bạn ${actor} đưa ra phương án khá nhanh cho câu ${pts} điểm${
-          options.hopeStarActive ? " cùng Ngôi sao hy vọng" : ""
-        }. Bạn có chắc chắn với câu trả lời vừa rồi không ạ?`,
+        `Bạn ${actor} đưa ra phương án cho câu ${pts} điểm. Bạn có chắc chắn với câu trả lời vừa rồi không ạ?`,
         `Lúc nãy bạn ${actor} có chút phân vân nào trước khi chốt đáp án này không?`,
         `Dữ kiện nào khiến bạn ${actor} tự tin lựa chọn phương án vừa rồi?`,
+        `Vì sao bạn ${actor} lại nghĩ tới câu trả lời này cho câu hỏi ${pts} điểm?`,
       ];
   return {
     role,

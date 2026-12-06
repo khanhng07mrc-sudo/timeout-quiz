@@ -1870,7 +1870,7 @@ test("TTS R1.4: buildEntranceOpeningBridge, buildKhoiDongTurnBridgeSegment (segI
     turnIdx: 0,
     totalTurns: 4,
   });
-  assert.ok(vdPre0.text.includes("thí sinh đầu tiên") && vdPre0.text.includes("Gia Khánh") && vdPre0.text.includes("150 điểm"));
+  assert.ok(vdPre0.text.includes("Lượt thi Về Đích đầu tiên") && vdPre0.text.includes("phần thi của bạn") && vdPre0.text.includes("Gia Khánh") && vdPre0.text.includes("150 điểm"));
 
   const vdPre1 = buildVeDichBridgeSegment({
     kind: "pre_stage",
@@ -1880,7 +1880,7 @@ test("TTS R1.4: buildEntranceOpeningBridge, buildKhoiDongTurnBridgeSegment (segI
     turnIdx: 1,
     totalTurns: 4,
   });
-  assert.ok(vdPre1.text.includes("thí sinh tiếp theo") && vdPre1.text.includes("Minh Anh"));
+  assert.ok(vdPre1.text.includes("Tiếp theo sẽ là phần thi Về Đích của bạn") && vdPre1.text.includes("Minh Anh"));
 
   const vdOnStage0 = buildVeDichBridgeSegment({
     kind: "on_stage",
@@ -1890,7 +1890,7 @@ test("TTS R1.4: buildEntranceOpeningBridge, buildKhoiDongTurnBridgeSegment (segI
     turnIdx: 0,
     totalTurns: 4,
   });
-  assert.ok(vdOnStage0.text.includes("Gia Khánh") && vdOnStage0.text.includes("150 điểm"));
+  assert.ok(vdOnStage0.text.includes("bước lên vị trí Về Đích") && vdOnStage0.text.includes("Gia Khánh") && vdOnStage0.text.includes("150 điểm"));
 });
 
 test("TTS R3.4 Core: resetOlympiaTtsSession, >600ms server fetch tolerance, suspended AudioContext fallback, single-shot unlock & Web Speech watchdog", async () => {

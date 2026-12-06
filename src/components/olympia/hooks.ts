@@ -752,7 +752,7 @@ export function prewarmBuzzerSounds(season: string = "O26") {
     // immediately so the very first buzz in Khởi Động plays via RAM AudioBuffer with zero stutter.
     const priorityUrls = pendingUrls.filter((u) => isPriorityInstantCue(u));
     const secondaryUrls = pendingUrls.filter((u) => !isPriorityInstantCue(u));
-    const FIRST_EAGER_COUNT = Math.min(4, priorityUrls.length);
+    const FIRST_EAGER_COUNT = priorityUrls.length;
     if (FIRST_EAGER_COUNT > 0) {
       await Promise.allSettled(priorityUrls.slice(0, FIRST_EAGER_COUNT).map((url) => prewarmSfx(url)));
     }

@@ -1260,10 +1260,14 @@ export function useOlympiaCameraState(
         };
         return nextCam;
       }
+      const isLiveSpeechCut =
+        speakingSeat !== null ||
+        (vd.phase === "stealing" && vdStealerSpokenRef.current.done && nextCam.camAngle === 3);
+      const minDwellMs = isLiveSpeechCut ? 250 : 1100;
       if (
         (nextCam.camAngle !== vdCutDwellRef.current.camAngle ||
           nextCam.isOverlayHidden !== vdCutDwellRef.current.isOverlayHidden) &&
-        now - vdCutDwellRef.current.at < 1100
+        now - vdCutDwellRef.current.at < minDwellMs
       ) {
         return {
           ...nextCam,

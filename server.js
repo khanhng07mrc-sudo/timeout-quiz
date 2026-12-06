@@ -108324,6 +108324,18 @@ var OlympiaGame = class _OlympiaGame {
     if (st.tangToc && expired(st.tangToc.timer)) fin(st.tangToc.timer);
     if (st.veDich) {
       const vd = st.veDich;
+      if (vd.pendingScoreCommits && vd.pendingScoreCommits.length > 0) {
+        const remaining = [];
+        for (const item of vd.pendingScoreCommits) {
+          if (now >= item.commitAt) {
+            this.addScore(item.seatId, item.delta);
+            changed = true;
+          } else {
+            remaining.push(item);
+          }
+        }
+        vd.pendingScoreCommits = remaining.length > 0 ? remaining : void 0;
+      }
       if (expired(vd.timer)) fin(vd.timer);
       if (vd.steal) {
         if (vd.phase === "stealing" && vd.steal.buzzedSeat != null && vd.steal.buzzHoldUntil && now >= vd.steal.buzzHoldUntil) {
@@ -108587,6 +108599,7 @@ var OlympiaGame = class _OlympiaGame {
     return OK;
   }
   finishRound(now) {
+    this.flushPendingVeDichScores();
     const st = this.state;
     if (st.currentRound) st.roundStatus[st.currentRound] = "done";
     st.banner = null;
@@ -109557,6 +109570,13 @@ var OlympiaGame = class _OlympiaGame {
         this.setGraphicsOnAir(true, "auto");
         if (!canStartScoreSummary(st)) {
           return fail("Ch\u1EC9 c\xF3 th\u1EC3 m\u1EDF T\u1ED5ng k\u1EBFt \u0111i\u1EC3m sau khi ph\u1EA7n thi hi\u1EC7n t\u1EA1i \u0111\xE3 k\u1EBFt th\xFAc ho\xE0n to\xE0n!");
+        }
+        const sumKey = `${st.currentRound ?? "match"}:${st.roundIdx}`;
+        if (!Array.isArray(st.summaryCompletedRounds)) {
+          st.summaryCompletedRounds = [];
+        }
+        if (!st.summaryCompletedRounds.includes(sumKey)) {
+          st.summaryCompletedRounds.push(sumKey);
         }
         const isPostMatch = a.isPostMatch != null ? Boolean(a.isPostMatch) : isPostMatchSummaryContext(st);
         const effectiveMode = a.mode || st.summaryMode || "cinematic_o27";
@@ -111224,7 +111244,11 @@ var OlympiaGame = class _OlympiaGame {
       case "tt:next": {
         tt.qIdx += 1;
         if (tt.qIdx >= tt.questions.length) {
+          tt.qIdx = -1;
           tt.phase = "idle";
+          tt.viewMode = "question";
+          tt.correctAnswer = void 0;
+          tt.revealedCorrectAnswer = false;
           this.setGraphicsOnAir(false, "auto");
           this.finishRound(now);
           return OK;
@@ -111367,11 +111391,26 @@ var OlympiaGame = class _OlympiaGame {
         else {
           const rawTarget = tt.correctAnswer ?? "";
           const targetCandidates = /* @__PURE__ */ new Set();
-          rawTarget.split(/[/|()]/).map((s) => normalizeAnswer(s)).filter(Boolean).forEach((s) => {
-            targetCandidates.add(s);
-            targetCandidates.add(s.replace(/\s+/g, ""));
-            targetCandidates.add(s.replace(/[-]/g, ""));
+          const addTargetCandidate = (cand) => {
+            const norm = normalizeAnswer(cand);
+            if (!norm) return;
+            targetCandidates.add(norm);
+            targetCandidates.add(norm.replace(/\s+/g, ""));
+            targetCandidates.add(norm.replace(/[-]/g, ""));
+          };
+          addTargetCandidate(rawTarget);
+          rawTarget.split(/\s+\/\s+|\s*[|;]\s*/).map((s) => s.trim()).filter(Boolean).forEach((part) => {
+            addTargetCandidate(part);
+            const pMatch = part.match(/^(.+?)\s*\(([^()]{2,})\)\s*$/);
+            if (pMatch) {
+              addTargetCandidate(pMatch[1]);
+              addTargetCandidate(pMatch[2]);
+            }
           });
+          const qAccepted = tt.questions[tt.qIdx]?.acceptedAnswers;
+          if (Array.isArray(qAccepted)) {
+            qAccepted.forEach((acc) => addTargetCandidate(String(acc ?? "")));
+          }
           correct = tt.ranking.filter((r) => {
             if (r.noAnswer) return false;
             const ansNorm = normalizeAnswer(r.answer);
@@ -111437,6 +111476,14 @@ var OlympiaGame = class _OlympiaGame {
     return fail("H\xE0nh \u0111\u1ED9ng T\u0103ng T\u1ED1c kh\xF4ng h\u1EE3p l\u1EC7");
   }
   // ───────────────────────── VỀ ĐÍCH ─────────────────────────
+  flushPendingVeDichScores() {
+    const vd = this.state.veDich;
+    if (!vd?.pendingScoreCommits?.length) return;
+    for (const item of vd.pendingScoreCommits) {
+      this.addScore(item.seatId, item.delta);
+    }
+    vd.pendingScoreCommits = void 0;
+  }
   vdSeat(vd) {
     return vd.order[vd.turnIdx];
   }
@@ -111627,6 +111674,7 @@ var OlympiaGame = class _OlympiaGame {
         return OK;
       }
       case "vd:finishTurn": {
+        this.flushPendingVeDichScores();
         vd.onStage = false;
         vd.onStageAt = null;
         vd.phase = "seatDone";
@@ -111707,6 +111755,7 @@ var OlympiaGame = class _OlympiaGame {
       case "vd:choosePackage":
         return this.setPackage((a.points ?? []).map(Number), now);
       case "vd:startQuestion": {
+        this.flushPendingVeDichScores();
         this.setGraphicsOnAir(true, "auto");
         st.manualMediaState = void 0;
         const pkg = vd.packages[owner];
@@ -111807,6 +111856,7 @@ var OlympiaGame = class _OlympiaGame {
           transcriptLenBefore
         };
         this.addScore(owner, delta);
+        vd.pendingScoreCommits = void 0;
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         this.pushTranscript({
           at: now,
@@ -111919,7 +111969,10 @@ var OlympiaGame = class _OlympiaGame {
       case "vd:undoGrade": {
         const undo = vd.lastGradeUndo;
         if (!undo || !cur) return fail("Kh\xF4ng c\xF3 thao t\xE1c ch\u1EA5m V\u1EC1 \u0110\xEDch n\xE0o \u0111\u1EC3 ho\xE0n t\xE1c");
-        if (undo.scoreDelta !== 0) {
+        const hadPending = Boolean(vd.pendingScoreCommits?.some((c) => c.seatId === undo.seatId));
+        if (hadPending) {
+          vd.pendingScoreCommits = void 0;
+        } else if (undo.scoreDelta !== 0) {
           this.addScore(undo.seatId, -undo.scoreDelta);
         }
         if (st.transcript && st.transcript.length > undo.transcriptLenBefore) {
@@ -111955,8 +112008,11 @@ var OlympiaGame = class _OlympiaGame {
         if (!cur || !vd.steal || vd.steal.buzzedSeat == null) return fail("Ch\u01B0a c\xF3 ai b\u1EA5m c\u01B0\u1EDBp");
         const stealer = vd.steal.buzzedSeat;
         const ownerPenalty = !vd.deductedOnSteal ? -cur.points : 0;
-        if (!vd.deductedOnSteal) this.addScore(owner, -cur.points);
+        if (!vd.deductedOnSteal) {
+          this.addScore(owner, -cur.points);
+        }
         this.addScore(stealer, cur.points);
+        vd.pendingScoreCommits = void 0;
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         const scoreChanges = { [stealer]: cur.points };
         if (ownerPenalty !== 0) scoreChanges[owner] = ownerPenalty;
@@ -112001,6 +112057,7 @@ var OlympiaGame = class _OlympiaGame {
         const stealer = vd.steal.buzzedSeat;
         const penalty = -Math.floor(cur.points / rs.stealPenaltyDivisor);
         this.addScore(stealer, penalty);
+        vd.pendingScoreCommits = void 0;
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         const scoreChanges = { [stealer]: penalty };
         if (vd.deductedOnSteal) scoreChanges[owner] = -cur.points;
@@ -112040,6 +112097,7 @@ var OlympiaGame = class _OlympiaGame {
         return OK;
       }
       case "vd:nextSeat": {
+        this.flushPendingVeDichScores();
         if (!vd.playedSeats) vd.playedSeats = [];
         if (!vd.playedSeats.includes(owner)) vd.playedSeats.push(owner);
         vd.turnIdx += 1;

@@ -7640,7 +7640,7 @@ export function buildVeDichDetailedVerdict(options: {
 
   // Wrong before steal window: dramatic pause/commentary BEFORE inviting remaining contestants
   const starNote = options.hopeStarActive
-    ? ` Chưa chính xác, bạn ${owner} bị trừ ${pts} điểm.`
+    ? ` Bạn ${owner} bị trừ ${pts} điểm.`
     : "";
   const wrongScenarios = [
     `Bạn ${owner} vừa đưa ra câu trả lời cho câu hỏi ${pts} điểm... Có lẽ vẫn thiếu một chút may mắn rồi, rất tiếc đó chưa phải đáp án đúng!${starNote} Xin mời các bạn còn lại bấm chuông!`,

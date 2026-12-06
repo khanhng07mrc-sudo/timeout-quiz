@@ -2634,11 +2634,37 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       if (picked) return picked;
     }
 
-    if (
-      /\b(ai la|la ai|tac gia|nha van|nha tho|nha khoa hoc|nha toan hoc|nha vat ly|nha hoa hoc|nha sinh hoc|nha quan tri|nha quan ly|nha kinh te|nhac si|hoa si|danh tuong|vi vua|anh hung|vi anh hung|nhan vat nao|vi lanh tu|nguoi nao)\b/.test(
+    if (/\bthien kien\b/.test(qNorm) && /\b(thien kien gi|thien kien nao|goi la.*gi)\b/.test(qNorm)) {
+      const picked = pickNonMatching([
+        "Thiên kiến neo đậu",
+        "Thiên kiến sẵn có",
+        "Thiên kiến quá tự tin",
+        "Thiên kiến nhận thức muộn",
+        "Thiên kiến bầy đàn",
+        "Thiên kiến khung",
+      ]);
+      if (picked) return picked;
+    }
+    if (/\bhieu ung\b/.test(qNorm) && /\b(hieu ung gi|hieu ung nao|goi la.*gi)\b/.test(qNorm)) {
+      const picked = pickNonMatching([
+        "Hiệu ứng hào quang",
+        "Hiệu ứng mỏ neo",
+        "Hiệu ứng đám đông",
+        "Hiệu ứng cánh bướm",
+        "Hiệu ứng Domino",
+      ]);
+      if (picked) return picked;
+    }
+
+    const asksForPerson =
+      /\b(ai la|la ai|la nguoi nao|nguoi nao da|nguoi nao la|ai da|ai duoc|ten cua tac gia|ten nha|tac gia cua|tac gia la)\b/.test(
         qNorm
-      )
-    ) {
+      ) ||
+      /\b(tac gia|nha van|nha tho|nha khoa hoc|nha toan hoc|nha vat ly|nha hoa hoc|nha sinh hoc|nha quan tri|nha quan ly|nha kinh te|nhac si|hoa si|danh tuong|vi vua|anh hung|vi anh hung|nhan vat|vi lanh tu)\s+(?:nao|la ai)\b/.test(
+        qNorm
+      );
+
+    if (asksForPerson) {
       let personList = GENERAL_PERSON_DISTRACTORS;
       if (isManagementOrEconQ || /\b(nha quan tri|nha quan ly|nha kinh te)\b/.test(qNorm)) {
         personList = MANAGEMENT_PERSON_DISTRACTORS;

@@ -1941,5 +1941,17 @@ test("Ordering & image-filtering questions strictly constrain AI bot answers to 
       yesNoGuess === "Có" || yesNoGuess === "Không",
       `Yes/No question must only return Có or Không, got: ${yesNoGuess}`
     );
+
+    const biasGuess = generateBlindContestantGuess({
+      domain: "hieu_biet_chung",
+      mode: "oral",
+      questionText: "Thiên kiến nhận thức khiến nhà quản lý có xu hướng chỉ tìm kiếm thông tin ủng hộ quan điểm ban đầu của mình và bỏ qua bằng chứng trái chiều gọi là thiên kiến gì?",
+      allowSkip: false,
+      rng: () => ((i * 0.073) % 0.99),
+    });
+    assert.ok(
+      /^Thiên kiến\s+/i.test(biasGuess),
+      `Bias concept question must return a 'Thiên kiến ...' answer (never a person like Douglas McGregor), got: ${biasGuess}`
+    );
   }
 });

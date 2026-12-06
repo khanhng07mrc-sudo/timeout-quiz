@@ -2001,7 +2001,15 @@ export function formatNaturalSpokenAnswer(opts: {
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
-  const clean = String(opts.rawAnswer ?? "").trim();
+  const clean = String(opts.rawAnswer ?? "")
+    .trim()
+    .replace(/(?:[\s,.;!?…]+ạ\s*[.!?…]*)+$/iu, (m) => (m.includes("?") ? "?" : ""))
+    .trim();
+  const dedupeA = (txt: string) =>
+    txt
+      .replace(/(\bạ\b)(?:[\s,.!?…]*\bạ\b)+/giu, "$1")
+      .replace(/\s+([,.!?…])/g, "$1")
+      .trim();
   if (/nhường các bạn|nhường lại|chưa nhớ|quên mất|không nhớ|chưa nghĩ ra|chưa kịp tính|em chịu|thôi bỏ qua|em quên/i.test(clean)) {
     return clean;
   }
@@ -2042,7 +2050,7 @@ export function formatNaturalSpokenAnswer(opts: {
       `Có phải là ${keepCaseClean} không ạ?`,
       `Dạ... ${clean} ạ!`,
     ];
-    return hesitantTemplates[Math.floor(rng() * hesitantTemplates.length)];
+    return dedupeA(hesitantTemplates[Math.floor(rng() * hesitantTemplates.length)]);
   }
 
   if (isVeryConfident) {
@@ -2053,12 +2061,12 @@ export function formatNaturalSpokenAnswer(opts: {
       `${clean} ạ!`,
       `Dạ, ${clean} ạ!`,
     ];
-    return sharpTemplates[Math.floor(rng() * sharpTemplates.length)];
+    return dedupeA(sharpTemplates[Math.floor(rng() * sharpTemplates.length)]);
   }
 
   // Về Đích preserves a ~20% chance of formal "Câu trả lời của em là..." while staying clean overall
   if (opts.round === "veDich" && rng() < 0.2) {
-    return `Câu trả lời của em là ${keepCaseClean} ạ!`;
+    return dedupeA(`Câu trả lời của em là ${keepCaseClean} ạ!`);
   }
 
   const naturalTemplates = [
@@ -2068,7 +2076,7 @@ export function formatNaturalSpokenAnswer(opts: {
     `Theo em là ${keepCaseClean} ạ!`,
     `${clean}!`,
   ];
-  return naturalTemplates[Math.floor(rng() * naturalTemplates.length)];
+  return dedupeA(naturalTemplates[Math.floor(rng() * naturalTemplates.length)]);
 }
 
 /**

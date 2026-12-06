@@ -407,11 +407,12 @@ export const isIntroSeamlessLoopTrack = (sound: string): boolean => {
   return /(?:^|\/)(?:show_intro|contest_intro)$/.test(clean);
 };
 
-/** Loops contestant_intro seamlessly when there are more than 4 active contestants */
+/** Loops contestant_intro seamlessly whenever entrance duration exceeds track length (e.g. N >= 4 or short O22 track) */
 export const shouldLoopContestantIntro = (sound: string, seatCount: number): boolean => {
-  if (!sound || seatCount <= 4) return false;
+  if (!sound) return false;
   const normalized = sound.split("?")[0].replace(/\.mp3$/, "");
-  return /(?:^|\/)contestant_intro$/.test(normalized);
+  if (!/(?:^|\/)contestant_intro$/.test(normalized)) return false;
+  return calculateRequiredIntroLoops(seatCount) >= 2 || seatCount >= 4;
 };
 
 export const calculateEntranceDuration = (seatCount: number): number => {
@@ -823,11 +824,11 @@ export function useOlympiaAudio(
   const isContestantDuckRef = useRef(false);
   const isMcDuckRef = useRef(false);
   const getDuckGain = useCallback(
-    () => (isContestantDuckRef.current || isMcDuckRef.current ? 0.28 : 1.0),
+    () => (isContestantDuckRef.current || isMcDuckRef.current ? 0.62 : 1.0),
     []
   );
 
-  // Smooth crossfade BGM ducking (~220ms fade down to 28%, ~420ms fade back up) while contestant or MC speaks
+  // Smooth crossfade BGM ducking (~220ms gentle dip to 62%, ~420ms fade back up) while contestant or MC speaks
   useEffect(() => {
     if (typeof window === "undefined") return;
     const rampAudioVolume = (a: HTMLAudioElement, targetVol: number, durationMs: number) => {
@@ -862,7 +863,7 @@ export function useOlympiaAudio(
 
     const applyGlobalDuck = () => {
       const shouldDuck = isContestantDuckRef.current || isMcDuckRef.current;
-      const factor = shouldDuck ? 0.28 : 1.0;
+      const factor = shouldDuck ? 0.62 : 1.0;
       const targets = new Set<HTMLAudioElement>();
       if (bgm.current) targets.add(bgm.current);
       activeBgmSet.current.forEach((a) => targets.add(a));
@@ -874,7 +875,7 @@ export function useOlympiaAudio(
       targets.forEach((a) => {
         try {
           if (typeof (a as any).__baseVol !== "number") {
-            const seed = a.volume > 0.05 ? (shouldDuck && (a as any).__wasDucked ? a.volume / 0.28 : a.volume) : 0.85;
+            const seed = a.volume > 0.05 ? (shouldDuck && (a as any).__wasDucked ? a.volume / 0.62 : a.volume) : 0.85;
             (a as any).__baseVol = Math.min(1, Math.max(0.1, seed));
           }
           (a as any).__wasDucked = shouldDuck;
@@ -2051,11 +2052,15 @@ export function useOlympiaAudio(
         crossfadeToBgm(a, BGM_CROSSFADE_MS, isCountdown, isIntroTrack);
         const isOpeningContestIntro = cue.sound.includes("contest_intro") || cue.sound.includes("show_intro");
         // Opening theme ("contest_intro", "show_intro") plays strictly ONCE (remainingLoops = 0)
-        // Contestant intro plays bounded loops matching entrance duration for N > 4
+        // Contestant intro plays bounded seamless crossfade loops matching full entrance duration (for any N where duration > track)
+        const trackDurationEst =
+          cue.sound.includes("contestant_intro") && a.src.includes("/O22/")
+            ? 27.56
+            : CONTEST_INTRO_DURATION_SEC;
         const maxLoops = isOpeningContestIntro
           ? 0
           : forceLoopContestantIntro
-            ? Math.max(0, calculateRequiredIntroLoops(activeSeatCount) - 1)
+            ? Math.max(1, calculateRequiredIntroLoops(activeSeatCount, trackDurationEst) - 1)
             : 0;
 
         if (maxLoops > 0) {

@@ -1639,6 +1639,8 @@ test("Voice personas, natural phrasing, ruleset skip ladder, multi-factor oral c
     assert.ok(!/chắc chắn là|đáp án của em là|em xin trả lời là/i.test(vdText), `Forbidden cliché in Về Đích: ${vdText}`);
     if (/câu trả lời của em là/i.test(vdText)) sawVdPrefix = true;
   }
+  const dedupedA = formatNaturalSpokenAnswer({ rawAnswer: "Sông Hồng ạ!", isCorrect: true, mood: "calm", round: "veDich", rng: () => 0.1 });
+  assert.equal((dedupedA.match(/\bạ\b/gi) || []).length <= 1, true, `Must never repeat 'ạ' twice: ${dedupedA}`);
   assert.ok(sawVdPrefix, "Về Đích moderate confidence should occasionally include 'Câu trả lời của em là'");
 
   // 3. Strict ruleset skip ladder: O13-O21 (~0.45) > O22 (~0.20) > O23 (~0.10) > O24+ (~0.03)

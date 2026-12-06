@@ -355,9 +355,10 @@ export function runOlympiaM4AudioSuite(): M4SuiteResults {
     assert.ok(hooksSrc.includes("activeIntroCleanups"), "Must maintain activeIntroCleanups for cleanup");
   });
 
-  runTest(4, "M4.28: shouldLoopContestantIntro scales seamlessly for N > 4 contestants while preserving M4.10", () => {
+  runTest(4, "M4.28: shouldLoopContestantIntro loops seamlessly whenever entrance exceeds track duration while preserving M4.10", () => {
     assert.equal(isIntroSeamlessLoopTrack("contestant_intro"), false, "M4.10 contract stays false");
-    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 4), false, "N=4 does not need contestant_intro loop");
+    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 1), false, "N=1 fits within a single track play");
+    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 4), true, "N=4 exceeds track duration and enables seamless loop");
     assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 5), true, "N=5 enables contestant_intro loop");
     assert.equal(shouldLoopContestantIntro("contestant_intro", 8), true, "N=8 enables contestant_intro loop");
     assert.equal(shouldLoopContestantIntro("6_NhacKhac/contest_intro", 8), false, "contest_intro uses isIntroSeamlessLoopTrack");

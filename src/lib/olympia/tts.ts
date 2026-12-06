@@ -5568,7 +5568,7 @@ export function buildPostMatchContestantSummarySegment(
   const useConcise = (options?.totalSeats ?? orderedBySeat.length) >= 6;
 
   let text: string;
-  const omitExactScore = targetSeat.score <= 0 || targetSeat.score === 5;
+  const omitExactScore = targetSeat.score <= 5;
   if (omitExactScore) {
     const rankShort =
       effectiveRank === 1
@@ -5709,7 +5709,7 @@ export function computeFinalAwardPlan(
         pitchRate: 1.0,
         pauseAfterMs: 650,
         text:
-          r.seat.score <= 0 || r.seat.score === 5
+          r.seat.score <= 5
             ? `Và xin được chúc mừng chủ nhân của chiếc vòng nguyệt quế vinh quang hôm nay — Quán quân bạn ${name}${schoolClause}, giành chiến thắng chung cuộc!`
             : `Và xin được chúc mừng chủ nhân của chiếc vòng nguyệt quế vinh quang hôm nay — Quán quân bạn ${name}${schoolClause}, xuất sắc giành chiến thắng chung cuộc với ${r.seat.score} điểm!`,
       });
@@ -5737,7 +5737,7 @@ export function computeFinalAwardPlan(
         pitchRate: 1.0,
         pauseAfterMs: 420,
         text:
-          r.seat.score <= 0 || r.seat.score === 5
+          r.seat.score <= 5
             ? `Xin cảm ơn bạn ${name}${schoolClause} đã tham gia chương trình, chúc mừng bạn giành Giải Nhì chung cuộc!`
             : `Xin chúc mừng Giải Nhì chung cuộc thuộc về bạn ${name}${schoolClause} với tổng số điểm là ${r.seat.score} điểm!`,
       });
@@ -5753,7 +5753,7 @@ export function computeFinalAwardPlan(
         pitchRate: 1.0,
         pauseAfterMs: 380,
         text:
-          r.seat.score <= 0 || r.seat.score === 5
+          r.seat.score <= 5
             ? `Xin cảm ơn bạn ${name}${schoolClause} đã tham gia chương trình, chúc mừng bạn giành Giải Ba!`
             : `Xin chúc mừng Giải Ba thuộc về bạn ${name}${schoolClause} với ${r.seat.score} điểm.`,
       });
@@ -5769,7 +5769,7 @@ export function computeFinalAwardPlan(
         pitchRate: r.pitchRate,
         pauseAfterMs: 360,
         text:
-          r.seat.score <= 0 || r.seat.score === 5
+          r.seat.score <= 5
             ? `Xin cảm ơn bạn ${name}${schoolClause} đã tham gia chương trình, chúc mừng bạn giành đồng Giải Ba.`
             : `Xin chúc mừng bạn ${name}${schoolClause} về đích ở vị trí thứ ${r.position} và giành đồng Giải Ba với ${r.seat.score} điểm.`,
       });

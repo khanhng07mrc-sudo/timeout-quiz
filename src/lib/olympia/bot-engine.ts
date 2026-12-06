@@ -2588,6 +2588,24 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       }
     }
 
+    if (/\b(dung hay sai|nhan dinh.*dung hay sai|la dung hay sai)\b/.test(qNorm)) {
+      const picked = pickNonMatching(["Đúng", "Sai"]);
+      if (picked) return picked;
+      return "Đúng";
+    }
+
+    const isYesNoQ =
+      !/\b(bao nhieu|la gi|nhung gi|cai gi|nguoi nao|ai la|o dau|khi nao|nam nao|tai sao|vi sao|the nao)\b/.test(
+        qNorm
+      ) &&
+      (/\b(dung khong|phai khong|co dung khong|co phai.*khong)\s*\??$/.test(qNorm) ||
+        /\bco\b[^?.!]{2,90}\bkhong\s*\??$/.test(qNorm));
+    if (isYesNoQ) {
+      const picked = pickNonMatching(["Có", "Không"]);
+      if (picked) return picked;
+      return "Không";
+    }
+
     for (const trap of PROMPT_MENTAL_RUT_TRAPS) {
       if (trap.pattern.test(qNorm)) {
         const picked = pickNonMatching(trap.options);

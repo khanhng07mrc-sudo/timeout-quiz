@@ -1929,5 +1929,17 @@ test("Ordering & image-filtering questions strictly constrain AI bot answers to 
       /^[A-D](?:,\s*[A-D]){0,2}$/.test(singleImgGuess),
       `Single image selection must only use A-D letters, got: ${singleImgGuess}`
     );
+
+    const yesNoGuess = generateBlindContestantGuess({
+      domain: "hieu_biet_chung",
+      mode: "oral",
+      questionText: "Theo thuyết Hai yếu tố của Herzberg, việc cải thiện các yếu tố duy trì giúp loại bỏ sự bất mãn nhưng có trực tiếp tạo ra động lực cao không?",
+      allowSkip: false,
+      rng: () => ((i * 0.091) % 0.99),
+    });
+    assert.ok(
+      yesNoGuess === "Có" || yesNoGuess === "Không",
+      `Yes/No question must only return Có or Không, got: ${yesNoGuess}`
+    );
   }
 });

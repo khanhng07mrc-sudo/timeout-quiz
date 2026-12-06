@@ -1024,10 +1024,11 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:tt:grade:${tt.qIdx}`,
           actionType: "tt:grade",
-          delayMs: ttsEnabled ? 2400 : 1700,
+          delayMs: ttsEnabled ? 4600 : 1700,
+          minDelayMs: ttsEnabled ? 4200 : undefined,
           statusText: `Chấm & cộng điểm Tăng Tốc câu ${tt.qIdx + 1}`,
         },
-        statusLabel: "Chấm điểm Tăng Tốc...",
+        statusLabel: "Đợi MC đọc đáp án rồi chấm điểm Tăng Tốc...",
         waitingForHuman: false,
       };
     }

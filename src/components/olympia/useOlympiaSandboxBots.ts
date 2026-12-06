@@ -1101,6 +1101,11 @@ export function useOlympiaSandboxBots(opts: {
                 dispatchedAt: Date.now(),
                 retries: dispatchedAutoHostRef.current?.key === step.key ? dispatchedAutoHostRef.current.retries : 0,
               };
+              if (step.actionType === "tt:reveal" || step.actionType === "vcnv:revealAll") {
+                // Hold Auto-Host tt:grade / summary:start while DisplayScreen fetches & plays MC reveal commentary
+                pendingMcStartUntilRef.current = Date.now() + 3200;
+                mcQuietSinceRef.current = 0;
+              }
               sendOlympiaAction(step.actionType, step.payload);
             },
             strictTimeoutDelayMs,
@@ -1126,6 +1131,8 @@ export function useOlympiaSandboxBots(opts: {
                 : 1650
               : isTimerStartStep
               ? 150
+              : step.actionType === "tt:grade"
+              ? 1500
               : 650
           );
         }

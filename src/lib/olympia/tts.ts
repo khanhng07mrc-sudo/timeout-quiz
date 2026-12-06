@@ -7047,9 +7047,21 @@ export function generateGroupedAnswerCommentary(
     } else {
       const spokenAnswer = summarizeOlympiaAnswer(g.displayAnswer);
       if (g.contestantNames.length > 1) {
-        parts.push(`Các bạn ${nameList} cùng có đáp án là ${spokenAnswer}.`);
+        const multiVariants = [
+          `Các bạn ${nameList} cùng có đáp án là ${spokenAnswer}.`,
+          `Cùng lựa chọn ${spokenAnswer} là các bạn ${nameList}.`,
+          `Các bạn ${nameList} đều đưa ra phương án ${spokenAnswer}.`,
+        ];
+        parts.push(multiVariants[(i + seed) % multiVariants.length]);
       } else {
-        parts.push(`Bạn ${nameList} có đáp án là ${spokenAnswer}.`);
+        const singleVariants = [
+          `Bạn ${nameList} có đáp án là ${spokenAnswer}.`,
+          `Phương án của bạn ${nameList} là ${spokenAnswer}.`,
+          `Trong khi đó, bạn ${nameList} trả lời ${spokenAnswer}.`,
+          `Còn bạn ${nameList} chọn ${spokenAnswer}.`,
+        ];
+        const variantIdx = options?.variantSeed == null ? 0 : (i + seed) % singleVariants.length;
+        parts.push(singleVariants[variantIdx]);
       }
     }
   }
@@ -7075,12 +7087,23 @@ export function generateTangTocTimeCallout(
 
   const callouts: string[] = [];
 
-  // 1. Fast answers (< 2.0s)
+  // 1. Fast answers (< 2.0s) — group cleanly when multiple contestants answer under 2.0s
   const fastSubs = validSubs.filter((s) => s.ms! < 2000);
-  for (const fs of fastSubs) {
-    const cleanName = getContestantSpokenName(fs.name);
-    const secStr = (fs.ms! / 1000).toFixed(2);
+  if (fastSubs.length === 1) {
+    const cleanName = getContestantSpokenName(fastSubs[0].name);
+    const secStr = (fastSubs[0].ms! / 1000).toFixed(2);
     callouts.push(`Bạn ${cleanName} trả lời rất nhanh, chỉ ${secStr} giây!`);
+  } else if (fastSubs.length >= 2) {
+    const items = fastSubs.map((fs) => {
+      const cleanName = getContestantSpokenName(fs.name);
+      const secStr = (fs.ms! / 1000).toFixed(2);
+      return `bạn ${cleanName} (${secStr} giây)`;
+    });
+    const joined =
+      items.length === 2
+        ? `${items[0]} và ${items[1]}`
+        : `${items.slice(0, -1).join(", ")} và ${items[items.length - 1]}`;
+    callouts.push(`Các thí sinh trả lời rất nhanh dưới 2 giây gồm ${joined}!`);
   }
 
   // 2. Identical response times (canonical 0.01s centisecond bucket matching .toFixed(2))

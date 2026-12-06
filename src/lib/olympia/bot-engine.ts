@@ -2282,28 +2282,58 @@ export interface BlindGuessOptions {
 }
 
 function extractVisibleOrderingTokens(qRaw: string): string[] {
-  const labeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([A-F])\s*[.):-]\s*/g)).map((m) => m[1].toUpperCase());
+  const labeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([A-H])\s*[.):-]\s*/g)).map((m) => m[1].toUpperCase());
   const uniqueLabeled = Array.from(new Set(labeled));
-  if (uniqueLabeled.length >= 3 && uniqueLabeled.length <= 6) return uniqueLabeled;
-  const romanLabeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])(I|II|III|IV|V|VI)\s*[.):-]\s*/g)).map((m) =>
+  if (uniqueLabeled.length >= 3 && uniqueLabeled.length <= 8) return uniqueLabeled;
+  const romanLabeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])(I|II|III|IV|V|VI|VII|VIII)\s*[.):-]\s*/g)).map((m) =>
     m[1].toUpperCase()
   );
   const uniqueRoman = Array.from(new Set(romanLabeled));
-  if (uniqueRoman.length >= 3 && uniqueRoman.length <= 6) return uniqueRoman;
-  const compactAlpha = /\b([A-F])(?:[-,\s/]+([A-F])){2,5}\b/.exec(qRaw);
+  if (uniqueRoman.length >= 3 && uniqueRoman.length <= 8) return uniqueRoman;
+  const compactAlpha = /\b([A-H])(?:[-,\s/]+([A-H])){2,7}\b/.exec(qRaw);
   if (compactAlpha) {
-    const seq = Array.from(new Set(compactAlpha[0].toUpperCase().match(/[A-F]/g) ?? []));
-    if (seq.length >= 3 && seq.length <= 6) return seq;
+    const seq = Array.from(new Set(compactAlpha[0].toUpperCase().match(/[A-H]/g) ?? []));
+    if (seq.length >= 3 && seq.length <= 8) return seq;
   }
-  const numLabeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([1-6])\s*[.):-]\s*/g)).map((m) => m[1]);
+  const numLabeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([1-8])\s*[.):-]\s*/g)).map((m) => m[1]);
   const uniqueNum = Array.from(new Set(numLabeled));
-  if (uniqueNum.length >= 3 && uniqueNum.length <= 6) return uniqueNum;
-  const compactNum = /\b([1-6])(?:[-,\s/]+([1-6])){2,5}\b/.exec(qRaw);
+  if (uniqueNum.length >= 3 && uniqueNum.length <= 8) return uniqueNum;
+  const compactNum = /\b([1-8])(?:[-,\s/]+([1-8])){2,7}\b/.exec(qRaw);
   if (compactNum) {
-    const seq = Array.from(new Set(compactNum[0].match(/[1-6]/g) ?? []));
-    if (seq.length >= 3 && seq.length <= 6) return seq;
+    const seq = Array.from(new Set(compactNum[0].match(/[1-8]/g) ?? []));
+    if (seq.length >= 3 && seq.length <= 8) return seq;
   }
   return [];
+}
+
+function inferOrderingCountAndKind(qNorm: string): { count: number; prefersNumbers: boolean } {
+  const prefersNumbers =
+    /\b(chu so|con so|hinh\s*1|o\s*1|so\s*1|buoc\s*1|1\s*[-,]\s*2|day so|bang so)\b/.test(qNorm) &&
+    !/\bchu cai\b/.test(qNorm);
+  const digitMatch =
+    /\b([3-8])\s*(?:chu cai|chu so|hinh|anh|cot moc|su kien|buoc|muc|phuong an|o|so|giai doan|nhan vat|quoc gia|dia danh|tac pham|yeu to|thanh phan)\b/.exec(
+      qNorm
+    );
+  if (digitMatch) {
+    return { count: Number(digitMatch[1]), prefersNumbers };
+  }
+  const wordMap: Record<string, number> = {
+    ba: 3,
+    bon: 4,
+    tu: 4,
+    nam: 5,
+    sau: 6,
+    bay: 7,
+    tam: 8,
+  };
+  const wordMatch =
+    /\b(ba|bon|tu|nam|sau|bay|tam)\s*(?:chu cai|chu so|hinh|anh|cot moc|su kien|buoc|muc|phuong an|o|so|giai doan|nhan vat|quoc gia|dia danh|tac pham|yeu to|thanh phan)\b/.exec(
+      qNorm
+    );
+  if (wordMatch && wordMap[wordMatch[1]]) {
+    return { count: wordMap[wordMatch[1]], prefersNumbers };
+  }
+  return { count: 4, prefersNumbers };
 }
 
 function inferBlindNumericOrYearGuess(
@@ -2580,8 +2610,10 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     if (isOrderingQ || isSelectionOrImageFilterQ) {
       let tokens = extractVisibleOrderingTokens(qRaw);
       if (tokens.length < 2) {
-        const prefersNumbers = /\b(hinh\s*1|o\s*1|so\s*1|buoc\s*1|1\s*[-,]\s*2)\b/.test(qNorm);
-        tokens = prefersNumbers ? ["1", "2", "3", "4"] : ["A", "B", "C", "D"];
+        const { count, prefersNumbers } = inferOrderingCountAndKind(qNorm);
+        const alphaBase = ["A", "B", "C", "D", "E", "F", "G", "H"];
+        const numBase = ["1", "2", "3", "4", "5", "6", "7", "8"];
+        tokens = (prefersNumbers ? numBase : alphaBase).slice(0, count);
       }
       const sep = qRaw.includes("-") ? "-" : isSelectionOrImageFilterQ ? ", " : "";
       if (isOrderingQ) {

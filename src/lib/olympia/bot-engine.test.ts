@@ -2016,4 +2016,23 @@ test("Chart/textbook questions classify as trivial/easy, ban 'không biết/chư
     });
     assert.equal(abOral, "A/B");
   }
+
+  // 5. Ordering questions infer exact token count (e.g. 5 chữ cái -> 5 letters A-E, 6 chữ số -> 6 digits 1-6)
+  for (let i = 0; i < 10; i++) {
+    const order5 = generateBlindContestantGuess({
+      domain: "hieu_biet_chung",
+      mode: "tangToc",
+      questionText: "Sắp xếp năm cột mốc của ngành Marketing theo thứ tự thời gian từ sớm đến muộn bằng chuỗi 5 chữ cái.",
+      rng: () => (i * 0.083) % 0.99,
+    });
+    assert.ok(/^[A-E]{5}$/.test(order5) && new Set(order5).size === 5, `Expected 5 unique A-E letters, got: ${order5}`);
+
+    const order6Num = generateBlindContestantGuess({
+      domain: "toan_tin",
+      mode: "tangToc",
+      questionText: "Sắp xếp 6 chữ số theo thứ tự từ bé đến lớn.",
+      rng: () => (i * 0.077) % 0.99,
+    });
+    assert.ok(/^[1-6]{6}$/.test(order6Num) && new Set(order6Num).size === 6, `Expected 6 unique 1-6 digits, got: ${order6Num}`);
+  }
 });

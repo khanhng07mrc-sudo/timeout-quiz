@@ -46,7 +46,15 @@ export function isPreMatchIdle(state: OlympiaState | null | undefined): boolean 
  * - Switches off when question advances or round ends.
  */
 export function isSeatBuzzedIn3D(seatId: number, state: OlympiaState | null | undefined): boolean {
-  if (!state || state.stage === "lobby" || state.stage === "finished") return false;
+  if (
+    !state ||
+    state.stage === "lobby" ||
+    state.stage === "finished" ||
+    state.summaryState?.active ||
+    state.awardsState?.active
+  ) {
+    return false;
+  }
   switch (state.currentRound) {
     case "khoiDong": {
       const kd = state.khoiDong;
@@ -61,12 +69,14 @@ export function isSeatBuzzedIn3D(seatId: number, state: OlympiaState | null | un
       return activeBell?.seat === seatId;
     }
     case "veDich":
+      if (state.roundStatus?.veDich === "done") return false;
       return (
         state.veDich?.phase !== "seatDone" &&
         state.veDich?.phase !== "idle" &&
         state.veDich?.steal?.buzzedSeat === seatId
       );
     case "cauHoiPhu":
+      if (state.roundStatus?.cauHoiPhu === "done") return false;
       return (
         state.cauHoiPhu?.phase !== "done" &&
         state.cauHoiPhu?.phase !== "idle" &&

@@ -1063,7 +1063,7 @@ export function planNextAutoHostAction(
   if (round === "veDich" && state.veDich) {
     const vd = state.veDich;
     const ownerSeat = vd.order[vd.turnIdx];
-    if (ownerSeat == null) {
+    if (ownerSeat == null || state.roundStatus?.veDich === "done") {
       return planEndOfRoundTransition("Về Đích");
     }
     const ownerIsBot = botSeatIds.has(ownerSeat);

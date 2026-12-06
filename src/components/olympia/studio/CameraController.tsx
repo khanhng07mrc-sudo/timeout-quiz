@@ -1087,9 +1087,11 @@ export function CameraController({
       return;
     }
 
-    // 0d. Về Đích Creative 60fps Broadcast Choreography:
-    // During active thinking timer: 0.0s -> 2.8s sweeps smoothly from the Laurel Wreath vitrine to CAM 17,
-    // then remaining duration zooms gently from afar closer toward the main contestant.
+    // 0d. Về Đích VTV3 Broadcast 2-Shot Choreography:
+    // 0.0s -> 4.8s: wide left-side studio sweep passing the Golden Laurel Wreath vitrine in foreground-left
+    // showing all 4 podiums, main contestant on center dais, and both MCs on the right.
+    // >= 4.8s: HARD CUT (zero morph) to frontal CAM 17 medium-tight portrait on main contestant,
+    // zooming gently closer for the remaining thinking duration.
     if (
       veDichChoreo?.active &&
       !isManualCamera &&
@@ -1100,27 +1102,26 @@ export function CameraController({
     ) {
       const nowVd = serverNow ? serverNow() : Date.now();
       const elSec = Math.max(0, (nowVd - veDichChoreo.timerStartedAt) / 1000);
-      const sweepSec = 2.8;
+      const sweepSec = 4.8;
       if (elSec < sweepSec) {
         const u = elSec / sweepSec;
         const sm = u * u * (3 - 2 * u);
-        // Laurel Wreath vitrine ([0.35, 1.32, 3.35] -> [1.15, 0.92, 2.20]) to far CAM 17 ([2.55, 1.56, -1.05] -> [-0.20, 1.38, -0.25])
         _curPos.set(
-          THREE.MathUtils.lerp(0.35, 2.55, sm),
-          THREE.MathUtils.lerp(1.32, 1.56, sm),
-          THREE.MathUtils.lerp(3.35, -1.05, sm)
+          THREE.MathUtils.lerp(-2.60, -0.90, sm),
+          THREE.MathUtils.lerp(1.65, 1.72, sm),
+          THREE.MathUtils.lerp(5.20, 4.65, sm)
         );
         _curTarget.set(
-          THREE.MathUtils.lerp(1.15, -0.20, sm),
-          THREE.MathUtils.lerp(0.92, 1.38, sm),
-          THREE.MathUtils.lerp(2.20, -0.25, sm)
+          THREE.MathUtils.lerp(0.60, 0.25, sm),
+          THREE.MathUtils.lerp(1.15, 1.25, sm),
+          THREE.MathUtils.lerp(0.40, -0.35, sm)
         );
         currentPos.current.copy(_curPos);
         currentTarget.current.copy(_curTarget);
         camera.position.copy(_curPos);
         camera.lookAt(_curTarget);
         if (camera instanceof THREE.PerspectiveCamera) {
-          const nextFov = THREE.MathUtils.lerp(40, 38, sm);
+          const nextFov = THREE.MathUtils.lerp(44, 42, sm);
           if (Math.abs(camera.fov - nextFov) > 1e-4) {
             camera.fov = nextFov;
             camera.updateProjectionMatrix();
@@ -1131,15 +1132,15 @@ export function CameraController({
         return;
       }
 
-      // Remaining thinking time: slow zoom-in from far CAM 17 toward closer contestant portrait
-      const totalSec = Math.max(6, (veDichChoreo.timerTotalMs ?? 20000) / 1000);
+      // >= 4.8s: HARD CUT directly into frontal CAM 17 medium-tight portrait + gentle zoom-in
+      const totalSec = Math.max(8, (veDichChoreo.timerTotalMs ?? 20000) / 1000);
       const remSpan = Math.max(3, totalSec - sweepSec);
       const zU = Math.min(1, Math.max(0, (elSec - sweepSec) / remSpan));
       const zSm = zU * zU * (3 - 2 * zU);
       _curPos.set(
-        THREE.MathUtils.lerp(2.55, 1.85, zSm),
-        THREE.MathUtils.lerp(1.56, 1.52, zSm),
-        THREE.MathUtils.lerp(-1.05, -0.78, zSm)
+        THREE.MathUtils.lerp(2.15, 1.78, zSm),
+        THREE.MathUtils.lerp(1.54, 1.50, zSm),
+        THREE.MathUtils.lerp(-0.92, -0.74, zSm)
       );
       _curTarget.set(-0.20, 1.38, -0.25);
       currentPos.current.copy(_curPos);
@@ -1147,7 +1148,7 @@ export function CameraController({
       camera.position.copy(_curPos);
       camera.lookAt(_curTarget);
       if (camera instanceof THREE.PerspectiveCamera) {
-        const nextFov = THREE.MathUtils.lerp(38, 31, zSm);
+        const nextFov = THREE.MathUtils.lerp(36, 30, zSm);
         if (Math.abs(camera.fov - nextFov) > 1e-4) {
           camera.fov = nextFov;
           camera.updateProjectionMatrix();

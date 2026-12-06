@@ -872,7 +872,7 @@ export function useOlympiaSandboxBots(opts: {
           setAutoHostStatus("Đợi thí sinh xác nhận Ngôi sao hy vọng...");
         } else if (ahEval.step && !executedKeysRef.current.has(ahEval.step.key)) {
           const step = ahEval.step;
-          if (s.summaryState?.active || step.actionType === "summary:start") {
+          if (s.summaryState?.active) {
             const activeSumKey = `${s.currentRound ?? "match"}:${s.roundIdx}`;
             completedSummaryRoundsRef.current.add(activeSumKey);
           }

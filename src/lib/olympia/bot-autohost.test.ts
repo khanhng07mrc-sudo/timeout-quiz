@@ -786,3 +786,27 @@ test("Tăng Tốc Q4 tt:next resets qIdx to -1 (0/4, never 5/4) and Auto-Host tr
   assert.equal(sNextRound.step?.actionType, "round:force");
   assert.equal(sNextRound.step?.payload?.round, "veDich");
 });
+
+test("Về Đích round:finish schedules post-match summary:start BEFORE awards:start", () => {
+  const { g, now } = makeActiveRoundGame("O26", "veDich");
+  g.state.seats[0].score = 250; // clear 1st-place leader so post-summary goes to awards:start instead of CHP
+  assert.equal(g.hostAction({ type: "round:finish" }, now).ok, true);
+  assert.equal(g.state.roundStatus.veDich, "done");
+
+  // With empty completedSummaryRounds (summary has not started yet), Auto-Host MUST plan summary:start first
+  const completedRef = new Set<string>();
+  const sSummary = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 500, completedRef);
+  assert.equal(sSummary.step?.actionType, "summary:start");
+
+  // Re-evaluating before summary:start executes (simulating scheduleTtsAware recheck) MUST still plan summary:start, NOT awards:start
+  const sRecheck = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 3700, completedRef);
+  assert.equal(sRecheck.step?.actionType, "summary:start");
+
+  // Once summary:start actually runs and closes via summary:stop, Auto-Host advances to awards:start
+  assert.equal(g.hostAction({ type: "summary:start" }, now + 3700).ok, true);
+  completedRef.add(`veDich:${g.state.roundIdx}`);
+  assert.equal(g.hostAction({ type: "summary:stop" }, now + 4500).ok, true);
+
+  const sAwards = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 5000, completedRef);
+  assert.equal(sAwards.step?.actionType, "awards:start");
+});

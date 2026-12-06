@@ -2017,14 +2017,14 @@ export function ContestantFigure({
         targetHead = { x: bowAngle * 0.85, y: 0, z: 0 };
         targetChest = { x: bowAngle * 0.55 };
       } else if (gesture === "clap") {
-        const clapOsc = Math.sin(t * 14.0) * 0.18;
-        targetLeftArm = { x: -0.62, y: 0.34, z: -0.14 };
-        targetLeftForearm = { x: -1.12 + clapOsc, y: 0.38, z: 0.20 };
-        targetRightArm = { x: -0.62, y: -0.34, z: 0.14 };
-        targetRightForearm = { x: -1.12 - clapOsc, y: -0.38, z: -0.20 };
-        targetLeftWrist = { x: 0.14, y: 0.08, z: 0.12 };
-        targetRightWrist = { x: 0.14, y: -0.08, z: -0.12 };
-        targetHead = { x: 0.03 + Math.sin(t * 3.5) * 0.025, y: 0, z: 0 };
+        const clapOsc = Math.sin(t * 11.5) * 0.10;
+        targetLeftArm = { x: -0.58, y: 0.12, z: 0.16 };
+        targetLeftForearm = { x: -1.18, y: -0.46 + clapOsc, z: -0.22 };
+        targetRightArm = { x: -0.58, y: -0.12, z: -0.16 };
+        targetRightForearm = { x: -1.18, y: 0.46 - clapOsc, z: 0.22 };
+        targetLeftWrist = { x: 0.10, y: -0.06, z: -0.08 };
+        targetRightWrist = { x: 0.10, y: 0.06, z: 0.08 };
+        targetHead = { x: 0.02 + Math.sin(t * 3.2) * 0.02, y: 0, z: 0 };
         targetChest = { x: -0.02 };
       }
 

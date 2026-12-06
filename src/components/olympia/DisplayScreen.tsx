@@ -1255,6 +1255,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             round: cmd.round || state.currentRound || undefined,
             segment: "result",
             season: effectiveAudioSeason,
+            queueAfterActive: true,
           });
         }
         break;
@@ -2476,11 +2477,11 @@ export default function DisplayScreen({ code }: { code: string }) {
         timeoutKey = `tangtoc-timeout-q-${tt.qIdx}`;
         if (!handledTimeoutsRef.current.has(timeoutKey)) {
           speechRole = "ngoc_huy";
-          speechText = "Đã hết thời gian!";
+          speechText =
+            tt.qIdx === 3
+              ? "Đã hết thời gian câu hỏi Tăng tốc cuối cùng!"
+              : "Đã hết thời gian!";
           delayMs = 400;
-          if (tt.qIdx === 3) {
-            followUpSegments = [buildTangTocFinalSuspenseSegment()];
-          }
         }
       }
     }

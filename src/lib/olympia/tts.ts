@@ -3658,7 +3658,7 @@ function speakOlympiaTTSInternal(
         try {
           await Promise.race([
             prev,
-            new Promise<void>((resolve) => setTimeout(resolve, 9500)),
+            new Promise<void>((resolve) => setTimeout(resolve, 24000)),
           ]);
         } catch {}
       }
@@ -3886,7 +3886,7 @@ export function speakDualMcScriptAsync(
       try {
         await Promise.race([
           prevPlayback,
-          new Promise<void>((resolve) => setTimeout(resolve, 9500)),
+          new Promise<void>((resolve) => setTimeout(resolve, 24000)),
         ]);
       } catch {}
       if (epoch !== playbackEpoch || !ttsEnabled) return false;

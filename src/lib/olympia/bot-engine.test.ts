@@ -2035,4 +2035,21 @@ test("Chart/textbook questions classify as trivial/easy, ban 'không biết/chư
     });
     assert.ok(/^[1-6]{6}$/.test(order6Num) && new Set(order6Num).size === 6, `Expected 6 unique 1-6 digits, got: ${order6Num}`);
   }
+
+  // 6. Full alphabet (e.g. 10 letters A-J) and multi-digit count (e.g. 10 numbers 1-10) work cleanly
+  const order10Alpha = generateBlindContestantGuess({
+    domain: "hieu_biet_chung",
+    mode: "tangToc",
+    questionText: "Sắp xếp 10 chữ cái theo đúng trình tự thời gian.",
+    rng: () => 0.42,
+  });
+  assert.ok(/^[A-J]{10}$/.test(order10Alpha) && new Set(order10Alpha).size === 10, `Expected 10 unique A-J letters, got: ${order10Alpha}`);
+
+  const order10Num = generateBlindContestantGuess({
+    domain: "toan_tin",
+    mode: "tangToc",
+    questionText: "Sắp xếp 10 chữ số theo thứ tự tăng dần.",
+    rng: () => 0.37,
+  });
+  assert.ok(order10Num.includes("10") && order10Num.includes("9"), `Expected 1..10 tokens, got: ${order10Num}`);
 });

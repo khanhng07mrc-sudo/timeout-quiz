@@ -2282,26 +2282,26 @@ export interface BlindGuessOptions {
 }
 
 function extractVisibleOrderingTokens(qRaw: string): string[] {
-  const labeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([A-H])\s*[.):-]\s*/g)).map((m) => m[1].toUpperCase());
+  const labeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([A-Z])\s*[.):-]\s*/g)).map((m) => m[1].toUpperCase());
   const uniqueLabeled = Array.from(new Set(labeled));
-  if (uniqueLabeled.length >= 3 && uniqueLabeled.length <= 8) return uniqueLabeled;
-  const romanLabeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])(I|II|III|IV|V|VI|VII|VIII)\s*[.):-]\s*/g)).map((m) =>
-    m[1].toUpperCase()
-  );
+  if (uniqueLabeled.length >= 3 && uniqueLabeled.length <= 26) return uniqueLabeled;
+  const romanLabeled = Array.from(
+    qRaw.matchAll(/(?:^|[\s;(])(I|II|III|IV|V|VI|VII|VIII|IX|X|XI|XII|XIII|XIV|XV)\s*[.):-]\s*/g)
+  ).map((m) => m[1].toUpperCase());
   const uniqueRoman = Array.from(new Set(romanLabeled));
-  if (uniqueRoman.length >= 3 && uniqueRoman.length <= 8) return uniqueRoman;
-  const compactAlpha = /\b([A-H])(?:[-,\s/]+([A-H])){2,7}\b/.exec(qRaw);
+  if (uniqueRoman.length >= 3 && uniqueRoman.length <= 15) return uniqueRoman;
+  const compactAlpha = /\b([A-Z])(?:[-,\s/]+([A-Z])){2,25}\b/.exec(qRaw);
   if (compactAlpha) {
-    const seq = Array.from(new Set(compactAlpha[0].toUpperCase().match(/[A-H]/g) ?? []));
-    if (seq.length >= 3 && seq.length <= 8) return seq;
+    const seq = Array.from(new Set(compactAlpha[0].toUpperCase().match(/[A-Z]/g) ?? []));
+    if (seq.length >= 3 && seq.length <= 26) return seq;
   }
-  const numLabeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([1-8])\s*[.):-]\s*/g)).map((m) => m[1]);
+  const numLabeled = Array.from(qRaw.matchAll(/(?:^|[\s;(])([1-9]\d?)\s*[.):-]\s*/g)).map((m) => m[1]);
   const uniqueNum = Array.from(new Set(numLabeled));
-  if (uniqueNum.length >= 3 && uniqueNum.length <= 8) return uniqueNum;
-  const compactNum = /\b([1-8])(?:[-,\s/]+([1-8])){2,7}\b/.exec(qRaw);
+  if (uniqueNum.length >= 3 && uniqueNum.length <= 99) return uniqueNum;
+  const compactNum = /\b([1-9]\d?)(?:[-,\s/]+([1-9]\d?)){2,25}\b/.exec(qRaw);
   if (compactNum) {
-    const seq = Array.from(new Set(compactNum[0].match(/[1-8]/g) ?? []));
-    if (seq.length >= 3 && seq.length <= 8) return seq;
+    const seq = Array.from(new Set(compactNum[0].match(/[1-9]\d?/g) ?? []));
+    if (seq.length >= 3 && seq.length <= 99) return seq;
   }
   return [];
 }
@@ -2310,14 +2310,16 @@ function inferOrderingCountAndKind(qNorm: string): { count: number; prefersNumbe
   const prefersNumbers =
     /\b(chu so|con so|hinh\s*1|o\s*1|so\s*1|buoc\s*1|1\s*[-,]\s*2|day so|bang so)\b/.test(qNorm) &&
     !/\bchu cai\b/.test(qNorm);
-  const digitMatch =
-    /\b([3-8])\s*(?:chu cai|chu so|hinh|anh|cot moc|su kien|buoc|muc|phuong an|o|so|giai doan|nhan vat|quoc gia|dia danh|tac pham|yeu to|thanh phan)\b/.exec(
-      qNorm
-    );
+  const unitPattern =
+    "(?:chu cai|chu so|hinh|anh|cot moc|su kien|buoc|muc|phuong an|o|so|giai doan|nhan vat|quoc gia|dia danh|tac pham|yeu to|thanh phan)";
+  const digitMatch = new RegExp(`\\b(\\d{1,2})\\s*${unitPattern}\\b`).exec(qNorm);
   if (digitMatch) {
-    return { count: Number(digitMatch[1]), prefersNumbers };
+    const rawN = Number(digitMatch[1]);
+    const maxN = prefersNumbers ? 99 : 26;
+    return { count: Math.max(2, Math.min(maxN, rawN)), prefersNumbers };
   }
   const wordMap: Record<string, number> = {
+    hai: 2,
     ba: 3,
     bon: 4,
     tu: 4,
@@ -2325,11 +2327,14 @@ function inferOrderingCountAndKind(qNorm: string): { count: number; prefersNumbe
     sau: 6,
     bay: 7,
     tam: 8,
+    chin: 9,
+    muoi: 10,
+    "muoi mot": 11,
+    "muoi hai": 12,
   };
-  const wordMatch =
-    /\b(ba|bon|tu|nam|sau|bay|tam)\s*(?:chu cai|chu so|hinh|anh|cot moc|su kien|buoc|muc|phuong an|o|so|giai doan|nhan vat|quoc gia|dia danh|tac pham|yeu to|thanh phan)\b/.exec(
-      qNorm
-    );
+  const wordMatch = new RegExp(
+    `\\b(muoi mot|muoi hai|hai|ba|bon|tu|nam|sau|bay|tam|chin|muoi)\\s*${unitPattern}\\b`
+  ).exec(qNorm);
   if (wordMatch && wordMap[wordMatch[1]]) {
     return { count: wordMap[wordMatch[1]], prefersNumbers };
   }
@@ -2611,9 +2616,9 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       let tokens = extractVisibleOrderingTokens(qRaw);
       if (tokens.length < 2) {
         const { count, prefersNumbers } = inferOrderingCountAndKind(qNorm);
-        const alphaBase = ["A", "B", "C", "D", "E", "F", "G", "H"];
-        const numBase = ["1", "2", "3", "4", "5", "6", "7", "8"];
-        tokens = (prefersNumbers ? numBase : alphaBase).slice(0, count);
+        tokens = prefersNumbers
+          ? Array.from({ length: count }, (_, i) => String(i + 1))
+          : Array.from({ length: Math.min(26, count) }, (_, i) => String.fromCharCode(65 + i));
       }
       const sep = qRaw.includes("-") ? "-" : isSelectionOrImageFilterQ ? ", " : "";
       if (isOrderingQ) {

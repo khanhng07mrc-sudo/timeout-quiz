@@ -4083,7 +4083,11 @@ export class OlympiaGame {
       case "tt:next": {
         tt.qIdx += 1;
         if (tt.qIdx >= tt.questions.length) {
+          tt.qIdx = -1;
           tt.phase = "idle";
+          tt.viewMode = "question";
+          tt.correctAnswer = undefined;
+          tt.revealedCorrectAnswer = false;
           this.setGraphicsOnAir(false, "auto");
           this.finishRound(now);
           return OK;

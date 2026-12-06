@@ -2157,7 +2157,9 @@ export default function DisplayScreen({ code }: { code: string }) {
             : undefined,
         rowIdx: state.currentRound === "vcnv" ? state.vcnv?.currentRow : undefined,
         queueAfterActive:
-          state.currentRound === "khoiDong" || state.currentRound === "veDich"
+          state.currentRound === "khoiDong" ||
+          state.currentRound === "tangToc" ||
+          state.currentRound === "veDich"
             ? true
             : undefined,
       });
@@ -2520,6 +2522,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             {
               season: effectiveAudioSeason,
               preferServer: true,
+              queueAfterActive: true,
             }
           );
         } else {
@@ -2528,6 +2531,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             round: state.currentRound || undefined,
             season: effectiveAudioSeason,
             segment: "question",
+            queueAfterActive: state.currentRound === "tangToc" ? true : undefined,
           });
         }
       }, delayMs);
@@ -2755,6 +2759,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             role: "ngoc_huy",
             segment: "answers_summary",
             season: effectiveAudioSeason,
+            queueAfterActive: true,
           });
         }
       }

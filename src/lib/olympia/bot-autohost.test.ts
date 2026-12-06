@@ -682,9 +682,11 @@ test("Classic Arial CSS override, Tăng Tốc XX.XX format without s, and frozen
     "Về Đích Classic & V3 must keep main vd.timer frozen during 5s steal instead of running vd.steal.timer"
   );
   assert.ok(
-    displaySrc.includes('state.currentRound === "khoiDong" || state.currentRound === "veDich"') &&
+    displaySrc.includes('state.currentRound === "khoiDong" ||') &&
+      displaySrc.includes('state.currentRound === "tangToc" ||') &&
+      displaySrc.includes('state.currentRound === "veDich"') &&
       displaySrc.includes("vdVerdictTimerRef"),
-    "DisplayScreen must queue Về Đích questions after active MC speech and stabilize verdict timers via ref"
+    "DisplayScreen must queue Khởi Động/Tăng Tốc/Về Đích questions after active MC speech and stabilize verdict timers via ref"
   );
   assert.ok(displaySrc.includes("scaleX(") && displaySrc.includes("translate3d("), "DisplayTimerBar must use GPU scaleX + translate3d");
 });
@@ -742,4 +744,23 @@ test("Score summary never loops: engine summaryCompletedRounds blocks re-opening
   const nextEval = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 1000, new Set());
   assert.notEqual(nextEval.step?.actionType, "summary:start", "Must never re-trigger summary:start for same round");
   assert.equal(nextEval.step?.actionType, "round:force");
+});
+
+test("Tăng Tốc Q4 tt:next resets qIdx to -1 (0/4, never 5/4) and Auto-Host transitions to summary -> Về Đích", () => {
+  const { g, now } = makeActiveRoundGame("O26", "tangToc");
+  // Jump to Q4 (qIdx = 3)
+  g.state.tangToc!.qIdx = 3;
+  g.state.tangToc!.phase = "graded";
+  assert.equal(g.hostAction({ type: "tt:next" }, now).ok, true);
+  assert.equal(g.state.tangToc!.qIdx, -1, "Post-Q4 tt:next must reset qIdx to -1 (0/4) instead of 4 (5/4)");
+  assert.equal(g.state.roundStatus.tangToc, "done");
+
+  const sSum = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 500);
+  assert.equal(sSum.step?.actionType, "summary:start");
+  assert.equal(g.hostAction({ type: "summary:start" }, now + 500).ok, true);
+  assert.equal(g.hostAction({ type: "summary:stop" }, now + 1000).ok, true);
+
+  const sNextRound = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), now + 1500);
+  assert.equal(sNextRound.step?.actionType, "round:force");
+  assert.equal(sNextRound.step?.payload?.round, "veDich");
 });

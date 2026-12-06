@@ -951,6 +951,18 @@ export class OlympiaGame {
     if (st.tangToc && expired(st.tangToc.timer)) fin(st.tangToc.timer);
     if (st.veDich) {
       const vd = st.veDich;
+      if (vd.pendingScoreCommits && vd.pendingScoreCommits.length > 0) {
+        const remaining: typeof vd.pendingScoreCommits = [];
+        for (const item of vd.pendingScoreCommits) {
+          if (now >= item.commitAt) {
+            this.addScore(item.seatId, item.delta);
+            changed = true;
+          } else {
+            remaining.push(item);
+          }
+        }
+        vd.pendingScoreCommits = remaining.length > 0 ? remaining : undefined;
+      }
       if (expired(vd.timer)) fin(vd.timer);
       if (vd.steal) {
         if (
@@ -1243,6 +1255,7 @@ export class OlympiaGame {
   }
 
   private finishRound(now: number) {
+    this.flushPendingVeDichScores();
     const st = this.state;
     if (st.currentRound) st.roundStatus[st.currentRound] = "done";
     st.banner = null;
@@ -4316,6 +4329,15 @@ export class OlympiaGame {
   }
 
   // ───────────────────────── VỀ ĐÍCH ─────────────────────────
+  private flushPendingVeDichScores() {
+    const vd = this.state.veDich;
+    if (!vd?.pendingScoreCommits?.length) return;
+    for (const item of vd.pendingScoreCommits) {
+      this.addScore(item.seatId, item.delta);
+    }
+    vd.pendingScoreCommits = undefined;
+  }
+
   private vdSeat(vd: VeDichState): number {
     return vd.order[vd.turnIdx];
   }
@@ -4510,6 +4532,7 @@ export class OlympiaGame {
         return OK;
       }
       case "vd:finishTurn": {
+        this.flushPendingVeDichScores();
         vd.onStage = false;
         vd.onStageAt = null;
         vd.phase = "seatDone";
@@ -4590,6 +4613,7 @@ export class OlympiaGame {
       case "vd:choosePackage":
         return this.setPackage(((a.points as number[]) ?? []).map(Number), now);
       case "vd:startQuestion": {
+        this.flushPendingVeDichScores();
         this.setGraphicsOnAir(true, "auto");
         st.manualMediaState = undefined;
         const pkg = vd.packages[owner];
@@ -4700,7 +4724,7 @@ export class OlympiaGame {
           prevVerdict: vd.lastVerdict,
           transcriptLenBefore,
         };
-        this.addScore(owner, delta);
+        vd.pendingScoreCommits = [{ seatId: owner, delta, commitAt: now + 1000 }];
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         this.pushTranscript({
           at: now,
@@ -4816,7 +4840,10 @@ export class OlympiaGame {
       case "vd:undoGrade": {
         const undo = vd.lastGradeUndo;
         if (!undo || !cur) return fail("Không có thao tác chấm Về Đích nào để hoàn tác");
-        if (undo.scoreDelta !== 0) {
+        const hadPending = Boolean(vd.pendingScoreCommits?.some((c) => c.seatId === undo.seatId));
+        if (hadPending) {
+          vd.pendingScoreCommits = undefined;
+        } else if (undo.scoreDelta !== 0) {
           this.addScore(undo.seatId, -undo.scoreDelta);
         }
         if (st.transcript && st.transcript.length > undo.transcriptLenBefore) {
@@ -4852,8 +4879,10 @@ export class OlympiaGame {
         if (!cur || !vd.steal || vd.steal.buzzedSeat == null) return fail("Chưa có ai bấm cướp");
         const stealer = vd.steal.buzzedSeat;
         const ownerPenalty = !vd.deductedOnSteal ? -cur.points : 0;
-        if (!vd.deductedOnSteal) this.addScore(owner, -cur.points);
-        this.addScore(stealer, cur.points);
+        const commits: Array<{ seatId: number; delta: number; commitAt: number }> = [];
+        if (!vd.deductedOnSteal) commits.push({ seatId: owner, delta: -cur.points, commitAt: now + 1000 });
+        commits.push({ seatId: stealer, delta: cur.points, commitAt: now + 1000 });
+        vd.pendingScoreCommits = commits;
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         const scoreChanges: Record<number, number> = { [stealer]: cur.points };
         if (ownerPenalty !== 0) scoreChanges[owner] = ownerPenalty;
@@ -4897,7 +4926,7 @@ export class OlympiaGame {
         if (!cur || !vd.steal || vd.steal.buzzedSeat == null) return fail("Chưa có ai bấm cướp");
         const stealer = vd.steal.buzzedSeat;
         const penalty = -Math.floor(cur.points / rs.stealPenaltyDivisor);
-        this.addScore(stealer, penalty);
+        vd.pendingScoreCommits = [{ seatId: stealer, delta: penalty, commitAt: now + 1000 }];
         const pkgPts = (vd.packages[owner] ?? []).map((x) => x.points);
         const scoreChanges: Record<number, number> = { [stealer]: penalty };
         if (vd.deductedOnSteal) scoreChanges[owner] = -cur.points;
@@ -4937,6 +4966,7 @@ export class OlympiaGame {
         return OK;
       }
       case "vd:nextSeat": {
+        this.flushPendingVeDichScores();
         if (!vd.playedSeats) vd.playedSeats = [];
         if (!vd.playedSeats.includes(owner)) vd.playedSeats.push(owner);
         vd.turnIdx += 1;

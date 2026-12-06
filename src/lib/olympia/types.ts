@@ -567,6 +567,8 @@ export interface VeDichState {
     prevVerdict: "correct" | "wrong" | "stealCorrect" | "stealWrong" | "noSteal" | null;
     transcriptLenBefore: number;
   } | null;
+  /** Delayed score commits applied ~1.0s after verdict camera cut so viewers visibly see +/- points */
+  pendingScoreCommits?: Array<{ seatId: number; delta: number; commitAt: number }>;
 }
 
 export interface CauHoiPhuState {

@@ -1777,7 +1777,7 @@ export function ContestantFigure({
   walkPhase?: number;
   walkPhaseRef?: React.RefObject<number>;
   quality?: "HIGH" | "MEDIUM" | "LIGHT";
-  gesture?: "none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow";
+  gesture?: "none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow" | "clap";
   gestureProgress?: number;
   gestureProgressRef?: React.RefObject<number>;
   isBuzzed?: boolean;
@@ -2016,6 +2016,16 @@ export function ContestantFigure({
         targetRightWrist = { x: 0.10, y: 0, z: 0 };
         targetHead = { x: bowAngle * 0.85, y: 0, z: 0 };
         targetChest = { x: bowAngle * 0.55 };
+      } else if (gesture === "clap") {
+        const clapOsc = Math.sin(t * 14.0) * 0.18;
+        targetLeftArm = { x: -0.62, y: 0.34, z: -0.14 };
+        targetLeftForearm = { x: -1.12 + clapOsc, y: 0.38, z: 0.20 };
+        targetRightArm = { x: -0.62, y: -0.34, z: 0.14 };
+        targetRightForearm = { x: -1.12 - clapOsc, y: -0.38, z: -0.20 };
+        targetLeftWrist = { x: 0.14, y: 0.08, z: 0.12 };
+        targetRightWrist = { x: 0.14, y: -0.08, z: -0.12 };
+        targetHead = { x: 0.03 + Math.sin(t * 3.5) * 0.025, y: 0, z: 0 };
+        targetChest = { x: -0.02 };
       }
 
       // 3. Smooth kinematic interpolation with C2 smootherstep buffer
@@ -2862,7 +2872,7 @@ export function ContestantPodium({
   submittedAnswer?: string;
   responseTimeSec?: number;
   isTurn?: boolean;
-  gesture?: "none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow";
+  gesture?: "none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow" | "clap";
   gestureProgress?: number;
   state?: OlympiaState | null;
 }) {
@@ -6734,12 +6744,12 @@ export function PersistentContestantEntity({
 }: PersistentContestantEntityProps) {
   const rootRef = useRef<THREE.Group>(null);
   const [isWalking, setIsWalking] = useState(false);
-  const [gesture, setGesture] = useState<"none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow">("none");
+  const [gesture, setGesture] = useState<"none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow" | "clap">("none");
   const [posture, setPosture] = useState<"standing" | "desk">("standing");
   const gestureProgressRef = useRef<number>(0);
   const walkPhaseRef = useRef<number>(0);
   const lastWalkingRef = useRef<boolean>(false);
-  const lastGestureRef = useRef<"none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow">("none");
+  const lastGestureRef = useRef<"none" | "wave" | "fist_pump" | "heart" | "open_arms" | "desk_bow" | "clap">("none");
   const lastPostureRef = useRef<"standing" | "desk">("standing");
 
   const setPostureSafe = (next: "standing" | "desk") => {
@@ -6986,10 +6996,16 @@ export function PersistentContestantEntity({
         lastWalkingRef.current = walkingNow;
         setIsWalking(walkingNow);
       }
-      if (lastGestureRef.current !== "none") {
-        lastGestureRef.current = "none";
-        setGesture("none");
+      const isVdApplauding =
+        state?.currentRound === "veDich" &&
+        state?.veDich?.phase === "result" &&
+        (state?.veDich?.lastVerdict === "correct" || state?.veDich?.lastVerdict === "stealCorrect");
+      const desiredDeskGesture = isVdApplauding ? "clap" : "none";
+      if (lastGestureRef.current !== desiredDeskGesture) {
+        lastGestureRef.current = desiredDeskGesture;
+        setGesture(desiredDeskGesture);
       }
+      gestureProgressRef.current = desiredDeskGesture === "clap" ? 0.5 : 0;
       return;
     }
 
@@ -7058,10 +7074,16 @@ export function PersistentContestantEntity({
         lastWalkingRef.current = false;
         setIsWalking(false);
       }
-      if (lastGestureRef.current !== "none") {
-        lastGestureRef.current = "none";
-        setGesture("none");
+      const isVdApplauding =
+        state?.currentRound === "veDich" &&
+        state?.veDich?.phase === "result" &&
+        (state?.veDich?.lastVerdict === "correct" || state?.veDich?.lastVerdict === "stealCorrect");
+      const desiredDeskGesture = isVdApplauding ? "clap" : "none";
+      if (lastGestureRef.current !== desiredDeskGesture) {
+        lastGestureRef.current = desiredDeskGesture;
+        setGesture(desiredDeskGesture);
       }
+      gestureProgressRef.current = desiredDeskGesture === "clap" ? 0.5 : 0;
       return;
     }
 
@@ -7138,12 +7160,15 @@ export function PersistentContestantEntity({
         />
       )}
       {/* Smoothly descending Golden Olympia Laurel Wreath crowned on the Champion's head */}
-      <ChampionCrowningLaurel active={showChampionLaurel} />
+      <ChampionCrowningLaurel
+        active={showChampionLaurel}
+        isFemale={state?.seats?.[seatId]?.gender === "female"}
+      />
     </group>
   );
 }
 
-function ChampionCrowningLaurel({ active }: { active: boolean }) {
+function ChampionCrowningLaurel({ active, isFemale }: { active: boolean; isFemale?: boolean }) {
   const crownRef = useRef<THREE.Group>(null);
   const progressRef = useRef(0);
   const delayRef = useRef(0);
@@ -7168,13 +7193,14 @@ function ChampionCrowningLaurel({ active }: { active: boolean }) {
     progressRef.current = Math.min(1, progressRef.current + safeDelta / 1.25);
     const p = progressRef.current;
     const eased = 1 - Math.pow(1 - p, 3);
-    crownRef.current.position.set(0, THREE.MathUtils.lerp(2.08, 1.648, eased), 0.006);
-    const sc = THREE.MathUtils.lerp(0.68, 1.0, eased);
+    const targetCrownY = isFemale ? 1.485 : 1.500;
+    crownRef.current.position.set(0, THREE.MathUtils.lerp(1.92, targetCrownY, eased), 0.004);
+    const sc = THREE.MathUtils.lerp(0.68, 0.96, eased);
     crownRef.current.scale.setScalar(sc);
   });
 
   return (
-    <group ref={crownRef} position={[0, 2.08, 0.015]} visible={false}>
+    <group ref={crownRef} position={[0, 1.92, 0.01]} visible={false}>
       <ContestantHeadLaurelWreath position={[0, 0, 0]} />
     </group>
   );

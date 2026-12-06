@@ -535,6 +535,8 @@ export function OlympiaStudio3DScene({
                   onStageAt: state.veDich.onStageAt ?? null,
                   packageReadyAt: state.veDich.packageReadyAt,
                   hopeStarActive: Boolean(state.veDich.hopeStarActive),
+                  timerStartedAt: state.veDich.timer?.startedAt ?? null,
+                  timerTotalMs: state.veDich.timer?.totalMs ?? 20000,
                 }
               : undefined
           }

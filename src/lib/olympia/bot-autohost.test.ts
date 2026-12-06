@@ -560,6 +560,24 @@ test("Auto-Host & camera sync eliminate Về Đích onStage/steal and Khởi Đ�
   assert.equal(evaluateVeDichCameraState(onStageIdle, 11000, 10000, 10000, 4).camAngle, 1);
   assert.equal(evaluateVeDichCameraState(onStageIdle, 16000, 10000, 10000, 4).camAngle, 1);
 
+  // Về Đích camera-coupled graphics & live MC/contestant transitions:
+  const expiredThinking = { phase: "thinking", turnIdx: 0, order: [0, 1, 2, 3], timer: { startedAt: null, remainingMs: 0, totalMs: 20000 } } as any;
+  const mcPostThink = evaluateVeDichCameraState(expiredThinking, 10000, 5000, 1000, 4, undefined, undefined, undefined, { speakingSeat: null });
+  assert.equal(mcPostThink.camAngle, 3);
+  assert.equal(mcPostThink.isOverlayHidden, true, "CAM 3 MC must have NO question graphics");
+
+  const contestantFollowUp = evaluateVeDichCameraState(expiredThinking, 10500, 5000, 1000, 4, undefined, undefined, undefined, { speakingSeat: 0 });
+  assert.equal(contestantFollowUp.camAngle, 17);
+  assert.equal(contestantFollowUp.isOverlayHidden, true, "Contestant follow-up re-answer must have NO question graphics");
+
+  const stealCorrectRes = { phase: "result", lastVerdict: "stealCorrect", turnIdx: 0, order: [0, 1, 2, 3], steal: { buzzedSeat: 2 } } as any;
+  const stealerCamRes = evaluateVeDichCameraState(stealCorrectRes, 21000, 20000, 1000, 4, undefined, undefined, undefined, { isMcSpeaking: false });
+  assert.equal(stealerCamRes.camAngle, 7);
+  assert.equal(stealerCamRes.isOverlayHidden, false, "Stealer result camera must show full scoreboard");
+  const mcAfterStealRes = evaluateVeDichCameraState(stealCorrectRes, 23500, 20000, 1000, 4, undefined, undefined, undefined, { isMcSpeaking: true });
+  assert.equal(mcAfterStealRes.camAngle, 3);
+  assert.equal(mcAfterStealRes.isOverlayHidden, true, "MC continuation after stealer result must hide graphics");
+
   // 2. Khởi Động solo: Q1 reveal waits through 3.5s CAM 14 + 2.5s curved orbit; segmentDone waits >= 4600ms for CAM 18 -> MORPH CAM 1
   const { g: gKd, now: tKd } = makeActiveRoundGame("O26", "khoiDong");
   assert.equal(gKd.hostAction({ type: "kd:start" }, tKd).ok, true);

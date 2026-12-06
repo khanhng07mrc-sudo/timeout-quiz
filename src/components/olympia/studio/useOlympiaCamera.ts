@@ -145,6 +145,13 @@ export function evaluateVcnvTimerSeat(elapsedSec: number, activeCount: number): 
  * - thinking alternates CAM 15 (0-4.5s question on LED) -> CAM 17 (4.5-11s contestant thinking/answering) -> CAM 3 (MC) -> CAM 17 (finish).
  * - Holds reaction shot for 1.5s on result (stealer CAM 5..8 or active contestant CAM 17) before cutting to MC CAM 3.
  */
+export interface VeDichLiveCue {
+  speakingSeat?: number | null;
+  isMcSpeaking?: boolean;
+  ttsSegment?: string | null;
+  stealerSpokenDone?: boolean;
+}
+
 export function evaluateVeDichCameraState(
   vd: NonNullable<OlympiaState["veDich"]>,
   now: number,
@@ -153,13 +160,68 @@ export function evaluateVeDichCameraState(
   activeCount: number,
   lastVdBuzzedSeatRef?: { current: number | null },
   vdBuzzedAtRef?: { current: number },
-  vdBuzzHoldDoneRef?: { current: boolean }
+  vdBuzzHoldDoneRef?: { current: boolean },
+  liveCue?: VeDichLiveCue
 ): OlympiaCameraState {
+  const ownerSeat = vd.order?.[vd.turnIdx] ?? 0;
+
   if (vd.phase === "result") {
     const resultElapsed = Math.max(0, (now - phaseEnteredAt) / 1000);
-    // When main contestant was wrong and steal hasn't opened yet, hold CAM 17 up to 4.0s
-    // so Auto-Host / Host can open 5s steal cleanly (CAM 17 -> CAM 10) without a 1-beat CAM 3 flash at 2.0s.
-    const pendingStealOpen = vd.lastVerdict === "wrong" && !vd.steal;
+    const verdict = vd.lastVerdict;
+
+    if (verdict === "correct") {
+      // 0..1.1s: brief MC announcement on CAM 3 (no graphics) if MC is speaking;
+      // 1.1s..3.2s+: cut to contestant CAM 17 with scoreboard + applause (score commits at +1.0s);
+      // after >= 3.2s when MC TTS continues speaking (explanation/next Q/NSHV), cut back to CAM 3 (no graphics).
+      if (resultElapsed < 1.1 && liveCue?.isMcSpeaking) {
+        return {
+          camAngle: 3,
+          transitionMode: "CUT",
+          isOverlayHidden: true,
+          pushInProgress: 0,
+        };
+      }
+      if (resultElapsed >= 3.2 && liveCue?.isMcSpeaking) {
+        return {
+          camAngle: 3,
+          transitionMode: "CUT",
+          isOverlayHidden: true,
+          pushInProgress: 0,
+        };
+      }
+      return {
+        camAngle: 17,
+        transitionMode: "CUT",
+        isOverlayHidden: false,
+        pushInProgress: 0.08,
+      };
+    }
+
+    if (verdict === "stealCorrect" || verdict === "stealWrong") {
+      // Cut to stealer's seat camera (with full scoreboard + delayed +/- score at +1.0s + applause if correct);
+      // once MC TTS continues speaking after >= 3.2s, cut back to MC CAM 3 (no graphics).
+      if (resultElapsed >= 3.2 && liveCue?.isMcSpeaking) {
+        return {
+          camAngle: 3,
+          transitionMode: "CUT",
+          isOverlayHidden: true,
+          pushInProgress: 0,
+        };
+      }
+      const stealerCam =
+        vd.steal?.buzzedSeat != null
+          ? getCameraForSeat(vd.steal.buzzedSeat, activeCount)
+          : 17;
+      return {
+        camAngle: stealerCam,
+        transitionMode: "CUT",
+        isOverlayHidden: false,
+        pushInProgress: 0.10,
+      };
+    }
+
+    // verdict === "wrong" (pending steal) or "noSteal"
+    const pendingStealOpen = verdict === "wrong" && !vd.steal;
     const reactionHoldSec = pendingStealOpen ? 4.0 : 2.0;
     if (resultElapsed < reactionHoldSec) {
       const reactionCam =
@@ -176,16 +238,17 @@ export function evaluateVeDichCameraState(
     return {
       camAngle: 3,
       transitionMode: "CUT",
-      isOverlayHidden: false,
+      isOverlayHidden: true,
       pushInProgress: 0,
     };
   }
 
   if (vd.phase === "stealing") {
     if (vd.steal?.buzzedSeat != null) {
+      const stealer = vd.steal.buzzedSeat;
       if (lastVdBuzzedSeatRef && vdBuzzedAtRef) {
-        if (lastVdBuzzedSeatRef.current !== vd.steal.buzzedSeat) {
-          lastVdBuzzedSeatRef.current = vd.steal.buzzedSeat;
+        if (lastVdBuzzedSeatRef.current !== stealer) {
+          lastVdBuzzedSeatRef.current = stealer;
           vdBuzzedAtRef.current = now;
           if (vdBuzzHoldDoneRef) vdBuzzHoldDoneRef.current = false;
         }
@@ -205,8 +268,18 @@ export function evaluateVeDichCameraState(
         }
         if (vdBuzzHoldDoneRef) vdBuzzHoldDoneRef.current = true;
       }
+      // Once stealer has finished answering and MC speaks follow-up/verdict, cut to MC CAM 3 (no graphics);
+      // otherwise show stealer's camera with NO question graphics.
+      if (liveCue?.stealerSpokenDone && liveCue.speakingSeat !== stealer) {
+        return {
+          camAngle: 3,
+          transitionMode: "CUT",
+          isOverlayHidden: true,
+          pushInProgress: 0,
+        };
+      }
       return {
-        camAngle: getCameraForSeat(vd.steal.buzzedSeat, activeCount),
+        camAngle: getCameraForSeat(stealer, activeCount),
         transitionMode: "CUT",
         isOverlayHidden: true,
         pushInProgress: 0.12,
@@ -270,6 +343,27 @@ export function evaluateVeDichCameraState(
       };
     }
 
+    // After thinking timer expires (before verdict):
+    // - When contestant speaks/re-answers MC follow-up -> CAM 17 with NO question graphics
+    // - Otherwise -> MC CAM 3 with NO question graphics
+    const thinkingExpired = vd.timer?.startedAt == null && (vd.timer?.remainingMs ?? 1) <= 0;
+    if (thinkingExpired) {
+      if (liveCue?.speakingSeat === ownerSeat) {
+        return {
+          camAngle: 17,
+          transitionMode: "CUT",
+          isOverlayHidden: true,
+          pushInProgress: 0.08,
+        };
+      }
+      return {
+        camAngle: 3,
+        transitionMode: "CUT",
+        isOverlayHidden: true,
+        pushInProgress: 0,
+      };
+    }
+
     let push = 0;
     const duration = vd.timer?.totalMs || 20000;
     if (vd.timer?.startedAt) {
@@ -278,7 +372,7 @@ export function evaluateVeDichCameraState(
       push = 0.12;
     }
 
-    // Hold steady CAM 17 throughout thinking so camera never flickers CAM 15 <-> CAM 17 mid-question
+    // Hold steady CAM 17 throughout active thinking (CameraController handles 2.8s Laurel sweep + slow zoom-in)
     return {
       camAngle: 17,
       transitionMode: "CUT",
@@ -331,6 +425,26 @@ export function useOlympiaCameraState(
   const vdBuzzedAtRef = useRef<number>(0);
   const vdBuzzHoldDoneRef = useRef<boolean>(false);
   const lastChpBuzzedSeatRef = useRef<number | null>(null);
+  const ttsStateRef = useRef<{ speaking: boolean; segment: string | null }>({ speaking: false, segment: null });
+  const vdStealerSpokenRef = useRef<{ qKey: string; active: boolean; done: boolean }>({
+    qKey: "",
+    active: false,
+    done: false,
+  });
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onTtsState = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail;
+      if (!detail) return;
+      ttsStateRef.current = {
+        speaking: detail.state === "speaking",
+        segment: detail.segment ?? null,
+      };
+    };
+    window.addEventListener("olympia:tts-state", onTtsState);
+    return () => window.removeEventListener("olympia:tts-state", onTtsState);
+  }, []);
   const chpBuzzedAtRef = useRef<number>(0);
 
   const lastKdSegIdxRef = useRef<number>(-1);
@@ -423,7 +537,8 @@ export function useOlympiaCameraState(
   );
 
   const isThinking = Boolean(
-    (state?.currentRound === "veDich" && state?.veDich?.phase === "thinking" && state?.veDich?.timer?.startedAt) ||
+    (state?.currentRound === "veDich" &&
+      (state?.veDich?.phase === "thinking" || state?.veDich?.phase === "result")) ||
       (state?.currentRound === "vcnv" && state?.vcnv?.timer?.startedAt)
   );
 
@@ -1074,6 +1189,23 @@ export function useOlympiaCameraState(
 
     // ── 6. VỀ ĐÍCH ───────────────────────────────────────────────────────────
     if (round === "veDich" && state.veDich) {
+      const speakingSeatRaw =
+        typeof window !== "undefined" ? (window as any).__olympiaSpeakingSeat : null;
+      const speakingSeat = typeof speakingSeatRaw === "number" ? speakingSeatRaw : null;
+      const vd = state.veDich;
+      const stealQKey = `${vd.turnIdx}:${vd.qIdx}:${vd.steal?.buzzedSeat ?? "none"}`;
+      if (vd.phase !== "stealing" || vd.steal?.buzzedSeat == null) {
+        vdStealerSpokenRef.current = { qKey: stealQKey, active: false, done: false };
+      } else {
+        if (vdStealerSpokenRef.current.qKey !== stealQKey) {
+          vdStealerSpokenRef.current = { qKey: stealQKey, active: false, done: false };
+        }
+        if (speakingSeat === vd.steal.buzzedSeat) {
+          vdStealerSpokenRef.current.active = true;
+        } else if (vdStealerSpokenRef.current.active && speakingSeat !== vd.steal.buzzedSeat) {
+          vdStealerSpokenRef.current.done = true;
+        }
+      }
       return evaluateVeDichCameraState(
         state.veDich,
         now,
@@ -1082,7 +1214,13 @@ export function useOlympiaCameraState(
         activeCount,
         lastVdBuzzedSeatRef,
         vdBuzzedAtRef,
-        vdBuzzHoldDoneRef
+        vdBuzzHoldDoneRef,
+        {
+          speakingSeat,
+          isMcSpeaking: ttsStateRef.current.speaking,
+          ttsSegment: ttsStateRef.current.segment,
+          stealerSpokenDone: vdStealerSpokenRef.current.done,
+        }
       );
     }
 

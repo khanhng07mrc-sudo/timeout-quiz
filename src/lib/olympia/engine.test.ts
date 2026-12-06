@@ -847,8 +847,10 @@ test("Về Đích: correct, wrong+steal, hope star", () => {
 
   act(g, "vd:startQuestion");
 
-  act(g, "vd:correct");
+  act(g, "vd:correct", {}, 0);
 
+  assert.equal(g.state.seats[0].score, 0, "Score commit is delayed 1.0s so camera cut shows score update");
+  g.tick(1000);
   assert.equal(g.state.seats[0].score, 20);
 
   act(g, "vd:startQuestion"); // 30 pts
@@ -863,8 +865,10 @@ test("Về Đích: correct, wrong+steal, hope star", () => {
 
   assert.ok(g.playerBuzz(1, 100).ok);
 
-  act(g, "vd:correctSteal");
+  act(g, "vd:correctSteal", {}, 200);
 
+  assert.equal(g.state.seats[1].score, 0, "Stealer score commit is also delayed 1.0s");
+  g.tick(1200);
   assert.equal(g.state.seats[1].score, 30);
 
   assert.equal(g.state.seats[0].score, 0, "owner not deducted twice and clamped at 0");

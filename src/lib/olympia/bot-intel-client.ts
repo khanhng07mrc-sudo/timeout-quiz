@@ -3,6 +3,7 @@ import type { QuestionDifficultyTier } from "./bot-engine";
 export interface CachedBotIntel {
   tier: QuestionDifficultyTier;
   wrongGuesses: string[];
+  banterHook?: { ask: string; topicNoun: string } | null;
 }
 
 const VALID_TIERS = new Set<QuestionDifficultyTier>([
@@ -161,7 +162,14 @@ export function prefetchBotIntelBatch(
       const data = (await res.json()) as {
         fallback?: boolean;
         reason?: string;
-        results?: Record<string, { tier?: string; wrongGuesses?: unknown }>;
+        results?: Record<
+          string,
+          {
+            tier?: string;
+            wrongGuesses?: unknown;
+            banterHook?: { ask?: unknown; topicNoun?: unknown } | null;
+          }
+        >;
       };
       if (data?.fallback && data.reason === "no_api_key") {
         geminiUnavailableOnServer = true;
@@ -178,9 +186,16 @@ export function prefetchBotIntelBatch(
           const oldest = clientIntelCache.keys().next().value;
           if (oldest !== undefined) clientIntelCache.delete(oldest);
         }
+        const banterHook =
+          entry.banterHook &&
+          typeof entry.banterHook.ask === "string" &&
+          typeof entry.banterHook.topicNoun === "string"
+            ? { ask: entry.banterHook.ask.trim(), topicNoun: entry.banterHook.topicNoun.trim() }
+            : null;
         clientIntelCache.set(p.key, {
           tier: entry.tier as QuestionDifficultyTier,
           wrongGuesses,
+          banterHook,
         });
       }
     })

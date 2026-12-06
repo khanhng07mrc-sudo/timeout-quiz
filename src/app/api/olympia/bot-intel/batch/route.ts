@@ -66,13 +66,14 @@ ${numbered}
 Trả về DUY NHẤT 1 JSON object có key "items" là mảng đúng ${items.length} phần tử theo đúng thứ tự:
 {
   "items": [
-    { "idx": 1, "tier": "trivial" | "easy" | "medium" | "hard" | "extreme", "wrongGuesses": ["sai1", "sai2", "sai3"] }
+    { "idx": 1, "tier": "trivial" | "easy" | "medium" | "hard" | "extreme", "wrongGuesses": ["sai1", "sai2", "sai3"], "banterHook": { "ask": "...", "topicNoun": "..." } | null }
   ]
 }
 
 Quy tắc:
 1. "trivial": kiến thức phổ thông cơ bản/tính nhẩm/biểu đồ cơ bản (95-99% học sinh biết). "easy": 1 dữ kiện ngắn SGK. "medium": chuẩn Olympia. "hard": suy luận nhiều bước/30đ. "extreme": rất khó/40đ.
-2. "wrongGuesses": 3 phương án sai CỤ THỂ, NGẮN GỌN (1-5 từ), ĐÚNG LĨNH VỰC với câu hỏi (vd câu Kinh tế/Quản trị phải đoán thuật ngữ Kinh tế/Quản trị, tuyệt đối không đoán "Quang hợp" hay "Trái Đất"). Không dùng "không biết", "bỏ qua".`;
+2. "wrongGuesses": 3 phương án sai CỤ THỂ, NGẮN GỌN (1-5 từ), ĐÚNG LĨNH VỰC với câu hỏi (vd câu Kinh tế/Quản trị phải đoán thuật ngữ Kinh tế/Quản trị, tuyệt đối không đoán "Quang hợp" hay "Trái Đất"). Không dùng "không biết", "bỏ qua".
+3. "banterHook": nếu câu hỏi (đặc biệt ở tangToc, veDich, cauHoiPhu) có một chi tiết đời thường gần gũi (chơi bi, nấu ăn, nghe nhạc, đi tàu, bóng đá, đọc truyện, cà phê, du lịch, v.v.), trả về { "ask": "câu hỏi vui ngắn của MC hỏi các thí sinh (<= 18 từ)", "topicNoun": "cụm 2-4 từ (vd: chơi bi)" }; nếu câu hỏi thuần học thuật khô khan, đặt null.`;
 
   try {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${resolvedApiKey}`;
@@ -102,9 +103,21 @@ Quy tắc:
     }
 
     const parsed = JSON.parse(jsonMatch[0]) as {
-      items?: Array<{ idx?: number; tier?: string; wrongGuesses?: unknown }>;
+      items?: Array<{
+        idx?: number;
+        tier?: string;
+        wrongGuesses?: unknown;
+        banterHook?: { ask?: unknown; topicNoun?: unknown } | null;
+      }>;
     };
-    const results: Record<string, { tier: QuestionDifficultyTier; wrongGuesses: string[] }> = {};
+    const results: Record<
+      string,
+      {
+        tier: QuestionDifficultyTier;
+        wrongGuesses: string[];
+        banterHook?: { ask: string; topicNoun: string } | null;
+      }
+    > = {};
     const outArr = Array.isArray(parsed?.items) ? parsed.items : [];
     for (let i = 0; i < items.length; i++) {
       const match = outArr.find((x) => x.idx === i + 1) ?? outArr[i];
@@ -123,7 +136,16 @@ Quy tắc:
             )
             .slice(0, 4)
         : [];
-      results[itemKey(items[i])] = { tier, wrongGuesses };
+      const rawHook = match.banterHook;
+      const banterHook =
+        rawHook &&
+        typeof rawHook.ask === "string" &&
+        rawHook.ask.trim().length >= 8 &&
+        typeof rawHook.topicNoun === "string" &&
+        rawHook.topicNoun.trim().length >= 2
+          ? { ask: rawHook.ask.trim().slice(0, 140), topicNoun: rawHook.topicNoun.trim().slice(0, 40) }
+          : null;
+      results[itemKey(items[i])] = { tier, wrongGuesses, banterHook };
     }
     return NextResponse.json({ results }, { status: 200 });
   } catch {

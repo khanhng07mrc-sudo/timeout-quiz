@@ -2515,6 +2515,71 @@ export function useOlympiaSandboxBots(opts: {
             );
           }
         }
+        if (tt.phase === "graded" && ttCur?.q && autoHost && ttsEnabled) {
+          const banterKey = `tt-banter:${tt.qIdx}`;
+          if (!executedKeysRef.current.has(banterKey)) {
+            executedKeysRef.current.add(banterKey);
+            const targetNorm = normalizeAnswer(ttCur.answer || "");
+            const correctCnt = Object.values(tt.submissions || {}).filter((sub) => {
+              const txt = (sub as any)?.answer ?? (sub as any)?.text ?? "";
+              return txt && targetNorm && normalizeAnswer(String(txt)) === targetNorm;
+            }).length;
+            const banter =
+              Math.random() < 0.22
+                ? buildContextualMcBanter({
+                    questionText: ttCur.q,
+                    correctCount: correctCnt,
+                    aiBanterHook: getCachedBotIntel(ttCur.q, "tangToc")?.banterHook,
+                  })
+                : null;
+            if (banter) {
+              scheduleTtsAware(
+                () => {
+                  const stB = liveStateRef.current;
+                  if (!stB || stB.tangToc?.phase !== "graded" || stB.tangToc?.qIdx !== tt.qIdx) return;
+                  speakMcPreVerdictAndWait(
+                    banter.askText,
+                    banter.role,
+                    true,
+                    undefined,
+                    () => {
+                      const stB2 = liveStateRef.current;
+                      if (!stB2 || stB2.tangToc?.phase !== "graded" || stB2.tangToc?.qIdx !== tt.qIdx) return;
+                      const replySeat = activeProfiles[Math.floor(Math.random() * activeProfiles.length)]?.seatId ?? 0;
+                      const spBId = speakContestantAnswer(
+                        stB2,
+                        replySeat,
+                        "tangToc",
+                        "Giao lưu MC",
+                        banter.contestantReply,
+                        true,
+                        "calm",
+                        false,
+                        banter.allSayNo
+                      );
+                      waitForContestantSpeechDone(
+                        spBId,
+                        () => {
+                          const stB3 = liveStateRef.current;
+                          if (!stB3 || stB3.tangToc?.phase !== "graded" || stB3.tangToc?.qIdx !== tt.qIdx) return;
+                          emitOptionalMcLine(stB3, banter.punchline, "tangToc", banter.role, true);
+                          pendingMcStartUntilRef.current = Date.now() + 3000;
+                          mcQuietSinceRef.current = 0;
+                        },
+                        240,
+                        4500
+                      );
+                    },
+                    6500
+                  );
+                },
+                1400,
+                true,
+                20000
+              );
+            }
+          }
+        }
         if (tt.phase === "question" && ttCur && tt.timer?.startedAt) {
           const key = `tt-ans:${tt.qIdx}:${tt.timer.startedAt}`;
           if (!executedKeysRef.current.has(key)) {
@@ -3874,6 +3939,7 @@ export function useOlympiaSandboxBots(opts: {
               ? buildContextualMcBanter({
                   questionText: chpQText,
                   correctCount: chp.winner != null ? 1 : 0,
+                  aiBanterHook: getCachedBotIntel(chpQText, "cauHoiPhu")?.banterHook,
                 })
               : null;
           if (banter) {

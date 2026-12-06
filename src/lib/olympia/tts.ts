@@ -7888,6 +7888,7 @@ export interface ContextualMcBanter {
 export function buildContextualMcBanter(opts: {
   questionText?: string | null;
   correctCount: number;
+  aiBanterHook?: { ask: string; topicNoun: string } | null;
   rng?: () => number;
 }): ContextualMcBanter | null {
   const q = String(opts.questionText ?? "").trim();
@@ -7895,49 +7896,109 @@ export function buildContextualMcBanter(opts: {
   const rng = opts.rng ?? Math.random;
   const qLower = q.toLowerCase();
 
-  const hooks: Array<{
-    pattern: RegExp;
-    ask: string;
-    noun: string;
-  }> = [
-    {
-      pattern: /\b(viên bi|bắn bi|số bi|hộp bi)\b/i,
-      ask: "Cho hỏi thật cả 4 bạn thí sinh, ở đây có ai biết chơi bắn bi không ạ?",
-      noun: "chơi bi",
-    },
-    {
-      pattern: /\b(cờ vua|bàn cờ|quân cờ)\b/i,
-      ask: "Không biết trong 4 bạn nhà leo núi hôm nay, có ai hay chơi cờ vua không nhỉ?",
-      noun: "chơi cờ",
-    },
-    {
-      pattern: /\b(bóng đá|sân bóng|cầu thủ|quả bóng)\b/i,
-      ask: "Hỏi nhỏ các bạn một chút, ở đây có ai là fan cứng của môn bóng đá không ạ?",
-      noun: "bóng đá",
-    },
-    {
-      pattern: /\b(bơi lội|hồ bơi|bể bơi)\b/i,
-      ask: "Cho anh hỏi vui một chút, cả 4 bạn ở đây đều biết bơi hết chứ ạ?",
-      noun: "bơi lội",
-    },
-    {
-      pattern: /\b(xe đạp|đạp xe)\b/i,
-      ask: "Hỏi thật các bạn thí sinh, ngày đi học có bạn nào vẫn hay đạp xe đi học không ạ?",
-      noun: "đạp xe",
-    },
-    {
-      pattern: /\b(nấu ăn|món ăn|nhà bếp)\b/i,
-      ask: "Không biết ngoài giờ ôn thi Olympia thì ở đây có bạn nào khéo tay hay vào bếp nấu ăn không ạ?",
-      noun: "nấu ăn",
-    },
-    {
-      pattern: /\b(cà phê|ly cà phê)\b/i,
-      ask: "Hỏi vui một chút nhé, trong 4 bạn có ai hay thức khuya ôn bài cùng cà phê không ạ?",
-      noun: "cà phê",
-    },
-  ];
-
-  const matched = hooks.find((h) => h.pattern.test(qLower));
+  let matched: { ask: string; noun: string } | null = null;
+  if (opts.aiBanterHook?.ask && opts.aiBanterHook?.topicNoun) {
+    matched = { ask: opts.aiBanterHook.ask, noun: opts.aiBanterHook.topicNoun };
+  } else {
+    const hooks: Array<{
+      pattern: RegExp;
+      ask: string;
+      noun: string;
+    }> = [
+      {
+        pattern: /\b(viên bi|bắn bi|số bi|hộp bi)\b/i,
+        ask: "Cho hỏi thật cả 4 bạn thí sinh, ở đây có ai biết chơi bắn bi không ạ?",
+        noun: "chơi bi",
+      },
+      {
+        pattern: /\b(cờ vua|bàn cờ|quân cờ|cờ tướng)\b/i,
+        ask: "Không biết trong 4 bạn nhà leo núi hôm nay, có ai hay chơi cờ không nhỉ?",
+        noun: "chơi cờ",
+      },
+      {
+        pattern: /\b(bóng đá|sân bóng|cầu thủ|quả bóng)\b/i,
+        ask: "Hỏi nhỏ các bạn một chút, ở đây có ai là fan cứng của môn bóng đá không ạ?",
+        noun: "bóng đá",
+      },
+      {
+        pattern: /\b(bơi lội|hồ bơi|bể bơi)\b/i,
+        ask: "Cho anh hỏi vui một chút, cả 4 bạn ở đây đều biết bơi hết chứ ạ?",
+        noun: "bơi lội",
+      },
+      {
+        pattern: /\b(xe đạp|đạp xe)\b/i,
+        ask: "Hỏi thật các bạn thí sinh, ở đây có bạn nào vẫn hay đạp xe đi học không ạ?",
+        noun: "đạp xe",
+      },
+      {
+        pattern: /\b(nấu ăn|món ăn|nhà bếp|nấu nướng)\b/i,
+        ask: "Không biết ngoài giờ ôn thi Olympia thì có bạn nào khéo tay hay vào bếp nấu ăn không ạ?",
+        noun: "nấu ăn",
+      },
+      {
+        pattern: /\b(cà phê|ly cà phê)\b/i,
+        ask: "Hỏi vui một chút nhé, trong 4 bạn có ai hay thức khuya ôn bài cùng cà phê không ạ?",
+        noun: "cà phê",
+      },
+      {
+        pattern: /\b(trà sữa|uống trà|quán trà)\b/i,
+        ask: "Cho hỏi thật các bạn thí sinh là ở đây có ai thuộc hội nghiện trà sữa không ạ?",
+        noun: "trà sữa",
+      },
+      {
+        pattern: /\b(đọc sách|cuốn sách|tiểu thuyết|truyện tranh)\b/i,
+        ask: "Hỏi nhẹ một câu, ngoài sách giáo khoa ra thì các bạn có hay đọc thêm sách truyện không nhỉ?",
+        noun: "đọc sách",
+      },
+      {
+        pattern: /\b(âm nhạc|bài hát|ca sĩ|nhạc cụ|piano|guitar)\b/i,
+        ask: "Không biết trong các bạn thí sinh hôm nay có ai biết chơi nhạc cụ hay thích hát hò không ạ?",
+        noun: "âm nhạc",
+      },
+      {
+        pattern: /\b(điện ảnh|bộ phim|rạp chiếu phim)\b/i,
+        ask: "Hỏi thật nhé, thời gian ôn thi căng thẳng vừa rồi các bạn có kịp đi xem phim giải trí không?",
+        noun: "xem phim",
+      },
+      {
+        pattern: /\b(trò chơi điện tử|chơi game|esports)\b/i,
+        ask: "Nói nhỏ với MC thôi nhé, ở đây có bạn nào thỉnh thoảng cũng chơi game giải tỏa áp lực không?",
+        noun: "chơi game",
+      },
+      {
+        pattern: /\b(du lịch|chuyến đi|máy bay|tàu hỏa)\b/i,
+        ask: "Nếu được chọn đi du lịch ngay sau cuộc thi này, không biết có bạn nào muốn xách balo lên luôn không ạ?",
+        noun: "du lịch",
+      },
+      {
+        pattern: /\b(mạng xã hội|facebook|tiktok|internet)\b/i,
+        ask: "Cho hỏi thật, tối qua trước ngày ghi hình có bạn nào còn lướt mạng xã hội khuya không ạ?",
+        noun: "lướt mạng",
+      },
+      {
+        pattern: /\b(chụp ảnh|máy ảnh|bức ảnh)\b/i,
+        ask: "Không biết ở đây có bạn nào có sở thích chụp ảnh lưu giữ kỷ niệm không nhỉ?",
+        noun: "chụp ảnh",
+      },
+      {
+        pattern: /\b(thú cưng|con mèo|con chó|nuôi chó|nuôi mèo)\b/i,
+        ask: "Hỏi vui các bạn một chút, ở nhà có bạn nào đang nuôi một bé thú cưng làm bạn học bài cùng không ạ?",
+        noun: "thú cưng",
+      },
+      {
+        pattern: /\b(cơn mưa|mùa mưa|dự báo thời tiết)\b/i,
+        ask: "Nhắc tới chuyện thời tiết, không biết các bạn thích trời nắng ráo hay những ngày mưa mát mẻ hơn ạ?",
+        noun: "thời tiết",
+      },
+      {
+        pattern: /\b(đồng hồ|thức dậy|ngủ nướng|giấc ngủ)\b/i,
+        ask: "Hỏi thật nhé, sáng nay có bạn nào phải đặt tới 3 cái báo thức mới dậy kịp đến trường quay không?",
+        noun: "dậy sớm",
+      },
+    ];
+    const hit = hooks.find((h) => h.pattern.test(qLower));
+    if (hit) matched = { ask: hit.ask, noun: hit.noun };
+  }
   if (!matched) return null;
 
   const allSayNo = opts.correctCount === 0 ? rng() < 0.72 : rng() < 0.35;

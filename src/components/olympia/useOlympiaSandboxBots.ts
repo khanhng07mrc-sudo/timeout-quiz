@@ -1238,10 +1238,28 @@ export function useOlympiaSandboxBots(opts: {
       };
       const recordUsedMatchGuess = (guess?: string | null) => {
         const n = normalizeAnswer(String(guess ?? ""));
-        if (n && usedMatchGuessesRef.current.size < 160) {
-          usedMatchGuessesRef.current.add(n);
+        if (!n) return;
+        if (usedMatchGuessesRef.current.has(n)) return;
+        if (usedMatchGuessesRef.current.size >= 500) {
+          const oldest = usedMatchGuessesRef.current.values().next().value;
+          if (oldest) usedMatchGuessesRef.current.delete(oldest);
         }
+        usedMatchGuessesRef.current.add(n);
       };
+      // Seed usedMatchGuessesRef with prior completed questions' answers from transcript & opened VCNV rows
+      // so bots never repeat an earlier question's answer onto a new unrelated question.
+      for (const entry of s.transcript ?? []) {
+        if (entry.entryKind === "question" && entry.correctAnswer) {
+          recordUsedMatchGuess(entry.correctAnswer);
+        }
+      }
+      if (s.vcnv?.rows) {
+        for (const r of s.vcnv.rows) {
+          if (r.opened && r.answer) {
+            recordUsedMatchGuess(r.answer);
+          }
+        }
+      }
       const buildMatchLookahead = (mySeatId: number) => {
         const vdState = s.veDich;
         const vdOrder = vdState?.order ?? [];

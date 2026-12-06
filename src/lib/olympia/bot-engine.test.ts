@@ -2128,4 +2128,43 @@ test("Chart/textbook questions classify as trivial/easy, ban 'không biết/chư
     !/quang hợp|trái đất|bóng đá/i.test(neutralFallback),
     `Generic humanities/unknown question must NEVER emit science/sports fallback, got: ${neutralFallback}`
   );
+
+  // 10. Anti-hallucination: weak 1-2 common word overlap must NOT recycle prior match answers,
+  // and History/Science questions with "kế hoạch"/"nghiên cứu" must NOT emit "Phỏng vấn sâu" / "Phương pháp định lượng"
+  const noStaleRecycle = generateBlindContestantGuess({
+    domain: "van_su",
+    mode: "oral",
+    questionText: "Chiến dịch nào đã mở màn cho cuộc Tổng tiến công mùa Xuân năm 1975?",
+    pool: [
+      {
+        text: "Định luật Ôm",
+        domain: "ly_hoa",
+        questionText: "Định luật nào mở màn cho chương điện học lớp 11?",
+      },
+      {
+        text: "Phỏng vấn sâu",
+        domain: "van_su",
+        questionText: "Cuộc điều tra dân số năm 1975 sử dụng hình thức nào?",
+      },
+    ],
+    forbiddenAnswers: ["Định luật Ôm", "Phỏng vấn sâu"],
+    allowSkip: false,
+    rng: () => 0.25,
+  });
+  assert.notEqual(noStaleRecycle, "Định luật Ôm");
+  assert.notEqual(noStaleRecycle, "Phỏng vấn sâu");
+
+  const historyWithKeyword = generateBlindContestantGuess({
+    domain: "van_su",
+    mode: "oral",
+    questionText: "Kế hoạch quân sự nào của thực dân Pháp đã bị phá sản trong chiến dịch Điện Biên Phủ 1954?",
+    difficultyTier: "medium",
+    allowSkip: false,
+    forceConcreteGuess: true,
+    rng: () => 0.2,
+  });
+  assert.ok(
+    !/phỏng vấn sâu|bảng hỏi|định lượng|chuỗi giá trị/i.test(historyWithKeyword),
+    `History question with "kế hoạch" must NEVER emit management research jargon, got: ${historyWithKeyword}`
+  );
 });

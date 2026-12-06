@@ -2562,10 +2562,16 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
   const qLower = qRaw.toLowerCase();
   const visibleCombined = [opts.visibleSubject, qRaw].filter(Boolean).join(" ");
   const qNorm = stripAccentsLower(visibleCombined);
+  const visibleSubjNorm = stripAccentsLower(String(opts.visibleSubject ?? ""));
+  const subjIsMgmtEcon = /\b(kinh te|quan tri|quan ly|marketing|tai chinh|ke toan|kinh doanh|thuong mai)\b/.test(visibleSubjNorm);
+  const unambiguousMgmtHit = /\b(quan tri|quan ly|marketing|tai chinh|ke toan|kinh doanh|kinh te|doanh nghiep|co cau|bo may|phan quyen|hoach dinh|cay quyet dinh|nut quyet dinh|hoa von|dinh phi|bien phi|cung cau|wald|maximin|maximax)\b/.test(
+    qNorm
+  );
+  const mgmtEconMatches = qNorm.match(
+    /\b(lanh dao|nha quan tri|nha quan ly|thi truong|khach hang|nhan su|su kien ngau nhien|gia ban|loi nhuan|doanh thu|nang suat|khau hao|dinh tinh|dinh luong)\b/g
+  );
   const isManagementOrEconQ =
-    /\b(quan ly|quan tri|lanh dao|nha quan tri|nha quan ly|marketing|kinh te|kinh doanh|doanh nghiep|thuyet|thi truong|mua ban|hang hoa|trao doi|san pham|tai chinh|khach hang|nhan su|ke toan|to chuc|kiem soat|hoach dinh|quyet dinh|cay quyet dinh|nut quyet dinh|su kien ngau nhien|san luong|hoa von|dinh phi|bien phi|gia ban|don vi|chi phi|loi nhuan|doanh thu|nang suat|khau hao|cung cau|wald|maximin|maximax|dinh tinh|dinh luong|nghien cuu)\b/.test(
-      qNorm
-    );
+    subjIsMgmtEcon || unambiguousMgmtHit || new Set(mgmtEconMatches ?? []).size >= 2;
 
   // 0. VCNV Mode: Match visible letter count & topic strictly without peeking at hidden keyword/rows
   if (opts.mode === "vcnv") {
@@ -3061,12 +3067,14 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
     }
   }
 
-  // 2. Public pool ONLY when significant non-stopword content tokens overlap AND answer type agrees
+  // 2. Public pool ONLY when >= 3 non-stopword content tokens overlap (with >= 2 strong 4+ char tokens), same domain, AND answer type agrees
   const VI_POOL_STOPWORDS = new Set([
     "nao", "cua", "cho", "voi", "trong", "khi", "tai", "sau", "truoc", "nhu", "the", "mot", "hai",
     "nhung", "cac", "nay", "kia", "day", "lam", "duoc", "nhieu", "ten", "goi", "viet", "nam",
     "nguoi", "nuoc", "hoc", "loai", "phan", "cau", "hoi", "dap", "tinh", "hinh", "chat", "ngay",
-    "thang", "nam", "theo", "bang", "tu", "den", "qua", "ve", "trinh", "thu",
+    "thang", "nam", "theo", "bang", "tu", "den", "qua", "ve", "thu", "chinh", "hien",
+    "nhan", "phuong", "phat", "trien", "gioi", "quoc", "gia", "thuc",
+    "cong", "thanh", "nha", "su", "van", "hoa", "sinh", "vat", "ly", "toan", "dia", "anh",
   ]);
   const qAsksNumberOrYear = /\b(bao nhieu|nam nao|the ky|so nao|tuoi|phan tram|ty le|diem|gia tri|ket qua|chieu cao|chieu dai|dien tich|van toc)\b/.test(qNorm);
   const qWords = new Set(
@@ -3078,41 +3086,55 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       const pIsNumeric = /^\d+(?:[.,]\d+)?(?:\s*%|\s*[a-z]{1,4})?$/i.test(p.text.trim());
       if (qAsksNumberOrYear !== pIsNumeric) return null;
       const combinedSource = [p.questionText, p.text].filter(Boolean).join(" ");
-      const pWords = stripAccentsLower(combinedSource)
-        .split(/[^a-z0-9]+/)
-        .filter((w) => w.length >= 3 && !VI_POOL_STOPWORDS.has(w));
-      const strongOverlap = pWords.filter((pw) => pw.length >= 4 && qWords.has(pw)).length;
-      const totalOverlap = pWords.filter((pw) => qWords.has(pw)).length;
+      const pWords = new Set(
+        stripAccentsLower(combinedSource)
+          .split(/[^a-z0-9]+/)
+          .filter((w) => w.length >= 3 && !VI_POOL_STOPWORDS.has(w))
+      );
+      let strongOverlap = 0;
+      let totalOverlap = 0;
+      for (const pw of pWords) {
+        if (qWords.has(pw)) {
+          totalOverlap += 1;
+          if (pw.length >= 4) strongOverlap += 1;
+        }
+      }
       const sameDomain = p.domain === opts.domain;
-      if (!sameDomain && totalOverlap < 2 && strongOverlap < 1) return null;
-      if (sameDomain && strongOverlap < 1 && totalOverlap < 2) return null;
-      const score = (sameDomain ? 2 : 0) + strongOverlap * 3 + totalOverlap;
-      return { text: p.text.trim(), score };
+      if (!sameDomain || totalOverlap < 3 || strongOverlap < 2) return null;
+      return { text: p.text.trim(), score: strongOverlap * 3 + totalOverlap };
     })
     .filter((item): item is { text: string; score: number } => Boolean(item && item.text.length > 0 && item.text.length <= 42))
     .sort((a, b) => b.score - a.score);
-  if (scoredPool.length > 0 && (opts.forceConcreteGuess || isEasyOrMediumTier || rng() < 0.65)) {
-    const topPool = scoredPool.slice(0, Math.min(4, scoredPool.length));
+  if (scoredPool.length > 0 && (opts.forceConcreteGuess || isEasyOrMediumTier || rng() < 0.5)) {
+    const topPool = scoredPool.slice(0, Math.min(3, scoredPool.length));
     return topPool[Math.floor(rng() * topPool.length)].text;
   }
 
-  // 3. Only use broad domain fallback when domain genuinely matches; NEVER leak "Trái Đất"/"Quang hợp" into unrelated topics!
+  // 3. Question-type-guarded domain fallback; NEVER leak unrelated jargon ("Phương pháp định lượng", "Quang hợp") into mismatched questions!
+  const qAsksPersonBroad = /\b(ai la|la ai|nguoi nao|tac gia|nha van|nha tho|nha khoa hoc|vi vua|danh tuong)\b/.test(qNorm);
+  const qAsksPlaceBroad = /\b(o dau|noi nao|tinh nao|thanh pho nao|quoc gia nao|nuoc nao|chau luc nao)\b/.test(qNorm);
   const allowBroadDomainFallback =
-    !isManagementOrEconQ && opts.domain !== "hieu_biet_chung";
+    !isManagementOrEconQ &&
+    opts.domain !== "hieu_biet_chung" &&
+    !qAsksNumberOrYear &&
+    !qAsksPersonBroad &&
+    !qAsksPlaceBroad;
   if (opts.mode === "tangToc") {
     if (opts.forceConcreteGuess && allowBroadDomainFallback) {
       const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(isAllowed);
       if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
     }
     if (opts.forceConcreteGuess) {
-      const neutralTangToc = ["Phương án A", "Tỉ lệ phần trăm", "Cơ cấu", "Giá trị trung bình"].filter(isAllowed);
+      const neutralTangToc = qAsksNumberOrYear
+        ? ["2", "3", "4", "10", "50%", "1975"].filter(isAllowed)
+        : ["Phương án A", "Phương án B", "Hình 1", "Hình 2"].filter(isAllowed);
       if (neutralTangToc.length > 0) return neutralTangToc[Math.floor(rng() * neutralTangToc.length)];
     }
     return "";
   }
 
   if (opts.mode === "oral") {
-    if (isManagementOrEconQ) {
+    if (isManagementOrEconQ && /\b(phuong phap|nghien cuu|thu thap|du lieu|khao sat)\b/.test(qNorm)) {
       const mgmtPicked = pickNonMatching(RESEARCH_METHOD_DISTRACTORS);
       if (mgmtPicked) return mgmtPicked;
     }
@@ -3121,11 +3143,17 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
         const fallbackList = (FALLBACK_DOMAIN_DISTRACTORS[opts.domain] ?? []).filter(isAllowed);
         if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
       }
-      if (!isEasyOrMediumTier && !opts.forceConcreteGuess) {
+      if (!opts.forceConcreteGuess) {
         return hesitantBlankOral();
       }
-      const universalSafe = ["Tỉ lệ phần trăm", "Cơ cấu", "Phương pháp định lượng", "Giá trị trung bình", "Chuỗi giá trị", "Thế kỷ 20"].filter(isAllowed);
-      if (universalSafe.length > 0) return universalSafe[Math.floor(rng() * universalSafe.length)];
+      // Concrete guess required (e.g. Về Đích / buzzed): pick plausible type-compatible guess instead of unrelated jargon
+      const fallbackPool = qAsksPersonBroad
+        ? GENERAL_PERSON_DISTRACTORS
+        : qAsksPlaceBroad
+        ? ["Hà Nội", "Huế", "Đà Nẵng", "Việt Nam", "Pháp", "Nhật Bản"]
+        : ["Thế kỷ 20", "Nguyên lý cơ bản", "Hệ thống mở", "Phản ứng dây chuyền", "Hiệu ứng cộng hưởng"];
+      const safeConcrete = fallbackPool.filter(isAllowed);
+      if (safeConcrete.length > 0) return safeConcrete[Math.floor(rng() * safeConcrete.length)];
     }
     if (opts.veDichOwnerMode) {
       return hesitantBlankOral();

@@ -2028,8 +2028,8 @@ export function formatNaturalSpokenAnswer(opts: {
     ];
     return shortSkips[Math.floor(rng() * shortSkips.length)];
   }
-  if (opts.rapidFire) {
-    // O13-O21 & O22 timed Khởi Động: crisp & clear, never verbose
+  if (opts.rapidFire || opts.round === "khoiDong") {
+    // Khởi Động (all eras O13-O27) & rapidFire: crisp & clear, never verbose
     if (opts.hesitant) {
       return rng() < 0.5 ? `À... ${clean}!` : `${clean} ạ!`;
     }

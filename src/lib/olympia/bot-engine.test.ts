@@ -1625,6 +1625,14 @@ test("Voice personas, natural phrasing, ruleset skip ladder, multi-factor oral c
       rng: () => ((i * 0.037) % 0.99),
     });
     assert.ok(!/chắc chắn là|đáp án của em là|em xin trả lời là/i.test(kdText), `Forbidden cliché in Khởi Động: ${kdText}`);
+    const kdO23Text = formatNaturalSpokenAnswer({
+      rawAnswer: "Nguyễn Du",
+      isCorrect: true,
+      mood: "calm",
+      round: "khoiDong",
+      rng: () => ((i * 0.037) % 0.99),
+    });
+    assert.ok(!/dạ,|em nghĩ là|theo em là/i.test(kdO23Text), `Verbose filler in O23+ Khởi Động: ${kdO23Text}`);
   }
   let sawVdPrefix = false;
   for (let i = 0; i < 60; i++) {

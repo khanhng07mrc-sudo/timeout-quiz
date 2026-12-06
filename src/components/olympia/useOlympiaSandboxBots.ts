@@ -1350,7 +1350,7 @@ export function useOlympiaSandboxBots(opts: {
                   rawAnswer: rawSpoken,
                   isCorrect: evalCorrect,
                   mood: mentalEval.mental.mood,
-                  rapidFire: isRapidTimed,
+                  rapidFire: true,
                   hesitant: rapidPlan?.hesitant,
                   confidence: oralEval.confidence,
                   round: "khoiDong",
@@ -1409,7 +1409,7 @@ export function useOlympiaSandboxBots(opts: {
                       spoken,
                       finalIsCorrect,
                       mentalEval.mental.mood,
-                      isRapidTimed,
+                      true,
                       false,
                       { confidence: oralEval.confidence, loudShout: oralEval.loudShout }
                     );
@@ -1591,7 +1591,7 @@ export function useOlympiaSandboxBots(opts: {
                   rawAnswer: rawSpoken,
                   isCorrect: evalSharedCorrect,
                   mood: mentalEval.mental.mood,
-                  rapidFire: isO22Rapid,
+                  rapidFire: true,
                   hesitant: !evalSharedCorrect && oralEval.tier === "hesitant",
                   confidence: oralEval.confidence,
                   round: "khoiDong",
@@ -1625,7 +1625,7 @@ export function useOlympiaSandboxBots(opts: {
                       spoken,
                       evalSharedCorrect,
                       mentalEval.mental.mood,
-                      isO22Rapid,
+                      true,
                       false,
                       { confidence: oralEval.confidence, loudShout: oralEval.loudShout }
                     );

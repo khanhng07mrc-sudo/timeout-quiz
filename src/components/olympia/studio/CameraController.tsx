@@ -1085,43 +1085,8 @@ export function CameraController({
       return;
     }
 
-    // 0d. Về Đích Creative 60fps Broadcast Choreography (tracking walk-up, OTS jib drift, and Hero Hope-Star orbit)
-    if (veDichChoreo?.active && !isManualCamera && transitionMode === "CUT") {
-      const nowVd = serverNow ? serverNow() : Date.now();
-      if (veDichChoreo.onStage && (veDichChoreo.phase === "idle" || veDichChoreo.phase === "choosing") && camAngle === 1 && veDichChoreo.onStageAt) {
-        const elSec = Math.max(0, (nowVd - veDichChoreo.onStageAt) / 1000);
-        if (elSec < 4.5) {
-          const u = Math.min(1, elSec / 4.5);
-          const sm = u * u * (3 - 2 * u);
-          // Sweep smoothly from center stage straight into CAM 17 ([1.97, 1.54, -0.84], target [-0.20, 1.38, -0.25], fov 34)
-          _curPos.set(
-            THREE.MathUtils.lerp(-0.20, 1.97, sm),
-            THREE.MathUtils.lerp(1.55, 1.54, sm),
-            THREE.MathUtils.lerp(5.50, -0.84, sm)
-          );
-          _curTarget.set(
-            THREE.MathUtils.lerp(0.85, -0.20, sm),
-            THREE.MathUtils.lerp(1.05, 1.38, sm),
-            THREE.MathUtils.lerp(1.60, -0.25, sm)
-          );
-          currentPos.current.copy(_curPos);
-          currentTarget.current.copy(_curTarget);
-          camera.position.copy(_curPos);
-          camera.lookAt(_curTarget);
-          if (camera instanceof THREE.PerspectiveCamera) {
-            const nextFov = THREE.MathUtils.lerp(46, 34, sm);
-            if (Math.abs(camera.fov - nextFov) > 1e-4) {
-              camera.fov = nextFov;
-              camera.updateProjectionMatrix();
-            }
-          }
-          prevCamAngleRef.current = camAngle;
-          prevActiveSeatRef.current = activeSeat;
-          return;
-        }
-      }
-      // Rock-steady framing during Về Đích (no sinusoidal drift/wobble on CAM 15 or CAM 17 — falls through to clean optical push/zoom)
-    }
+    // 0d. Về Đích Creative 60fps Broadcast Choreography — hold rock-steady framing without coordinate teleport/flash on onStage.
+    // (Clean single cut CAM 1 -> CAM 17 happens at phase "choosing" via useOlympiaCamera.)
 
     // 1. Anti-Double-Zoom Guardrails: Keep camera position at target preset (no horizontal forward dolly translation)
     _effectivePos.copy(targetPos);

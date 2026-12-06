@@ -555,6 +555,11 @@ test("Auto-Host & camera sync eliminate Về Đích onStage/steal and Khởi Đ�
   const wrongPendingSteal = { phase: "result", lastVerdict: "wrong", turnIdx: 0 } as any;
   assert.equal(evaluateVeDichCameraState(wrongPendingSteal, 22400, 20000, 10000, 4).camAngle, 17);
 
+  // Về Đích onStage holds steady CAM 1 throughout idle walk-up (never flashes CAM 17 mid-phase)
+  const onStageIdle = { phase: "idle", onStage: true, onStageAt: 10000, turnIdx: 0 } as any;
+  assert.equal(evaluateVeDichCameraState(onStageIdle, 11000, 10000, 10000, 4).camAngle, 1);
+  assert.equal(evaluateVeDichCameraState(onStageIdle, 16000, 10000, 10000, 4).camAngle, 1);
+
   // 2. Khởi Động solo: Q1 reveal waits through 3.5s CAM 14 + 2.5s curved orbit; segmentDone waits >= 4600ms for CAM 18 -> MORPH CAM 1
   const { g: gKd, now: tKd } = makeActiveRoundGame("O26", "khoiDong");
   assert.equal(gKd.hostAction({ type: "kd:start" }, tKd).ok, true);
@@ -683,10 +688,9 @@ test("Classic Arial CSS override, Tăng Tốc XX.XX format without s, and frozen
   );
   assert.ok(
     displaySrc.includes('state.currentRound === "khoiDong" ||') &&
-      displaySrc.includes('state.currentRound === "tangToc" ||') &&
-      displaySrc.includes('state.currentRound === "veDich"') &&
+      displaySrc.includes('state.currentRound === "tangToc"') &&
       displaySrc.includes("vdVerdictTimerRef"),
-    "DisplayScreen must queue Khởi Động/Tăng Tốc/Về Đích questions after active MC speech and stabilize verdict timers via ref"
+    "DisplayScreen must queue Khởi Động/Tăng Tốc questions after active MC speech and stabilize verdict timers via ref"
   );
   assert.ok(displaySrc.includes("scaleX(") && displaySrc.includes("translate3d("), "DisplayTimerBar must use GPU scaleX + translate3d");
 });

@@ -2158,8 +2158,7 @@ export default function DisplayScreen({ code }: { code: string }) {
         rowIdx: state.currentRound === "vcnv" ? state.vcnv?.currentRow : undefined,
         queueAfterActive:
           state.currentRound === "khoiDong" ||
-          state.currentRound === "tangToc" ||
-          state.currentRound === "veDich"
+          state.currentRound === "tangToc"
             ? true
             : undefined,
       });

@@ -224,23 +224,7 @@ export function evaluateVeDichCameraState(
   }
 
   if (vd.phase === "idle") {
-    if (vd.onStage) {
-      const onStageElapsed = Math.max(0, (now - (vd.onStageAt ?? onStageEnteredAt)) / 1000);
-      if (onStageElapsed < 4.5) {
-        return {
-          camAngle: 1,
-          transitionMode: "CUT",
-          isOverlayHidden: true,
-          pushInProgress: 0,
-        };
-      }
-      return {
-        camAngle: 17,
-        transitionMode: "CUT",
-        isOverlayHidden: false,
-        pushInProgress: 0,
-      };
-    }
+    // Hold steady CAM 1 throughout idle & onStage walk-up (zero mid-phase flash before "choosing" cuts to CAM 17)
     return {
       camAngle: 1,
       transitionMode: "CUT",

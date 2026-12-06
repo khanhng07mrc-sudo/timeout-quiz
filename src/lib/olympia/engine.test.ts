@@ -2064,9 +2064,9 @@ test("VCNV immediate self-lock on bell press, manual per-seat unlock, letterCoun
   act(g, "vcnv:timer", {}, 2500);
   assert.equal(g.playerAnswer(1, "ABC", 3000).ok, false, "Seat with bell cannot submit row answers");
 
-  // 4. Wrong CNV mutes wrong SFX, keeps bell in v.bells with judgedWrong flag
+  // 4. Wrong CNV plays cnv_wrong SFX, keeps bell in v.bells with judgedWrong flag
   act(g, "vcnv:wrongCNV", {}, 3500);
-  assert.ok(!g.state.cue?.sound?.includes("wrong"));
+  assert.equal(g.state.cue?.sound, "2_VuotChuongNgaiVat/cnv_wrong");
   assert.equal(g.state.vcnv!.bells.length, 1);
   assert.equal((g.state.vcnv!.bells[0] as any).judgedWrong, true);
   assert.deepEqual(g.state.vcnv!.eliminatedSeats, [1], "Chấm sai CNV khóa tất cả thí sinh có chuông nhưng giữ tín hiệu chuông");

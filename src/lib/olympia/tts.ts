@@ -1809,6 +1809,7 @@ function emitTtsLifecycleState(
     round?: string;
     qIdx?: number;
     rowIdx?: number;
+    durationMs?: number;
   }
 ): void {
   if (typeof window === "undefined") return;
@@ -1820,6 +1821,9 @@ function emitTtsLifecycleState(
         round: ctx?.round ?? activePlaybackContext.round,
         qIdx: ctx?.qIdx ?? activePlaybackContext.qIdx,
         rowIdx: ctx?.rowIdx ?? activePlaybackContext.rowIdx,
+        ...(typeof ctx?.durationMs === "number" && ctx.durationMs > 0
+          ? { durationMs: Math.round(ctx.durationMs) }
+          : {}),
       };
       const evt =
         typeof CustomEvent === "function"
@@ -1830,11 +1834,11 @@ function emitTtsLifecycleState(
   } catch {}
 }
 
-function beginTtsSpeakerSession(speaker: DualMcRole): number {
+function beginTtsSpeakerSession(speaker: DualMcRole, durationMs?: number): number {
   const sessionId = ++speakerSessionSeq;
   activeSpeakerSessionId = sessionId;
   emitTtsSpeaker(speaker);
-  emitTtsLifecycleState("speaking");
+  emitTtsLifecycleState("speaking", durationMs && durationMs > 0 ? { durationMs } : undefined);
   return sessionId;
 }
 
@@ -3317,7 +3321,7 @@ async function playAudioBufferWithWebAudio(
     };
 
     source.onended = () => cleanup(epoch === playbackEpoch);
-    speakerSessionId = beginTtsSpeakerSession(role);
+    speakerSessionId = beginTtsSpeakerSession(role, durationMs);
     try {
       source.start(0);
     } catch {
@@ -3420,11 +3424,15 @@ async function playAudioBufferWithHtmlAudio(
     };
 
     audio.onloadedmetadata = () => {
-      if (activeQuestionProgress && Number.isFinite(audio.duration) && audio.duration > 0) {
-        activeQuestionProgress.actualDurationMs = Math.max(
-          activeQuestionProgress.actualDurationMs ?? 0,
-          audio.duration * 1000
-        );
+      if (Number.isFinite(audio.duration) && audio.duration > 0) {
+        const durMs = audio.duration * 1000;
+        if (activeQuestionProgress) {
+          activeQuestionProgress.actualDurationMs = Math.max(
+            activeQuestionProgress.actualDurationMs ?? 0,
+            durMs
+          );
+        }
+        emitTtsLifecycleState("speaking", { durationMs: durMs });
       }
     };
     speakerSessionId = beginTtsSpeakerSession(role);

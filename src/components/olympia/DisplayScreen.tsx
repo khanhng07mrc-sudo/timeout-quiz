@@ -705,6 +705,7 @@ export default function DisplayScreen({ code }: { code: string }) {
             round: detail.round,
             qIdx: detail.qIdx,
             rowIdx: detail.rowIdx,
+            durationMs: typeof detail.durationMs === "number" ? detail.durationMs : undefined,
           });
           ch.close();
         }

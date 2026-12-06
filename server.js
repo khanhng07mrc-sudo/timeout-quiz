@@ -110997,6 +110997,7 @@ var OlympiaGame = class _OlympiaGame {
         v.phase = "grid";
         v.answersRevealed = false;
         pauseTimer(v.timer, now);
+        this.cue("2_VuotChuongNgaiVat/wrong");
         return OK;
       }
       case "vcnv:revealTile": {
@@ -111114,6 +111115,7 @@ var OlympiaGame = class _OlympiaGame {
             }
           };
         }
+        this.cue("2_VuotChuongNgaiVat/cnv_wrong");
         return OK;
       }
       case "vcnv:toggleLockSeat": {
@@ -112316,6 +112318,7 @@ var OlympiaGame = class _OlympiaGame {
         cp.buzzedSeat = null;
         cp.buzzHoldUntil = void 0;
         this.setGraphicsOnAir(true, "auto");
+        this.cue("5_CauHoiPhu/wrong");
         this.pushTranscript({
           at: now,
           round: "cauHoiPhu",

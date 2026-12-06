@@ -232,11 +232,13 @@ export function useOlympiaSandboxBots(opts: {
   // Track live MC + Contestant TTS speaking states, pre-flight socket lock & continuous-silence debounce
   const isMcSpeakingRef = useRef<boolean>(false);
   const mcSpeakingSinceRef = useRef<number>(0);
+  const expectedMcSpeechUntilRef = useRef<number>(0);
   const mcQuietSinceRef = useRef<number>(Date.now());
   const pendingMcStartUntilRef = useRef<number>(0);
   const isQuestionReadingRef = useRef<boolean>(false);
   const isContestantSpeakingRef = useRef<boolean>(false);
   const contestantSpeakingSinceRef = useRef<number>(0);
+  const expectedContestantSpeechUntilRef = useRef<number>(0);
   const banterActiveUntilRef = useRef<number>(0);
   const dispatchedAutoHostRef = useRef<{ key: string; dispatchedAt: number; retries: number } | null>(null);
   const scheduledAutoHostAtRef = useRef<Map<string, number>>(new Map());
@@ -261,12 +263,14 @@ export function useOlympiaSandboxBots(opts: {
         isMcSpeakingRef.current = false;
         isQuestionReadingRef.current = false;
         mcSpeakingSinceRef.current = 0;
+        expectedMcSpeechUntilRef.current = 0;
       }
     };
     const applyTtsLifecycle = (data: any) => {
       if (!data) return;
       const st = data.ttsState ?? data.state;
       const seg = data.segment ?? null;
+      const durMs = typeof data.durationMs === "number" && data.durationMs > 0 ? data.durationMs : 0;
       if (st === "preparing") {
         pendingMcStartUntilRef.current = Math.max(pendingMcStartUntilRef.current, Date.now() + 5000);
         mcQuietSinceRef.current = 0;
@@ -274,8 +278,15 @@ export function useOlympiaSandboxBots(opts: {
           isQuestionReadingRef.current = true;
         }
       } else if (st === "speaking") {
+        const now = Date.now();
         if (!isMcSpeakingRef.current) {
-          mcSpeakingSinceRef.current = Date.now();
+          mcSpeakingSinceRef.current = now;
+        }
+        if (durMs > 0) {
+          expectedMcSpeechUntilRef.current = Math.max(expectedMcSpeechUntilRef.current, now + durMs + 3500);
+          if (banterActiveUntilRef.current > 0) {
+            banterActiveUntilRef.current = Math.max(banterActiveUntilRef.current, now + durMs + 3500);
+          }
         }
         isMcSpeakingRef.current = true;
         pendingMcStartUntilRef.current = 0;
@@ -290,6 +301,7 @@ export function useOlympiaSandboxBots(opts: {
         }
         isMcSpeakingRef.current = false;
         mcSpeakingSinceRef.current = 0;
+        expectedMcSpeechUntilRef.current = 0;
       }
     };
     const onSpeakerEvt = (e: Event) => {
@@ -308,19 +320,29 @@ export function useOlympiaSandboxBots(opts: {
     // Watchdog: never let speaking flags stay wedged forever if an iframe event was dropped
     const watchdog = setInterval(() => {
       const now = Date.now();
-      if (isMcSpeakingRef.current && mcSpeakingSinceRef.current > 0 && now - mcSpeakingSinceRef.current > 12000) {
+      const mcDeadline =
+        expectedMcSpeechUntilRef.current > 0
+          ? expectedMcSpeechUntilRef.current
+          : mcSpeakingSinceRef.current + 18000;
+      if (isMcSpeakingRef.current && mcSpeakingSinceRef.current > 0 && now > mcDeadline) {
         isMcSpeakingRef.current = false;
         isQuestionReadingRef.current = false;
         mcSpeakingSinceRef.current = 0;
+        expectedMcSpeechUntilRef.current = 0;
         mcQuietSinceRef.current = now;
       }
+      const contestantDeadline =
+        expectedContestantSpeechUntilRef.current > 0
+          ? expectedContestantSpeechUntilRef.current
+          : contestantSpeakingSinceRef.current + 18000;
       if (
         isContestantSpeakingRef.current &&
         contestantSpeakingSinceRef.current > 0 &&
-        now - contestantSpeakingSinceRef.current > 12000
+        now > contestantDeadline
       ) {
         isContestantSpeakingRef.current = false;
         contestantSpeakingSinceRef.current = 0;
+        expectedContestantSpeechUntilRef.current = 0;
       }
       if (banterActiveUntilRef.current > 0 && now >= banterActiveUntilRef.current) {
         banterActiveUntilRef.current = 0;
@@ -459,6 +481,7 @@ export function useOlympiaSandboxBots(opts: {
           if (pendingSpeechDoneRef.current.size === 0) {
             isContestantSpeakingRef.current = false;
             contestantSpeakingSinceRef.current = 0;
+            expectedContestantSpeechUntilRef.current = 0;
           }
           cb();
         } else if (pendingSpeechDoneRef.current.size === 0) {
@@ -573,6 +596,10 @@ export function useOlympiaSandboxBots(opts: {
       if (ttsEnabled && Boolean(spokenAnswer.trim())) {
         isContestantSpeakingRef.current = true;
         contestantSpeakingSinceRef.current = Date.now();
+        expectedContestantSpeechUntilRef.current = Math.max(
+          expectedContestantSpeechUntilRef.current,
+          Date.now() + estimateReadingMs(spokenAnswer, true) + 3500
+        );
       }
       // Play contestant voice on DisplayScreen's shared Web Audio channel (distinct VoicePersona EQ + confidence loudness)
       // and broadcast `contestant_done` when `source.onended` finishes so MC NEVER interrupts!
@@ -757,17 +784,25 @@ export function useOlympiaSandboxBots(opts: {
         const elapsed = now - startEpoch;
         const mcPending = now < pendingMcStartUntilRef.current;
         const banterPending = now < banterActiveUntilRef.current;
+        const contestantDeadline =
+          expectedContestantSpeechUntilRef.current > 0
+            ? expectedContestantSpeechUntilRef.current
+            : contestantSpeakingSinceRef.current + 18000;
         const contestantBusy =
           isContestantSpeakingRef.current &&
           contestantSpeakingSinceRef.current > 0 &&
-          now - contestantSpeakingSinceRef.current < 12000;
+          now < contestantDeadline;
+        const mcActivelyMeasured =
+          isMcSpeakingRef.current &&
+          expectedMcSpeechUntilRef.current > 0 &&
+          now < expectedMcSpeechUntilRef.current;
         const quietDuration =
           !isMcSpeakingRef.current && !isQuestionReadingRef.current && !mcPending && !banterPending && mcQuietSinceRef.current > 0
             ? now - mcQuietSinceRef.current
             : 0;
         if (
           (isMcSpeakingRef.current || isQuestionReadingRef.current || mcPending || banterPending || contestantBusy || quietDuration < minQuietMs) &&
-          elapsed < maxWaitMs
+          (elapsed < maxWaitMs || mcActivelyMeasured || contestantBusy || banterPending)
         ) {
           schedule(checkAndRun, 150);
           return;
@@ -1281,6 +1316,7 @@ export function useOlympiaSandboxBots(opts: {
           if (pendingSpeechDoneRef.current.size === 0) {
             isContestantSpeakingRef.current = false;
             contestantSpeakingSinceRef.current = 0;
+            expectedContestantSpeechUntilRef.current = 0;
           }
           schedule(onDone, postBeatMs);
         };
@@ -2541,7 +2577,10 @@ export function useOlympiaSandboxBots(opts: {
                   })
                 : null;
             if (banter) {
-              banterActiveUntilRef.current = Date.now() + 9000;
+              const askWaitMs = estimateReadingMs(banter.askText, true) + 3000;
+              const replyWaitMs = estimateReadingMs(banter.contestantReply, true) + 2500;
+              const punchWaitMs = estimateReadingMs(banter.punchline, true) + 2500;
+              banterActiveUntilRef.current = Date.now() + askWaitMs + replyWaitMs + punchWaitMs;
               scheduleTtsAware(
                 () => {
                   const stB = liveStateRef.current;
@@ -2581,20 +2620,20 @@ export function useOlympiaSandboxBots(opts: {
                             return;
                           }
                           emitOptionalMcLine(stB3, banter.punchline, "tangToc", banter.role, true);
-                          pendingMcStartUntilRef.current = Date.now() + 2600;
+                          pendingMcStartUntilRef.current = Date.now() + 3000;
                           mcQuietSinceRef.current = 0;
                           banterActiveUntilRef.current = 0;
                         },
                         180,
-                        3200
+                        replyWaitMs
                       );
                     },
-                    4500
+                    askWaitMs
                   );
                 },
                 700,
                 true,
-                7500
+                Math.max(12000, askWaitMs + 6000)
               );
             }
           }
@@ -3962,7 +4001,10 @@ export function useOlympiaSandboxBots(opts: {
                 })
               : null;
           if (banter) {
-            banterActiveUntilRef.current = Date.now() + 9000;
+            const askWaitMs = estimateReadingMs(banter.askText, true) + 3000;
+            const replyWaitMs = estimateReadingMs(banter.contestantReply, true) + 2500;
+            const punchWaitMs = estimateReadingMs(banter.punchline, true) + 2500;
+            banterActiveUntilRef.current = Date.now() + askWaitMs + replyWaitMs + punchWaitMs;
             scheduleTtsAware(
               () => {
                 const stB = liveStateRef.current;
@@ -4003,20 +4045,20 @@ export function useOlympiaSandboxBots(opts: {
                           return;
                         }
                         emitOptionalMcLine(stB3, banter.punchline, "cauHoiPhu", banter.role, true);
-                        pendingMcStartUntilRef.current = Date.now() + 2600;
+                        pendingMcStartUntilRef.current = Date.now() + 3000;
                         mcQuietSinceRef.current = 0;
                         banterActiveUntilRef.current = 0;
                       },
                       180,
-                      3200
+                      replyWaitMs
                     );
                   },
-                  4500
+                  askWaitMs
                 );
               },
               700,
               true,
-              7500
+              Math.max(12000, askWaitMs + 6000)
             );
           }
         }

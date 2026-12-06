@@ -1397,8 +1397,8 @@ export function useOlympiaSandboxBots(opts: {
                     const finalIsCorrect = answeredBeforeTimeout ? evalCorrect : false;
                     const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                     addLog(
-                      `🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] trả lời KĐ: "${spoken}" ${
-                        finalIsCorrect ? "✅" : answeredBeforeTimeout ? "❌" : "⏱️❌ (sau 60s)"
+                      `🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] trả lời KĐ: "${spoken}"${
+                        answeredBeforeTimeout ? "" : " ⏱️ (sau 60s)"
                       }`
                     );
                     const spId = speakContestantAnswer(
@@ -1436,6 +1436,7 @@ export function useOlympiaSandboxBots(opts: {
                           const stEnd = liveStateRef.current;
                           const checkKd = stEnd?.khoiDong;
                           if (!checkKd || checkKd.phase !== "question" || checkKd.qIdx !== kd.qIdx) return;
+                          addLog(`${finalIsCorrect ? "✅" : "❌"} Chấm KĐ ${getSeatName(bot.seatId)}: ${finalIsCorrect ? "ĐÚNG" : "SAI"}`);
                           sendOlympiaAction(finalIsCorrect ? "kd:correct" : "kd:wrong");
                         },
                         isRapidTimed ? 60 : 180,
@@ -1614,9 +1615,7 @@ export function useOlympiaSandboxBots(opts: {
                     if (!latestState || !latestKd || latestKd.buzzedSeat !== bot.seatId || latestKd.qIdx !== kd.qIdx) return;
                     const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                     addLog(
-                      `🔔🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] bấm chuông & trả lời: "${spoken}" ${
-                        evalSharedCorrect ? "✅" : "❌"
-                      }`
+                      `🔔🤖 ${getSeatName(bot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] bấm chuông & trả lời: "${spoken}"`
                     );
                     const spId = speakContestantAnswer(
                       latestState,
@@ -1650,6 +1649,7 @@ export function useOlympiaSandboxBots(opts: {
                         () => {
                           const checkKd = liveStateRef.current?.khoiDong;
                           if (!checkKd || checkKd.buzzedSeat !== bot.seatId || checkKd.qIdx !== kd.qIdx) return;
+                          addLog(`${evalSharedCorrect ? "✅" : "❌"} Chấm KĐ Chung ${getSeatName(bot.seatId)}: ${evalSharedCorrect ? "ĐÚNG" : "SAI"}`);
                           sendOlympiaAction(evalSharedCorrect ? "kd:correct" : "kd:wrong");
                         },
                         isO22Rapid ? 60 : 150,
@@ -1996,9 +1996,7 @@ export function useOlympiaSandboxBots(opts: {
                 const liveOpenedRowsCount = liveOpenedRowTexts.length;
                 const livePiecesCount = (latestV.piecesRevealed || []).filter(Boolean).length;
                 addLog(
-                  `🚨🤖 ${botName} [${moodMeta.icon} ${moodMeta.label}] BẤM CHUÔNG CNV: "${bellPlan.spokenKeyword}" ${
-                    finalWillBeCorrect ? "✅" : "❌"
-                  }`
+                  `🚨🤖 ${botName} [${moodMeta.icon} ${moodMeta.label}] BẤM CHUÔNG CNV: "${bellPlan.spokenKeyword}"`
                 );
                 // 1. MC ONLY asks for the CNV answer first (authentic VTV3 pacing!)
                 const mcAskLine = `Tín hiệu chuông trả lời Chướng ngại vật từ bạn ${botName}! Câu trả lời của bạn là gì?`;
@@ -2788,6 +2786,7 @@ export function useOlympiaSandboxBots(opts: {
                   () => {
                     const stCommit = liveStateRef.current;
                     if (!stCommit || !opts.isStillValid(stCommit)) return;
+                    addLog(`${opts.verdict === "stealWrong" ? "❌" : "✅"} Chấm Về Đích ${actorName}: ${opts.verdict === "stealWrong" ? "Cướp SAI" : opts.verdict === "stealCorrect" ? "Cướp ĐÚNG" : "ĐÚNG"}`);
                     sendOlympiaAction(opts.actionType);
                   },
                   revealWaitMs
@@ -2951,9 +2950,7 @@ export function useOlympiaSandboxBots(opts: {
                   if (!st2 || !vd2 || vd2.phase !== "thinking" || vd2.qIdx !== vd.qIdx) return;
                   const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                   addLog(
-                    `🔄🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] đổi sang đáp án cuối: "${secondSpoken}" ${
-                      isCorrect ? "✅" : "❌"
-                    }`
+                    `🔄🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}] đổi sang đáp án cuối: "${secondSpoken}"`
                   );
                   const spId2 = speakContestantAnswer(
                     st2,
@@ -3036,7 +3033,7 @@ export function useOlympiaSandboxBots(opts: {
                   addLog(
                     `🎤🤖 ${getSeatName(ownerSeat)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] trả lời câu ${pts}đ${
                       latestVd.hopeStarActive ? " ⭐NSHV" : ""
-                    }: "${spoken}" ${isCorrect ? "✅" : "❌"}`
+                    }: "${spoken}"`
                   );
                   const spId = speakContestantAnswer(
                     latestState,
@@ -3211,9 +3208,7 @@ export function useOlympiaSandboxBots(opts: {
                   if (!latestState || !latestVd || latestVd.steal?.buzzedSeat !== stealerBot.seatId) return;
                   const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                   addLog(
-                    `⚡🤖 ${getSeatName(stealerBot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] CƯỚP ĐIỂM trả lời: "${spoken}" ${
-                      isCorrect ? "✅" : "❌"
-                    }`
+                    `⚡🤖 ${getSeatName(stealerBot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] CƯỚP ĐIỂM trả lời: "${spoken}"`
                   );
                   const spId = speakContestantAnswer(
                     latestState,
@@ -3285,6 +3280,7 @@ export function useOlympiaSandboxBots(opts: {
                             announcedKey,
                             () => {
                               if (!isValidSteal(liveStateRef.current)) return;
+                              addLog(`${isCorrect ? "✅" : "❌"} Chấm Cướp điểm ${stealerName}: ${isCorrect ? "ĐÚNG" : "SAI"}`);
                               sendOlympiaAction(actionType);
                             },
                             Math.max(8500, estimateReadingMs(reveal.text, true) + 3200)
@@ -3491,9 +3487,7 @@ export function useOlympiaSandboxBots(opts: {
                   if (!latestChp || latestChp.buzzedSeat !== chpBot.seatId) return;
                   const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
                   addLog(
-                    `🏆🤖 ${getSeatName(chpBot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] CHP trả lời: "${spoken}" ${
-                      isCorrect ? "✅" : "❌"
-                    }`
+                    `🏆🤖 ${getSeatName(chpBot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] CHP trả lời: "${spoken}"`
                   );
                   const spId = speakContestantAnswer(
                     liveStateRef.current!,

@@ -1844,4 +1844,34 @@ test("Voice personas, natural phrasing, ruleset skip ladder, multi-factor oral c
   const mcReplyLow = buildContestantMcFollowUpReply({ mood: "nervous", confidence: 0.35, isCorrect: false, rng: () => 0.1 });
   assert.ok(mcReplyHigh.length > 8 && /chắc chắn|chốt|quyết tâm/i.test(mcReplyHigh));
   assert.ok(mcReplyLow.length > 8 && /hồi hộp|chưa chắc|phân vân/i.test(mcReplyLow));
+
+  // 10. No barrier stopping at correct answer: nervous/uncertain bot can self-doubt from correct -> wrong on revision
+  let sawSelfDoubtLoss = false;
+  const nervousBot = createBotProfile(2, "tuan", true);
+  nervousBot.knowledge = 62;
+  nervousBot.composure = 40;
+  const nervousEval = evaluateBotMentalState(nervousBot, { streak: -2, recentMissCount: 2, mood: "nervous", pressureLevel: 0.75 }, {
+    round: "tangToc",
+    seatScore: 90,
+    leaderScore: 160,
+  });
+  for (let i = 0; i < 40; i++) {
+    let idx = 0;
+    const seq = [0.05, 0.99, 0.01, 0.2, 0.05];
+    const revPlan = planBotTypedAnswer({
+      profile: nervousBot,
+      mentalEval: nervousEval,
+      correctAnswer: "Trần Hưng Đạo",
+      domain: "van_su",
+      mode: "tangToc",
+      questionText: "Ai chỉ huy quân dân nhà Trần ba lần đánh thắng quân Nguyên Mông?",
+      timerMs: 30000,
+      rng: () => seq[Math.min(idx++, seq.length - 1)],
+    });
+    if (!revPlan.willBeCorrect && revPlan.revisedText && normalizeAnswer(revPlan.initialText) === normalizeAnswer("Trần Hưng Đạo")) {
+      sawSelfDoubtLoss = true;
+      break;
+    }
+  }
+  assert.ok(sawSelfDoubtLoss, "Hesitation under nerves should allow switching away from an initial correct answer");
 });

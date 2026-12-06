@@ -979,33 +979,33 @@ export function estimateQuestionDifficulty(opts: {
   if (score <= -0.8) {
     return {
       tier: "easy",
-      accuracyDelta: 0.22,
-      minAccuracyFloor: 0.92,
-      speedMultiplier: 0.74,
-      blankChanceDelta: -0.28,
+      accuracyDelta: 0.16,
+      minAccuracyFloor: 0.85,
+      speedMultiplier: 0.76,
+      blankChanceDelta: -0.25,
     };
   }
   if (score >= 2.5) {
     return {
       tier: "extreme",
-      accuracyDelta: -0.28,
-      minAccuracyFloor: 0.05,
-      speedMultiplier: 1.48,
+      accuracyDelta: -0.35,
+      minAccuracyFloor: 0.04,
+      speedMultiplier: 1.52,
       blankChanceDelta: 0.24,
     };
   }
   if (score >= 1.2) {
     return {
       tier: "hard",
-      accuracyDelta: -0.16,
+      accuracyDelta: -0.22,
       minAccuracyFloor: 0.05,
-      speedMultiplier: 1.30,
+      speedMultiplier: 1.34,
       blankChanceDelta: 0.14,
     };
   }
   return {
     tier: "medium",
-    accuracyDelta: 0,
+    accuracyDelta: -0.04,
     minAccuracyFloor: 0.05,
     speedMultiplier: 1.0,
     blankChanceDelta: 0,
@@ -3157,11 +3157,29 @@ export function planBotTypedAnswer(opts: {
             rng,
           });
           if (altWrong.trim() && altWrong.trim().toLowerCase() !== wrongText.trim().toLowerCase()) {
-            // Enter initial probe guess early, keep thinking, then submit second candidate
+            // Enter initial probe guess early, keep thinking, then submit second candidate (and optionally a 3rd if still unsure)
             initialText = altWrong;
             revisedText = wrongText;
             revisionReason = "hesitation";
             planWillBeCorrect = isBlindAnswerCorrect(wrongText, opts.correctAnswer, opts.acceptedAnswers);
+            if (opts.timerMs >= 18000 && rng() < 0.28) {
+              const thirdGuess = generateBlindContestantGuess({
+                domain: opts.domain,
+                mode: opts.mode,
+                questionText: opts.questionText,
+                visibleSubject: opts.visibleSubject,
+                vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
+                pool: opts.pool,
+                difficultyTier: diff?.tier,
+                forceConcreteGuess: isTangTocMode || isOrderingOrNumericPrompt,
+                forbiddenAnswers: [...(opts.forbiddenAnswers ?? []), wrongText, altWrong],
+                rng,
+              });
+              if (thirdGuess.trim() && thirdGuess.trim().toLowerCase() !== wrongText.trim().toLowerCase()) {
+                secondRevisedText = thirdGuess;
+                planWillBeCorrect = isBlindAnswerCorrect(thirdGuess, opts.correctAnswer, opts.acceptedAnswers);
+              }
+            }
           } else {
             initialText = wrongText;
           }
@@ -3226,9 +3244,22 @@ export function planBotTypedAnswer(opts: {
         rng,
       });
       if (draftWrong.trim() && draftWrong.trim().toLowerCase() !== finalCorrect.trim().toLowerCase()) {
-        initialText = draftWrong;
-        revisedText = finalCorrect;
-        revisionReason = "hesitation";
+        // Remove barrier stopping at correct answer: contestant can genuinely second-guess correct -> wrong under pressure
+        const selfDoubtAwayFromCorrectChance = clamp(
+          0.18 + (prob < 0.72 ? 0.14 : 0) + (mood === "nervous" ? 0.14 : 0) + (isHardDiff ? 0.1 : 0),
+          0.14,
+          0.48
+        );
+        if (rng() < selfDoubtAwayFromCorrectChance) {
+          initialText = finalCorrect;
+          revisedText = draftWrong;
+          revisionReason = "hesitation";
+          planWillBeCorrect = false;
+        } else {
+          initialText = draftWrong;
+          revisedText = finalCorrect;
+          revisionReason = "hesitation";
+        }
       }
     }
   }

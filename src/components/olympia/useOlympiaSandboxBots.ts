@@ -783,6 +783,18 @@ export function useOlympiaSandboxBots(opts: {
         const elapsed = now - startEpoch;
         const mcPending = now < pendingMcStartUntilRef.current;
         const banterPending = now < banterActiveUntilRef.current;
+        // Self-heal: if no MC speech/pending lock is active but the "quiet since" marker was reset to 0
+        // (e.g. a step armed the lock but MC never actually spoke, so no idle event ever re-stamped it),
+        // start counting quiet time from now instead of waiting out the full maxWait (~24s).
+        if (
+          !isMcSpeakingRef.current &&
+          !isQuestionReadingRef.current &&
+          !mcPending &&
+          !banterPending &&
+          mcQuietSinceRef.current === 0
+        ) {
+          mcQuietSinceRef.current = now;
+        }
         const contestantDeadline =
           expectedContestantSpeechUntilRef.current > 0
             ? expectedContestantSpeechUntilRef.current
@@ -1288,6 +1300,8 @@ export function useOlympiaSandboxBots(opts: {
             allowKdOverlap || isKdStrictTimeout ? false : ttsEnabled,
             step.actionType === "vcnv:clearBells"
               ? 4200
+              : step.key.startsWith("ah:kd:nextSeg:") || step.key.startsWith("ah:kd:start:")
+              ? 8000
               : step.key.startsWith("ah:kd:nextAfterResult:") && kdIsTurnEnd
               ? 24000
               : isTtPreGradeExplain

@@ -613,7 +613,7 @@ export async function runTier(ctx) {
         await clickButtonByText(hostPage, "Tính Giờ Thi", { waitAfterMs: 250 });
         await clickButtonByText(hostPage, "ĐÚNG (Enter)", { waitAfterMs: 300 });
 
-        await clickButtonByText(hostPage, "Câu tiếp (N)", { waitAfterMs: 250 });
+        await clickButtonByText(hostPage, "Câu tiếp", { waitAfterMs: 250 });
         await clickButtonByText(hostPage, "Tính Giờ Thi", { waitAfterMs: 250 });
         await clickButtonByText(hostPage, "SAI & MỞ CƯỚP 5S", { waitAfterMs: 200 });
         const stealBuzz = await triggerPointerDownBuzzer(p1Page, 4000);

@@ -3482,7 +3482,7 @@ function KhoiDongDeck({
               );
             })()}
 
-            {/* ⏭ CÂU TIẾP (N) hoặc ⏹ KẾT THÚC LƯỢT */}
+            {/* ⏭ CÂU TIẾP hoặc ⏹ KẾT THÚC LƯỢT */}
             {canFinishTurn ? (
               <button
                 type="button"
@@ -3508,7 +3508,7 @@ function KhoiDongDeck({
                       : "bg-gradient-to-r from-sky-500 to-teal-400 hover:from-sky-400 hover:to-teal-300 text-slate-950 shadow-sky-500/20 cursor-pointer"
                   }`}
                 >
-                  <span>{inCooldown ? `CÂU TIẾP (${cdSec}s)` : (!kd.questionRevealed ? "CÂU TIẾP (MỞ CÂU 1)" : "CÂU TIẾP (N)")}</span>
+                  <span>{inCooldown ? `CÂU TIẾP (${cdSec}s)` : (!kd.questionRevealed ? "CÂU TIẾP (MỞ CÂU 1)" : "CÂU TIẾP")}</span>
                   <span>⏭</span>
                 </button>
                 {kd.started && kd.phase === "result" && (
@@ -4738,7 +4738,7 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
             onClick={() => call("tt:next")}
             className="w-full py-2 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 text-white text-xs font-black shadow flex items-center justify-center gap-1.5 cursor-pointer uppercase tracking-wider"
           >
-            <span>Câu tiếp (N)</span>
+            <span>Câu tiếp</span>
             <span>⏭</span>
           </button>
         </div>
@@ -5355,7 +5355,7 @@ function VeDichDeck({
                   : "bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400"
               }`}
             >
-              <span>{vd.phase === "packageReady" ? "▶ Bắt đầu Câu 1 (N)" : "Câu tiếp (N)"}</span>
+              <span>{vd.phase === "packageReady" ? "▶ Bắt đầu Câu 1 (N)" : "Câu tiếp"}</span>
               <span>⏭</span>
             </button>
           )}

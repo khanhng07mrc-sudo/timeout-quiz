@@ -123,7 +123,7 @@ export async function runTier(ctx) {
         await clickButtonByText(page, "Bắt đầu Câu 1", { waitAfterMs: 200 });
         await clickButtonByText(page, "Tính Giờ Thi", { waitAfterMs: 200 });
         await clickButtonByText(page, "ĐÚNG (Enter)", { waitAfterMs: 250 }); // Seat 0: +40
-        await clickButtonByText(page, "Câu tiếp (N)", { waitAfterMs: 200 });
+        await clickButtonByText(page, "Câu tiếp", { waitAfterMs: 200 });
         await clickButtonByText(page, "Tính Giờ Thi", { waitAfterMs: 200 });
         await clickButtonByText(page, "SAI & MỞ CƯỚP 5S", { waitAfterMs: 200 });
         const p1Steal = await selectSandboxSeatTab(page, 1);

@@ -2066,4 +2066,31 @@ test("Chart/textbook questions classify as trivial/easy, ban 'không biết/chư
     /đoán|suy đoán|căng thẳng|hồi hộp|dữ kiện|gợi ý/i.test(whyLow) && !/khá chắc chắn/i.test(whyLow),
     `Expected reasoning/nervous reply for why-question, got: ${whyLow}`
   );
+
+  // 8. Inline choice "(A hay B)" strictly picks A or B, and Economics/Break-even never leaks Biology/Astronomy
+  for (let i = 0; i < 10; i++) {
+    const inlineChoice = generateBlindContestantGuess({
+      domain: "toan_tin",
+      mode: "oral",
+      questionText: "Trong cây quyết định, nút hình tròn thường biểu diễn loại nút nào (Nút quyết định hay Nút sự kiện ngẫu nhiên)?",
+      allowSkip: false,
+      rng: () => (i * 0.097) % 0.99,
+    });
+    assert.ok(
+      inlineChoice === "Nút quyết định" || inlineChoice === "Nút sự kiện ngẫu nhiên",
+      `Expected inline choice option, got: ${inlineChoice}`
+    );
+
+    const econGuess = generateBlindContestantGuess({
+      domain: "hieu_biet_chung",
+      mode: "oral",
+      questionText: "Sản lượng hòa vốn bằng Định phí chia cho hiệu số giữa Giá bán đơn vị và đại lượng nào?",
+      allowSkip: false,
+      rng: () => (i * 0.089) % 0.99,
+    });
+    assert.ok(
+      !/quang hợp|trái đất/i.test(econGuess),
+      `Economics break-even question must NEVER output biology/astronomy distractors, got: ${econGuess}`
+    );
+  }
 });

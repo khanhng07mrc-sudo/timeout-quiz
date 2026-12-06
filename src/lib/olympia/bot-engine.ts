@@ -2557,7 +2557,7 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
   const visibleCombined = [opts.visibleSubject, qRaw].filter(Boolean).join(" ");
   const qNorm = stripAccentsLower(visibleCombined);
   const isManagementOrEconQ =
-    /\b(quan ly|quan tri|lanh dao|nha quan tri|nha quan ly|marketing|kinh te|kinh doanh|doanh nghiep|thuyet|thi truong|mua ban|hang hoa|trao doi|san pham|tai chinh|khach hang|nhan su|ke toan|to chuc|kiem soat|hoach dinh|quyet dinh|wald|maximin|maximax|dinh tinh|dinh luong|nghien cuu)\b/.test(
+    /\b(quan ly|quan tri|lanh dao|nha quan tri|nha quan ly|marketing|kinh te|kinh doanh|doanh nghiep|thuyet|thi truong|mua ban|hang hoa|trao doi|san pham|tai chinh|khach hang|nhan su|ke toan|to chuc|kiem soat|hoach dinh|quyet dinh|cay quyet dinh|nut quyet dinh|su kien ngau nhien|san luong|hoa von|dinh phi|bien phi|gia ban|don vi|chi phi|loi nhuan|doanh thu|nang suat|khau hao|cung cau|wald|maximin|maximax|dinh tinh|dinh luong|nghien cuu)\b/.test(
       qNorm
     );
 
@@ -2730,6 +2730,46 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       const picked = pickNonMatching(["Có", "Không"]);
       if (picked) return picked;
       return "Không";
+    }
+
+    // Extract explicit inline choices such as "(Nút quyết định hay Nút sự kiện ngẫu nhiên)" or "(A, B hay C)"
+    const parenChoiceMatch = /\(([^()]{4,140})\)\s*[?.!]*$/.exec(qRaw.trim());
+    if (parenChoiceMatch) {
+      const inner = parenChoiceMatch[1].trim();
+      const rawOpts = inner
+        .split(/\s+(?:hay|hoặc)\s+|,\s*/i)
+        .map((s) => s.trim().replace(/^[?;:.\s]+|[?;:.\s]+$/g, ""))
+        .filter((s) => s.length >= 2 && s.length <= 64);
+      if (rawOpts.length >= 2 && !rawOpts.every((o) => /^(?:có|không|đúng|sai)$/i.test(o))) {
+        const picked = pickNonMatching(rawOpts);
+        if (picked) return picked;
+        return rawOpts[0];
+      }
+    }
+    const inlineOrMatch = /\b(?:là|chọn|gồm|giữa)\s+([^?.!,;()]{2,45}?)\s+(?:hay|hoặc)\s+([^?.!,;()]{2,45}?)\s*[?.!]*$/i.exec(
+      qRaw.trim()
+    );
+    if (inlineOrMatch) {
+      const optA = inlineOrMatch[1].trim();
+      const optB = inlineOrMatch[2].trim();
+      if (optA.length >= 2 && optB.length >= 2 && !/^(?:có|không|đúng|sai)$/i.test(optA)) {
+        const picked = pickNonMatching([optA, optB]);
+        if (picked) return picked;
+        return optA;
+      }
+    }
+
+    if (/\b(hoa von|dinh phi|bien phi|chi phi|gia ban|san luong|loi nhuan|doanh thu)\b/.test(qNorm)) {
+      const econPicked = pickNonMatching([
+        "Biến phí đơn vị",
+        "Định phí",
+        "Chi phí biến đổi",
+        "Chi phí cố định",
+        "Giá bán đơn vị",
+        "Doanh thu hòa vốn",
+        "Lợi nhuận gộp",
+      ]);
+      if (econPicked) return econPicked;
     }
 
     if (opts.aiDistractors && opts.aiDistractors.length > 0) {

@@ -798,6 +798,8 @@ export function useOlympiaAudio(
     "O26";
 
   const lastCue = useRef<number | null>(null);
+  const entranceActiveRef = useRef<boolean>(false);
+  entranceActiveRef.current = Boolean(state?.entranceState?.active);
   const lastSeasonRef = useRef<string | null>(null);
   const hasPlayedIntroLobbyRef = useRef(false);
   const pendingShowIntroRef = useRef(false); // set when show_intro fired before audioSeason arrived
@@ -1305,6 +1307,10 @@ export function useOlympiaAudio(
       const doCrossfade = () => {
         if (hasCrossfaded) return;
         if (remainingLoops <= 0) {
+          cleanup();
+          return;
+        }
+        if (currentAudio.src.includes("contestant_intro") && !entranceActiveRef.current) {
           cleanup();
           return;
         }
@@ -2060,7 +2066,7 @@ export function useOlympiaAudio(
         const maxLoops = isOpeningContestIntro
           ? 0
           : forceLoopContestantIntro
-            ? Math.max(1, calculateRequiredIntroLoops(activeSeatCount, trackDurationEst) - 1)
+            ? 99
             : 0;
 
         if (maxLoops > 0) {

@@ -798,6 +798,30 @@ export function useOlympiaSandboxBots(opts: {
       const curPhaseSig = `${s.stage}:${s.currentRound}:${s.khoiDong?.phase}:${s.khoiDong?.qIdx}:${s.vcnv?.phase}:${s.vcnv?.currentRow}:${s.tangToc?.phase}:${s.tangToc?.qIdx}:${s.veDich?.phase}:${s.veDich?.turnIdx}:${s.veDich?.qIdx}:${s.cauHoiPhu?.phase}:${s.cauHoiPhu?.qIdx}`;
       if (curPhaseSig !== lastPhaseSigRef.current) {
         lastPhaseSigRef.current = curPhaseSig;
+        if (s.stage === "playing") {
+          // Proactively warm Gemini bot-intel cache for upcoming questions in the active round
+          if (s.currentRound === "khoiDong" && s.khoiDong) {
+            if (s.khoiDong.current?.q) {
+              prefetchBotIntel({ questionText: s.khoiDong.current.q, subject: s.khoiDong.current.subject, round: "khoiDong" });
+            }
+          } else if (s.currentRound === "tangToc" && s.tangToc?.questions) {
+            for (const tq of s.tangToc.questions) {
+              if (tq?.q) prefetchBotIntel({ questionText: tq.q, subject: (tq as { subject?: string }).subject, round: "tangToc" });
+            }
+          } else if (s.currentRound === "veDich" && s.veDich) {
+            const vdOwner = s.veDich.order?.[s.veDich.turnIdx];
+            const pkg = vdOwner != null ? s.veDich.packages?.[vdOwner] : undefined;
+            if (pkg) {
+              for (const pq of pkg) {
+                if (pq?.q?.q) prefetchBotIntel({ questionText: pq.q.q, subject: pq.q.subject, round: "veDich", points: pq.points });
+              }
+            }
+          } else if (s.currentRound === "vcnv" && s.vcnv?.rows) {
+            for (const row of s.vcnv.rows) {
+              if (row?.hint) prefetchBotIntel({ questionText: row.hint, round: "vcnv" });
+            }
+          }
+        }
         if (s.stage === "lobby") {
           usedMatchGuessesRef.current.clear();
           vdOwnerWrongAnswersRef.current = {};
@@ -1090,7 +1114,7 @@ export function useOlympiaSandboxBots(opts: {
               : isMajorTransition
               ? 1650
               : isTimerStartStep
-              ? 1100
+              ? 150
               : 650
           );
         }

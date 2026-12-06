@@ -30,9 +30,15 @@
   font-stretch: normal !important;
 }
 
-/* Cap font-weight at 700 (Arial Bold) so browsers never substitute heavy Arial Black (900) */
+/* Cap font-weight at 700 (Arial Bold) so browsers never substitute heavy Arial Black (800/900) */
 .font-classic-arial .font-black,
-.font-classic-arial.font-black {
+.font-classic-arial.font-black,
+.font-classic-arial .font-extrabold,
+.font-classic-arial.font-extrabold,
+.font-classic-arial [style*="font-weight: 900"],
+.font-classic-arial [style*="font-weight:900"],
+.font-classic-arial [style*="font-weight: 800"],
+.font-classic-arial [style*="font-weight:800"] {
   font-weight: 700 !important;
 }
 

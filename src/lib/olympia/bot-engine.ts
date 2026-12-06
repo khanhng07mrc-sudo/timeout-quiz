@@ -1726,57 +1726,57 @@ export function buildRealisticCnvReasoning(opts: {
   if (!opts.willBeCorrect) {
     if (!hasImagePieces) {
       if (rowSummaries.length >= 2) {
-        return `Dạ, từ hai hàng ngang ${rowSummaries[0]} và ${rowSummaries[1]} cùng số lượng ${lenText}, em thử liên hệ về khái niệm ${kw} dù vẫn còn hơi mạo hiểm ạ!`;
+        return `Dạ, từ gợi ý của ${rowSummaries[0]} và ${rowSummaries[1]} cùng với ${lenText}, em nghĩ tới từ khóa ${kw} ạ!`;
       }
       if (rowSummaries.length === 1) {
-        return `Dạ, mới chỉ từ dữ kiện hàng ngang ${rowSummaries[0]} và số lượng ${lenText}, em thử đoán hướng trọng tâm sang ${kw} ạ!`;
+        return `Dạ, từ dữ kiện ${rowSummaries[0]} và số chữ cái ${lenText}, em thử đoán Chướng ngại vật là ${kw} ạ!`;
       }
-      return `Dạ, đối chiếu ${lenText} nên em thử phán đoán mạnh dạn là ${kw} ạ!`;
+      return `Dạ, đối chiếu ${lenText} nên em mạnh dạn đoán từ khóa ${kw} ạ!`;
     }
     if (rowSummaries.length >= 2) {
-      return `Dạ, từ hai dữ kiện ${rowSummaries[0]} và ${rowSummaries[1]} kết hợp với ${imagery}, em thử liên hệ về khái niệm ${kw} dù vẫn còn hơi mạo hiểm ạ!`;
+      return `Dạ, ghép gợi ý từ ${rowSummaries[0]}, ${rowSummaries[1]} cùng với ${imagery}, em thử liên hệ tới ${kw} ạ!`;
     }
     if (rowSummaries.length === 1) {
-      return `Dạ, từ dữ kiện ${rowSummaries[0]} cùng ${imagery}, em thử đoán hướng trọng tâm sang ${kw} (${lenText}) ạ!`;
+      return `Dạ, từ dữ kiện ${rowSummaries[0]} và ${imagery}, em đoán Chướng ngại vật là ${kw} (${lenText}) ạ!`;
     }
-    return `Dạ, nhìn ${imagery} và đối chiếu ${lenText} nên em thử phán đoán mạnh dạn là ${kw} ạ!`;
+    return `Dạ, qua ${imagery} và số chữ cái ${lenText}, em thử đoán từ khóa là ${kw} ạ!`;
   }
 
   if (!hasImagePieces) {
     if (rowSummaries.length >= 3) {
-      return `Dạ, cả ba hàng ngang ${rowSummaries[0]}, ${rowSummaries[1]} và ${rowSummaries[2]} đều liên kết chặt chẽ với chủ đề trung tâm là ${kw}, vừa khớp ${lenText} nên em tự tin bấm chuông ạ!`;
+      return `Dạ, cả ba hàng ngang ${rowSummaries[0]}, ${rowSummaries[1]} và ${rowSummaries[2]} đều gợi nhắc trực tiếp tới ${kw}, vừa khớp ${lenText} nên em bấm chuông ạ!`;
     }
     if (rowSummaries.length === 2) {
-      return `Dạ, hai hàng ngang ${rowSummaries[0]} và ${rowSummaries[1]} cùng hướng trực tiếp về hoạt động ${kw}, đối chiếu vừa khớp ${lenText} nên em chốt đáp án là ${kw} ạ!`;
+      return `Dạ, hai hàng ngang ${rowSummaries[0]} và ${rowSummaries[1]} đều liên quan đến ${kw}, đối chiếu vừa khớp ${lenText} nên em chốt đáp án là ${kw} ạ!`;
     }
     if (rowSummaries.length === 1) {
-      return `Dạ, tuy mới mở một hàng ngang ${rowSummaries[0]}, nhưng từ ý nghĩa của từ khóa này kết hợp số lượng ${lenText}, em liên kết ngay tới trọng tâm ${kw} nên quyết định bấm chuông sớm ạ!`;
+      return `Dạ, từ ý nghĩa của hàng ngang ${rowSummaries[0]} kết hợp với ${lenText}, em liên hệ ngay tới ${kw} nên bấm chuông sớm ạ!`;
     }
-    return `Dạ, dựa vào số lượng ${lenText} và phán đoán chủ đề, em quyết định bấm chuông trả lời ${kw} ạ!`;
+    return `Dạ, dựa vào số chữ cái ${lenText} và mạch gợi ý, em quyết định bấm chuông trả lời ${kw} ạ!`;
   }
 
   if (rowSummaries.length >= 3) {
     const templates = [
-      `Dạ, cả ${rowSummaries[0]}, ${rowSummaries[1]} và ${rowSummaries[2]} đều là những khía cạnh trực tiếp xoay quanh việc nghiên cứu và vận hành ${kw}; cộng thêm ${imagery} càng khẳng định trọng tâm hướng tới chính là ${kw} (${lenText}) ạ!`,
-      `Dạ, khi ghép ba dữ kiện ${rowSummaries[0]}, ${rowSummaries[1]} và ${rowSummaries[2]} với ${imagery}, em thấy tất cả đều liên kết chặt chẽ với đối tượng trung tâm là ${kw}, vừa khớp ${lenText} ạ!`,
+      `Dạ, cả ${rowSummaries[0]}, ${rowSummaries[1]} và ${rowSummaries[2]} kết hợp với ${imagery} đều hướng trực tiếp về ${kw} (${lenText}) nên em tự tin bấm chuông ạ!`,
+      `Dạ, khi ghép ba dữ kiện ${rowSummaries[0]}, ${rowSummaries[1]} và ${rowSummaries[2]} cùng ${imagery}, em thấy tất cả đều gắn liền với ${kw}, vừa khớp ${lenText} ạ!`,
     ];
     return templates[Math.floor(rng() * templates.length)];
   }
   if (rowSummaries.length === 2) {
     const templates = [
-      `Dạ, hai hàng ngang ${rowSummaries[0]} và ${rowSummaries[1]} cùng phản ánh các bước cốt lõi để phân tích ${kw}; kết hợp với ${imagery}, em xâu chuỗi hai mảng thông tin này và chốt đáp án trọng tâm là ${kw} (${lenText}) ạ!`,
-      `Dạ, hai dữ kiện ${rowSummaries[0]} cùng ${rowSummaries[1]} đều gắn trực tiếp với hoạt động ${kw}, hơn nữa ${imagery} đã minh họa rất rõ điều đó nên em tự tin bấm chuông trả lời ${kw} ạ!`,
+      `Dạ, hai hàng ngang ${rowSummaries[0]} và ${rowSummaries[1]} cùng với ${imagery} đều gợi mở rất rõ về ${kw} (${lenText}) nên em chốt đáp án này ạ!`,
+      `Dạ, từ dữ kiện ${rowSummaries[0]}, ${rowSummaries[1]} và hình ảnh ${imagery}, em liên hệ ngay tới ${kw} nên bấm chuông trả lời ạ!`,
     ];
     return templates[Math.floor(rng() * templates.length)];
   }
   if (rowSummaries.length === 1) {
     const templates = [
-      `Dạ, dữ kiện hàng ngang ${rowSummaries[0]} là hoạt động gắn chặt với việc tìm hiểu ${kw}; cộng với việc ${imagery}, em liên kết ngay hai dữ kiện này lại và xác định từ khóa trọng tâm là ${kw} (${lenText}) ạ!`,
-      `Dạ, tuy mới mở ${rowSummaries[0]}, nhưng từ ý nghĩa hàng ngang này kết hợp cùng ${imagery}, bức tranh toàn cảnh đã hướng thẳng về trọng tâm ${kw} (${lenText}) nên em quyết định bấm chuông sớm ạ!`,
+      `Dạ, dữ kiện ${rowSummaries[0]} kết hợp cùng ${imagery} giúp em nhận ra ngay từ khóa là ${kw} (${lenText}) ạ!`,
+      `Dạ, tuy mới mở ${rowSummaries[0]}, nhưng ghép với ${imagery} thì bức tranh gợi ý hướng thẳng về ${kw} (${lenText}) nên em bấm chuông sớm ạ!`,
     ];
     return templates[Math.floor(rng() * templates.length)];
   }
-  return `Dạ, quan sát kỹ ${imagery}, em mường tượng ngay ra chủ đề trung tâm là ${kw} và đối chiếu vừa khít ${lenText} nên bấm chuông trả lời luôn ạ!`;
+  return `Dạ, quan sát ${imagery} và đối chiếu vừa khít ${lenText}, em nhận ra từ khóa là ${kw} nên bấm chuông trả lời luôn ạ!`;
 }
 
 /**
@@ -1876,13 +1876,21 @@ export function generateNaturalCorrectAnswer(opts: {
     }
   }
 
-  // 3. Semantic spoken aliases (chemical formulas, places, historical figures)
-  const baseForAlias = candidates[0] || raw;
-  const baseNorm = stripAccentsLower(baseForAlias).replace(/[.,;:!?]/g, " ").replace(/\s+/g, " ").trim();
-  for (const group of SEMANTIC_SPOKEN_ALIASES) {
-    if (group.keys.includes(baseNorm)) {
-      group.variants.forEach(pushUnique);
-      break;
+  // 3. Semantic spoken aliases (chemical formulas, places, historical figures) — only in oral mode and never duplicate question noun
+  if (!opts.rapidFire) {
+    const qNormAlias = stripAccentsLower(opts.questionText ?? "");
+    const baseForAlias = candidates[0] || raw;
+    const baseNorm = stripAccentsLower(baseForAlias).replace(/[.,;:!?]/g, " ").replace(/\s+/g, " ").trim();
+    for (const group of SEMANTIC_SPOKEN_ALIASES) {
+      if (group.keys.includes(baseNorm)) {
+        for (const variant of group.variants) {
+          const vNorm = stripAccentsLower(variant);
+          if (vNorm.startsWith("kim loai ") && /\bkim loai\b/.test(qNormAlias)) continue;
+          if (vNorm.startsWith("khi ") && /\b(chat khi|khi nao)\b/.test(qNormAlias)) continue;
+          pushUnique(variant);
+        }
+        break;
+      }
     }
   }
 
@@ -2041,6 +2049,7 @@ export function formatNaturalSpokenAnswer(opts: {
   hesitant?: boolean;
   confidence?: number;
   round?: string;
+  questionText?: string;
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
@@ -2081,23 +2090,37 @@ export function formatNaturalSpokenAnswer(opts: {
 
   const lowerLead = clean.charAt(0).toLowerCase() + clean.slice(1);
   const keepCaseClean = /^[A-ZĐÂĂÊÔƠƯ]{2,}|^[A-ZÀ-Ỹ][a-zà-ỹ]+\s+[A-ZÀ-Ỹ]/.test(clean) ? clean : lowerLead;
+  const isYesNoOrBool = /^(đúng|sai|có|không)$/i.test(clean);
+  const isNumericOrYear = /^(?:năm\s+|thế kỷ\s+)?\d+(?:[.,]\d+)?(?:\s*%|\s*độ|\s*người)?$/i.test(clean);
   const conf = typeof opts.confidence === "number" ? opts.confidence : undefined;
-  const isVeryConfident = conf != null ? conf >= 0.82 : opts.mood === "hyped" || opts.mood === "clutch";
-  const isHesitant = Boolean(opts.hesitant || (conf != null && conf < 0.45) || opts.mood === "nervous");
+  const isVeryConfident = conf != null ? conf >= 0.80 : opts.mood === "hyped" || opts.mood === "clutch";
+  const isHesitant = Boolean(
+    opts.hesitant || (conf != null && conf < 0.42 && !opts.isCorrect) || (opts.mood === "nervous" && !opts.isCorrect)
+  );
+
+  if (isYesNoOrBool) {
+    if (isHesitant) {
+      return dedupeA(rng() < 0.5 ? `Em nghĩ là ${keepCaseClean} ạ!` : `Dạ... ${keepCaseClean} ạ!`);
+    }
+    return dedupeA(rng() < 0.55 ? `Dạ ${keepCaseClean} ạ!` : `${clean} ạ!`);
+  }
 
   if (isHesitant && !isVeryConfident) {
-    const hesitantTemplates = [
-      `Uhm... ${clean} ạ!`,
-      `À... hình như là ${keepCaseClean} ạ!`,
-      `Dạ... em nghĩ là ${keepCaseClean} ạ!`,
-      `Có phải là ${keepCaseClean} không ạ?`,
-      `Dạ... ${clean} ạ!`,
-    ];
+    const hesitantTemplates = isNumericOrYear
+      ? [
+          `Khoảng ${keepCaseClean} ạ!`,
+          `Dạ... ${keepCaseClean} ạ!`,
+          `Em nghĩ là ${keepCaseClean} ạ!`,
+        ]
+      : [
+          `Hình như là ${keepCaseClean} ạ!`,
+          `Dạ... em nghĩ là ${keepCaseClean} ạ!`,
+          `Theo em là ${keepCaseClean} ạ!`,
+        ];
     return dedupeA(hesitantTemplates[Math.floor(rng() * hesitantTemplates.length)]);
   }
 
   if (isVeryConfident) {
-    // Bold, punchy studio delivery without "Chắc chắn là" or verbose openings
     const sharpTemplates = [
       `${clean}!`,
       `Dạ ${clean}!`,
@@ -2107,18 +2130,20 @@ export function formatNaturalSpokenAnswer(opts: {
     return dedupeA(sharpTemplates[Math.floor(rng() * sharpTemplates.length)]);
   }
 
-  // Về Đích preserves a ~20% chance of formal "Câu trả lời của em là..." while staying clean overall
-  if (opts.round === "veDich" && rng() < 0.2) {
+  // Về Đích preserves a ~15% chance of formal "Câu trả lời của em là..." on non-numeric phrases
+  if (opts.round === "veDich" && !isNumericOrYear && rng() < 0.15) {
     return dedupeA(`Câu trả lời của em là ${keepCaseClean} ạ!`);
   }
 
-  const naturalTemplates = [
-    `Dạ, ${clean} ạ!`,
-    `${clean} ạ!`,
-    `Em nghĩ là ${keepCaseClean} ạ!`,
-    `Theo em là ${keepCaseClean} ạ!`,
-    `${clean}!`,
-  ];
+  const naturalTemplates = isNumericOrYear
+    ? [`Dạ ${keepCaseClean} ạ!`, `${clean} ạ!`, `${clean}!`]
+    : [
+        `Dạ, ${clean} ạ!`,
+        `${clean} ạ!`,
+        `Em nghĩ là ${keepCaseClean} ạ!`,
+        `Theo em là ${keepCaseClean} ạ!`,
+        `${clean}!`,
+      ];
   return dedupeA(naturalTemplates[Math.floor(rng() * naturalTemplates.length)]);
 }
 
@@ -2165,59 +2190,44 @@ export function buildContestantMcFollowUpReply(opts: {
   if (isWhyOrClueQuestion) {
     if (conf >= 0.76 || opts.mood === "hyped" || opts.mood === "clutch") {
       return pick([
-        clue
-          ? `Dạ ngay khi nghe đến chi tiết "${clue}" trong câu hỏi là em liên hệ được ngay nên chọn phương án này ạ!`
-          : "Dạ em dựa vào các dữ kiện chính trong câu hỏi kết hợp kiến thức đã ôn để suy luận ra đáp án này ạ!",
-        clue
-          ? `Dạ từ gợi ý "${clue}" ở đề bài, em suy luận trực tiếp ra câu trả lời này luôn ạ!`
-          : "Dạ em đọc kỹ dữ kiện đề bài và loại trừ các phương án nhiễu nên chọn đáp án này ạ!",
-        "Dạ phần kiến thức này em từng ôn khá kỹ nên khi câu hỏi nhắc tới là em nhận ra ngay ạ!",
+        "Dạ phần kiến thức này em đã ôn khá kỹ nên khi nghe đề bài là em nhận ra ngay ạ!",
+        "Dạ em dựa trực tiếp vào dữ kiện chính của câu hỏi để suy luận ra đáp án này ạ!",
+        "Dạ các gợi ý trong câu hỏi nêu rất rõ nên em tự tin chốt phương án này ạ!",
       ]);
     }
     if (conf >= 0.5) {
       return pick([
-        clue
-          ? `Dạ em suy đoán dựa trên dữ kiện "${clue}" trong câu hỏi, kết hợp loại trừ dần các khả năng ạ!`
-          : "Dạ em dựa vào mạch ý của câu hỏi rồi suy luận theo hướng hợp lý nhất ạ!",
-        "Dạ em không nhớ nguyên văn từng chữ nhưng ghép các gợi ý trong đề bài lại thì thấy phương án này hợp lý nhất ạ!",
-        "Dạ em nhớ mang máng phần kiến thức này nên dựa vào câu hỏi để suy đoán ra thôi ạ!",
+        "Dạ em tổng hợp các dữ kiện trong câu hỏi rồi chọn phương án hợp lý nhất ạ!",
+        "Dạ em liên hệ từ kiến thức đã học với gợi ý của đề bài nên chọn đáp án này ạ!",
+        "Dạ dựa theo mạch ý của câu hỏi thì em thấy phương án này là phù hợp nhất ạ!",
       ]);
     }
     return pick([
-      "Dạ thật ra đứng trên bục em hơi căng thẳng nên chưa nhớ chính xác, em chỉ đoán mò theo cảm giác từ câu hỏi thôi ạ!",
-      clue
-        ? `Dạ em hơi hồi hộp nên chưa kịp xâu chuỗi hết, chỉ bám vào ý "${clue}" trong đề để đoán thử ạ!`
-        : "Dạ lúc đó hơi run nên em chưa nghĩ sâu được, đành suy đoán nhanh dựa trên câu hỏi thôi ạ!",
-      "Dạ câu này khá khoai, em hơi căng thẳng nên chủ yếu đoán mò theo phản xạ chứ cũng chưa chắc lắm ạ!",
+      "Dạ lúc này em hơi hồi hộp nhưng vẫn cố gắng bám sát câu hỏi để đưa ra câu trả lời ạ!",
+      "Dạ em chưa thật sự chắc chắn tuyệt đối nhưng đây là phương án hợp lý nhất mà em nghĩ tới ạ!",
+      "Dạ câu này khá khó, em dựa vào gợi ý trong đề để suy luận nhanh thôi ạ!",
     ]);
   }
 
   if (conf >= 0.8 || opts.mood === "hyped" || opts.mood === "clutch") {
     return pick([
-      "Dạ em khá chắc chắn với phương án này ạ!",
-      "Dạ em tin vào suy luận của mình nên chốt luôn ạ!",
+      "Dạ em chắc chắn với phương án này ạ!",
+      "Dạ em giữ nguyên câu trả lời của mình ạ!",
       opts.hopeStarActive
         ? "Dạ đã đặt Ngôi sao hy vọng nên em quyết tâm giữ nguyên đáp án này ạ!"
-        : "Dạ em chắc chắn với câu trả lời vừa rồi ạ!",
-      clue
-        ? `Dạ em đối chiếu kỹ dữ kiện "${clue}" trong câu hỏi nên giữ nguyên đáp án ạ!`
-        : "Dạ em đọc kỹ dữ kiện trong câu hỏi và giữ nguyên đáp án ạ!",
+        : "Dạ em rất tự tin với câu trả lời vừa rồi ạ!",
     ]);
   }
   if (conf >= 0.52) {
     return pick([
-      "Lúc đầu em hơi phân vân một chút nhưng em vẫn chốt phương án này ạ!",
-      clue
-        ? `Dạ em suy luận từ dữ kiện "${clue}" trong câu hỏi, hy vọng là chính xác ạ!`
-        : "Dạ em suy luận từ dữ kiện câu hỏi, hy vọng là chính xác ạ!",
-      "Dạ em nghĩ khoảng 70-80%, nên em quyết định trả lời luôn ạ!",
-      "Em có cân nhắc qua lại nhưng đây là đáp án hợp lý nhất với em ạ!",
+      "Dạ em vẫn giữ nguyên phương án này ạ, hy vọng là chính xác!",
+      "Dạ em tin vào suy luận của mình nên giữ nguyên đáp án ạ!",
+      "Dạ em có cân nhắc kỹ trước khi chốt câu trả lời này ạ!",
     ]);
   }
   return pick([
-    "Dạ thật ra em cũng hơi hồi hộp, chỉ nhớ mang máng và đoán theo câu hỏi vậy thôi ạ!",
-    "Em căng thẳng quá nên chưa chắc lắm, chỉ thử đưa ra suy đoán nhanh thôi ạ!",
-    "Dạ em hơi phân vân nhưng thời gian sắp hết nên em đoán luôn ạ!",
+    "Dạ em hơi phân vân một chút nhưng vẫn giữ câu trả lời này ạ!",
+    "Dạ em chưa chắc chắn hoàn toàn nhưng vẫn xin giữ nguyên đáp án ạ!",
   ]);
 }
 
@@ -3480,135 +3490,11 @@ export function planBotTypedAnswer(opts: {
         initialText = "";
       } else {
         planWillBeCorrect = isBlindAnswerCorrect(wrongText, opts.correctAnswer, opts.acceptedAnswers);
-        const allowProbeRevise = opts.timerMs >= 14000 && (isOrderingOrNumericPrompt ? rng() < 0.42 : rng() < 0.22);
-        if (opts.timerMs >= 10000 && rng() < misclickChance) {
-          const slip = createMisclickDraft(wrongText, rng);
-          if (slip && slip !== wrongText) {
-            initialText = slip;
-            revisedText = wrongText;
-            revisionReason = "misclick";
-          } else {
-            initialText = wrongText;
-          }
-        } else if (allowProbeRevise && !planWillBeCorrect) {
-          const altWrong = generateBlindContestantGuess({
-            domain: opts.domain,
-            mode: opts.mode,
-            questionText: opts.questionText,
-            visibleSubject: opts.visibleSubject,
-            vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
-            pool: opts.pool,
-            difficultyTier: diff?.tier,
-            forceConcreteGuess: isOrderingOrNumericPrompt,
-            forbiddenAnswers: [...(opts.forbiddenAnswers ?? []), wrongText],
-            rng,
-          });
-          if (altWrong.trim() && altWrong.trim().toLowerCase() !== wrongText.trim().toLowerCase()) {
-            // Enter initial probe guess early, keep thinking, then submit second candidate (and optionally a 3rd if still unsure)
-            initialText = altWrong;
-            revisedText = wrongText;
-            revisionReason = "hesitation";
-            planWillBeCorrect = isBlindAnswerCorrect(wrongText, opts.correctAnswer, opts.acceptedAnswers);
-            if (opts.timerMs >= 18000 && rng() < 0.28) {
-              const thirdGuess = generateBlindContestantGuess({
-                domain: opts.domain,
-                mode: opts.mode,
-                questionText: opts.questionText,
-                visibleSubject: opts.visibleSubject,
-                vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
-                pool: opts.pool,
-                difficultyTier: diff?.tier,
-                forceConcreteGuess: isTangTocMode || isOrderingOrNumericPrompt,
-                forbiddenAnswers: [...(opts.forbiddenAnswers ?? []), wrongText, altWrong],
-                rng,
-              });
-              if (thirdGuess.trim() && thirdGuess.trim().toLowerCase() !== wrongText.trim().toLowerCase()) {
-                secondRevisedText = thirdGuess;
-                planWillBeCorrect = isBlindAnswerCorrect(thirdGuess, opts.correctAnswer, opts.acceptedAnswers);
-              }
-            }
-          } else {
-            initialText = wrongText;
-          }
-        } else {
-          initialText = wrongText;
-        }
+        initialText = wrongText;
       }
     }
   } else {
-    const canTryRevise = opts.timerMs >= 9000;
-    const enterFirstProbeBoost =
-      opts.mode === "tangToc" && (isOrderingOrNumericPrompt || isCognitivePuzzle) ? 0.14 : 0;
-    const hesitationChance = clamp(
-      0.16 +
-        enterFirstProbeBoost +
-        (prob < 0.76 ? 0.12 : 0) +
-        (mood === "nervous" ? 0.07 : 0) +
-        (isHardDiff ? 0.08 : 0),
-      0.12,
-      0.46
-    );
-    if (canTryRevise && rng() < misclickChance) {
-      const slip = createMisclickDraft(finalCorrect, rng);
-      if (slip && slip !== finalCorrect) {
-        initialText = slip;
-        revisedText = finalCorrect;
-        revisionReason = "misclick";
-        if (opts.timerMs >= 18000 && prob < 0.78 && rng() < 0.25) {
-          const midGuess = generateBlindContestantGuess({
-            domain: opts.domain,
-            mode: opts.mode,
-            questionText: opts.questionText,
-            visibleSubject: opts.visibleSubject,
-            vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
-            pool: opts.pool,
-            difficultyTier: diff?.tier,
-            forceConcreteGuess: isOrderingOrNumericPrompt,
-            forbiddenAnswers: [...(opts.forbiddenAnswers ?? []), finalCorrect],
-            rng,
-          });
-          if (midGuess.trim() && midGuess.trim().toLowerCase() !== finalCorrect.trim().toLowerCase()) {
-            revisedText = midGuess;
-            secondRevisedText = finalCorrect;
-          }
-        }
-      }
-    } else if (
-      canTryRevise &&
-      ((opts.profile.speed >= 45 && opts.profile.knowledge >= 48) || isOrderingOrNumericPrompt) &&
-      rng() < hesitationChance
-    ) {
-      const draftWrong = generateBlindContestantGuess({
-        domain: opts.domain,
-        mode: opts.mode,
-        questionText: opts.questionText,
-        visibleSubject: opts.visibleSubject,
-        vcnvTargetLength: opts.mode === "vcnv" ? opts.vcnvTargetLength ?? cleanVcnvWord(opts.correctAnswer || "").length : undefined,
-        pool: opts.pool,
-        difficultyTier: diff?.tier,
-        forceConcreteGuess: isOrderingOrNumericPrompt,
-        forbiddenAnswers: [...(opts.forbiddenAnswers ?? []), finalCorrect],
-        rng,
-      });
-      if (draftWrong.trim() && draftWrong.trim().toLowerCase() !== finalCorrect.trim().toLowerCase()) {
-        // Remove barrier stopping at correct answer: contestant can genuinely second-guess correct -> wrong under pressure
-        const selfDoubtAwayFromCorrectChance = clamp(
-          0.18 + (prob < 0.72 ? 0.14 : 0) + (mood === "nervous" ? 0.14 : 0) + (isHardDiff ? 0.1 : 0),
-          0.14,
-          0.48
-        );
-        if (rng() < selfDoubtAwayFromCorrectChance) {
-          initialText = finalCorrect;
-          revisedText = draftWrong;
-          revisionReason = "hesitation";
-          planWillBeCorrect = false;
-        } else {
-          initialText = draftWrong;
-          revisedText = finalCorrect;
-          revisionReason = "hesitation";
-        }
-      }
-    }
+    initialText = finalCorrect;
   }
 
   const effortTarget = initialText || opts.correctAnswer;

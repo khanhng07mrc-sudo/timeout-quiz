@@ -1579,7 +1579,7 @@ test("Blind AI: generateBlindContestantGuess requires no correctAnswer, avoids f
   assert.equal(isBlindAnswerCorrect("Quang Trung", "Nguyễn Du"), false);
 });
 
-test("Bot answer revision mechanics: misclick and hesitation stay >= 2000ms before timer expiration", () => {
+test("Bot answer revision mechanics: direct undistorted answers without character mangling", () => {
   const bot = createBotProfile(1, BOT_TIER_ORDER[3], true);
   const mental = evaluateBotMentalState(bot, createInitialMentalState(), {
     round: "tangToc",
@@ -1587,9 +1587,7 @@ test("Bot answer revision mechanics: misclick and hesitation stay >= 2000ms befo
     leaderScore: 140,
   });
 
-  // Deterministic RNG hitting misclick or hesitation revision paths across seeds
-  let sawRevision = false;
-  for (let s = 1; s <= 40; s++) {
+  for (let s = 1; s <= 20; s++) {
     let idx = 0;
     const seq = [0.01, 0.02, 0.03, (s % 10) / 10, 0.25, 0.65, 0.4];
     const plan = planBotTypedAnswer({
@@ -1602,16 +1600,9 @@ test("Bot answer revision mechanics: misclick and hesitation stay >= 2000ms befo
       timerMs: 20000,
       rng: () => seq[Math.min(idx++, seq.length - 1)],
     });
-    if (plan.revisedText && plan.revisedDelayMs != null) {
-      sawRevision = true;
-      assert.ok(plan.revisedDelayMs <= 18000, `Revised delay ${plan.revisedDelayMs}ms must leave >= 2000ms on 20s clock`);
-      if (plan.secondRevisedDelayMs != null) {
-        assert.ok(plan.secondRevisedDelayMs <= 18000, `Second revised delay ${plan.secondRevisedDelayMs}ms must leave >= 2000ms`);
-      }
-      assert.ok(plan.revisionReason === "misclick" || plan.revisionReason === "hesitation");
-    }
+    assert.equal(plan.revisedText, undefined, "Should not emit artificial misclick/self-sabotage revisions");
+    assert.ok(!plan.shouldSubmit || normalizeAnswer(plan.initialText) === normalizeAnswer("NGUYỄN TRÃI"));
   }
-  assert.ok(sawRevision, "Expected at least one revision plan under aggressive low-roll RNG");
 });
 
 test("Voice personas, natural phrasing, ruleset skip ladder, multi-factor oral confidence, and adaptive blend", () => {
@@ -1874,25 +1865,17 @@ test("Voice personas, natural phrasing, ruleset skip ladder, multi-factor oral c
     seatScore: 90,
     leaderScore: 160,
   });
-  for (let i = 0; i < 40; i++) {
-    let idx = 0;
-    const seq = [0.05, 0.99, 0.01, 0.2, 0.05];
-    const revPlan = planBotTypedAnswer({
-      profile: nervousBot,
-      mentalEval: nervousEval,
-      correctAnswer: "Trần Hưng Đạo",
-      domain: "van_su",
-      mode: "tangToc",
-      questionText: "Ai chỉ huy quân dân nhà Trần ba lần đánh thắng quân Nguyên Mông?",
-      timerMs: 30000,
-      rng: () => seq[Math.min(idx++, seq.length - 1)],
-    });
-    if (!revPlan.willBeCorrect && revPlan.revisedText && normalizeAnswer(revPlan.initialText) === normalizeAnswer("Trần Hưng Đạo")) {
-      sawSelfDoubtLoss = true;
-      break;
-    }
-  }
-  assert.ok(sawSelfDoubtLoss, "Hesitation under nerves should allow switching away from an initial correct answer");
+  const revPlan = planBotTypedAnswer({
+    profile: nervousBot,
+    mentalEval: nervousEval,
+    correctAnswer: "Trần Hưng Đạo",
+    domain: "van_su",
+    mode: "tangToc",
+    questionText: "Ai chỉ huy quân dân nhà Trần ba lần đánh thắng quân Nguyên Mông?",
+    timerMs: 30000,
+    rng: () => 0.05,
+  });
+  assert.equal(revPlan.willBeCorrect, true, "Known answer should not be artificially self-sabotaged into a random wrong guess");
 });
 
 test("Ordering & image-filtering questions strictly constrain AI bot answers to valid option letters/numbers", () => {

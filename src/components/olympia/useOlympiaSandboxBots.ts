@@ -3035,8 +3035,8 @@ export function useOlympiaSandboxBots(opts: {
             if (!isCorrect && rawFinal.trim()) {
               recordUsedMatchGuess(rawFinal);
             }
-            // ~18% of the time in Về Đích, owner Bot hazards an early concrete guess then revises cleanly (no skip before answer!)
-            const didReviseAloud = Math.random() < 0.18;
+            // Direct, authentic single oral answer in Về Đích (no artificial wrong-then-correct script)
+            const didReviseAloud = false;
             const firstGuess = didReviseAloud
               ? generateBlindContestantGuess({
                   domain,

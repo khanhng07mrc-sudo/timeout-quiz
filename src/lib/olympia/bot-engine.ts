@@ -2119,16 +2119,72 @@ export function formatNaturalSpokenAnswer(opts: {
 /**
  * Generates a natural contestant reply when MC follows up with a question (e.g. "Bạn có chắc chắn không?").
  */
+function extractPromptClueSnippet(questionText?: string | null): string {
+  const clean = String(questionText ?? "")
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/[?!.,;:"]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return "";
+  const stop = new Set([
+    "trong", "những", "nhưng", "của", "các", "với", "cho", "là", "gì", "nào", "này",
+    "được", "theo", "từ", "khi", "về", "hay", "hoặc", "một", "có", "không", "bằng",
+    "sau", "trước", "đến", "gọi", "tên", "biết", "hãy", "nêu", "cho biết", "bao nhiêu",
+  ]);
+  const words = clean.split(" ").filter((w) => w.length >= 2 && !stop.has(w.toLowerCase()));
+  if (words.length >= 2) {
+    return words.slice(0, Math.min(4, words.length)).join(" ");
+  }
+  return clean.split(" ").slice(0, 4).join(" ");
+}
+
 export function buildContestantMcFollowUpReply(opts: {
   mood: BotMood;
   confidence?: number;
   isCorrect: boolean;
   hopeStarActive?: boolean;
+  mcQuestionText?: string;
+  questionText?: string;
+  spokenAnswer?: string;
   rng?: () => number;
 }): string {
   const rng = opts.rng ?? Math.random;
   const conf = typeof opts.confidence === "number" ? opts.confidence : opts.isCorrect ? 0.78 : 0.45;
   const pick = <T,>(arr: T[]): T => arr[Math.floor(rng() * arr.length) % arr.length];
+  const mcNorm = stripAccentsLower(opts.mcQuestionText ?? "");
+  const isWhyOrClueQuestion =
+    /\b(vi sao|tai sao|ly do|du kien nao|co so nao|can cu)\b/.test(mcNorm);
+  const clue = extractPromptClueSnippet(opts.questionText);
+
+  if (isWhyOrClueQuestion) {
+    if (conf >= 0.76 || opts.mood === "hyped" || opts.mood === "clutch") {
+      return pick([
+        clue
+          ? `Dạ ngay khi nghe đến chi tiết "${clue}" trong câu hỏi là em liên hệ được ngay nên chọn phương án này ạ!`
+          : "Dạ em dựa vào các dữ kiện chính trong câu hỏi kết hợp kiến thức đã ôn để suy luận ra đáp án này ạ!",
+        clue
+          ? `Dạ từ gợi ý "${clue}" ở đề bài, em suy luận trực tiếp ra câu trả lời này luôn ạ!`
+          : "Dạ em đọc kỹ dữ kiện đề bài và loại trừ các phương án nhiễu nên chọn đáp án này ạ!",
+        "Dạ phần kiến thức này em từng ôn khá kỹ nên khi câu hỏi nhắc tới là em nhận ra ngay ạ!",
+      ]);
+    }
+    if (conf >= 0.5) {
+      return pick([
+        clue
+          ? `Dạ em suy đoán dựa trên dữ kiện "${clue}" trong câu hỏi, kết hợp loại trừ dần các khả năng ạ!`
+          : "Dạ em dựa vào mạch ý của câu hỏi rồi suy luận theo hướng hợp lý nhất ạ!",
+        "Dạ em không nhớ nguyên văn từng chữ nhưng ghép các gợi ý trong đề bài lại thì thấy phương án này hợp lý nhất ạ!",
+        "Dạ em nhớ mang máng phần kiến thức này nên dựa vào câu hỏi để suy đoán ra thôi ạ!",
+      ]);
+    }
+    return pick([
+      "Dạ thật ra đứng trên bục em hơi căng thẳng nên chưa nhớ chính xác, em chỉ đoán mò theo cảm giác từ câu hỏi thôi ạ!",
+      clue
+        ? `Dạ em hơi hồi hộp nên chưa kịp xâu chuỗi hết, chỉ bám vào ý "${clue}" trong đề để đoán thử ạ!`
+        : "Dạ lúc đó hơi run nên em chưa nghĩ sâu được, đành suy đoán nhanh dựa trên câu hỏi thôi ạ!",
+      "Dạ câu này khá khoai, em hơi căng thẳng nên chủ yếu đoán mò theo phản xạ chứ cũng chưa chắc lắm ạ!",
+    ]);
+  }
 
   if (conf >= 0.8 || opts.mood === "hyped" || opts.mood === "clutch") {
     return pick([
@@ -2137,21 +2193,25 @@ export function buildContestantMcFollowUpReply(opts: {
       opts.hopeStarActive
         ? "Dạ đã đặt Ngôi sao hy vọng nên em quyết tâm giữ nguyên đáp án này ạ!"
         : "Dạ em chắc chắn với câu trả lời vừa rồi ạ!",
-      "Dạ em đọc kỹ dữ kiện trong câu hỏi và giữ nguyên đáp án ạ!",
+      clue
+        ? `Dạ em đối chiếu kỹ dữ kiện "${clue}" trong câu hỏi nên giữ nguyên đáp án ạ!`
+        : "Dạ em đọc kỹ dữ kiện trong câu hỏi và giữ nguyên đáp án ạ!",
     ]);
   }
   if (conf >= 0.52) {
     return pick([
       "Lúc đầu em hơi phân vân một chút nhưng em vẫn chốt phương án này ạ!",
-      "Dạ em suy luận từ dữ kiện câu hỏi, hy vọng là chính xác ạ!",
+      clue
+        ? `Dạ em suy luận từ dữ kiện "${clue}" trong câu hỏi, hy vọng là chính xác ạ!`
+        : "Dạ em suy luận từ dữ kiện câu hỏi, hy vọng là chính xác ạ!",
       "Dạ em nghĩ khoảng 70-80%, nên em quyết định trả lời luôn ạ!",
       "Em có cân nhắc qua lại nhưng đây là đáp án hợp lý nhất với em ạ!",
     ]);
   }
   return pick([
-    "Dạ thật ra em cũng hơi hồi hộp, chỉ nhớ mang máng vậy thôi ạ!",
-    "Em chưa chắc lắm nhưng vẫn thử đưa ra câu trả lời ạ!",
-    "Dạ em hơi phân vân nhưng thời gian sắp hết nên em chọn luôn ạ!",
+    "Dạ thật ra em cũng hơi hồi hộp, chỉ nhớ mang máng và đoán theo câu hỏi vậy thôi ạ!",
+    "Em căng thẳng quá nên chưa chắc lắm, chỉ thử đưa ra suy đoán nhanh thôi ạ!",
+    "Dạ em hơi phân vân nhưng thời gian sắp hết nên em đoán luôn ạ!",
   ]);
 }
 

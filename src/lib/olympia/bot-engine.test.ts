@@ -2052,4 +2052,18 @@ test("Chart/textbook questions classify as trivial/easy, ban 'không biết/chư
     rng: () => 0.37,
   });
   assert.ok(order10Num.includes("10") && order10Num.includes("9"), `Expected 1..10 tokens, got: ${order10Num}`);
+
+  // 7. MC "Vì sao bạn chọn..." follow-up produces reasoning/guess/nervous answer instead of "khá chắc chắn"
+  const whyLow = buildContestantMcFollowUpReply({
+    mood: "nervous",
+    confidence: 0.35,
+    isCorrect: false,
+    mcQuestionText: "Vì sao bạn lại chọn đáp án này?",
+    questionText: "Công nghệ theo dõi chuyển động mắt gọi là gì?",
+    rng: () => 0.1,
+  });
+  assert.ok(
+    /đoán|suy đoán|căng thẳng|hồi hộp|dữ kiện|gợi ý/i.test(whyLow) && !/khá chắc chắn/i.test(whyLow),
+    `Expected reasoning/nervous reply for why-question, got: ${whyLow}`
+  );
 });

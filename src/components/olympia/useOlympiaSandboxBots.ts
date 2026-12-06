@@ -2875,6 +2875,8 @@ export function useOlympiaSandboxBots(opts: {
                     confidence: opts.confidence,
                     isCorrect: opts.verdict !== "stealWrong",
                     hopeStarActive: Boolean(stReply.veDich?.hopeStarActive),
+                    mcQuestionText: mcAsk.text,
+                    questionText: qObj?.q,
                   });
                   addLog(`💬🤖 ${actorName} trả lời MC: "${replyText}"`);
                   const replySpId = speakContestantAnswer(
@@ -3375,6 +3377,8 @@ export function useOlympiaSandboxBots(opts: {
                               mood: mentalEval.mental.mood,
                               confidence: oralEval.confidence,
                               isCorrect,
+                              mcQuestionText: mcAsk.text,
+                              questionText: qObj?.q,
                             });
                             addLog(`💬🤖 ${stealerName} trả lời MC: "${replyText}"`);
                             const replySpId = speakContestantAnswer(

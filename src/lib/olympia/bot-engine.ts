@@ -1,7 +1,7 @@
 import type { OlympiaState, RoundId, RulesetId, O22Quarter } from "./types";
 import { resolveEffectiveVeDichRules } from "./rulesets";
 import { cleanVcnvWord, normalizeAnswer } from "./engine";
-import { filterVcnvMemoryWindow, normalizeBotSkillLevel } from "./bot-cognitive-tiering";
+import { computeBotReadingDelayMs, filterVcnvMemoryWindow, normalizeBotSkillLevel } from "./bot-cognitive-tiering";
 
 export type OlympiaRoundKey = RoundId;
 
@@ -5112,6 +5112,250 @@ export function planBotBuzzDecision(opts: {
     delayMs,
     willBeCorrect: effectiveCorrect,
     spokenAnswer: hasConcreteAnswer ? spokenAnswer : "",
+  };
+}
+
+export interface BlindBuzzDecision {
+  shouldBuzz: boolean;
+  delayMs: number;
+  spokenAnswer: string;
+  confidence: number;
+  isSkimmingRush: boolean;
+  readingMs: number;
+}
+
+/**
+ * 100% Blind Multi-Layer Buzzer Decision (ZERO `correctAnswer` input):
+ * - Contestant sees 100% of the question on their podium monitor and reads at their natural `readingWps`.
+ * - Never enforces a binary "must know 100% to buzz" prejudice: uses the bot's own subjective LLM conviction
+ *   (`aiCandidateAnswer` + `aiConfidence`) OR bold/deductive hypotheses (`aiDistractors` / blind guess)
+ *   combined with live emotion (`hyped`/`clutch`/`nervous`), `boldness`, and scoreboard stakes.
+ * - Does NOT return `willBeCorrect` — grading happens strictly AFTER speaking in the isolated Auto-Judge layer.
+ */
+export function planBlindBotBuzzDecision(opts: {
+  profile: OlympiaBotProfile;
+  mentalEval: MentalEvaluation;
+  questionText: string;
+  domain: BotSubjectDomain;
+  maxWindowMs: number;
+  isSteal?: boolean;
+  questionPoints?: number;
+  seatScore?: number;
+  opponents?: OpponentThreatSnapshot[];
+  isOpponentDominating?: boolean;
+  lookahead?: MatchLookaheadContext;
+  rulesetId?: RulesetId;
+  pool?: Array<{
+    text: string;
+    domain: BotSubjectDomain;
+    entityType?: QuestionEntityType;
+    questionText?: string;
+  }>;
+  priorRoundEntities?: Array<{ text: string; entityType: QuestionEntityType }>;
+  heardWrongAnswers?: string[];
+  visibleSubject?: string | null;
+  entityType?: QuestionEntityType;
+  aiCandidateAnswer?: string | null;
+  aiDistractors?: string[];
+  aiConfidence?: number;
+  aiShouldPass?: boolean;
+  rng?: () => number;
+}): BlindBuzzDecision {
+  const rng = opts.rng ?? Math.random;
+  const resolvedEntityType: QuestionEntityType =
+    opts.entityType ?? classifyQuestionEntityType(opts.questionText, opts.visibleSubject);
+  const resolvedRuleset = opts.rulesetId ?? opts.lookahead?.rulesetId;
+  const isO22 = !opts.isSteal && resolvedRuleset === "O22";
+  const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
+  const composureNorm = clamp(opts.profile.composure / 100, 0, 1);
+  const mood = opts.mentalEval.mental.mood;
+  const style = resolveEffectivePlaystyle(opts.profile, {
+    round: opts.isSteal ? "veDich" : "khoiDong",
+    mood,
+    isTrailing: opts.isOpponentDominating,
+  });
+
+  const reading = computeBotReadingDelayMs({
+    questionText: opts.questionText,
+    speed: opts.profile.speed,
+    boldness: opts.profile.boldness,
+    composure: opts.profile.composure,
+    playstyle: style,
+    mood,
+    isRapidTimed: !opts.isSteal,
+    isO22,
+    maxWindowMs: opts.maxWindowMs,
+    rng,
+  });
+
+  const heardNorm = new Set(
+    (opts.heardWrongAnswers ?? []).map((h) => normalizeAnswer(h)).filter(Boolean)
+  );
+  const mismatchedPriorNorm = new Set(
+    (opts.priorRoundEntities ?? [])
+      .filter((e) => e && e.entityType !== resolvedEntityType)
+      .map((e) => normalizeAnswer(e.text))
+      .filter(Boolean)
+  );
+
+  const aiCandClean = String(opts.aiCandidateAnswer ?? "").trim();
+  const aiCandNorm = normalizeAnswer(aiCandClean);
+  const hasValidAiCand =
+    Boolean(aiCandClean) &&
+    !isNonAnswerExcuseText(aiCandClean) &&
+    !heardNorm.has(aiCandNorm) &&
+    !mismatchedPriorNorm.has(aiCandNorm) &&
+    isCandidateCompatibleWithEntity(resolvedEntityType, aiCandClean);
+
+  const rawConf =
+    typeof opts.aiConfidence === "number" && Number.isFinite(opts.aiConfidence)
+      ? clamp(opts.aiConfidence, 0, 1)
+      : hasValidAiCand
+      ? 0.62
+      : 0.22;
+
+  const look = opts.lookahead ? evaluateMatchLookahead(opts.profile, opts.lookahead) : null;
+  const canCoastSafely = Boolean(look?.canCoastSafely);
+  const qPts = opts.questionPoints ?? (opts.isSteal ? 20 : 10);
+  const halfPenalty = Math.ceil(qPts / 2);
+  const myScore = opts.seatScore ?? 0;
+
+  // Game-theory tactical blocking: in late questions / steals, if an eligible opponent winning +qPts
+  // would overtake 1st place (or overtake us), while losing -qPts/2 still keeps us competitive/ahead,
+  // a smart contestant can deliberately buzz to BLOCK the opponent even without knowing the answer!
+  let threatensLeadForBlock = false;
+  if (opts.opponents && opts.opponents.length > 0) {
+    const allScores = [myScore, ...opts.opponents.map((o) => o.score)].sort((a, b) => b - a);
+    const top1Score = allScores[0] ?? myScore;
+    for (const opp of opts.opponents) {
+      if (!opp.eligibleToAnswer) continue;
+      const oppIfWins = opp.score + qPts;
+      const selfIfWrong = Math.max(0, myScore - halfPenalty);
+      const blocksOvertake =
+        oppIfWins >= top1Score &&
+        oppIfWins > myScore &&
+        selfIfWrong >= opp.score; // Taking -pts/2 still holds off opp's current score!
+      if (blocksOvertake) {
+        threatensLeadForBlock = true;
+        break;
+      }
+    }
+  }
+  const isLateCrunch = Boolean(
+    (opts.isSteal && look && (!look.selfStillHasVeDichTurn || (opts.lookahead?.remainingTurnsAfterMe ?? 2) <= 1)) ||
+      (!opts.isSteal &&
+        opts.lookahead?.remainingSharedQuestions !== undefined &&
+        opts.lookahead.remainingSharedQuestions <= 2)
+  );
+  const tacticalBlockOpportunity =
+    threatensLeadForBlock && (isLateCrunch || Boolean(opts.isSteal)) && myScore >= halfPenalty;
+  const isDesperateTrailing = Boolean(
+    opts.isOpponentDominating || (look && !look.selfStillHasVeDichTurn && opts.isSteal)
+  );
+  const luckSprintOpportunity = Boolean(
+    !canCoastSafely &&
+      (isDesperateTrailing || isLateCrunch) &&
+      (boldnessNorm >= 0.55 || style === "but_pha" || mood === "hyped" || mood === "clutch")
+  );
+
+  // Personal subjective buzz threshold (NOT a binary "must know" gate!)
+  let buzzThreshold = opts.isSteal ? 0.56 : isO22 ? 0.44 : 0.48;
+  buzzThreshold -= boldnessNorm * 0.16;
+  if (style === "but_pha" || style === "toc_do") buzzThreshold -= 0.05;
+  if (mood === "hyped") buzzThreshold -= 0.08;
+  else if (mood === "clutch") buzzThreshold -= 0.04;
+  else if (mood === "nervous") buzzThreshold += 0.12;
+  if (isDesperateTrailing) buzzThreshold -= 0.08;
+  if (canCoastSafely) buzzThreshold += 0.18;
+  buzzThreshold = clamp(buzzThreshold, 0.22, 0.82);
+
+  let chosenAnswer = "";
+  let shouldBuzz = false;
+  let effectiveConfidence = rawConf;
+
+  if (hasValidAiCand && !opts.aiShouldPass) {
+    // Bot's own blind brain deduced a candidate answer; buzz if subjective conviction crosses personal threshold
+    const jitter = (rng() - 0.5) * 0.14;
+    if (rawConf + jitter >= buzzThreshold) {
+      chosenAnswer = aiCandClean;
+      shouldBuzz = true;
+      effectiveConfidence = rawConf;
+    }
+  } else {
+    // Bot didn't recall directly (`shouldPass` or no cached LLM candidate yet):
+    // Bold / hyped / trailing contestants can still attempt a multi-layer deductive hypothesis!
+    const validDistractor = (opts.aiDistractors ?? []).find((d) => {
+      const clean = String(d ?? "").trim();
+      const n = normalizeAnswer(clean);
+      return (
+        Boolean(clean) &&
+        !isNonAnswerExcuseText(clean) &&
+        !heardNorm.has(n) &&
+        !mismatchedPriorNorm.has(n) &&
+        isCandidateCompatibleWithEntity(resolvedEntityType, clean)
+      );
+    });
+    const speculativeDrive =
+      boldnessNorm * 0.34 +
+      (mood === "hyped" ? 0.14 : mood === "clutch" ? 0.08 : mood === "nervous" ? -0.14 : 0) +
+      (style === "but_pha" ? 0.12 : style === "toc_do" ? 0.08 : 0) +
+      (isO22 ? 0.1 : 0) +
+      (isDesperateTrailing ? 0.14 : 0) +
+      (tacticalBlockOpportunity ? 0.38 : 0) +
+      (luckSprintOpportunity ? 0.16 : 0) -
+      (canCoastSafely && !tacticalBlockOpportunity ? 0.35 : 0) -
+      (composureNorm > 0.75 && !tacticalBlockOpportunity ? 0.08 : 0);
+
+    const buzzTriggerProb = tacticalBlockOpportunity
+      ? clamp(0.45 + boldnessNorm * 0.3 + (isLateCrunch ? 0.12 : 0), 0.35, 0.85)
+      : clamp(speculativeDrive * 0.65, 0.04, 0.48);
+
+    if ((tacticalBlockOpportunity || speculativeDrive > 0.26) && rng() < buzzTriggerProb) {
+      const blindHypothesis =
+        validDistractor ||
+        generateBlindContestantGuess({
+          domain: opts.domain,
+          mode: "oral",
+          questionText: opts.questionText,
+          visibleSubject: opts.visibleSubject,
+          entityType: resolvedEntityType,
+          pool: opts.pool,
+          priorRoundEntities: opts.priorRoundEntities,
+          allowSkip: false,
+          forceConcreteGuess: true,
+          suppressGenericJargon: true,
+          aiDistractors: opts.aiDistractors,
+          forbiddenAnswers: opts.heardWrongAnswers,
+          rng,
+        });
+      if (
+        blindHypothesis &&
+        !isNonAnswerExcuseText(blindHypothesis) &&
+        isCandidateCompatibleWithEntity(resolvedEntityType, blindHypothesis)
+      ) {
+        chosenAnswer = blindHypothesis;
+        shouldBuzz = true;
+        effectiveConfidence = clamp(0.32 + boldnessNorm * 0.22, 0.25, 0.58);
+      }
+    }
+  }
+
+  const delayMs = clamp(
+    Math.round(
+      reading.readingMs +
+        (effectiveConfidence < 0.5 ? 180 + Math.round(rng() * 260) : Math.round(rng() * 140))
+    ),
+    opts.isSteal ? 420 : 320,
+    Math.max(500, opts.maxWindowMs)
+  );
+
+  return {
+    shouldBuzz: shouldBuzz && Boolean(chosenAnswer),
+    delayMs,
+    spokenAnswer: shouldBuzz ? chosenAnswer : "",
+    confidence: effectiveConfidence,
+    isSkimmingRush: reading.isSkimmingRush,
+    readingMs: reading.readingMs,
   };
 }
 

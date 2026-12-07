@@ -107,6 +107,8 @@ export interface BlindBotIntelRequest {
   boldness?: number;
   composure?: number;
   mood?: BotMood;
+  domain?: string;
+  isSkimmingRush?: boolean;
   forbiddenAnswers?: string[];
   forbiddenGuesses?: string[];
   priorRoundEntities?: Array<{ text: string; entityType: QuestionEntityType }>;
@@ -288,6 +290,9 @@ export function sanitizeBlindBotIntelPayload(raw: unknown): BlindBotIntelRequest
   const mood: BotMood | undefined = VALID_MOODS.has(src.mood as BotMood)
     ? (src.mood as BotMood)
     : undefined;
+  const domain =
+    typeof src.domain === "string" && src.domain.trim() ? src.domain.trim().slice(0, 32) : undefined;
+  const isSkimmingRush = typeof src.isSkimmingRush === "boolean" ? src.isSkimmingRush : undefined;
 
   const cleanStrList = (arr: unknown): string[] | undefined => {
     if (!Array.isArray(arr)) return undefined;
@@ -332,6 +337,8 @@ export function sanitizeBlindBotIntelPayload(raw: unknown): BlindBotIntelRequest
     ...(boldness !== undefined ? { boldness } : {}),
     ...(composure !== undefined ? { composure } : {}),
     ...(mood ? { mood } : {}),
+    ...(domain ? { domain } : {}),
+    ...(isSkimmingRush !== undefined ? { isSkimmingRush } : {}),
     ...(forbiddenAnswers ? { forbiddenAnswers } : {}),
     ...(forbiddenGuesses ? { forbiddenGuesses } : {}),
     ...(priorRoundEntities && priorRoundEntities.length > 0 ? { priorRoundEntities } : {}),

@@ -15,7 +15,9 @@ import {
 } from "@/lib/olympia/bot-intel-client";
 import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
 import {
-  degradeQuestionForBot,
+  buildBotMemoryPerception,
+  buildSeatSystemInstruction,
+  isOpenEndedExplanationQuestion,
   isSurrenderOrExcuseAnswer,
   normalizeBotSkillLevel,
   resolveBotLlmTiering,
@@ -230,12 +232,32 @@ export async function POST(req: NextRequest) {
     points: normalizedReq.points,
   });
   const botLevel = normalizeBotSkillLevel(knowledge);
-  const tiering = resolveBotLlmTiering(botLevel, localDiff.tier, { tier: botTier, mood });
-  const { degradedText: botVisibleQuestion } = degradeQuestionForBot(
+  const tiering = resolveBotLlmTiering(botLevel, localDiff.tier, {
+    tier: botTier,
+    mood,
+    isSkimmingRush: normalizedReq.isSkimmingRush,
+  });
+  const perception = buildBotMemoryPerception({
     questionText,
     botLevel,
-    `${seatIdx}|${botTier}|${normalizedReq.round || "chung"}`
-  );
+    tier: botTier,
+    seatId: seatIdx,
+    domain: normalizedReq.domain ?? subj,
+    playstyle,
+    mood,
+    seedKey: `${seatIdx}|${botTier}|${normalizedReq.round || "chung"}`,
+  });
+  const botVisibleQuestion = perception.perceivedText;
+  const seatSystemLine = buildSeatSystemInstruction({
+    seatId: seatIdx,
+    tier: botTier,
+    playstyle,
+    knowledge,
+    mood,
+    isWeakDomain: perception.isWeakDomain,
+    isStrongDomain: perception.isStrongDomain,
+    isSkimmingRush: normalizedReq.isSkimmingRush,
+  });
   const thoughtFieldRule = tiering.allowThoughtScratchpad
     ? `\n  "thought": "nháp suy luận 1-2 bước siêu ngắn gọn trước khi chốt đáp án",`
     : "";
@@ -245,8 +267,15 @@ export async function POST(req: NextRequest) {
     ? "3. Bạn có thể nháp ngắn 1-2 bước trong trường \"thought\" trước khi chốt \"candidateAnswer\"."
     : "3. KHÔNG nháp dài dòng, trả lời theo trực giác/tính nhẩm nhanh ngay lập tức.";
 
-  const prompt = `Bạn đang đóng vai MỘT thí sinh THPT độc lập (vị trí số ${seatIdx + 1}, hạng ${botTier}, phong cách: ${styleDesc}, chỉ số: kiến thức ${knowledge}/100, táo bạo ${boldness}/100, bản lĩnh ${composure}/100, tâm lý: ${mood}) đang thi Đường lên đỉnh Olympia.
-Bạn hoàn toàn MÙ ĐÁP ÁN — không biết đáp án chính thức. Hãy suy luận độc lập theo đúng năng lực của thí sinh này:
+  const isOpenEnded = isOpenEndedExplanationQuestion(questionText, normalizedReq.round);
+  const maxCandidateChars = isOpenEnded ? 180 : 60;
+  const lengthRule = isOpenEnded
+    ? `1. Đây là câu hỏi mở/giải thích — "candidateAnswer" có thể diễn đạt tự nhiên trong 1-2 câu súc tích (tối đa ~25 từ) bằng lời của thí sinh (không cần trùng từng chữ với sách giáo khoa), khớp loại thực thể "${resolvedEntityType}".`
+    : `1. "candidateAnswer" và mọi phần tử trong "wrongGuesses" PHẢI ngắn gọn (1-6 từ), khớp TUYỆT ĐỐI loại thực thể "${resolvedEntityType}". Không bao giờ trả lời sai loại (vd: hỏi vận động viên -> không trả môn thể thao hay thể thơ).`;
+
+  const prompt = `${seatSystemLine}
+Phong cách: ${styleDesc} | Táo bạo ${boldness}/100 | Bản lĩnh ${composure}/100.
+Bạn hoàn toàn MÙ ĐÁP ÁN — không biết đáp án chính thức. Hãy suy luận độc lập theo đúng năng lực và trí nhớ thực tế của thí sinh này:
 - Vòng: ${normalizedReq.round || "chung"} | Điểm: ${normalizedReq.points ?? "?"} | Lĩnh vực hiển thị: ${subj || "chưa rõ"}
 - BẮT BUỘC đúng loại thực thể "${resolvedEntityType}": ${ENTITY_GUIDANCE[resolvedEntityType]}${vcnvLenNote}${forbiddenNote}${priorNote}
 - Câu hỏi: "${botVisibleQuestion}"
@@ -262,7 +291,7 @@ Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
 }
 
 Quy tắc:
-1. "candidateAnswer" và mọi phần tử trong "wrongGuesses" PHẢI ngắn gọn (1-6 từ), khớp TUYỆT ĐỐI loại thực thể "${resolvedEntityType}". Không bao giờ trả lời sai loại (vd: hỏi vận động viên -> không trả môn thể thao hay thể thơ).
+${lengthRule}
 2. Nếu thí sinh (với mức kiến thức ${knowledge}/100 và câu hỏi khó) thực sự KHÔNG CHẮC hoặc KHÔNG NHỚ RA, hãy đặt "candidateAnswer": null, "shouldPass": true, "confidence" <= 0.35 thay vì bịa linh tinh.
 ${reasoningInstruction}`;
 
@@ -343,7 +372,7 @@ ${reasoningInstruction}`;
     );
 
     const isAcceptableCandidate = (cand: string): boolean => {
-      if (!cand || cand.length > 60) return false;
+      if (!cand || cand.length > maxCandidateChars) return false;
       if (EXCUSE_PHRASE_RE.test(cand) || isSurrenderOrExcuseAnswer(cand)) return false;
       const norm = normalizeAnswer(cand);
       if (!norm || forbiddenNorm.has(norm) || mismatchedPriorNorm.has(norm)) return false;

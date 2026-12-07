@@ -15,6 +15,14 @@ import {
   type BlindBotIntelResult,
 } from "@/lib/olympia/bot-intel-client";
 import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
+import {
+  buildBotMemoryPerception,
+  buildSeatSystemInstruction,
+  isOpenEndedExplanationQuestion,
+  isSurrenderOrExcuseAnswer,
+  normalizeBotSkillLevel,
+  resolveBotLlmTiering,
+} from "@/lib/olympia/bot-cognitive-tiering";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -164,25 +172,69 @@ export async function POST(req: NextRequest) {
             .filter(Boolean)
         );
 
-        const prompt = `Thí sinh số ${seatIdx + 1} (hạng ${botTier}, phong cách ${playstyle}, kiến thức ${knowledge}/100, tâm lý ${mood}), mù đáp án tuyệt đối.
-Câu hỏi: "${r.questionText}" | Vòng: ${r.round || "chung"} | Loại thực thể bắt buộc: "${entityType}".
-Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${entityType}","candidateAnswer":string|null,"wrongGuesses":string[],"confidence":number,"shouldPass":boolean}. Nếu không chắc, đặt candidateAnswer: null, shouldPass: true.`;
+        const localDiff = estimateQuestionDifficulty({
+          questionText: r.questionText,
+          round: r.round as OlympiaRoundKey | undefined,
+          points: r.points,
+        });
+        const botLevel = normalizeBotSkillLevel(knowledge);
+        const tiering = resolveBotLlmTiering(botLevel, localDiff.tier, {
+          tier: botTier,
+          mood,
+          isSkimmingRush: r.isSkimmingRush,
+        });
+        const perception = buildBotMemoryPerception({
+          questionText: r.questionText,
+          botLevel,
+          tier: botTier,
+          seatId: seatIdx,
+          domain: r.domain ?? r.visibleSubject ?? r.subject,
+          playstyle,
+          mood,
+          seedKey: `${seatIdx}|${botTier}|${r.round || "chung"}`,
+        });
+        const seatSystemLine = buildSeatSystemInstruction({
+          seatId: seatIdx,
+          tier: botTier,
+          playstyle,
+          knowledge,
+          mood,
+          isWeakDomain: perception.isWeakDomain,
+          isStrongDomain: perception.isStrongDomain,
+          isSkimmingRush: r.isSkimmingRush,
+        });
+        const prompt = `${seatSystemLine}
+Mù đáp án tuyệt đối. Vòng: ${r.round || "chung"} | Loại thực thể bắt buộc: "${entityType}".
+Câu hỏi: "${perception.perceivedText}"
+Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${entityType}","candidateAnswer":string|null,"wrongGuesses":string[],"confidence":number,"shouldPass":boolean}. Nếu không chắc hoặc thiếu dữ kiện, đặt candidateAnswer: null, shouldPass: true.`;
 
         try {
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${resolvedApiKey}`;
-          const response = await fetch(endpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(2000),
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                temperature: Number((0.35 + (seatIdx % 4) * 0.14).toFixed(2)),
-                maxOutputTokens: 220,
-                responseMimeType: "application/json",
-              },
-            }),
-          });
+          const callGeminiModel = async (modelName: string) => {
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${resolvedApiKey}`;
+            const genConfig: Record<string, unknown> = {
+              temperature: tiering.temperature,
+              topP: tiering.topP,
+              maxOutputTokens: tiering.maxOutputTokens,
+              responseMimeType: "application/json",
+            };
+            if (modelName.startsWith("gemini-2.5")) {
+              genConfig.thinkingConfig = { thinkingBudget: tiering.thinkingBudget };
+            }
+            return fetch(endpoint, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              signal: AbortSignal.timeout(2600),
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: genConfig,
+              }),
+            });
+          };
+
+          let response = await callGeminiModel(tiering.model);
+          if (!response.ok && tiering.model !== tiering.fallbackModel) {
+            response = await callGeminiModel(tiering.fallbackModel);
+          }
           if (!response.ok) {
             results[key] = buildBlindBatchFallbackEntry(r, entityType, `http_${response.status}`);
             return;
@@ -204,8 +256,9 @@ Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${enti
           const tier: QuestionDifficultyTier = VALID_TIERS.has(parsed.tier as QuestionDifficultyTier)
             ? (parsed.tier as QuestionDifficultyTier)
             : "medium";
+          const maxCandLen = isOpenEndedExplanationQuestion(r.questionText, r.round) ? 180 : 60;
           const isClean = (c: string) => {
-            if (!c || c.length > 60 || EXCUSE_PHRASE_RE.test(c)) return false;
+            if (!c || c.length > maxCandLen || EXCUSE_PHRASE_RE.test(c) || isSurrenderOrExcuseAnswer(c)) return false;
             const n = normalizeAnswer(c);
             if (!n || forbiddenNorm.has(n) || mismatchedPriorNorm.has(n)) return false;
             if (

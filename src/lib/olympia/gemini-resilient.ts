@@ -45,6 +45,7 @@ const DEFAULT_MODEL_CASCADE = [
   "gemini-3-flash-preview",
   "gemini-flash-latest",
   "gemini-3.5-flash-lite",
+  "gemma-4-26b-a4b-it",
 ] as const;
 
 const DEPRECATED_REMAP: Record<string, string> = {
@@ -91,7 +92,7 @@ function recordModelFailureCooldown(modelName: string, status: number): void {
   } else if (status === 429) {
     modelCooldownUntil.set(modelName, now + 5 * 60 * 1000);
   } else if (status >= 500) {
-    modelCooldownUntil.set(modelName, now + 20 * 1000);
+    modelCooldownUntil.set(modelName, now + 8 * 1000);
   }
 }
 
@@ -104,18 +105,19 @@ export async function callGeminiWithCascade(
   }
 
   const cascade = buildOrderedGeminiCascade(opts.preferredModels);
-  const perAttemptTimeoutMs = Math.max(1500, opts.timeoutMs ?? 3800);
+  const perAttemptTimeoutMs = Math.max(1500, Math.min(opts.timeoutMs ?? 3600, 4200));
   let lastStatus: number | undefined;
 
   for (let i = 0; i < Math.min(cascade.length, 5); i++) {
     const modelName = cascade[i];
+    const isGemma = modelName.startsWith("gemma-");
     const generationConfig: Record<string, unknown> = {
       ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
       ...(opts.topP !== undefined ? { topP: opts.topP } : {}),
       ...(opts.maxOutputTokens !== undefined ? { maxOutputTokens: opts.maxOutputTokens } : {}),
-      ...(opts.responseMimeType ? { responseMimeType: opts.responseMimeType } : {}),
+      ...(!isGemma && opts.responseMimeType ? { responseMimeType: opts.responseMimeType } : {}),
     };
-    if (opts.thinkingBudget !== undefined && supportsThinkingBudget(modelName)) {
+    if (!isGemma && opts.thinkingBudget !== undefined && supportsThinkingBudget(modelName)) {
       generationConfig.thinkingConfig = {
         thinkingBudget: opts.thinkingBudget,
       };

@@ -2016,21 +2016,24 @@ export function useOlympiaSandboxBots(opts: {
                     buzzAt: Date.now(),
                   });
 
-                  // Organic buzzer-spam race: if bot finishes reading before buzzUnlockAt, start tapping
-                  // ~250ms before unlock at human finger cadence (115–180ms, max 6 taps) so whichever
-                  // bot's tap lands first >= buzzUnlockAt wins naturally with zero lag!
+                  // Organic buzzer-spam vs. deliberate mid-window buzz:
+                  // - Only spam right before buzzUnlockAt if the bot ALREADY finished reading/calculating AND has high conviction (or high boldness)!
+                  // - If still calculating / lower confidence, wait naturally and press mid-window instead of spamming early.
                   const isO22Rapid = Boolean(kd.globalTimer);
                   const ttsBump = !isO22Rapid && ttsEnabled ? Math.round((1 - bot.speed / 100) * 350) : 0;
                   const readReadyMs = decision.readingMs + ttsBump;
-                  const spamStartMs =
-                    waitUntilUnlockMs > 0 && readReadyMs <= waitUntilUnlockMs + 220
-                      ? Math.max(50, waitUntilUnlockMs - 340 + Math.round(Math.random() * 160))
-                      : Math.max(waitUntilUnlockMs, decision.delayMs + ttsBump);
+                  const isEagerSpammer =
+                    waitUntilUnlockMs > 0 &&
+                    readReadyMs <= waitUntilUnlockMs + 180 &&
+                    (decision.confidence >= 0.62 || bot.boldness >= 75);
+                  const spamStartMs = isEagerSpammer
+                    ? Math.max(50, waitUntilUnlockMs - 340 + Math.round(Math.random() * 160))
+                    : Math.max(waitUntilUnlockMs + 180, decision.delayMs + ttsBump);
                   scheduleOrganicBuzzerSpam({
                     startDelayMs: spamStartMs,
                     speed: bot.speed,
                     mood: mentalEval.mental.mood,
-                    maxTaps: 7,
+                    maxTaps: isEagerSpammer ? 7 : 2,
                     isStillOpen: () => {
                       const latestKd = liveStateRef.current?.khoiDong;
                       return Boolean(
@@ -4109,17 +4112,19 @@ export function useOlympiaSandboxBots(opts: {
                   confidence: decision.confidence,
                   buzzAt: Date.now(),
                 });
-                // In Về Đích 5s Steal, rival contestants ALREADY read the question during the owner's 15-20s turn,
-                // so eager stealers hover right on the button and start tapping immediately as steal opens!
-                const eagerStealStartMs =
-                  decision.confidence >= 0.58 || bot.boldness >= 70
-                    ? Math.max(60, Math.min(460, Math.round(decision.delayMs * 0.28)))
-                    : Math.max(180, decision.delayMs - 220);
+                // Eager spam right as window opens ONLY when confident/bold & not still calculating;
+                // otherwise deliberate mid-window buzz (1–2 taps) once calculation/conviction settles!
+                const isCalcHeavy = /\d{2,}|[=+\-*/÷×%]|\btính\b|\btổng\b|\btích\b/i.test(vd.current.q.q);
+                const isEagerStealSpam =
+                  !isCalcHeavy && (decision.confidence >= 0.65 || bot.boldness >= 76);
+                const eagerStealStartMs = isEagerStealSpam
+                  ? Math.max(60, Math.min(460, Math.round(decision.delayMs * 0.28)))
+                  : Math.max(850, Math.min(3700, decision.delayMs + Math.round(Math.random() * 450)));
                 scheduleOrganicBuzzerSpam({
                   startDelayMs: eagerStealStartMs,
                   speed: bot.speed,
                   mood: mentalEval.mental.mood,
-                  maxTaps: 6,
+                  maxTaps: isEagerStealSpam ? 6 : 2,
                   isStillOpen: () => {
                     const latestVd = liveStateRef.current?.veDich;
                     return Boolean(
@@ -4432,17 +4437,19 @@ export function useOlympiaSandboxBots(opts: {
                   confidence: decision.confidence,
                   buzzAt: Date.now(),
                 });
-                // In Về Đích 5s Steal, rival contestants ALREADY read the question during the owner's 15-20s turn,
-                // so eager stealers hover right on the button and start tapping immediately as steal opens!
-                const eagerStealStartMs =
-                  decision.confidence >= 0.58 || bot.boldness >= 70
-                    ? Math.max(60, Math.min(460, Math.round(decision.delayMs * 0.28)))
-                    : Math.max(180, decision.delayMs - 220);
+                // Eager spam right as window opens ONLY when confident/bold & not still calculating;
+                // otherwise deliberate mid-window buzz (1–2 taps) once calculation/conviction settles!
+                const isCalcHeavy = /\d{2,}|[=+\-*/÷×%]|\btính\b|\btổng\b|\btích\b/i.test(chpCur.q);
+                const isEagerStealSpam =
+                  !isCalcHeavy && (decision.confidence >= 0.65 || bot.boldness >= 76);
+                const eagerStealStartMs = isEagerStealSpam
+                  ? Math.max(60, Math.min(460, Math.round(decision.delayMs * 0.28)))
+                  : Math.max(850, Math.min(3700, decision.delayMs + Math.round(Math.random() * 450)));
                 scheduleOrganicBuzzerSpam({
                   startDelayMs: eagerStealStartMs,
                   speed: bot.speed,
                   mood: mentalEval.mental.mood,
-                  maxTaps: 6,
+                  maxTaps: isEagerStealSpam ? 6 : 2,
                   isStillOpen: () => {
                     const latestChp = liveStateRef.current?.cauHoiPhu;
                     return Boolean(

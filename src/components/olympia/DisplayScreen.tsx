@@ -713,6 +713,28 @@ export default function DisplayScreen({ code }: { code: string }) {
         }
       } catch {}
     };
+    const handleTtsBlankEvent = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail) return;
+      try {
+        window.parent?.postMessage({ type: "OLYMPIA_TTS_BLANK", ...detail }, "*");
+      } catch {}
+      try {
+        if (typeof BroadcastChannel !== "undefined") {
+          const ch = new BroadcastChannel("quizorra_olympia_tts_speaker");
+          ch.postMessage({
+            blankCue: true,
+            cueId: detail.cueId,
+            blankIndex: detail.blankIndex ?? 0,
+            hasMoreAfter: Boolean(detail.hasMoreAfter),
+            round: detail.round,
+            qIdx: detail.qIdx,
+            rowIdx: detail.rowIdx,
+          });
+          ch.close();
+        }
+      } catch {}
+    };
     const handleStorage = (e: StorageEvent) => {
       if (e.key === "olympia_tts_enabled") {
         setTtsActive(!isExplicitMuteParam && e.newValue !== "false" && e.newValue !== "0");
@@ -721,11 +743,13 @@ export default function DisplayScreen({ code }: { code: string }) {
     window.addEventListener("message", handleMessage);
     window.addEventListener("olympia:tts-speaker", handleSpeakerEvent);
     window.addEventListener("olympia:tts-state", handleTtsStateEvent);
+    window.addEventListener("olympia:tts-blank", handleTtsBlankEvent);
     window.addEventListener("storage", handleStorage);
     return () => {
       window.removeEventListener("message", handleMessage);
       window.removeEventListener("olympia:tts-speaker", handleSpeakerEvent);
       window.removeEventListener("olympia:tts-state", handleTtsStateEvent);
+      window.removeEventListener("olympia:tts-blank", handleTtsBlankEvent);
       window.removeEventListener("storage", handleStorage);
     };
   }, [isExplicitMuteParam, recoverBlockedOpeningDuo, recoverBlockedRoundSpeech]);
@@ -835,10 +859,14 @@ export default function DisplayScreen({ code }: { code: string }) {
         let voiceTask: Promise<void> | null = null;
         voiceTask = (async () => {
           try {
+            const isContestantExplanation = Boolean(
+              d.isExplanation || /giải thích/i.test(String(d.roundLabel || ""))
+            );
             await playContestantVoiceAsync(d.text.trim(), {
               seatId: typeof d.seatId === "number" ? d.seatId : undefined,
               gender: d.gender === "female" ? "female" : "male",
               rapidFire: Boolean(d.rapidFire),
+              isExplanation: isContestantExplanation,
               chorus: Boolean(d.chorus),
               voicePersona: d.voicePersona,
               mood: d.mood,

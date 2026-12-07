@@ -4,6 +4,11 @@ import { startTransition, useCallback, useEffect, useMemo, useRef, useState } fr
 import { io, type Socket } from "socket.io-client";
 import type { OlympiaState, TimerState } from "@/lib/olympia/types";
 import { getEntranceScheduleOffsetsMs } from "@/lib/olympia/entrance-geometry";
+import {
+  CONTESTANT_INTRO_DURATION_SEC,
+  buildOrGetContestantIntroUrl,
+  getCachedContestantIntroUrl,
+} from "@/lib/olympia/contestant-audio-extender";
 import { RULESETS } from "@/lib/olympia/rulesets";
 import {
   applyChannelRoutingGraph,
@@ -365,6 +370,7 @@ export function useCountdown(timer: TimerState | null | undefined, serverNow: ()
 
 const BGM_CROSSFADE_MS = 1500;
 
+export { CONTESTANT_INTRO_DURATION_SEC };
 export const INTRO_CROSSFADE_WINDOW_SEC = 2.0;
 export const INTRO_CROSSFADE_WINDOW_MS = 2000;
 export const CONTEST_INTRO_DURATION_SEC = 18.55;
@@ -407,12 +413,12 @@ export const isIntroSeamlessLoopTrack = (sound: string): boolean => {
   return /(?:^|\/)(?:show_intro|contest_intro)$/.test(clean);
 };
 
-/** Loops contestant_intro seamlessly whenever entrance duration exceeds track length (e.g. N >= 4 or short O22 track) */
+/** Extends/loops contestant_intro seamlessly only when entrance duration exceeds the 27.562s track (N >= 5) */
 export const shouldLoopContestantIntro = (sound: string, seatCount: number): boolean => {
   if (!sound) return false;
   const normalized = sound.split("?")[0].replace(/\.mp3$/, "");
   if (!/(?:^|\/)contestant_intro$/.test(normalized)) return false;
-  return calculateRequiredIntroLoops(seatCount) >= 2 || seatCount >= 4;
+  return seatCount >= 5 && calculateRequiredIntroLoops(seatCount, CONTESTANT_INTRO_DURATION_SEC) >= 2;
 };
 
 export const calculateEntranceDuration = (seatCount: number): number => {
@@ -1310,7 +1316,11 @@ export function useOlympiaAudio(
           cleanup();
           return;
         }
-        if (currentAudio.src.includes("contestant_intro") && !entranceActiveRef.current) {
+        if (
+          (currentAudio.src.includes("contestant_intro") ||
+            (currentAudio as any).__olympiaTrackId === "6_NhacKhac/contestant_intro") &&
+          !entranceActiveRef.current
+        ) {
           cleanup();
           return;
         }
@@ -1341,11 +1351,13 @@ export function useOlympiaAudio(
         crossfadeToBgm(nextAudio, INTRO_CROSSFADE_WINDOW_MS, false, false, true);
       };
 
-      const fallbackDuration = currentAudio.src.includes("contestant_intro")
-        ? (currentAudio.src.includes("/O22/") ? 27.56 : 38.4)
-        : currentAudio.src.includes("show_intro")
-        ? (currentAudio.src.includes("/O22/") ? 32.14 : 37.1)
-        : CONTEST_INTRO_DURATION_SEC;
+      const fallbackDuration =
+        currentAudio.src.includes("contestant_intro") ||
+        (currentAudio as any).__olympiaTrackId === "6_NhacKhac/contestant_intro"
+          ? CONTESTANT_INTRO_DURATION_SEC
+          : currentAudio.src.includes("show_intro")
+          ? (currentAudio.src.includes("/O22/") ? 32.14 : 37.1)
+          : CONTEST_INTRO_DURATION_SEC;
 
       const armTimer = () => {
         if (hasCrossfaded) return;
@@ -1530,6 +1542,10 @@ export function useOlympiaAudio(
       const syncAudioElementChannel = (a: HTMLAudioElement) => {
         try {
           const rawSrc = a.getAttribute("src") || a.src || "";
+          if (rawSrc.startsWith("blob:")) {
+            connectPanner(a, newChannel);
+            return;
+          }
           const pathOnly = rawSrc.startsWith("http") ? new URL(rawSrc).pathname : rawSrc;
           const nextUrl = withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(pathOnly, newChannel));
           if (nextUrl && nextUrl !== rawSrc && !pannerGraphMap.current.has(a)) {
@@ -1894,12 +1910,13 @@ export function useOlympiaAudio(
       stopBgm(true);
     }
 
+    const cleanCueKey = cue.sound.replace(/\.mp3$/, "");
     if (
       (cue.kind === "bgm" || isIntroTrackEarly) &&
       bgm.current &&
       !bgm.current.paused &&
-      bgm.current.src &&
-      bgm.current.src.includes(cue.sound.replace(/\.mp3$/, ""))
+      ((bgm.current.src && bgm.current.src.includes(cleanCueKey)) ||
+        (bgm.current as any).__olympiaTrackId === cleanCueKey)
     ) {
       return; // Continuous playback without restarting
     }
@@ -1917,12 +1934,15 @@ export function useOlympiaAudio(
     const season = resolvedSeason;
     const userPrefChannel = typeof window !== "undefined" ? (localStorage.getItem("olympia_audio_channel") as any) : null;
     const currentChannel = userPrefChannel || channel || cue.pan || "both";
-    const activeSeatCount = Math.max(
-      state?.seatCount ?? 0,
-      state?.seats?.filter((s) => s.connected || s.name).length ?? 0,
-      state?.seats?.length ?? 4
+    const entranceSeatCount = Math.max(
+      1,
+      state?.entranceState?.seatGestures?.length ||
+        state?.seats?.length ||
+        state?.seatCount ||
+        4
     );
-    const forceLoopContestantIntro = shouldLoopContestantIntro(cue.sound, activeSeatCount);
+    const isContestantIntroCue = /(?:^|\/)contestant_intro(?:\.mp3)?$/.test(cue.sound);
+    const forceLoopContestantIntro = shouldLoopContestantIntro(cue.sound, entranceSeatCount);
     const isIntroTrack = isIntroOrMusicTrack(cue.sound);
     const isBgmCue = cue.kind === "bgm" || isIntroTrack || forceLoopContestantIntro;
     const isCountdown = isCountdownTrack(cue.sound);
@@ -1944,148 +1964,170 @@ export function useOlympiaAudio(
         );
       }
 
-      let a: HTMLAudioElement;
-      const isFrequentSfx = cue.sound.endsWith("bell_ring") || cue.sound.endsWith("correct") || cue.sound.endsWith("wrong");
-      if (isFrequentSfx && sfxAudioCache.has(soundUrl)) {
-        const cached = sfxAudioCache.get(soundUrl)!;
-        if (cached.paused || cached.ended) {
-          cached.currentTime = 0;
-          a = cached;
-        } else {
-          a = new Audio(soundUrl);
-          a.crossOrigin = "anonymous";
-        }
-      } else {
-        a = new Audio(soundUrl);
-        a.crossOrigin = "anonymous";
-        if (isFrequentSfx) sfxAudioCache.set(soundUrl, a);
-      }
-      const isOpenQuestion = cue.sound.includes("open_question");
-      const defaultSfxVol = isOpenQuestion ? 0.95 : 0.85;
-      a.loop = looping;
-      a.volume = (isBgmCue && !isCountdown && !isIntroTrack) ? 0 : defaultSfxVol;
-      if (cue.playbackRate && cue.playbackRate > 0) {
-        a.playbackRate = cue.playbackRate;
-        (a as any).preservesPitch = false;
-        (a as any).mozPreservesPitch = false;
-        (a as any).webkitPreservesPitch = false;
-      }
-      connectPanner(a, currentChannel);
-      registerActive(a);
-      if (isRoundLeadTrack(cue.sound)) {
-        activeRoundLeadAudioSet.current.add(a);
-      }
-
-      a.onerror = () => {
-        // Ignore benign `error` events caused by intentional teardown (src attribute already removed):
-        // only genuine load/decode failures may trigger the fallback chain below.
-        if (!a.getAttribute("src")) return;
-        activeAudioSet.current.delete(a);
-        activeBgmSet.current.delete(a);
-        activeRoundLeadAudioSet.current.delete(a);
-        if (bgm.current === a) bgm.current = null;
-        // Never keep a broken element in the pooled SFX cache (it would stay silent forever)
-        if (sfxAudioCache.get(soundUrl) === a) sfxAudioCache.delete(soundUrl);
-        // Detaches onerror first, so this can never re-enter (no error -> src reset -> error loop)
-        disposeAudioElement(a);
-        // First try resolving closest valid timer track inside the same season (e.g., arrange/match duration in O22)
-        const vdTickMatch = /^4_VeDich\/(\d+)s_tick$/.exec(cue.sound);
-        const vdPracticeMatch = /^4_VeDich\/(\d+)s_practice$/.exec(cue.sound);
-        let altSound: string | null = null;
-        if (/tick_(?:10|40)s/.test(cue.sound)) {
-          altSound = cue.sound.replace(/tick_(?:10|40)s/, "tick_20s");
-        } else if (vdTickMatch) {
-          const sec = Number(vdTickMatch[1]);
-          const valid = s === "O26" ? [10, 15, 20] : [10, 15, 20, 30];
-          const nearest = valid.reduce((prev, cur) => (Math.abs(cur - sec) < Math.abs(prev - sec) ? cur : prev), valid[0]);
-          if (nearest !== sec) altSound = `4_VeDich/${nearest}s_tick`;
-        } else if (vdPracticeMatch) {
-          const sec = Number(vdPracticeMatch[1]);
-          const valid = [15, 20, 30, 40, 60];
-          const nearest = valid.reduce((prev, cur) => (Math.abs(cur - sec) < Math.abs(prev - sec) ? cur : prev), valid[0]);
-          if (nearest !== sec) altSound = `4_VeDich/${nearest}s_practice`;
-        }
-
-        if (altSound) {
-          const alt = new Audio(
-            withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(`/olympia-audio/${s}/${altSound}.mp3`, currentChannel))
-          );
-          alt.crossOrigin = "anonymous";
-          connectPanner(alt, currentChannel);
-          registerActive(alt);
-          if (isBgmCue) crossfadeToBgm(alt, BGM_CROSSFADE_MS, isCountdown, isIntroTrack);
-          else {
-            alt.play().catch((err) => {
-              if (err && err.name === "NotAllowedError") {
-                pendingCueRef.current = () => {
-                  alt.currentTime = 0;
-                  alt.play().catch(() => {});
-                };
-              }
-            });
+      const startResolvedAudio = (resolvedUrl: string, usedPhraseExtender: boolean) => {
+        let a: HTMLAudioElement;
+        const isFrequentSfx = cue.sound.endsWith("bell_ring") || cue.sound.endsWith("correct") || cue.sound.endsWith("wrong");
+        if (isFrequentSfx && sfxAudioCache.has(resolvedUrl)) {
+          const cached = sfxAudioCache.get(resolvedUrl)!;
+          if (cached.paused || cached.ended) {
+            cached.currentTime = 0;
+            a = cached;
+          } else {
+            a = new Audio(resolvedUrl);
+            a.crossOrigin = "anonymous";
           }
-          return;
+        } else {
+          a = new Audio(resolvedUrl);
+          if (!resolvedUrl.startsWith("blob:")) {
+            a.crossOrigin = "anonymous";
+          }
+          if (isFrequentSfx) sfxAudioCache.set(resolvedUrl, a);
         }
-        // Only fall back to O26 when same-season asset/clamped alternative truly doesn't exist (and keep O13-21 isolated)
-        if (fallback && s !== "O26" && !s.includes("O13-21")) {
-          play("O26", false);
+        (a as any).__olympiaTrackId = cleanCueKey;
+        const isOpenQuestion = cue.sound.includes("open_question");
+        const defaultSfxVol = isOpenQuestion ? 0.95 : 0.85;
+        a.loop = looping;
+        a.volume = (isBgmCue && !isCountdown && !isIntroTrack) ? 0 : defaultSfxVol;
+        if (cue.playbackRate && cue.playbackRate > 0) {
+          a.playbackRate = cue.playbackRate;
+          (a as any).preservesPitch = false;
+          (a as any).mozPreservesPitch = false;
+          (a as any).webkitPreservesPitch = false;
+        }
+        connectPanner(a, currentChannel);
+        registerActive(a);
+        if (isRoundLeadTrack(cue.sound)) {
+          activeRoundLeadAudioSet.current.add(a);
+        }
+
+        a.onerror = () => {
+          // Ignore benign `error` events caused by intentional teardown (src attribute already removed):
+          // only genuine load/decode failures may trigger the fallback chain below.
+          if (!a.getAttribute("src")) return;
+          activeAudioSet.current.delete(a);
+          activeBgmSet.current.delete(a);
+          activeRoundLeadAudioSet.current.delete(a);
+          if (bgm.current === a) bgm.current = null;
+          // Never keep a broken element in the pooled SFX cache (it would stay silent forever)
+          if (sfxAudioCache.get(resolvedUrl) === a) sfxAudioCache.delete(resolvedUrl);
+          // Detaches onerror first, so this can never re-enter (no error -> src reset -> error loop)
+          disposeAudioElement(a);
+          // First try resolving closest valid timer track inside the same season (e.g., arrange/match duration in O22)
+          const vdTickMatch = /^4_VeDich\/(\d+)s_tick$/.exec(cue.sound);
+          const vdPracticeMatch = /^4_VeDich\/(\d+)s_practice$/.exec(cue.sound);
+          let altSound: string | null = null;
+          if (/tick_(?:10|40)s/.test(cue.sound)) {
+            altSound = cue.sound.replace(/tick_(?:10|40)s/, "tick_20s");
+          } else if (vdTickMatch) {
+            const sec = Number(vdTickMatch[1]);
+            const valid = s === "O26" ? [10, 15, 20] : [10, 15, 20, 30];
+            const nearest = valid.reduce((prev, cur) => (Math.abs(cur - sec) < Math.abs(prev - sec) ? cur : prev), valid[0]);
+            if (nearest !== sec) altSound = `4_VeDich/${nearest}s_tick`;
+          } else if (vdPracticeMatch) {
+            const sec = Number(vdPracticeMatch[1]);
+            const valid = [15, 20, 30, 40, 60];
+            const nearest = valid.reduce((prev, cur) => (Math.abs(cur - sec) < Math.abs(prev - sec) ? cur : prev), valid[0]);
+            if (nearest !== sec) altSound = `4_VeDich/${nearest}s_practice`;
+          }
+
+          if (altSound) {
+            const alt = new Audio(
+              withOlympiaAudioVersion(resolveOlympiaAudioChannelUrl(`/olympia-audio/${s}/${altSound}.mp3`, currentChannel))
+            );
+            alt.crossOrigin = "anonymous";
+            connectPanner(alt, currentChannel);
+            registerActive(alt);
+            if (isBgmCue) crossfadeToBgm(alt, BGM_CROSSFADE_MS, isCountdown, isIntroTrack);
+            else {
+              alt.play().catch((err) => {
+                if (err && err.name === "NotAllowedError") {
+                  pendingCueRef.current = () => {
+                    alt.currentTime = 0;
+                    alt.play().catch(() => {});
+                  };
+                }
+              });
+            }
+            return;
+          }
+          // Only fall back to O26 when same-season asset/clamped alternative truly doesn't exist (and keep O13-21 isolated)
+          if (fallback && s !== "O26" && !s.includes("O13-21")) {
+            play("O26", false);
+          }
+        };
+
+        if (cue.kind === "sound" && (cue.sound.includes("start_round") || cue.sound.includes("open_question") || cue.sound.includes("ready"))) {
+          // USER REQUIREMENT: Khi chuyển vòng hoặc mở câu hỏi, crossfade tắt ngay âm thanh intro/chào thí sinh trong 1s (chỉ tắt khi không kích hoạt bgmSound đồng thời)
+          if (!cue.bgmSound) {
+            fadeOutAndStopBgm(1000);
+          }
+        }
+
+        if (cue.bgmSound) {
+          const bgmTrack = cue.bgmSound;
+          const bgmUrl = withOlympiaAudioVersion(
+            resolveOlympiaAudioChannelUrl(`/olympia-audio/${season}/${bgmTrack}.mp3`, currentChannel)
+          );
+
+          const bgmAudio = new Audio(bgmUrl);
+          bgmAudio.crossOrigin = "anonymous";
+          bgmAudio.loop = isLoopingBgm(bgmTrack);
+          bgmAudio.volume = 0;
+          connectPanner(bgmAudio, currentChannel);
+          registerActive(bgmAudio);
+          crossfadeToBgm(bgmAudio, BGM_CROSSFADE_MS, false, false);
+        }
+
+        if (isBgmCue) {
+          crossfadeToBgm(a, BGM_CROSSFADE_MS, isCountdown, isIntroTrack);
+          const isOpeningContestIntro = cue.sound.includes("contest_intro") || cue.sound.includes("show_intro");
+          // Opening theme ("contest_intro", "show_intro") and phrase-spliced contestant_intro play strictly ONCE (remainingLoops = 0);
+          // fallback loop only activates if N >= 5 and WebAudio splicing was unavailable.
+          const maxLoops = isOpeningContestIntro || usedPhraseExtender
+            ? 0
+            : forceLoopContestantIntro
+              ? 99
+              : 0;
+
+          if (maxLoops > 0) {
+            setupIntroSeamlessLoop(a, forceLoopContestantIntro, maxLoops);
+          }
+        } else {
+          (a as any).__baseVol = defaultSfxVol;
+          a.volume = isCountdownTrack(cue.sound)
+            ? Math.max(0.04, Math.min(1, defaultSfxVol * getDuckGain()))
+            : defaultSfxVol;
+          a.play().catch((err) => {
+            if (err && err.name === "NotAllowedError") {
+              pendingCueRef.current = () => {
+                a.currentTime = 0;
+                a.play().catch(() => {});
+              };
+            }
+          });
         }
       };
 
-      if (cue.kind === "sound" && (cue.sound.includes("start_round") || cue.sound.includes("open_question") || cue.sound.includes("ready"))) {
-        // USER REQUIREMENT: Khi chuyển vòng hoặc mở câu hỏi, crossfade tắt ngay âm thanh intro/chào thí sinh trong 1s (chỉ tắt khi không kích hoạt bgmSound đồng thời)
-        if (!cue.bgmSound) {
-          fadeOutAndStopBgm(1000);
+      if (isContestantIntroCue) {
+        const syncReadyUrl = getCachedContestantIntroUrl(soundUrl, entranceSeatCount);
+        if (syncReadyUrl) {
+          startResolvedAudio(syncReadyUrl, true);
+          return;
         }
-      }
-
-      if (cue.bgmSound) {
-        const bgmTrack = cue.bgmSound;
-        const bgmUrl = withOlympiaAudioVersion(
-          resolveOlympiaAudioChannelUrl(`/olympia-audio/${season}/${bgmTrack}.mp3`, currentChannel)
-        );
-
-        const bgmAudio = new Audio(bgmUrl);
-        bgmAudio.crossOrigin = "anonymous";
-        bgmAudio.loop = isLoopingBgm(bgmTrack);
-        bgmAudio.volume = 0;
-        connectPanner(bgmAudio, currentChannel);
-        registerActive(bgmAudio);
-        crossfadeToBgm(bgmAudio, BGM_CROSSFADE_MS, false, false);
-      }
-
-      if (isBgmCue) {
-        crossfadeToBgm(a, BGM_CROSSFADE_MS, isCountdown, isIntroTrack);
-        const isOpeningContestIntro = cue.sound.includes("contest_intro") || cue.sound.includes("show_intro");
-        // Opening theme ("contest_intro", "show_intro") plays strictly ONCE (remainingLoops = 0)
-        // Contestant intro plays bounded seamless crossfade loops matching full entrance duration (for any N where duration > track)
-        const trackDurationEst =
-          cue.sound.includes("contestant_intro") && a.src.includes("/O22/")
-            ? 27.56
-            : CONTEST_INTRO_DURATION_SEC;
-        const maxLoops = isOpeningContestIntro
-          ? 0
-          : forceLoopContestantIntro
-            ? 99
-            : 0;
-
-        if (maxLoops > 0) {
-          setupIntroSeamlessLoop(a, forceLoopContestantIntro, maxLoops);
-        }
-      } else {
-        (a as any).__baseVol = defaultSfxVol;
-        a.volume = isCountdownTrack(cue.sound)
-          ? Math.max(0.04, Math.min(1, defaultSfxVol * getDuckGain()))
-          : defaultSfxVol;
-        a.play().catch((err) => {
-          if (err && err.name === "NotAllowedError") {
-            pendingCueRef.current = () => {
-              a.currentTime = 0;
-              a.play().catch(() => {});
-            };
+        const cueIdAtDispatch = cue.id;
+        const decodeCtx = getAudioContext() || getSharedDecodeAudioContext();
+        void buildOrGetContestantIntroUrl(decodeCtx, soundUrl, entranceSeatCount).then((builtUrl) => {
+          if (lastCue.current !== cueIdAtDispatch || !enabledRef.current) return;
+          if (builtUrl) {
+            startResolvedAudio(builtUrl, true);
+          } else {
+            startResolvedAudio(soundUrl, false);
           }
         });
+        return;
       }
+
+      startResolvedAudio(soundUrl, false);
     };
     play(season, true);
   }, [
@@ -2139,19 +2181,34 @@ export function useOlympiaAudio(
     }
   }, [state?.stage]);
 
-  // Khi màn chào & giới thiệu thí sinh hoàn thành (entranceCompleted = true),
-  // tự động ngắt ngay nhạc giới thiệu contestant_intro nếu vẫn còn đang phát dở dang.
+  // Pre-warm spliced contestant_intro WAV blob URL during Opening Ceremony (for N <= 2 or N >= 5)
+  // so entrance:start triggers at 0ms latency with zero runtime hitch.
   useEffect(() => {
-    if (!state?.entranceCompleted) return;
-    const hasContestantIntroPlaying =
-      Array.from(activeBgmSet.current).some(
-        (a) => a.src && a.src.includes("contestant_intro") && !a.paused
-      ) ||
-      Boolean(bgm.current?.src && bgm.current.src.includes("contestant_intro") && !bgm.current.paused);
-    if (hasContestantIntroPlaying) {
-      fadeOutAndStopBgm(1000);
-    }
-  }, [state?.entranceCompleted, fadeOutAndStopBgm]);
+    if (!enabled || !state || state.stage === "finished" || state.entranceCompleted) return;
+    const seatN = Math.max(
+      1,
+      state.entranceState?.seatGestures?.length || state.seats?.length || state.seatCount || 4
+    );
+    if (seatN === 3 || seatN === 4) return;
+    const userPrefChannel =
+      typeof window !== "undefined" ? (localStorage.getItem("olympia_audio_channel") as any) : null;
+    const curChannel = userPrefChannel || channel || "both";
+    const targetUrl = withOlympiaAudioVersion(
+      resolveOlympiaAudioChannelUrl(`/olympia-audio/${resolvedSeason}/6_NhacKhac/contestant_intro.mp3`, curChannel)
+    );
+    const decodeCtx = getAudioContext() || getSharedDecodeAudioContext();
+    void buildOrGetContestantIntroUrl(decodeCtx, targetUrl, seatN);
+  }, [
+    enabled,
+    state?.stage,
+    state?.introStandby,
+    state?.entranceCompleted,
+    state?.seats?.length,
+    state?.seatCount,
+    resolvedSeason,
+    channel,
+    getAudioContext,
+  ]);
 
   // Retry show_intro khi audioSeason vừa arrive hoặc unmuting (fix race condition: state đến trước audioSeason)
   useEffect(() => {

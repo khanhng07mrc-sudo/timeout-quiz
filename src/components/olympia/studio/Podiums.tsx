@@ -24,6 +24,12 @@ import {
   getEntranceSeatTiming,
   resolveEntranceSeatStartMs,
 } from "@/lib/olympia/entrance-geometry";
+import {
+  buildAwardsContestantFloorWaypoints,
+  evaluateMcAwardsWalkTrajectory,
+  evaluateMcReturnWalkTrajectory,
+  evaluateRoundedPolyline3D,
+} from "@/lib/olympia/studio-collision";
 
 interface PodiumsProps {
   state?: OlympiaState | null;
@@ -3664,15 +3670,26 @@ export function McPresenters({
         const u = Math.min(1.0, elapsedAw / 4000);
         const s = u * u * (3 - 2 * u);
         isWalking = u > 0.02 && u < 0.98;
-        walkPhase = u * Math.PI * 12;
-        kvX = THREE.MathUtils.lerp(KV_DESK_POS[0], kvTarget[0], s);
-        kvY = 0.22;
-        kvZ = THREE.MathUtils.lerp(KV_DESK_POS[2], kvTarget[2], s);
-        nhX = THREE.MathUtils.lerp(NH_DESK_POS[0], nhTarget[0], s);
-        nhY = 0.22;
-        nhZ = THREE.MathUtils.lerp(NH_DESK_POS[2], nhTarget[2], s);
-        kvRotY = THREE.MathUtils.lerp(MC_DESK_ROT_Y, 0.35, s);
-        nhRotY = THREE.MathUtils.lerp(MC_DESK_ROT_Y, -0.35, s);
+        walkPhase = u * Math.PI * 14;
+        const awTraj = evaluateMcAwardsWalkTrajectory(s);
+        kvX = awTraj.kv.pos[0];
+        kvY = awTraj.kv.pos[1];
+        kvZ = awTraj.kv.pos[2];
+        nhX = awTraj.nh.pos[0];
+        nhY = awTraj.nh.pos[1];
+        nhZ = awTraj.nh.pos[2];
+        if (s < 0.14) {
+          const turnT = s / 0.14;
+          kvRotY = THREE.MathUtils.lerp(MC_DESK_ROT_Y, awTraj.kv.walkAngle, turnT);
+          nhRotY = THREE.MathUtils.lerp(MC_DESK_ROT_Y, awTraj.nh.walkAngle, turnT);
+        } else if (s > 0.84) {
+          const settleT = (s - 0.84) / 0.16;
+          kvRotY = THREE.MathUtils.lerp(awTraj.kv.walkAngle, 0.35, settleT);
+          nhRotY = THREE.MathUtils.lerp(awTraj.nh.walkAngle, -0.35, settleT);
+        } else {
+          kvRotY = awTraj.kv.walkAngle;
+          nhRotY = awTraj.nh.walkAngle;
+        }
       } else {
         kvX = kvTarget[0];
         kvY = 0.22;
@@ -3693,34 +3710,19 @@ export function McPresenters({
         const u = rawT * rawT * (3 - 2 * rawT);
 
         isWalking = u > 0.02 && u < 0.98;
-        walkPhase = u * Math.PI * 14;
+        walkPhase = u * Math.PI * 16;
 
-        const kvMidX = (KV_CENTER_POS[0] + KV_DESK_POS[0]) / 2 + 0.20;
-        const kvMidY = 0.20;
-        const kvMidZ = (KV_CENTER_POS[2] + KV_DESK_POS[2]) / 2;
-        const nhMidX = (NH_CENTER_POS[0] + NH_DESK_POS[0]) / 2 + 0.15;
-        const nhMidY = 0.20;
-        const nhMidZ = (NH_CENTER_POS[2] + NH_DESK_POS[2]) / 2;
+        // Collision-free symmetrical flanking walk around CenterMcDesk (KV right flank, NH left flank)
+        const retTraj = evaluateMcReturnWalkTrajectory(u);
+        kvX = retTraj.kv.pos[0];
+        kvY = retTraj.kv.pos[1];
+        kvZ = retTraj.kv.pos[2];
+        nhX = retTraj.nh.pos[0];
+        nhY = retTraj.nh.pos[1];
+        nhZ = retTraj.nh.pos[2];
 
-        const w0 = (1 - u) * (1 - u);
-        const w1 = 2 * (1 - u) * u;
-        const w2 = u * u;
-
-        kvX = w0 * KV_CENTER_POS[0] + w1 * kvMidX + w2 * KV_DESK_POS[0];
-        kvY = w0 * KV_CENTER_POS[1] + w1 * kvMidY + w2 * KV_DESK_POS[1];
-        kvZ = w0 * KV_CENTER_POS[2] + w1 * kvMidZ + w2 * KV_DESK_POS[2];
-
-        nhX = w0 * NH_CENTER_POS[0] + w1 * nhMidX + w2 * NH_DESK_POS[0];
-        nhY = w0 * NH_CENTER_POS[1] + w1 * nhMidY + w2 * NH_DESK_POS[1];
-        nhZ = w0 * NH_CENTER_POS[2] + w1 * nhMidZ + w2 * NH_DESK_POS[2];
-
-        const kvTanX = 2 * (1 - u) * (kvMidX - KV_CENTER_POS[0]) + 2 * u * (KV_DESK_POS[0] - kvMidX);
-        const kvTanZ = 2 * (1 - u) * (kvMidZ - KV_CENTER_POS[2]) + 2 * u * (KV_DESK_POS[2] - kvMidZ);
-        const kvWalkAngle = Math.atan2(kvTanX, kvTanZ);
-
-        const nhTanX = 2 * (1 - u) * (nhMidX - NH_CENTER_POS[0]) + 2 * u * (NH_DESK_POS[0] - nhMidX);
-        const nhTanZ = 2 * (1 - u) * (nhMidZ - NH_CENTER_POS[2]) + 2 * u * (NH_DESK_POS[2] - nhMidZ);
-        const nhWalkAngle = Math.atan2(nhTanX, nhTanZ);
+        const kvWalkAngle = retTraj.kv.walkAngle;
+        const nhWalkAngle = retTraj.nh.walkAngle;
 
         if (u < 0.15) {
           const turnT = u / 0.15;
@@ -6816,43 +6818,15 @@ export function PersistentContestantEntity({
           const rawT = elapsed / WALK_DUR;
           const bounce = Math.abs(Math.sin(rawT * Math.PI * 18)) * 0.022;
 
-          // Build collision-free corridor waypoints strictly clearing all contestant booths (R=6.65m),
-          // CenterMcDesk ([1.73, -5.85]), and the 3-tier VictoryPodium3D body (x in [-2.6, +2.6], z in [-1.2, +0.65]).
-          const { radius: deskArcR, startPhi, endPhi } = getContestantArcParams(totalSeats);
-          const frac = totalSeats <= 1 ? 0.5 : seatId / (totalSeats - 1);
-          const seatPhi = startPhi + frac * (endPhi - startPhi);
-          // Tangent angle offset toward an open inter-booth gap (between neighboring booths, or outer wing)
-          const gapDir = seatId < Math.floor(totalSeats / 2) ? -1 : 1;
-          const sidestepAng = totalSeats <= 1 ? 0.28 : Math.min(0.24, Math.abs(endPhi - startPhi) / Math.max(2, totalSeats - 1) * 0.48);
-          const clearGapPhi = seatPhi + gapDir * sidestepAng;
-
-          // 1. Sidestep beside own booth at rear/stand radius (never clipping own desk)
-          const p1x = - (deskArcR + 0.42) * Math.cos(clearGapPhi) + 0.22;
-          const p1z = -0.5 - (deskArcR + 0.42) * Math.sin(clearGapPhi);
-          // 2. Enter open floor ring well clear inside booth arc (r = 4.85m along gap angle)
-          const p2x = -4.85 * Math.cos(clearGapPhi);
-          const p2z = -0.5 - 4.85 * Math.sin(clearGapPhi);
-          // 3. Travel around Left (x=-3.55) or Right (x=+3.55) outer corridor completely outside VictoryPodium3D
-          const corridorSide = p2x < 0 ? -1 : 1;
-          const corridorX = corridorSide * 3.55;
-          const p3x = corridorX;
-          const p3z = Math.min(-0.6, p2z * 0.45);
-          // 4. Advance cleanly to the wide front staging aisle (z = +1.55m, completely in front of VictoryPodium3D)
-          const p4x = corridorX;
-          const p4z = 1.55;
-          // 5. Align in front of contestant's own Victory Podium approach vector
-          const p5x = approachPos[0];
-          const p5z = 1.45;
-
-          const floorPts: Array<[number, number]> = [
-            [deskWorldX, deskWorldZ],
-            [p1x, p1z],
-            [p2x, p2z],
-            [p3x, p3z],
-            [p4x, p4z],
-            [p5x, p5z],
-            [approachPos[0], approachPos[2]],
-          ];
+          // Build collision-free rear-corridor waypoints (R = 7.52m) strictly clearing all contestant booths (N=2..8),
+          // CenterMcDesk ([1.73, -5.85]), LaurelWreathVitrine ([1.8, 2.6]), and VictoryPodium3D.
+          const floorWaypoints = buildAwardsContestantFloorWaypoints(
+            seatId,
+            totalSeats,
+            deskWorldX,
+            deskWorldZ,
+            approachPos
+          );
 
           let curX = deskWorldX;
           let curY = deskWorldY;
@@ -6863,29 +6837,12 @@ export function PersistentContestantEntity({
           if (rawT < 0.78) {
             // Phase A (0.0 -> 0.78): Walk along collision-free corridor segments at Y = 0.22m
             const u = rawT / 0.78;
-            const segLens: number[] = [];
-            let totalLen = 0;
-            for (let k = 0; k < floorPts.length - 1; k++) {
-              const l = Math.hypot(floorPts[k + 1][0] - floorPts[k][0], floorPts[k + 1][1] - floorPts[k][1]);
-              segLens.push(l);
-              totalLen += l;
-            }
-            const targetDist = u * totalLen;
-            let acc = 0;
-            let segIdx = 0;
-            while (segIdx < segLens.length - 1 && acc + segLens[segIdx] < targetDist) {
-              acc += segLens[segIdx];
-              segIdx++;
-            }
-            const segL = Math.max(0.001, segLens[segIdx]);
-            const localT = THREE.MathUtils.clamp((targetDist - acc) / segL, 0, 1);
-            const [ax, az] = floorPts[segIdx];
-            const [bx, bz] = floorPts[segIdx + 1];
-            curX = THREE.MathUtils.lerp(ax, bx, localT);
+            const evalFloor = evaluateRoundedPolyline3D(floorWaypoints, u);
+            curX = evalFloor.pos[0];
             curY = 0.22 + bounce;
-            curZ = THREE.MathUtils.lerp(az, bz, localT);
-            dx = bx - ax;
-            dz = bz - az;
+            curZ = evalFloor.pos[2];
+            dx = evalFloor.dirX;
+            dz = evalFloor.dirZ;
           } else {
             // Phase B (0.78 -> 1.0): Step cleanly UP onto assigned Victory Podium tier from approachPos -> slotPos
             const s = (rawT - 0.78) / 0.22;

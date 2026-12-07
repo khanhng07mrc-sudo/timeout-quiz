@@ -108304,7 +108304,6 @@ var OlympiaGame = class _OlympiaGame {
           st.introStandby = true;
           st.studioCamera = 3;
           st.studioCameraManual = false;
-          this.cue("", "stop");
           this.touch(now);
           return true;
         }
@@ -108772,6 +108771,7 @@ var OlympiaGame = class _OlympiaGame {
         startTimer(st.introTimer, now);
         st.entranceCompleted = false;
         st.entranceState = null;
+        st.lastEntranceStartedAt = null;
         st.showStageGraphics = false;
         st.studioCameraManual = false;
         st.studioCamera = void 0;
@@ -108922,6 +108922,7 @@ var OlympiaGame = class _OlympiaGame {
         st.introTimer = null;
         st.introStandby = false;
         st.entranceCompleted = true;
+        st.lastEntranceStartedAt = null;
         if (st.currentRound && st.roundStatus[st.currentRound] === "active") this.finishRound(now);
         st.roundStatus[r] = "pending";
         return this.beginRound(r, now, true);
@@ -109447,6 +109448,7 @@ var OlympiaGame = class _OlympiaGame {
         st.studioCameraManual = false;
         st.entranceState = null;
         st.entranceCompleted = false;
+        st.lastEntranceStartedAt = null;
         this.cue("6_NhacKhac/contest_intro");
         this.touch(now);
         return OK;
@@ -109472,6 +109474,7 @@ var OlympiaGame = class _OlympiaGame {
         }
         st.studioCamera = 11;
         st.studioCameraManual = false;
+        st.lastEntranceStartedAt = now;
         st.entranceState = {
           active: true,
           startedAt: now,
@@ -109500,13 +109503,13 @@ var OlympiaGame = class _OlympiaGame {
           st.introStandby = true;
           st.studioCamera = 3;
           st.studioCameraManual = false;
-          this.cue("", "stop");
         }
         return OK;
       }
       case "entrance:skip": {
         st.entranceState = null;
         st.entranceCompleted = true;
+        st.lastEntranceStartedAt = null;
         st.introStandby = true;
         st.studioCamera = 3;
         st.studioCameraManual = false;
@@ -110000,7 +110003,7 @@ var OlympiaGame = class _OlympiaGame {
       if (st.summaryState?.active) {
         st.summaryState.active = false;
       }
-      const isUtilityOnly = type === "kd:setBgm" || type === "kd:stopBgm" || type === "vcnv:toggleLockSeat" || type === "vcnv:unlockAllSeats" || type === "chp:selectSeats";
+      const isUtilityOnly = type === "kd:setBgm" || type === "kd:stopBgm" || type === "kd:blank" || type === "vcnv:toggleLockSeat" || type === "vcnv:unlockAllSeats" || type === "tt:blankSpace" || type === "vd:blank" || type === "chp:blank" || type === "chp:selectSeats";
       if (!isUtilityOnly && type !== "vcnv:blank" && type !== "tt:blank") {
         st.studioCameraManual = false;
         st.studioCamera = void 0;
@@ -111289,6 +111292,10 @@ var OlympiaGame = class _OlympiaGame {
         }
         return OK;
       }
+      case "tt:blankSpace": {
+        this.cue("6_NhacKhac/blank_space");
+        return OK;
+      }
       case "tt:toggleHideOverlay": {
         const curOnAir = st.graphicsOnAir !== void 0 ? Boolean(st.graphicsOnAir) : !Boolean(tt.hideOverlay);
         this.setGraphicsOnAir(!curOnAir, "manual");
@@ -112263,8 +112270,10 @@ var OlympiaGame = class _OlympiaGame {
         return OK;
       }
       case "chp:blank": {
-        cp.buzzedSeat = null;
-        cp.buzzHoldUntil = void 0;
+        if (a.resetBuzz === true) {
+          cp.buzzedSeat = null;
+          cp.buzzHoldUntil = void 0;
+        }
         this.setGraphicsOnAir(true, "auto");
         this.cue("6_NhacKhac/blank_space");
         return OK;

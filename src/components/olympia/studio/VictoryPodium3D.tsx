@@ -360,8 +360,9 @@ function AwardPresenterFigure({ awardsState }: { awardsState?: OlympiaAwardsStat
   const leftLegRef = useRef<THREE.Group>(null);
   const rightLegRef = useRef<THREE.Group>(null);
   const heldWreathRef = useRef<THREE.Group>(null);
-  const curPosRef = useRef(new THREE.Vector3(3.35, 0, -0.65));
-  const curRotYRef = useRef(-0.75);
+  // Start cleanly inside the unobstructed front-right apron (r < ARC_R_IN, clear of VictoryPodium3D & Laurel Pedestal)
+  const curPosRef = useRef(new THREE.Vector3(2.15, 0, 1.95));
+  const curRotYRef = useRef(-2.4);
   const crownStartedAtRef = useRef<number | null>(null);
 
   const active = Boolean(awardsState?.active);
@@ -389,17 +390,17 @@ function AwardPresenterFigure({ awardsState }: { awardsState?: OlympiaAwardsStat
     //   1.8s -> 4.2s: Carry Golden Laurel Wreath to Tier 1 front local [0.16, 0, 0.08]
     //   4.2s -> 5.8s: Raise both arms to place Laurel Wreath gently onto Champion's head
     //   > 5.8s: Step politely aside to [2.25, 0, 0.95] applauding
-    let tx = 3.35;
-    let tz = -0.65;
-    let targetRotY = -0.75;
+    let tx = 2.15;
+    let tz = 1.95;
+    let targetRotY = -2.4;
     let presenting = false;
     let raisingCrown = false;
     let carryingWreath = false;
 
     if (!active || !hasRevealed) {
-      tx = 3.35;
-      tz = -0.65;
-      targetRotY = -0.75;
+      tx = 2.15;
+      tz = 1.95;
+      targetRotY = -2.4;
     } else if (laurelCrowned && !concluded && crownElapsed < 5.8) {
       if (crownElapsed < 1.8) {
         // Walk to Laurel Wreath Pedestal

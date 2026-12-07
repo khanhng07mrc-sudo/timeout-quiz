@@ -14,6 +14,12 @@ import {
   type BlindBotIntelRequest,
 } from "@/lib/olympia/bot-intel-client";
 import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
+import {
+  degradeQuestionForBot,
+  isSurrenderOrExcuseAnswer,
+  normalizeBotSkillLevel,
+  resolveBotLlmTiering,
+} from "@/lib/olympia/bot-cognitive-tiering";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -218,15 +224,35 @@ export async function POST(req: NextRequest) {
       ? `\n- Độ dài hàng ngang VCNV: đúng ${normalizedReq.vcnvTargetLength} chữ cái (không tính dấu cách)`
       : "";
 
-  const seatTemp = Number((0.35 + (seatIdx % 4) * 0.14).toFixed(2));
+  const localDiff = estimateQuestionDifficulty({
+    questionText,
+    round: normalizedReq.round as OlympiaRoundKey | undefined,
+    points: normalizedReq.points,
+  });
+  const botLevel = normalizeBotSkillLevel(knowledge);
+  const tiering = resolveBotLlmTiering(botLevel, localDiff.tier, { tier: botTier, mood });
+  const { degradedText: botVisibleQuestion } = degradeQuestionForBot(
+    questionText,
+    botLevel,
+    `${seatIdx}|${botTier}|${normalizedReq.round || "chung"}`
+  );
+  const thoughtFieldRule = tiering.allowThoughtScratchpad
+    ? `\n  "thought": "nháp suy luận 1-2 bước siêu ngắn gọn trước khi chốt đáp án",`
+    : "";
+  const reasoningInstruction = tiering.selfVerify
+    ? "3. Bạn có thể nháp 1-2 bước và TỰ KIỂM TRA LẠI đáp án 1 lần trong trường \"thought\" trước khi chốt \"candidateAnswer\"."
+    : tiering.allowThoughtScratchpad
+    ? "3. Bạn có thể nháp ngắn 1-2 bước trong trường \"thought\" trước khi chốt \"candidateAnswer\"."
+    : "3. KHÔNG nháp dài dòng, trả lời theo trực giác/tính nhẩm nhanh ngay lập tức.";
+
   const prompt = `Bạn đang đóng vai MỘT thí sinh THPT độc lập (vị trí số ${seatIdx + 1}, hạng ${botTier}, phong cách: ${styleDesc}, chỉ số: kiến thức ${knowledge}/100, táo bạo ${boldness}/100, bản lĩnh ${composure}/100, tâm lý: ${mood}) đang thi Đường lên đỉnh Olympia.
 Bạn hoàn toàn MÙ ĐÁP ÁN — không biết đáp án chính thức. Hãy suy luận độc lập theo đúng năng lực của thí sinh này:
 - Vòng: ${normalizedReq.round || "chung"} | Điểm: ${normalizedReq.points ?? "?"} | Lĩnh vực hiển thị: ${subj || "chưa rõ"}
 - BẮT BUỘC đúng loại thực thể "${resolvedEntityType}": ${ENTITY_GUIDANCE[resolvedEntityType]}${vcnvLenNote}${forbiddenNote}${priorNote}
-- Câu hỏi: "${questionText}"
+- Câu hỏi: "${botVisibleQuestion}"
 
 Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
-{
+{${thoughtFieldRule}
   "tier": "trivial" | "easy" | "medium" | "hard" | "extreme",
   "entityType": "${resolvedEntityType}",
   "candidateAnswer": "phương án trả lời ngắn gọn của thí sinh nếu nghĩ ra, hoặc null nếu không chắc/không biết",
@@ -237,23 +263,36 @@ Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
 
 Quy tắc:
 1. "candidateAnswer" và mọi phần tử trong "wrongGuesses" PHẢI ngắn gọn (1-6 từ), khớp TUYỆT ĐỐI loại thực thể "${resolvedEntityType}". Không bao giờ trả lời sai loại (vd: hỏi vận động viên -> không trả môn thể thao hay thể thơ).
-2. Nếu thí sinh (với mức kiến thức ${knowledge}/100 và câu hỏi khó) thực sự KHÔNG CHẮC hoặc KHÔNG NHỚ RA, hãy đặt "candidateAnswer": null, "shouldPass": true, "confidence" <= 0.35 thay vì bịa linh tinh.`;
+2. Nếu thí sinh (với mức kiến thức ${knowledge}/100 và câu hỏi khó) thực sự KHÔNG CHẮC hoặc KHÔNG NHỚ RA, hãy đặt "candidateAnswer": null, "shouldPass": true, "confidence" <= 0.35 thay vì bịa linh tinh.
+${reasoningInstruction}`;
 
-  try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${resolvedApiKey}`;
-    const response = await fetch(endpoint, {
+  const callGeminiModel = async (modelName: string): Promise<Response> => {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${resolvedApiKey}`;
+    const generationConfig: Record<string, unknown> = {
+      temperature: tiering.temperature,
+      topP: tiering.topP,
+      maxOutputTokens: tiering.maxOutputTokens,
+      responseMimeType: "application/json",
+    };
+    if (modelName.startsWith("gemini-2.5")) {
+      generationConfig.thinkingConfig = { thinkingBudget: tiering.thinkingBudget };
+    }
+    return fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       signal: AbortSignal.timeout(1500),
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: seatTemp,
-          maxOutputTokens: 280,
-          responseMimeType: "application/json",
-        },
+        generationConfig,
       }),
     });
+  };
+
+  try {
+    let response = await callGeminiModel(tiering.model);
+    if (!response.ok && tiering.model !== tiering.fallbackModel) {
+      response = await callGeminiModel(tiering.fallbackModel);
+    }
 
     if (!response.ok) {
       return NextResponse.json(
@@ -305,7 +344,7 @@ Quy tắc:
 
     const isAcceptableCandidate = (cand: string): boolean => {
       if (!cand || cand.length > 60) return false;
-      if (EXCUSE_PHRASE_RE.test(cand)) return false;
+      if (EXCUSE_PHRASE_RE.test(cand) || isSurrenderOrExcuseAnswer(cand)) return false;
       const norm = normalizeAnswer(cand);
       if (!norm || forbiddenNorm.has(norm) || mismatchedPriorNorm.has(norm)) return false;
       if (

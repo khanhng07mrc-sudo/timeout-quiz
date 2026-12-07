@@ -51,6 +51,7 @@ import { cleanVcnvWord, normalizeAnswer } from "@/lib/olympia/engine";
 import { RULESETS, cnvPointsFor } from "@/lib/olympia/rulesets";
 import {
   buildContextualMcBanter,
+  buildVcnvBellStakesAnalysis,
   buildVeDichFormatFiller,
   buildVeDichMcFollowUpQuestion,
   buildVeDichPreVerdictReveal,
@@ -227,6 +228,11 @@ export function useOlympiaSandboxBots(opts: {
   autoHostRef.current = autoHostEnabled;
   const profilesRef = useRef(profiles);
   profilesRef.current = profiles;
+  const sendOlympiaActionRef = useRef(sendOlympiaAction);
+  sendOlympiaActionRef.current = sendOlympiaAction;
+  const addLogRef = useRef(addLog);
+  addLogRef.current = addLog;
+  const handledBlankCueIdsRef = useRef<Set<string>>(new Set());
   const liveStateRef = useRef<OlympiaState | null>(olympiaState);
 
   // Track live MC + Contestant TTS speaking states, pre-flight socket lock & continuous-silence debounce
@@ -304,17 +310,59 @@ export function useOlympiaSandboxBots(opts: {
         expectedMcSpeechUntilRef.current = 0;
       }
     };
+    const applyTtsBlankCue = (data: any) => {
+      if (!data) return;
+      const cueId = typeof data.cueId === "string" && data.cueId ? data.cueId : null;
+      if (cueId) {
+        if (handledBlankCueIdsRef.current.has(cueId)) return;
+        if (handledBlankCueIdsRef.current.size >= 120) {
+          const oldest = handledBlankCueIdsRef.current.values().next().value;
+          if (oldest) handledBlankCueIdsRef.current.delete(oldest);
+        }
+        handledBlankCueIdsRef.current.add(cueId);
+      }
+      if (data.hasMoreAfter) {
+        const now = Date.now();
+        if (!isMcSpeakingRef.current) {
+          mcSpeakingSinceRef.current = now;
+        }
+        isMcSpeakingRef.current = true;
+        isQuestionReadingRef.current = true;
+        mcQuietSinceRef.current = 0;
+        expectedMcSpeechUntilRef.current = Math.max(expectedMcSpeechUntilRef.current, now + 3500);
+      }
+      if (!activeRef.current || !botsMasterEnabledRef.current || !autoHostRef.current) return;
+      const st = liveStateRef.current;
+      if (!st || st.stage !== "playing") return;
+      const round = (typeof data.round === "string" && data.round) || st.currentRound;
+      let blankAction: string | null = null;
+      if (round === "khoiDong") blankAction = "kd:blank";
+      else if (round === "vcnv") blankAction = "vcnv:blank";
+      else if (round === "tangToc") blankAction = "tt:blankSpace";
+      else if (round === "veDich") blankAction = "vd:blank";
+      else if (round === "cauHoiPhu") blankAction = "chp:blank";
+
+      if (blankAction) {
+        sendOlympiaActionRef.current(blankAction);
+        addLogRef.current?.("🔔 Auto-Host: Nhấn [■ Ô Trống] tại dấu ba chấm điền khuyết");
+      }
+    };
     const onSpeakerEvt = (e: Event) => {
       applySpeaker((e as CustomEvent).detail?.speaker ?? null);
     };
     const onTtsStateEvt = (e: Event) => {
       applyTtsLifecycle((e as CustomEvent).detail);
     };
+    const onTtsBlankEvt = (e: Event) => {
+      applyTtsBlankCue((e as CustomEvent).detail);
+    };
     const onWinMsg = (e: MessageEvent) => {
       if (e.data?.type === "OLYMPIA_TTS_SPEAKER") {
         applySpeaker(e.data.speaker ?? null);
       } else if (e.data?.type === "OLYMPIA_TTS_STATE") {
         applyTtsLifecycle(e.data);
+      } else if (e.data?.type === "OLYMPIA_TTS_BLANK") {
+        applyTtsBlankCue(e.data);
       }
     };
     // Watchdog: never let speaking flags stay wedged forever if an iframe event was dropped
@@ -359,6 +407,9 @@ export function useOlympiaSandboxBots(opts: {
           if (e.data && "ttsState" in e.data) {
             applyTtsLifecycle(e.data);
           }
+          if (e.data?.blankCue) {
+            applyTtsBlankCue(e.data);
+          }
         };
       }
     } catch {
@@ -366,6 +417,7 @@ export function useOlympiaSandboxBots(opts: {
     }
     window.addEventListener("olympia:tts-speaker", onSpeakerEvt);
     window.addEventListener("olympia:tts-state", onTtsStateEvt);
+    window.addEventListener("olympia:tts-blank", onTtsBlankEvt);
     window.addEventListener("message", onWinMsg);
     return () => {
       clearInterval(watchdog);
@@ -374,6 +426,7 @@ export function useOlympiaSandboxBots(opts: {
       } catch {}
       window.removeEventListener("olympia:tts-speaker", onSpeakerEvt);
       window.removeEventListener("olympia:tts-state", onTtsStateEvt);
+      window.removeEventListener("olympia:tts-blank", onTtsBlankEvt);
       window.removeEventListener("message", onWinMsg);
     };
   }, []);
@@ -737,6 +790,10 @@ export function useOlympiaSandboxBots(opts: {
     >
   >(new Map());
   const interviewedCnvBellSeatsRef = useRef<Set<number>>(new Set());
+  const cnvAnsweredSeatsRef = useRef<Set<number>>(new Set());
+  const cnvExplainedSeatsRef = useRef<Set<number>>(new Set());
+  const cnvWaveKeywordsRef = useRef<Map<number, { botName: string; keyword: string }>>(new Map());
+  const cnvWaveStyleRef = useRef<"all_answers_first" | "per_contestant">("all_answers_first");
   const cnvInterviewActiveRef = useRef<boolean>(false);
   const vdOwnerWrongAnswersRef = useRef<Record<string, string[]>>({});
   const pendingVdHopeStarUntilRef = useRef<number>(0);
@@ -1075,7 +1132,9 @@ export function useOlympiaSandboxBots(opts: {
             s.tangToc.questions.length > 0 &&
             s.tangToc.qIdx >= s.tangToc.questions.length - 1;
 
-          // Never apply < 1.0 jitter to timer-start steps so countdown never begins early
+          // When TTS is enabled, pace Auto-Host flexibly by real MC TTS & Contestant speech durations
+          // rather than stacking rigid multi-second static floors (while strictly honoring step.minDelayMs
+          // for 3D camera/animation choreography floors such as kdIntroTimer or Về Đích walk-up).
           let effectiveDelayMs = isTimerStartStep
             ? Math.max(step.minDelayMs ?? 350, step.delayMs)
             : Math.max(
@@ -1084,14 +1143,15 @@ export function useOlympiaSandboxBots(opts: {
               );
           if (isTimerStartStep && ttsEnabled) {
             effectiveDelayMs = Math.max(
-              effectiveDelayMs,
-              step.actionType === "kd:timer" ? 450 : 2600
+              step.minDelayMs ?? 350,
+              Math.min(effectiveDelayMs, step.actionType === "kd:timer" ? 450 : 650)
             );
           }
           if (isMajorTransition && ttsEnabled) {
-            const minMajorDelay =
-              step.actionType === "summary:start" && s.currentRound === "vcnv" ? 5500 : 2400;
-            effectiveDelayMs = Math.max(effectiveDelayMs, minMajorDelay);
+            effectiveDelayMs = Math.max(
+              step.minDelayMs ?? 350,
+              Math.min(effectiveDelayMs, 1100)
+            );
           }
 
           if (isTangTocFinalLeadIn && s.tangToc) {
@@ -1235,13 +1295,20 @@ export function useOlympiaSandboxBots(opts: {
           const isEventDrivenTtsStep =
             ttsEnabled &&
             !isKdStrictTimeout &&
-            isTimerStartStep;
+            !isTtPreGradeExplain &&
+            !allowKdOverlap;
           const strictTimeoutDelayMs = isKdStrictTimeout
             ? isContestantSpeakingRef.current
               ? 650
               : 160
             : isEventDrivenTtsStep
-            ? Math.min(effectiveDelayMs, 550)
+            ? Math.max(
+                step.minDelayMs ?? 0,
+                Math.min(
+                  effectiveDelayMs,
+                  isTimerStartStep ? 550 : isMajorTransition ? 1100 : 750
+                )
+              )
             : effectiveDelayMs;
 
           scheduleTtsAware(
@@ -2197,27 +2264,171 @@ export function useOlympiaSandboxBots(opts: {
           const pendingBells = (vCur.bells || []).filter((b) => !(b as any).judgedWrong);
           if (pendingBells.length === 0) {
             cnvInterviewActiveRef.current = false;
+            cnvAnsweredSeatsRef.current.clear();
+            cnvExplainedSeatsRef.current.clear();
+            cnvWaveKeywordsRef.current.clear();
             return;
           }
 
-          const nextBell = pendingBells.find((b) => !interviewedCnvBellSeatsRef.current.has(b.seat));
-          const shouldAutoGradeBell = autoJudgeRef.current && autoHostRef.current;
+          // Choose flexible VTV3 interview style at start of a multi-bell wave:
+          // - "all_answers_first": ask every pending bell for their CNV keyword first, then explain one by one
+          // - "per_contestant": ask keyword + explanation for each contestant in order
+          if (cnvAnsweredSeatsRef.current.size === 0 && cnvExplainedSeatsRef.current.size === 0) {
+            cnvWaveStyleRef.current =
+              pendingBells.length >= 2 && Math.random() < 0.55
+                ? "all_answers_first"
+                : "per_contestant";
+          }
 
-          if (nextBell) {
-            const plan = pendingCnvBellPlansRef.current.get(nextBell.seat);
+          const shouldAutoGradeBell = autoJudgeRef.current && autoHostRef.current;
+          const findEarlierMatchingBell = (seatId: number, spokenKw: string) => {
+            const normKw = cleanVcnvWord(spokenKw);
+            if (!normKw) return null;
+            for (const [otherSeat, rec] of cnvWaveKeywordsRef.current.entries()) {
+              if (otherSeat !== seatId && cleanVcnvWord(rec.keyword) === normKw) {
+                return rec;
+              }
+            }
+            return null;
+          };
+
+          const askContestantExplanation = (
+            plan: NonNullable<ReturnType<typeof pendingCnvBellPlansRef.current.get>>,
+            attemptNum: number,
+            stFollow: OlympiaState
+          ) => {
+            cnvExplainedSeatsRef.current.add(plan.seatId);
+            interviewedCnvBellSeatsRef.current.add(plan.seatId);
+            const followTtsOn = Boolean(stFollow.ttsSettings?.enabled);
+            const actualOpenedRows = (stFollow.vcnv?.rows || []).filter((r) => r.opened).length;
+            const actualPiecesCount = (stFollow.vcnv?.piecesRevealed || []).filter(Boolean).length;
+            const earlierMatch = findEarlierMatchingBell(plan.seatId, plan.spokenKeyword);
+
+            if (earlierMatch) {
+              const priorityNote = `Như vậy bạn ${plan.botName} có chung đáp án ${plan.spokenKeyword} với bạn ${earlierMatch.botName}, và quyền ưu tiên thuộc về bạn ${earlierMatch.botName} vì bấm chuông trước.`;
+              const askBriefPerspective = Math.random() < 0.5;
+              const line = askBriefPerspective
+                ? `${priorityNote} Bạn ${plan.botName} có cùng hướng suy luận với bạn ${earlierMatch.botName} không?`
+                : priorityNote;
+              emitOptionalMcLine(stFollow, line, "vcnv", "ngoc_huy", false);
+              if (followTtsOn) {
+                pendingMcStartUntilRef.current = Date.now() + 2600;
+                mcQuietSinceRef.current = 0;
+              }
+              scheduleTtsAware(
+                () => {
+                  const stReason = liveStateRef.current;
+                  if (!stReason || !stReason.vcnv || stReason.vcnv.phase === "done" || stReason.vcnv.solvedBy != null) {
+                    cnvInterviewActiveRef.current = false;
+                    return;
+                  }
+                  if (!askBriefPerspective) {
+                    runNextCnvBellInterview();
+                    return;
+                  }
+                  const reasonTtsOn = Boolean(stReason.ttsSettings?.enabled);
+                  const spReasonId = speakContestantAnswer(
+                    stReason,
+                    plan.seatId,
+                    "vcnv",
+                    "Giải thích CNV",
+                    plan.reasoningLine,
+                    plan.willBeCorrect,
+                    plan.mood,
+                    false
+                  );
+                  waitForContestantSpeechDone(
+                    spReasonId,
+                    () => runNextCnvBellInterview(),
+                    320,
+                    reasonTtsOn ? Math.max(12000, plan.reasoningLine.length * 85 + 4500) : 1300
+                  );
+                },
+                320,
+                followTtsOn,
+                followTtsOn ? Math.max(12000, line.length * 95 + 4500) : 1500,
+                550
+              );
+              return;
+            }
+
+            const followUpQuestion = buildDynamicCnvMcFollowUp({
+              botName: plan.botName,
+              spokenKeyword: plan.spokenKeyword,
+              actualOpenedRows,
+              actualPiecesCount,
+              attemptNumber: attemptNum,
+              prevWrongKeywords: triedWrongCnvKeywordsRef.current,
+            });
+            if (!followUpQuestion) {
+              runNextCnvBellInterview();
+              return;
+            }
+            emitOptionalMcLine(stFollow, followUpQuestion, "vcnv", "ngoc_huy", false);
+            if (followTtsOn) {
+              pendingMcStartUntilRef.current = Date.now() + 2600;
+              mcQuietSinceRef.current = 0;
+            }
+            scheduleTtsAware(
+              () => {
+                const stReason = liveStateRef.current;
+                if (!stReason || !stReason.vcnv || stReason.vcnv.phase === "done" || stReason.vcnv.solvedBy != null) {
+                  cnvInterviewActiveRef.current = false;
+                  return;
+                }
+                addLog(`💬🤖 ${plan.botName} giải thích CNV: "${plan.reasoningLine}"`);
+                const reasonTtsOn = Boolean(stReason.ttsSettings?.enabled);
+                const spReasonId = speakContestantAnswer(
+                  stReason,
+                  plan.seatId,
+                  "vcnv",
+                  "Giải thích CNV",
+                  plan.reasoningLine,
+                  plan.willBeCorrect,
+                  plan.mood,
+                  false
+                );
+                waitForContestantSpeechDone(
+                  spReasonId,
+                  () => runNextCnvBellInterview(),
+                  320,
+                  reasonTtsOn ? Math.max(12000, plan.reasoningLine.length * 85 + 4500) : 1300
+                );
+              },
+              320,
+              followTtsOn,
+              followTtsOn ? Math.max(13000, followUpQuestion.length * 95 + 4500) : 1600,
+              550
+            );
+          };
+
+          // Phase 1 (or per-contestant): Next bell that hasn't stated their CNV keyword yet
+          const nextUnansweredBell = pendingBells.find((b) => !cnvAnsweredSeatsRef.current.has(b.seat));
+          const nextUnexplainedBell = pendingBells.find((b) => !cnvExplainedSeatsRef.current.has(b.seat));
+          const useAllAnswersFirst = cnvWaveStyleRef.current === "all_answers_first";
+
+          const shouldAskAnswerNow = Boolean(
+            nextUnansweredBell &&
+              (useAllAnswersFirst || !nextUnexplainedBell || nextUnansweredBell.seat === nextUnexplainedBell.seat)
+          );
+
+          if (shouldAskAnswerNow && nextUnansweredBell) {
+            const plan = pendingCnvBellPlansRef.current.get(nextUnansweredBell.seat);
             if (!plan) {
               // Human contestant has a pending bell — pause for human Host/Player
               cnvInterviewActiveRef.current = false;
               return;
             }
             cnvInterviewActiveRef.current = true;
-            interviewedCnvBellSeatsRef.current.add(nextBell.seat);
+            cnvAnsweredSeatsRef.current.add(nextUnansweredBell.seat);
             cnvBellAttemptCountRef.current += 1;
             const attemptNum = cnvBellAttemptCountRef.current;
 
             const mcAskLine =
               attemptNum === 1
-                ? `Tín hiệu chuông trả lời Chướng ngại vật từ bạn ${plan.botName}! Câu trả lời của bạn là gì?`
+                ? pendingBells.length >= 2 && useAllAnswersFirst
+                  ? `Chúng ta có ${pendingBells.length} tín hiệu chuông trả lời Chướng ngại vật! Trước tiên, xin hỏi đáp án của bạn ${plan.botName} là gì?`
+                  : `Tín hiệu chuông trả lời Chướng ngại vật từ bạn ${plan.botName}! Câu trả lời của bạn là gì?`
                 : `Còn bạn ${plan.botName}, tín hiệu chuông tiếp theo — câu trả lời Chướng ngại vật của bạn là gì?`;
             const latestTtsOn = Boolean(stNow.ttsSettings?.enabled);
             emitOptionalMcLine(stNow, mcAskLine, "vcnv", attemptNum % 2 === 1 ? "khanh_vy" : "ngoc_huy", false);
@@ -2248,13 +2459,21 @@ export function useOlympiaSandboxBots(opts: {
                   cnvInterviewActiveRef.current = false;
                   return;
                 }
+                const earlierMatch = findEarlierMatchingBell(plan.seatId, plan.spokenKeyword);
+                cnvWaveKeywordsRef.current.set(plan.seatId, {
+                  botName: plan.botName,
+                  keyword: plan.spokenKeyword,
+                });
+                const spokenAnswerLine = earlierMatch
+                  ? `Em cũng có chung đáp án Chướng ngại vật là ${plan.spokenKeyword} ạ!`
+                  : plan.answerLine;
                 const ansTtsOn = Boolean(stAns.ttsSettings?.enabled);
                 const spAnsId = speakContestantAnswer(
                   stAns,
                   plan.seatId,
                   "vcnv",
                   "Chuông CNV",
-                  plan.answerLine,
+                  spokenAnswerLine,
                   plan.willBeCorrect,
                   plan.mood,
                   false
@@ -2268,71 +2487,34 @@ export function useOlympiaSandboxBots(opts: {
                       cnvInterviewActiveRef.current = false;
                       return;
                     }
-                    const followTtsOn = Boolean(stFollow.ttsSettings?.enabled);
-                    const actualOpenedRows = (stFollow.vcnv.rows || []).filter((r) => r.opened).length;
-                    const actualPiecesCount = (stFollow.vcnv.piecesRevealed || []).filter(Boolean).length;
-                    const followUpQuestion = buildDynamicCnvMcFollowUp({
-                      botName: plan.botName,
-                      spokenKeyword: plan.spokenKeyword,
-                      actualOpenedRows,
-                      actualPiecesCount,
-                      attemptNumber: attemptNum,
-                      prevWrongKeywords: triedWrongCnvKeywordsRef.current,
-                    });
-
-                    if (!followUpQuestion) {
+                    if (useAllAnswersFirst) {
+                      // Move to next contestant's keyword first; explanations follow in Pass 2!
                       runNextCnvBellInterview();
-                      return;
+                    } else {
+                      askContestantExplanation(plan, attemptNum, stFollow);
                     }
-
-                    emitOptionalMcLine(stFollow, followUpQuestion, "vcnv", "ngoc_huy", false);
-                    if (followTtsOn) {
-                      pendingMcStartUntilRef.current = Date.now() + 2600;
-                      mcQuietSinceRef.current = 0;
-                    }
-
-                    scheduleTtsAware(
-                      () => {
-                        const stReason = liveStateRef.current;
-                        if (!stReason || !stReason.vcnv || stReason.vcnv.phase === "done" || stReason.vcnv.solvedBy != null) {
-                          cnvInterviewActiveRef.current = false;
-                          return;
-                        }
-                        addLog(`💬🤖 ${plan.botName} giải thích CNV: "${plan.reasoningLine}"`);
-                        const reasonTtsOn = Boolean(stReason.ttsSettings?.enabled);
-                        const spReasonId = speakContestantAnswer(
-                          stReason,
-                          plan.seatId,
-                          "vcnv",
-                          "Giải thích CNV",
-                          plan.reasoningLine,
-                          plan.willBeCorrect,
-                          plan.mood,
-                          false
-                        );
-
-                        waitForContestantSpeechDone(
-                          spReasonId,
-                          () => runNextCnvBellInterview(),
-                          350,
-                          reasonTtsOn ? Math.max(15500, plan.reasoningLine.length * 105 + 5500) : 1500
-                        );
-                      },
-                      350,
-                      followTtsOn,
-                      followTtsOn ? Math.max(15000, followUpQuestion.length * 105 + 5000) : 1800,
-                      600
-                    );
                   },
-                  320,
-                  ansTtsOn ? Math.max(10500, plan.answerLine.length * 105 + 4500) : 1400
+                  300,
+                  ansTtsOn ? Math.max(9500, spokenAnswerLine.length * 95 + 4000) : 1300
                 );
               },
-              350,
+              320,
               latestTtsOn,
-              latestTtsOn ? Math.max(12000, mcAskLine.length * 105 + 4500) : 1400,
-              550
+              latestTtsOn ? Math.max(11000, mcAskLine.length * 95 + 4200) : 1300,
+              500
             );
+            return;
+          }
+
+          // Phase 2 (for all_answers_first): Ask explanations one by one after all keywords are collected
+          if (nextUnexplainedBell) {
+            const plan = pendingCnvBellPlansRef.current.get(nextUnexplainedBell.seat);
+            if (!plan) {
+              cnvInterviewActiveRef.current = false;
+              return;
+            }
+            cnvInterviewActiveRef.current = true;
+            askContestantExplanation(plan, cnvExplainedSeatsRef.current.size + 1, stNow);
             return;
           }
 
@@ -2350,19 +2532,49 @@ export function useOlympiaSandboxBots(opts: {
           });
           const leadPlan =
             (winnerBell ? pendingCnvBellPlansRef.current.get(winnerBell.seat) : undefined) ??
-            pendingCnvBellPlansRef.current.get(pendingBells[pendingBells.length - 1].seat);
+            pendingCnvBellPlansRef.current.get(pendingBells[0].seat);
           if (!leadPlan) {
             cnvInterviewActiveRef.current = false;
             return;
           }
 
           const suspenseTtsOn = Boolean(stNow.ttsSettings?.enabled);
-          const suspenseLine =
-            pendingBells.length >= 2 && winnerBell && winnerBell.seat !== pendingBells[0].seat
-              ? `Và sau khi lắng nghe các tín hiệu chuông, đáp án ${leadPlan.spokenKeyword} của bạn ${leadPlan.botName} có chính xác không?`
-              : leadPlan.isEarlyBuzz
-              ? `Một pha bấm chuông cực kỳ táo bạo! Liệu ${leadPlan.spokenKeyword} có mang về điểm số tối đa cho bạn ${leadPlan.botName} hay không?`
-              : `Hãy cùng kiểm tra đáp án ${leadPlan.spokenKeyword} của bạn ${leadPlan.botName} nhé!`;
+          const openedRowsNow = (vCur.rows || []).filter((r) => r.opened).length;
+          const cnvPtsNow =
+            openedRowsNow <= 1 ? 60 : openedRowsNow === 2 ? 50 : openedRowsNow === 3 ? 40 : 20;
+          const leadSeatScore = stNow.seats?.[leadPlan.seatId]?.score ?? 0;
+          const maxStageScore = Math.max(0, ...(stNow.seats || []).map((seat) => seat.score ?? 0));
+          const otherBellNames = pendingBells
+            .filter((b) => b.seat !== leadPlan.seatId)
+            .map((b) => pendingCnvBellPlansRef.current.get(b.seat)?.botName || stNow.seats?.[b.seat]?.name || "")
+            .filter(Boolean);
+          const matchingEarlierForLead =
+            pendingBells.length >= 2 &&
+            pendingBells.some(
+              (b) =>
+                b.seat !== leadPlan.seatId &&
+                cleanVcnvWord(pendingCnvBellPlansRef.current.get(b.seat)?.spokenKeyword || "") ===
+                  cleanVcnvWord(leadPlan.spokenKeyword)
+            )
+              ? null
+              : null;
+          const remainingActiveCount = Math.max(
+            0,
+            (stNow.seats || []).length - (vCur.eliminatedSeats?.length ?? 0) - 1
+          );
+          const suspenseLine = buildVcnvBellStakesAnalysis({
+            botName: leadPlan.botName,
+            spokenKeyword: leadPlan.spokenKeyword,
+            currentScore: leadSeatScore,
+            leaderScore: maxStageScore,
+            cnvPoints: cnvPtsNow,
+            totalPendingBells: pendingBells.length,
+            otherBellNames,
+            matchingEarlierName: matchingEarlierForLead,
+            remainingActiveAfterWrong: remainingActiveCount,
+            isEarlyBuzz: leadPlan.isEarlyBuzz,
+            seed: leadPlan.seatId + openedRowsNow,
+          });
 
           emitOptionalMcLine(stNow, suspenseLine, "vcnv", "khanh_vy", false);
           if (suspenseTtsOn) {
@@ -2387,6 +2599,9 @@ export function useOlympiaSandboxBots(opts: {
               if (latestWinner) {
                 pendingCnvBellPlansRef.current.clear();
                 interviewedCnvBellSeatsRef.current.clear();
+                cnvAnsweredSeatsRef.current.clear();
+                cnvExplainedSeatsRef.current.clear();
+                cnvWaveKeywordsRef.current.clear();
                 cnvInterviewActiveRef.current = false;
                 sendOlympiaAction("vcnv:correctCNV", { seat: latestWinner.seat });
               } else if (latestPending.length > 0) {

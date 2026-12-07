@@ -1,6 +1,7 @@
 import type { OlympiaState } from "./types";
 import { canStartScoreSummary } from "./types";
 import { normalizeAnswer } from "./engine";
+import { getExpectedContestantIntroDurationSec } from "./contestant-audio-extender";
 
 export interface AutoHostStep {
   /** Unique idempotency key for this state snapshot so we never fire twice */
@@ -154,13 +155,28 @@ export function planNextAutoHostAction(
     }
 
     if (state.entranceCompleted && !state.entranceState?.active) {
+      if (state.lastEntranceStartedAt != null) {
+        const expectedIntroMs = Math.round(
+          getExpectedContestantIntroDurationSec(Math.max(1, state.seats.length)) * 1000
+        );
+        const rawElapsedMs = now - state.lastEntranceStartedAt;
+        // Guard against severe client/server clock skew while waiting accurately when clocks align
+        if (rawElapsedMs >= -5000 && rawElapsedMs < expectedIntroMs) {
+          const remainSec = Math.max(1, Math.ceil((expectedIntroMs - Math.max(0, rawElapsedMs)) / 1000));
+          return {
+            step: null,
+            statusLabel: `Đang phát trọn vẹn nhạc giới thiệu thí sinh (còn ~${remainSec}s)...`,
+            waitingForHuman: false,
+          };
+        }
+      }
       const firstRound = state.rounds?.[0] ?? "khoiDong";
       return {
         step: {
           key: `ah:ceremony:beginRound:${firstRound}`,
           actionType: "round:force",
           payload: { round: firstRound },
-          delayMs: ttsEnabled ? 4200 : 2400,
+          delayMs: state.lastEntranceStartedAt != null ? (ttsEnabled ? 1800 : 900) : (ttsEnabled ? 4200 : 2400),
           statusText: "Chạy Intro vòng thi đầu tiên",
         },
         statusLabel: "Đợi MC giới thiệu xong hẳn trước khi chạy Intro vòng 1...",

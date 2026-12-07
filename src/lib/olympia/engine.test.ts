@@ -1569,7 +1569,15 @@ test("sequential contestant entrance: start, manual next, gesture assignment, an
   const resFinish = g.hostAction({ type: "entrance:next" }, 4000);
   assert.equal(resFinish.ok, true);
   assert.equal(g.state.entranceState, null);
+  assert.equal(g.state.entranceCompleted, true);
+  // Natural entrance completion preserves contestant_intro so the full track plays out;
+  // only explicit entrance:skip emits cue("", "stop").
+  assert.equal(g.state.cue?.sound, "6_NhacKhac/contestant_intro");
+
+  const resSkip = g.hostAction({ type: "entrance:skip" }, 4500);
+  assert.equal(resSkip.ok, true);
   assert.equal(g.state.cue?.kind, "stop");
+  assert.equal(g.state.lastEntranceStartedAt, null);
 });
 
 test("staggered pipelined contestant entrance: auto-advances dynamically after previous contestant settles and completes last closeup hold", () => {
@@ -1617,8 +1625,36 @@ test("staggered pipelined contestant entrance: auto-advances dynamically after p
   assert.equal(g.state.entranceState, null);
   assert.equal(g.state.entranceCompleted, true);
   assert.equal(g.state.introStandby, true);
-  // Stop cue emitted when auto-entrance completes naturally to terminate contestant_intro
-  assert.equal(g.state.cue?.kind, "stop");
+  // Natural auto-entrance completion preserves contestant_intro cue & lastEntranceStartedAt so music finishes its finale
+  assert.equal(g.state.cue?.sound, "6_NhacKhac/contestant_intro");
+  assert.equal(g.state.lastEntranceStartedAt, startMs);
+});
+
+test("tt:blankSpace plays 6_NhacKhac/blank_space without toggling showWaitingBg, and chp:blank preserves buzzedSeat", () => {
+  const gTT = game("O26", ["tangToc"], 4);
+  gTT.joinSeat("TS1", "k1");
+  gTT.joinSeat("TS2", "k2");
+  gTT.hostAction({ type: "round:force", round: "tangToc" }, 1000);
+  gTT.hostAction({ type: "banner:hide" }, 8000);
+  gTT.hostAction({ type: "tt:next" }, 9000);
+  assert.equal(gTT.state.tangToc!.showWaitingBg ?? false, false);
+  const resBlankSpace = gTT.hostAction({ type: "tt:blankSpace" }, 9500);
+  assert.equal(resBlankSpace.ok, true);
+  assert.equal(gTT.state.cue?.sound, "6_NhacKhac/blank_space");
+  assert.equal(gTT.state.tangToc!.showWaitingBg ?? false, false, "tt:blankSpace must NOT toggle waiting background W");
+
+  const gChp = game("O26", ["khoiDong"], 4);
+  gChp.joinSeat("TS1", "k1");
+  gChp.joinSeat("TS2", "k2");
+  gChp.hostAction({ type: "round:force", round: "cauHoiPhu" }, 1000);
+  gChp.hostAction({ type: "chp:selectSeats", seats: [0, 1] }, 1200);
+  gChp.hostAction({ type: "chp:openNext" }, 1500);
+  gChp.hostAction({ type: "chp:timer" }, 2000);
+  assert.equal(gChp.playerBuzz(1, 2200).ok, true);
+  assert.equal(gChp.state.cauHoiPhu!.buzzedSeat, 1);
+  assert.equal(gChp.hostAction({ type: "chp:blank" }, 2400).ok, true);
+  assert.equal(gChp.state.cue?.sound, "6_NhacKhac/blank_space");
+  assert.equal(gChp.state.cauHoiPhu!.buzzedSeat, 1, "chp:blank must preserve active buzzedSeat");
 });
 
 test("host wrong button lock policy: locked for first 3s (O22) or 5s (O23+) when nobody buzzed; unlocked immediately if buzzed", () => {

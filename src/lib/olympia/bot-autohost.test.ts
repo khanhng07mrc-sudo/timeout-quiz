@@ -71,10 +71,11 @@ test("Non-repeating VTV3 Opening Ceremony: lobby -> game:start (once) -> 12s MC 
   const s4 = planNextAutoHostAction(g.state, botSeats, now + 2000);
   assert.equal(s4.step, null);
 
-  // 5. After entrance completes: triggers round:force("khoiDong") -> launches official Round 1 Banner!
+  // 5. After entrance completes: waits until full 27.562s contestant_intro finishes, then triggers round:force("khoiDong")!
   g.state.entranceState = null;
   g.state.entranceCompleted = true;
-  now += 20000;
+  assert.equal(planNextAutoHostAction(g.state, botSeats, now + 20000).step, null);
+  now += 28000;
   const s5 = planNextAutoHostAction(g.state, botSeats, now);
   assert.equal(s5.step?.actionType, "round:force");
   assert.equal(s5.step?.payload?.round, "khoiDong");
@@ -882,4 +883,52 @@ test("Khởi Động inter-turn transition (kd:finishTurn -> kd:selectSegment ->
   g.tick(now + 15500);
   assert.equal(g.hostAction({ type: "kd:next" }, now + 18000).ok, true);
   assert.equal(g.state.khoiDong!.questionRevealed, true);
+});
+
+test("Auto-Host waits for full contestant_intro music duration before transitioning to Round 1 (N=2, N=4, N=6)", () => {
+  // 1. Standard 4-seat game: walk completes at ~24.79s, music finishes at 27.562s
+  const g4 = new OlympiaGame("AH-INTRO-4", {
+    rulesetId: "O26",
+    rounds: ["khoiDong"],
+    seatCount: 4,
+    questionSet: SAMPLE_QUESTION_SET,
+  });
+  for (let i = 0; i < 4; i++) g4.joinSeat(`TS${i + 1}`, `k${i + 1}`);
+  g4.hostAction({ type: "game:start" }, 1000);
+  const start4 = 15000;
+  g4.hostAction({ type: "entrance:start" }, start4);
+  // Simulate 3D walk finishing at t = start4 + 24790ms (< 27562ms)
+  g4.state.entranceState = null;
+  g4.state.entranceCompleted = true;
+
+  const early4 = planNextAutoHostAction(g4.state, new Set([0, 1, 2, 3]), start4 + 25000);
+  assert.equal(early4.step, null, "Must wait while 27.562s contestant_intro finale is still playing");
+
+  const done4 = planNextAutoHostAction(g4.state, new Set([0, 1, 2, 3]), start4 + 27600);
+  assert.equal(done4.step?.actionType, "round:force");
+
+  // 2. 6-seat game: walk completes at ~33.3s, extended phrase music finishes at ~39.262s
+  const g6 = new OlympiaGame("AH-INTRO-6", {
+    rulesetId: "O26",
+    rounds: ["khoiDong"],
+    seatCount: 6,
+    questionSet: SAMPLE_QUESTION_SET,
+  });
+  for (let i = 0; i < 6; i++) g6.joinSeat(`TS${i + 1}`, `k${i + 1}`);
+  g6.hostAction({ type: "game:start" }, 1000);
+  const start6 = 15000;
+  g6.hostAction({ type: "entrance:start" }, start6);
+  g6.state.entranceState = null;
+  g6.state.entranceCompleted = true;
+
+  const early6 = planNextAutoHostAction(g6.state, new Set([0, 1, 2, 3, 4, 5]), start6 + 35000);
+  assert.equal(early6.step, null, "Must wait until ~39.26s extended contestant_intro finishes for 6 seats");
+
+  const done6 = planNextAutoHostAction(g6.state, new Set([0, 1, 2, 3, 4, 5]), start6 + 39300);
+  assert.equal(done6.step?.actionType, "round:force");
+
+  // 3. Manual entrance:skip clears lastEntranceStartedAt and proceeds without waiting for music
+  g4.hostAction({ type: "entrance:skip" }, start4 + 18000);
+  const skipped4 = planNextAutoHostAction(g4.state, new Set([0, 1, 2, 3]), start4 + 18100);
+  assert.equal(skipped4.step?.actionType, "round:force");
 });

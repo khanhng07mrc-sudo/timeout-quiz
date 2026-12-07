@@ -34,10 +34,17 @@ import {
   INTRO_CROSSFADE_WINDOW_MS,
   CONTEST_INTRO_DURATION_SEC,
   CONTEST_INTRO_TRIGGER_SEC,
+  CONTESTANT_INTRO_DURATION_SEC,
   calculateEntranceDuration,
   calculateRequiredIntroLoops,
   SeamlessIntroAudioLoopSimulator,
 } from "../../components/olympia/hooks";
+import {
+  buildContestantIntroPlan,
+  encodeStereoWavArrayBuffer,
+  getExpectedContestantIntroDurationSec,
+  renderContestantIntroPlan,
+} from "./contestant-audio-extender";
 import { getEntranceScheduleOffsetsMs } from "./entrance-geometry";
 
 export interface M4SuiteResults {
@@ -355,13 +362,54 @@ export function runOlympiaM4AudioSuite(): M4SuiteResults {
     assert.ok(hooksSrc.includes("activeIntroCleanups"), "Must maintain activeIntroCleanups for cleanup");
   });
 
-  runTest(4, "M4.28: shouldLoopContestantIntro loops seamlessly whenever entrance exceeds track duration while preserving M4.10", () => {
+  runTest(4, "M4.28: shouldLoopContestantIntro uses true 27.562s duration (N<=4 plays full native/shortened, N>=5 extends)", () => {
     assert.equal(isIntroSeamlessLoopTrack("contestant_intro"), false, "M4.10 contract stays false");
-    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 1), false, "N=1 fits within a single track play");
-    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 4), true, "N=4 exceeds track duration and enables seamless loop");
-    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 5), true, "N=5 enables contestant_intro loop");
-    assert.equal(shouldLoopContestantIntro("contestant_intro", 8), true, "N=8 enables contestant_intro loop");
+    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 1), false, "N=1 fits within 27.562s");
+    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 2), false, "N=2 uses shortened 15.86s plan");
+    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 4), false, "N=4 (24.79s) fits within native 27.562s track");
+    assert.equal(shouldLoopContestantIntro("6_NhacKhac/contestant_intro", 5), true, "N=5 (29.3s > 27.562s) enables extension");
+    assert.equal(shouldLoopContestantIntro("contestant_intro", 8), true, "N=8 enables contestant_intro extension");
     assert.equal(shouldLoopContestantIntro("6_NhacKhac/contest_intro", 8), false, "contest_intro uses isIntroSeamlessLoopTrack");
+  });
+
+  runTest(4, "M4.29: buildContestantIntroPlan shortens N=2 (~21.81s), keeps N=3..4 native (27.562s), and phrase-extends N=5..8 with natural overhang", () => {
+    const p2 = buildContestantIntroPlan(2);
+    assert.equal(p2.mode, "short_2");
+    assert.ok(Math.abs(p2.expectedDurationSec - 21.812) < 0.05, `Expected ~21.812s for N=2, got ${p2.expectedDurationSec}`);
+    assert.ok(p2.expectedDurationSec > p2.walkDurationSec, "N=2 music finishes cleanly after 2-seat walk ends");
+
+    const p3 = buildContestantIntroPlan(3);
+    const p4 = buildContestantIntroPlan(4);
+    assert.equal(p3.mode, "native_3_4");
+    assert.equal(p4.mode, "native_3_4");
+    assert.ok(Math.abs(p4.expectedDurationSec - CONTESTANT_INTRO_DURATION_SEC) < 0.01);
+
+    for (const n of [5, 6, 7, 8]) {
+      const pn = buildContestantIntroPlan(n);
+      assert.equal(pn.mode, "extended_5_plus");
+      assert.ok(
+        pn.expectedDurationSec >= pn.walkDurationSec + 1.2 && pn.expectedDurationSec <= pn.walkDurationSec + 7.5,
+        `N=${n}: expected natural 1.2s..7.5s overhang over walk=${pn.walkDurationSec}s, got ${pn.expectedDurationSec}s`
+      );
+      assert.equal(getExpectedContestantIntroDurationSec(n), pn.expectedDurationSec);
+    }
+  });
+
+  runTest(4, "M4.30: renderContestantIntroPlan & encodeStereoWavArrayBuffer produce seamless equal-power crossfaded stereo WAV", () => {
+    const sr = 8000;
+    const totalSrcSamples = Math.round(CONTESTANT_INTRO_DURATION_SEC * sr);
+    const src0 = new Float32Array(totalSrcSamples);
+    const src1 = new Float32Array(totalSrcSamples);
+    for (let i = 0; i < totalSrcSamples; i++) {
+      src0[i] = 0.5 * Math.sin((2 * Math.PI * 220 * i) / sr);
+      src1[i] = 0.5 * Math.cos((2 * Math.PI * 220 * i) / sr);
+    }
+    const rendered5 = renderContestantIntroPlan(src0, src1, sr, 5, 1.0);
+    assert.ok(Math.abs(rendered5.ch0.length / sr - 33.312) < 0.1);
+    const wav = encodeStereoWavArrayBuffer(rendered5.ch0, rendered5.ch1, sr);
+    const view = new DataView(wav);
+    assert.equal(String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3)), "RIFF");
+    assert.equal(wav.byteLength, 44 + rendered5.ch0.length * 4);
   });
 
   // Summary

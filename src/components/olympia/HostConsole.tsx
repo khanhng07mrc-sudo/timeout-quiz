@@ -4771,14 +4771,25 @@ function TangTocDeck({ state, call }: { state: OlympiaState; call: Call }) {
             <span>{tt.hideOverlay ? "🙈" : "👁️"}</span>
             <span>{tt.hideOverlay ? "Đồ hoạ: ĐANG ẨN (H)" : "Tạm ẩn đồ hoạ (H)"}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => call("audio:stop_bgm")}
-            className="w-full py-1.5 rounded-xl bg-rose-600/30 hover:bg-rose-600/40 text-rose-200 text-xs font-bold border border-rose-500/30 cursor-pointer flex items-center justify-center gap-1"
-          >
-            <span>🔇</span>
-            <span>Dừng nhạc nền</span>
-          </button>
+          <div className="grid grid-cols-2 gap-1.5">
+            <button
+              type="button"
+              onClick={() => call("tt:blankSpace")}
+              className="py-1.5 rounded-xl bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-bold cursor-pointer flex items-center justify-center gap-1"
+              title="Phát âm hiệu Ô trống (6_NhacKhac/blank_space) cho câu hỏi điền khuyết"
+            >
+              <span>■</span>
+              <span>Ô Trống</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => call("audio:stop_bgm")}
+              className="py-1.5 rounded-xl bg-rose-600/30 hover:bg-rose-600/40 text-rose-200 text-xs font-bold border border-rose-500/30 cursor-pointer flex items-center justify-center gap-1"
+            >
+              <span>🔇</span>
+              <span>Dừng nhạc nền</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -69,6 +69,8 @@ import {
   speakOlympiaTTS,
   speakOlympiaTTSAsync,
   speakSmartQuestion,
+  splitQuestionFillInBlanks,
+  hasFillInBlankEllipsis,
   speakDualMcScriptAsync,
   speakRoundIntroTTS,
   smoothStopOlympiaTTS,
@@ -3526,6 +3528,8 @@ test("TTS VCNV question progress >=75% vs <75%, Về Đích detailed verdict/Hop
     buildVeDichNoHopeStarPreQuestion,
     speakRoundIntroTTS,
     speakSmartQuestion,
+  splitQuestionFillInBlanks,
+  hasFillInBlankEllipsis,
     resetOlympiaTtsSession,
     setTtsEnabled,
   } = await import("./tts");
@@ -4181,4 +4185,65 @@ test("TTS: standalone uppercase 'G' and abbreviations pronounce 'Giê' while kee
   assert.equal(normalizeVietnameseTTS("TS.G"), "Tê Ét Giê");
   assert.equal(normalizeVietnameseTTS("N.V.G"), "En-nờ Vê Giê");
   assert.equal(normalizeVietnameseTTS("10 g"), "10 g");
+});
+
+test("splitQuestionFillInBlanks & hasFillInBlankEllipsis distinguish fill-in-the-blank '...' vs 'vân vân'", () => {
+  // 1. Genuine fill-in-the-blank cases -> true
+  assert.equal(
+    hasFillInBlankEllipsis("Điền từ còn thiếu vào câu tục ngữ: 'Ăn quả nhớ kẻ trồng cây, ăn khoai nhớ kẻ ... dây mà trồng'."),
+    true
+  );
+  const partsMid = splitQuestionFillInBlanks(
+    "Trong hóa học, phản ứng trung hòa giữa axit và bazơ tạo thành ... và nước."
+  );
+  assert.equal(partsMid.length, 2);
+  assert.equal(partsMid[0].blankAfter, true);
+  assert.ok(partsMid[1].text.includes("và nước"));
+
+  // Quoted trailing blank -> 1 spoken part with blankAfter = true (no empty punctuation tail)
+  const partsEndQuote = splitQuestionFillInBlanks("Chủ tịch Hồ Chí Minh từng nói: 'Không có gì quý hơn ...'");
+  assert.equal(partsEndQuote.length, 1);
+  assert.equal(partsEndQuote[0].blankAfter, true);
+
+  // Explicit underscores & parenthesized blanks
+  assert.equal(hasFillInBlankEllipsis("___ là kim loại duy nhất ở thể lỏng ở nhiệt độ phòng."), true);
+  assert.equal(hasFillInBlankEllipsis("Hoàn thành câu tục ngữ: Đi một ngày đàng, học một sàng (...)"), true);
+
+  // 2. Enumeration "vân vân" & dramatic pauses -> false
+  assert.equal(hasFillInBlankEllipsis("Các nguyên tố khí hiếm như He, Ne, Ar... có lớp vỏ electron ngoài cùng bão hòa."), false);
+  assert.equal(hasFillInBlankEllipsis("Một số thành phố trực thuộc trung ương như Hà Nội, Hải Phòng, Đà Nẵng,..."), false);
+  assert.equal(hasFillInBlankEllipsis("Các kim loại dẫn điện tốt (đồng, bạc, vàng, v.v...) thường dùng trong ngành điện."), false);
+  assert.equal(hasFillInBlankEllipsis("Đây là một nhà bác học lỗi lạc của thế kỷ XX... Ông là ai?"), false);
+  assert.equal(hasFillInBlankEllipsis("Hãy cho biết đây là địa danh lịch sử nào..."), false);
+  assert.equal(normalizeVietnameseTTS("đồng, nhôm, v.v..."), "đồng, nhôm, vân vân");
+});
+
+test("speakSmartQuestion emits olympia:tts-blank at fill-in-the-blank '...' and pauses before continuing", async () => {
+  const spoken: Array<{ text: string; pitch: number; rate: number; lang: string; voiceName?: string }> = [];
+  await withMockBrowserEnv({ spoken, autoFireEnd: true }, async () => {
+    resetOlympiaTtsSession();
+    setTtsEnabled(true);
+    const blankEvents: Array<{ blankIndex: number; hasMoreAfter?: boolean; round?: string; at: number }> = [];
+    const prevDispatch = window.dispatchEvent;
+    window.dispatchEvent = ((evt: any) => {
+      if (evt?.type === "olympia:tts-blank") {
+        blankEvents.push({ ...(evt.detail || {}), at: Date.now() });
+      }
+      return prevDispatch ? prevDispatch.call(window, evt) : true;
+    }) as any;
+
+    const t0 = Date.now();
+    await speakOlympiaTTSAsync(
+      "Điền từ còn thiếu: Đoàn kết, đoàn kết, ... đoàn kết.",
+      { segment: "question", round: "tangToc", qIdx: 1, engine: "webspeech" }
+    );
+    const totalElapsed = Date.now() - t0;
+    window.dispatchEvent = prevDispatch;
+
+    assert.equal(blankEvents.length, 1, "Must emit exactly 1 olympia:tts-blank event");
+    assert.equal(blankEvents[0].round, "tangToc");
+    assert.equal(blankEvents[0].hasMoreAfter, true);
+    assert.ok(totalElapsed >= 850, `Expected ~900ms blank chime pause between halves, got ${totalElapsed}ms`);
+    assert.equal(spoken.length, 2, "Must speak before-blank and after-blank halves separately");
+  });
 });

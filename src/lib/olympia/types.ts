@@ -709,6 +709,8 @@ export interface OlympiaState {
   roundIntroDoneAt?: number | null;
   entranceState?: ContestantEntranceState | null; // Hoạt cảnh thí sinh chào sân (từ sau cổng vòm xuống cầu thang)
   entranceCompleted?: boolean; // Đánh dấu đã hoàn thành hoạt cảnh chào sân (tất cả thí sinh đã bước xuống bục)
+  /** Mốc thời gian bắt đầu nhạc giới thiệu thí sinh (`contestant_intro`) để Auto-Host đợi phát trọn vẹn bản nhạc */
+  lastEntranceStartedAt?: number | null;
   introTimer?: TimerState | null; // opening show intro countdown timer (5s)
   introStandby?: boolean; // Trạng thái chờ mở màn trang trọng trước khi Host bấm [Vào Vòng Khởi Động]
   showScoreboard?: boolean; // toggle full scoreboard overlay on DisplayScreen

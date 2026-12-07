@@ -1,6 +1,7 @@
 import type { OlympiaState, RoundId, RulesetId, O22Quarter } from "./types";
 import { resolveEffectiveVeDichRules } from "./rulesets";
 import { cleanVcnvWord, normalizeAnswer } from "./engine";
+import { filterVcnvMemoryWindow, normalizeBotSkillLevel } from "./bot-cognitive-tiering";
 
 export type OlympiaRoundKey = RoundId;
 
@@ -323,6 +324,7 @@ export function resolveContestantVoiceSpec(opts: {
   voicePersona?: ContestantVoicePersonaId;
   mood?: BotMood;
   rapidFire?: boolean;
+  isExplanation?: boolean;
   confidence?: number;
   loudShout?: boolean;
 }): {
@@ -371,11 +373,15 @@ export function resolveContestantVoiceSpec(opts: {
   const confRateDelta = isLoud ? 0.04 : conf < 0.45 ? -0.04 : 0;
 
   const baseRate = base.rateMul + moodRateDelta + confRateDelta;
-  const rate = clamp(opts.rapidFire ? baseRate + 0.19 : baseRate, 0.88, 1.38);
+  const rate = clamp(
+    opts.isExplanation ? baseRate + 0.28 : opts.rapidFire ? baseRate + 0.19 : baseRate,
+    0.88,
+    opts.isExplanation ? 1.52 : 1.38
+  );
   const playbackRate = clamp(
-    (opts.rapidFire ? 1.07 : 1.0) + (base.rateMul - 1.0) * 0.45,
+    (opts.isExplanation ? 1.12 : opts.rapidFire ? 1.07 : 1.0) + (base.rateMul - 1.0) * 0.45,
     0.94,
-    1.18
+    opts.isExplanation ? 1.24 : 1.18
   );
   const totalPct = Math.round(clamp(base.pitchDeltaPct + ringPctBias + moodPctDelta + confPctDelta, -18, 18));
   const pitchStr = `${totalPct >= 0 ? "+" : ""}${totalPct}%`;
@@ -5710,10 +5716,26 @@ export function planBotCnvBell(opts: {
   const pieces =
     opts.piecesRevealed ??
     Array.from({ length: 5 }, (_, i) => i < opts.piecesRevealedCount);
+  // Algorithm 1b (VCNV Memory Window): Weak bots (L < 0.5) retain only 1-2 opened rows; strong bots (L >= 0.8) retain all.
+  const botSkillLevel = normalizeBotSkillLevel(opts.profile.knowledge);
+  const rememberedRowTexts = opts.openedRowTexts
+    ? filterVcnvMemoryWindow(
+        opts.openedRowTexts,
+        botSkillLevel,
+        `vcnv-mem|${opts.profile.seatId}|${opts.keyword}`
+      )
+    : undefined;
+  const effectiveOpenedRowsCount =
+    rememberedRowTexts !== undefined
+      ? rememberedRowTexts.length
+      : botSkillLevel < 0.5
+      ? Math.min(opts.openedRowsCount, 2)
+      : opts.openedRowsCount;
+
   const visual = analyzeVisualClueState({
     piecesRevealed: pieces,
-    openedRowsCount: opts.openedRowsCount,
-    openedRowTexts: opts.openedRowTexts,
+    openedRowsCount: effectiveOpenedRowsCount,
+    openedRowTexts: rememberedRowTexts,
     keyword: opts.keyword,
     patchClarity: opts.patchClarity,
   });

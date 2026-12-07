@@ -136,6 +136,25 @@ export interface TtsTransportConfig {
 export interface LanguageSpeechSegment {
   text: string;
   lang: TtsLang;
+  blankCueBefore?: boolean;
+  pauseBeforeBlankMs?: number;
+  blankCueAfter?: boolean;
+  pauseAfterBlankMs?: number;
+}
+
+export interface QuestionBlankPart {
+  text: string;
+  blankBefore?: boolean;
+  blankAfter?: boolean;
+}
+
+export interface TtsBlankCueDetail {
+  cueId: string;
+  blankIndex: number;
+  hasMoreAfter?: boolean;
+  round?: string;
+  qIdx?: number;
+  rowIdx?: number;
 }
 
 export type TtsSegmentKind =
@@ -631,6 +650,8 @@ export function normalizeVietnameseTTS(rawText: string): string {
         .join(", ")
   );
   t = t.replace(/(?:°\s*C|°C|(?<![\p{L}\p{N}])độ\s+C(?![\p{L}\p{N}]))/giu, "độ xê");
+  // Expand "v.v." / "v.v..." ("et cetera") to spoken "vân vân"
+  t = t.replace(/(?<![\p{L}\p{N}])v\.v(?:\.{1,4}|…+)?(?![\p{L}\p{N}])/giu, "vân vân");
   // Convert standalone uppercase 'G' (e.g. "điểm G", "chữ G") to "Giê" while preserving lowercase 'g' units ("10 g")
   t = t.replace(/(?<![\p{L}\p{N}])G(?![\p{L}\p{N}])/gu, "Giê");
   t = t.replace(/%/g, " phần trăm");
@@ -1837,6 +1858,66 @@ function emitTtsLifecycleState(
   } catch {}
 }
 
+let blankCueSeq = 0;
+
+function emitTtsBlankCue(ctx?: {
+  blankIndex?: number;
+  hasMoreAfter?: boolean;
+  round?: string;
+  qIdx?: number;
+  rowIdx?: number;
+}): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (typeof window.dispatchEvent === "function") {
+      const detail: TtsBlankCueDetail = {
+        cueId: `tts-blank-${Date.now()}-${++blankCueSeq}`,
+        blankIndex: ctx?.blankIndex ?? 0,
+        hasMoreAfter: Boolean(ctx?.hasMoreAfter),
+        round: ctx?.round ?? activePlaybackContext.round,
+        qIdx: ctx?.qIdx ?? activePlaybackContext.qIdx,
+        rowIdx: ctx?.rowIdx ?? activePlaybackContext.rowIdx,
+      };
+      const evt =
+        typeof CustomEvent === "function"
+          ? new CustomEvent("olympia:tts-blank", { detail })
+          : ({ type: "olympia:tts-blank", detail } as unknown as Event);
+      window.dispatchEvent(evt);
+    }
+  } catch {}
+}
+
+function waitTtsBlankPauseAsync(pauseMs: number, epoch: number): Promise<boolean> {
+  if (pauseMs <= 0) return Promise.resolve(epoch === playbackEpoch && !stopRequested);
+  return new Promise<boolean>((resolve) => {
+    if (epoch !== playbackEpoch || stopRequested) {
+      resolve(false);
+      return;
+    }
+    let done = false;
+    const timer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      if (activeAudioCleanup === cancelPause) {
+        activeAudioCleanup = null;
+      }
+      resolve(epoch === playbackEpoch && !stopRequested);
+    }, pauseMs);
+    const cancelPause = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (activeAudioCleanup === cancelPause) {
+        activeAudioCleanup = null;
+      }
+      const wasAdvance = advanceRequested;
+      advanceRequested = false;
+      resolve(wasAdvance);
+    };
+    activeAudioCleanup = cancelPause;
+  });
+}
+
 function beginTtsSpeakerSession(speaker: DualMcRole, durationMs?: number): number {
   const sessionId = ++speakerSessionSeq;
   activeSpeakerSessionId = sessionId;
@@ -2821,24 +2902,246 @@ function shouldAttemptServerTts(options?: SpeakTTSOptions): boolean {
   return false;
 }
 
-function prepareLanguageSegments(
-  rawText: string,
-  options?: SpeakTTSOptions
-): LanguageSpeechSegment[] {
-  const forcedLang = options?.lang && options.lang !== "auto" ? options.lang : null;
-  if (forcedLang) {
-    const clean =
-      forcedLang === "vi" ? normalizeVietnameseTTS(rawText) : rawText.trim();
-    return clean ? [{ text: clean, lang: forcedLang }] : [];
+const TTS_BLANK_PAUSE_MS = 900;
+
+/**
+ * Determines whether an ellipsis (`...` / `…`) at `[matchStart, matchEnd)` in `fullText`
+ * represents a fill-in-the-blank placeholder (`ô trống`) vs `"vân vân"` (`etc.`) or a dramatic pause.
+ */
+export function isEllipsisFillInBlank(
+  fullText: string,
+  matchStart: number,
+  matchEnd: number
+): boolean {
+  const before = fullText.slice(0, matchStart);
+  const after = fullText.slice(matchEnd);
+
+  // 1. Explicit "v.v..." / "vân vân..." / "etc..." -> NEVER a blank
+  if (/(?:^|[^\p{L}\p{N}])(?:v\.?\s*v|vân\s+vân|etc)\.?\s*$/iu.test(before)) {
+    return false;
   }
 
-  const segments = segmentMixedLanguageText(rawText);
+  const hasPromptBlankKeyword =
+    /(?<![\p{L}\p{N}])(?:điền|còn\s+thiếu|chỗ\s+trống|ô\s+trống|chỗ\s+chấm|dấu\s+ba\s+chấm|hoàn\s+thành|hoàn\s+thiện|thay\s+cho\s+dấu)(?![\p{L}\p{N}])/iu.test(
+      fullText
+    );
+
+  // 2. Enumeration list ("vân vân"): e.g. "như He, Ne, Ar... có lớp vỏ..." or "Hà Nội, Hải Phòng, Đà Nẵng,..."
+  const clauseBefore = before.split(/[.!?;:\n"“'‘«(]/).pop() ?? before;
+  const endsAtClauseBoundary = /^\s*(?:[)\]”"’'».,;!?]|$)/.test(after);
+  if (!hasPromptBlankKeyword) {
+    const hasListIntroducer =
+      /(?<![\p{L}\p{N}])(?:như|như\s+là|bao\s+gồm|gồm\s+có|ví\s+dụ|chẳng\s+hạn|kể\s+cả)(?![\p{L}\p{N}])/iu.test(
+        clauseBefore
+      );
+    if (hasListIntroducer && clauseBefore.includes(",")) {
+      return false;
+    }
+  }
+  if (endsAtClauseBoundary && !hasPromptBlankKeyword) {
+    const commaParts = clauseBefore
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (commaParts.length >= 3) {
+      const tailItemsShort = commaParts
+        .slice(-2)
+        .every((item) => item.split(/\s+/).filter(Boolean).length <= 4);
+      const isRepeatedRefrain =
+        commaParts.length >= 2 &&
+        commaParts[commaParts.length - 1].toLowerCase() ===
+          commaParts[commaParts.length - 2].toLowerCase();
+      if (tailItemsShort && !isRepeatedRefrain) {
+        return false;
+      }
+    }
+    if (/,\s*$/.test(before) && commaParts.length >= 2) {
+      const isRepeatedRefrain =
+        commaParts[commaParts.length - 1].toLowerCase() ===
+        commaParts[commaParts.length - 2].toLowerCase();
+      if (!isRepeatedRefrain) {
+        return false;
+      }
+    }
+  }
+
+  // 3. Inside quotation marks ("...", “...”, '...', ‘...’, «...») -> Fill-in-the-blank
+  const openDouble = (before.match(/"/g)?.length ?? 0) % 2 === 1 && after.includes('"');
+  const openCurlyDouble = before.lastIndexOf("“") > before.lastIndexOf("”") && after.includes("”");
+  const openCurlySingle = before.lastIndexOf("‘") > before.lastIndexOf("’") && after.includes("’");
+  const openGuillemet = before.lastIndexOf("«") > before.lastIndexOf("»") && after.includes("»");
+  const openSingleCount = before.match(/(?:^|[\s(:;])'/g)?.length ?? 0;
+  const closeSingleCount = before.match(/'(?=[\s.,!?;:)]|$)/g)?.length ?? 0;
+  const openStraightSingle =
+    openSingleCount > closeSingleCount && /'(?=[\s.,!?;:)]|$)/.test(after);
+  if (openDouble || openCurlyDouble || openCurlySingle || openGuillemet || openStraightSingle) {
+    return true;
+  }
+
+  // 4. Explicit fill-in-the-blank instruction in prompt
+  if (hasPromptBlankKeyword) {
+    return true;
+  }
+
+  // 5. Mid-clause blank followed by continuing words
+  const trimmedAfter = after.replace(/^[\s,]+/, "");
+  if (/^[\p{Ll}\p{N}]/u.test(trimmedAfter)) {
+    return true;
+  }
+  if (/\s$/.test(before) && /^\s/.test(after) && /^[\p{L}\p{N}]/u.test(trimmedAfter)) {
+    return true;
+  }
+  if (!/[\p{L}\p{N}]/u.test(before) && /^[\p{L}\p{N}]/u.test(trimmedAfter)) {
+    // Question starts directly with "... <continuation>"
+    return true;
+  }
+
+  // 6. Clause-final blank after colon/equals/arrow or incomplete syntactic head in a quote/formula question
+  if (/[:=→]\s*$/.test(before) || /-\s*>\s*$/.test(before)) {
+    return true;
+  }
+  const hasQuoteGenreCue =
+    /\b(?:câu\s+thơ|ca\s+dao|tục\s+ngữ|thành\s+ngữ|danh\s+ngôn|khẩu\s+hiệu|lời\s+bài\s+hát|câu\s+hát|câu\s+nói|nhận\s+định|phương\s+trình|công\s+thức|dãy\s+số|quy\s+luật)\b/iu.test(
+      fullText
+    );
+  if (
+    hasQuoteGenreCue &&
+    /\b(?:là|bằng|thành|như|thì|của|ở|tại|vào|với|hơn|càng|chẳng)\s*$/iu.test(before)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Splits a raw question string at genuine fill-in-the-blank markers (`...`, `…`, `___`, `(...)`, `[...]`),
+ * preserving non-blank `"vân vân"` ellipses untouched.
+ */
+export function splitQuestionFillInBlanks(rawText: string): QuestionBlankPart[] {
+  if (!rawText || !rawText.trim()) return [];
+  const candidateRe =
+    /\(\s*(?:\.{2,}|…+|_+)\s*\)|\[\s*(?:\.{2,}|…+|_+)\s*\]|_{2,}|(?:\.\s*\.\s*\.[\s.]*|…+)/gu;
+
+  const blankSpans: Array<{ start: number; end: number }> = [];
+  let m: RegExpExecArray | null;
+  while ((m = candidateRe.exec(rawText)) !== null) {
+    const token = m[0];
+    const start = m.index;
+    const end = start + token.length;
+    const isExplicitBracketOrUnderscore =
+      token.startsWith("(") || token.startsWith("[") || token.startsWith("_");
+    if (isExplicitBracketOrUnderscore || isEllipsisFillInBlank(rawText, start, end)) {
+      blankSpans.push({ start, end });
+    }
+  }
+
+  if (blankSpans.length === 0) {
+    return [{ text: rawText }];
+  }
+
+  const cleanPartText = (s: string): string =>
+    s
+      .replace(/^[\s"'“”‘’«».,;:!?)\]]+/, (lead) => (lead.includes("(") ? "(" : " "))
+      .replace(/[\s"'“”‘’«»]+$/, "")
+      .trim();
+
+  const parts: QuestionBlankPart[] = [];
+  let cursor = 0;
+  let pendingBlankBefore = false;
+
+  for (const span of blankSpans) {
+    const rawSlice = rawText.slice(cursor, span.start);
+    const hasSpoken = /[\p{L}\p{N}]/u.test(rawSlice);
+    if (hasSpoken) {
+      const cleaned = cleanPartText(rawSlice) || rawSlice.trim();
+      parts.push({
+        text: cleaned,
+        ...(pendingBlankBefore ? { blankBefore: true } : {}),
+        blankAfter: true,
+      });
+      pendingBlankBefore = false;
+    } else if (parts.length > 0) {
+      parts[parts.length - 1].blankAfter = true;
+    } else {
+      pendingBlankBefore = true;
+    }
+    cursor = span.end;
+  }
+
+  const tailSlice = rawText.slice(cursor);
+  if (/[\p{L}\p{N}]/u.test(tailSlice)) {
+    const cleanedTail = cleanPartText(tailSlice) || tailSlice.trim();
+    parts.push({
+      text: cleanedTail,
+      ...(pendingBlankBefore ? { blankBefore: true } : {}),
+    });
+  } else if (pendingBlankBefore && parts.length > 0) {
+    parts[parts.length - 1].blankAfter = true;
+  }
+
+  return parts.length > 0 ? parts : [{ text: rawText }];
+}
+
+export function hasFillInBlankEllipsis(rawText: string): boolean {
+  const parts = splitQuestionFillInBlanks(rawText);
+  return parts.some((p) => Boolean(p.blankBefore || p.blankAfter));
+}
+
+function prepareSinglePartLanguageSegments(
+  partText: string,
+  forcedLang: TtsLang | null
+): LanguageSpeechSegment[] {
+  if (forcedLang) {
+    const clean = forcedLang === "vi" ? normalizeVietnameseTTS(partText) : partText.trim();
+    return clean ? [{ text: clean, lang: forcedLang }] : [];
+  }
+  const segments = segmentMixedLanguageText(partText);
   return segments
     .map((s) => ({
       lang: s.lang,
       text: s.lang === "vi" ? normalizeVietnameseTTS(s.text) : s.text.trim(),
     }))
     .filter((s) => Boolean(s.text));
+}
+
+function prepareLanguageSegments(
+  rawText: string,
+  options?: SpeakTTSOptions
+): LanguageSpeechSegment[] {
+  const forcedLang = options?.lang && options.lang !== "auto" ? options.lang : null;
+  const isQuestionSegment = (options?.segment ?? "question") === "question";
+
+  if (!isQuestionSegment) {
+    return prepareSinglePartLanguageSegments(rawText, forcedLang);
+  }
+
+  const parts = splitQuestionFillInBlanks(rawText);
+  if (parts.length <= 1 && !parts[0]?.blankBefore && !parts[0]?.blankAfter) {
+    return prepareSinglePartLanguageSegments(rawText, forcedLang);
+  }
+
+  const allSegments: LanguageSpeechSegment[] = [];
+  for (let pIdx = 0; pIdx < parts.length; pIdx++) {
+    const part = parts[pIdx];
+    const subSegs = prepareSinglePartLanguageSegments(part.text, forcedLang);
+    if (subSegs.length === 0) continue;
+    if (part.blankBefore) {
+      subSegs[0].blankCueBefore = true;
+      subSegs[0].pauseBeforeBlankMs = TTS_BLANK_PAUSE_MS;
+    }
+    if (part.blankAfter) {
+      const hasSubsequentSpoken = parts
+        .slice(pIdx + 1)
+        .some((nxt) => /[\p{L}\p{N}]/u.test(nxt.text));
+      const lastSub = subSegs[subSegs.length - 1];
+      lastSub.blankCueAfter = true;
+      lastSub.pauseAfterBlankMs = hasSubsequentSpoken ? TTS_BLANK_PAUSE_MS : 0;
+    }
+    allSegments.push(...subSegs);
+  }
+
+  return allSegments;
 }
 
 function speakWebSpeechSegmentSync(
@@ -3002,7 +3305,9 @@ function speakWebSpeechSegmentsSync(
     return;
   }
 
+  const savedCtx = { ...activePlaybackContext };
   let idx = 0;
+  let blankOrdinal = 0;
   const runNext = () => {
     if (epoch !== playbackEpoch) {
       emitTtsSpeaker(null);
@@ -3015,21 +3320,84 @@ function speakWebSpeechSegmentsSync(
       resolvePromise?.(true);
       return;
     }
-    const seg = segments[idx++];
-    speakWebSpeechSegmentSync(
-      seg,
-      role,
-      rate,
-      epoch,
-      (completed) => {
-        if (!completed || epoch !== playbackEpoch) {
+    const segIdx = idx++;
+    const seg = segments[segIdx];
+    const speakSegNow = () => {
+      activePlaybackSegment = savedCtx.segment;
+      activePlaybackContext = { ...savedCtx };
+      speakWebSpeechSegmentSync(
+        seg,
+        role,
+        rate,
+        epoch,
+        (completed) => {
+          if (!completed || epoch !== playbackEpoch) {
+            resolvePromise?.(false);
+            return;
+          }
+          if (seg.blankCueAfter) {
+            const hasMoreAfter = segIdx + 1 < segments.length;
+            const pauseMs = seg.pauseAfterBlankMs ?? 0;
+            activePlaybackSegment = savedCtx.segment;
+            activePlaybackContext = { ...savedCtx };
+            if (hasMoreAfter && pauseMs > 0) {
+              emitTtsLifecycleState("speaking", {
+                ...savedCtx,
+                durationMs: pauseMs + 2500,
+              });
+            }
+            emitTtsBlankCue({
+              blankIndex: blankOrdinal++,
+              hasMoreAfter,
+              round: options?.round ?? savedCtx.round,
+              qIdx: options?.qIdx ?? savedCtx.qIdx,
+              rowIdx: options?.rowIdx ?? savedCtx.rowIdx,
+            });
+            if (pauseMs > 0 && hasMoreAfter) {
+              void waitTtsBlankPauseAsync(pauseMs, epoch).then((ok) => {
+                if (!ok || epoch !== playbackEpoch) {
+                  emitTtsSpeaker(null);
+                  resolvePromise?.(false);
+                  return;
+                }
+                runNext();
+              });
+              return;
+            }
+          }
+          runNext();
+        },
+        options
+      );
+    };
+
+    if (seg.blankCueBefore) {
+      const pauseMs = seg.pauseBeforeBlankMs ?? TTS_BLANK_PAUSE_MS;
+      activePlaybackSegment = savedCtx.segment;
+      activePlaybackContext = { ...savedCtx };
+      emitTtsLifecycleState("speaking", {
+        ...savedCtx,
+        durationMs: pauseMs + 2500,
+      });
+      emitTtsBlankCue({
+        blankIndex: blankOrdinal++,
+        hasMoreAfter: true,
+        round: options?.round ?? savedCtx.round,
+        qIdx: options?.qIdx ?? savedCtx.qIdx,
+        rowIdx: options?.rowIdx ?? savedCtx.rowIdx,
+      });
+      void waitTtsBlankPauseAsync(pauseMs, epoch).then((ok) => {
+        if (!ok || epoch !== playbackEpoch) {
+          emitTtsSpeaker(null);
           resolvePromise?.(false);
           return;
         }
-        runNext();
-      },
-      options
-    );
+        speakSegNow();
+      });
+      return;
+    }
+
+    speakSegNow();
   };
   runNext();
 }
@@ -3481,6 +3849,8 @@ async function runServerTtsPipeline(
   epoch: number
 ): Promise<boolean> {
   let prefetchPromise: Promise<ArrayBuffer> | null = null;
+  const savedCtx = { ...activePlaybackContext };
+  let blankOrdinal = 0;
 
   for (let i = 0; i < segments.length; i++) {
     if (epoch !== playbackEpoch) return false;
@@ -3488,10 +3858,35 @@ async function runServerTtsPipeline(
     let webAudioErr: unknown = null;
 
     try {
-      const buf = prefetchPromise
-        ? await prefetchPromise
-        : await fetchServerTtsAudio(seg, role, rate, options, epoch);
+      const bufPromise = prefetchPromise
+        ? prefetchPromise
+        : fetchServerTtsAudio(seg, role, rate, options, epoch);
       prefetchPromise = null;
+
+      if (seg.blankCueBefore) {
+        const pauseMs = seg.pauseBeforeBlankMs ?? TTS_BLANK_PAUSE_MS;
+        activePlaybackSegment = savedCtx.segment;
+        activePlaybackContext = { ...savedCtx };
+        emitTtsLifecycleState("speaking", {
+          ...savedCtx,
+          durationMs: pauseMs + 2500,
+        });
+        emitTtsBlankCue({
+          blankIndex: blankOrdinal++,
+          hasMoreAfter: true,
+          round: options?.round ?? savedCtx.round,
+          qIdx: options?.qIdx ?? savedCtx.qIdx,
+          rowIdx: options?.rowIdx ?? savedCtx.rowIdx,
+        });
+        const okBefore = await waitTtsBlankPauseAsync(pauseMs, epoch);
+        if (!okBefore || epoch !== playbackEpoch) {
+          bufPromise.catch(() => {});
+          emitTtsSpeaker(null);
+          return false;
+        }
+      }
+
+      const buf = await bufPromise;
 
       if (epoch !== playbackEpoch) return false;
 
@@ -3513,6 +3908,9 @@ async function runServerTtsPipeline(
         });
       }
 
+      activePlaybackSegment = savedCtx.segment;
+      activePlaybackContext = { ...savedCtx };
+
       let played = false;
       try {
         played = await playAudioBufferWithWebAudio(buf, seg.text, role, epoch);
@@ -3523,6 +3921,41 @@ async function runServerTtsPipeline(
       }
 
       if (!played || epoch !== playbackEpoch) return false;
+
+      if (seg.blankCueAfter) {
+        const hasMoreAfter = i + 1 < segments.length;
+        const pauseMs = seg.pauseAfterBlankMs ?? 0;
+        activePlaybackSegment = savedCtx.segment;
+        activePlaybackContext = { ...savedCtx };
+        if (hasMoreAfter && pauseMs > 0) {
+          emitTtsLifecycleState("speaking", {
+            ...savedCtx,
+            durationMs: pauseMs + 2500,
+          });
+        }
+        emitTtsBlankCue({
+          blankIndex: blankOrdinal++,
+          hasMoreAfter,
+          round: options?.round ?? savedCtx.round,
+          qIdx: options?.qIdx ?? savedCtx.qIdx,
+          rowIdx: options?.rowIdx ?? savedCtx.rowIdx,
+        });
+        if (pauseMs > 0 && hasMoreAfter) {
+          const okAfter = await waitTtsBlankPauseAsync(pauseMs, epoch);
+          if (!okAfter || epoch !== playbackEpoch) {
+            if (prefetchPromise) prefetchPromise.catch(() => {});
+            emitTtsSpeaker(null);
+            return false;
+          }
+        }
+      } else if (i + 1 < segments.length) {
+        activePlaybackSegment = savedCtx.segment;
+        activePlaybackContext = { ...savedCtx };
+        emitTtsLifecycleState("speaking", {
+          ...savedCtx,
+          durationMs: 2500,
+        });
+      }
     } catch (err: any) {
       prefetchPromise = null;
       if (epoch !== playbackEpoch || err?.name === "AbortError") {
@@ -7237,6 +7670,69 @@ export function generateCnvBellsAnnouncement(contestantNames: string[]): string 
     .join(", ")}.`;
 }
 
+export interface VcnvBellStakesInput {
+  botName: string;
+  spokenKeyword: string;
+  currentScore: number;
+  leaderScore: number;
+  cnvPoints: number;
+  totalPendingBells: number;
+  otherBellNames?: string[];
+  matchingEarlierName?: string | null;
+  remainingActiveAfterWrong?: number;
+  isEarlyBuzz?: boolean;
+  seed?: number;
+}
+
+/**
+ * Generates authentic VTV3 Olympia MC situation/stakes commentary for VCNV CNV bell attempts:
+ * - What happens if correct (+cnvPoints, taking the lead / extending the lead / closing the gap)
+ * - What happens if wrong (eliminated from VCNV, opening the opportunity for next bell or remaining seats)
+ * - Shared unjudged keyword priority note when two contestants answer the exact same CNV keyword.
+ */
+export function buildVcnvBellStakesAnalysis(opts: VcnvBellStakesInput): string {
+  const name = String(opts.botName || "Thí sinh").trim();
+  const kw = String(opts.spokenKeyword || "").trim().toUpperCase();
+  const pts = Math.max(10, Math.round(opts.cnvPoints || 40));
+  const cur = Math.round(opts.currentScore || 0);
+  const projected = cur + pts;
+  const leader = Math.round(opts.leaderScore || 0);
+  const others = (opts.otherBellNames || []).filter(Boolean);
+  const idx = Math.abs(Math.floor(opts.seed ?? 0));
+
+  const winOutcome =
+    cur >= leader && leader > 0
+      ? `giành trọn ${pts} điểm, nâng tổng điểm lên ${projected} và củng cố vững chắc ngôi vị dẫn đầu`
+      : projected > leader
+      ? `giành thêm ${pts} điểm, đạt ${projected} điểm và bứt phá vươn lên dẫn đầu đoàn leo núi`
+      : projected === leader && leader > 0
+      ? `giành thêm ${pts} điểm để san bằng điểm số ${projected} với vị trí dẫn đầu`
+      : `mang về ${pts} điểm quý giá, nâng quỹ điểm lên ${projected} và thu hẹp đáng kể khoảng cách`;
+
+  const wrongOutcome =
+    others.length > 0
+      ? `sẽ phải dừng cuộc chơi tại Vượt chướng ngại vật, đồng thời mở ra cơ hội cho ${others.slice(0, 2).join(" và ")}`
+      : (opts.remainingActiveAfterWrong ?? 1) > 0
+      ? `sẽ mất quyền thi tiếp phần Vượt chướng ngại vật và nhường cơ hội lại cho các thí sinh còn lại`
+      : `sẽ khép lại phần thi Vượt chướng ngại vật mà chưa ai tìm ra từ khóa`;
+
+  if (opts.matchingEarlierName) {
+    return `Như vậy cả bạn ${opts.matchingEarlierName} và bạn ${name} đều có chung đáp án là ${kw}! Theo luật chơi, nếu đây là Chướng ngại vật của chương trình thì ${pts} điểm sẽ thuộc về bạn ${opts.matchingEarlierName} nhờ tín hiệu chuông nhanh hơn; còn nếu chưa chính xác, cả hai bạn sẽ cùng dừng cuộc chơi tại vòng thi này.`;
+  }
+
+  const templates = opts.isEarlyBuzz
+    ? [
+        `Một pha bấm chuông cực kỳ táo bạo từ bạn ${name}! Nếu ${kw} là đáp án đúng, bạn sẽ ${winOutcome}; ngược lại, bạn ${wrongOutcome}. Hãy cùng chờ xem!`,
+        `Với đáp án ${kw} ngay khi dữ kiện còn rất ít, nếu chính xác bạn ${name} sẽ ${winOutcome}, nhưng nếu sai bạn ${wrongOutcome}!`,
+      ]
+    : [
+        `Nếu ${kw} chính xác, bạn ${name} sẽ ${winOutcome}; còn nếu chưa đúng, bạn ${wrongOutcome}. Chúng ta hãy cùng kiểm tra đáp án của chương trình!`,
+        `Tình thế đang rất kịch tính! Đúng với ${kw}, bạn ${name} sẽ ${winOutcome}; nhưng nếu sai, bạn ${wrongOutcome}!`,
+      ];
+
+  return templates[idx % templates.length].replace(/\s+/g, " ").trim();
+}
+
 export function generateSingleCnvBellAnnouncement(
   contestantName: string,
   rng: () => number = Math.random
@@ -7789,6 +8285,7 @@ export async function playContestantVoiceAsync(
     seatId?: number;
     gender?: "male" | "female";
     rapidFire?: boolean;
+    isExplanation?: boolean;
     chorus?: boolean;
     voicePersona?: ContestantVoicePersonaId;
     mood?: BotMood;
@@ -7817,6 +8314,7 @@ export async function playContestantVoiceAsync(
       voicePersona: opts.voicePersona,
       mood: opts.mood,
       rapidFire: opts.rapidFire,
+      isExplanation: opts.isExplanation,
       confidence: opts.confidence,
       loudShout: opts.loudShout,
     });

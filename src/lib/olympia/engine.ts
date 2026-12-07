@@ -859,7 +859,7 @@ export class OlympiaGame {
           st.introStandby = true;
           st.studioCamera = 3;
           st.studioCameraManual = false;
-          this.cue("", "stop");
+          // Do NOT emit cue("", "stop"): allow contestant_intro to play through its full ending chord
           this.touch(now);
           return true;
         }
@@ -1383,6 +1383,7 @@ export class OlympiaGame {
         startTimer(st.introTimer, now);
         st.entranceCompleted = false;
         st.entranceState = null;
+        st.lastEntranceStartedAt = null;
         st.showStageGraphics = false;
         st.studioCameraManual = false;
         st.studioCamera = undefined;
@@ -1552,6 +1553,7 @@ export class OlympiaGame {
         st.introTimer = null;
         st.introStandby = false;
         st.entranceCompleted = true;
+        st.lastEntranceStartedAt = null;
         if (st.currentRound && st.roundStatus[st.currentRound] === "active") this.finishRound(now);
         st.roundStatus[r] = "pending";
         return this.beginRound(r, now, true);
@@ -2115,6 +2117,7 @@ export class OlympiaGame {
         st.studioCameraManual = false;
         st.entranceState = null;
         st.entranceCompleted = false;
+        st.lastEntranceStartedAt = null;
         this.cue("6_NhacKhac/contest_intro");
         this.touch(now);
         return OK;
@@ -2142,6 +2145,7 @@ export class OlympiaGame {
         }
         st.studioCamera = 11;
         st.studioCameraManual = false;
+        st.lastEntranceStartedAt = now;
         st.entranceState = {
           active: true,
           startedAt: now,
@@ -2170,13 +2174,14 @@ export class OlympiaGame {
           st.introStandby = true;
           st.studioCamera = 3;
           st.studioCameraManual = false;
-          this.cue("", "stop");
+          // Natural completion of last seat: keep contestant_intro playing to its natural ending
         }
         return OK;
       }
       case "entrance:skip": {
         st.entranceState = null;
         st.entranceCompleted = true;
+        st.lastEntranceStartedAt = null;
         st.introStandby = true;
         st.studioCamera = 3;
         st.studioCameraManual = false;
@@ -2705,8 +2710,12 @@ export class OlympiaGame {
       const isUtilityOnly =
         type === "kd:setBgm" ||
         type === "kd:stopBgm" ||
+        type === "kd:blank" ||
         type === "vcnv:toggleLockSeat" ||
         type === "vcnv:unlockAllSeats" ||
+        type === "tt:blankSpace" ||
+        type === "vd:blank" ||
+        type === "chp:blank" ||
         type === "chp:selectSeats";
       if (!isUtilityOnly && type !== "vcnv:blank" && type !== "tt:blank") {
         st.studioCameraManual = false;
@@ -4080,6 +4089,11 @@ export class OlympiaGame {
         }
         return OK;
       }
+      case "tt:blankSpace": {
+        // Ô trống điền khuyết ở Tăng Tốc: phát âm hiệu 6_NhacKhac/blank_space mà KHÔNG bật nền chờ W
+        this.cue("6_NhacKhac/blank_space");
+        return OK;
+      }
       case "tt:toggleHideOverlay": {
         // Tạm ẩn đồ hoạ câu hỏi/đáp án 2D qua Bộ Phát Sóng Hợp Nhất
         const curOnAir = st.graphicsOnAir !== undefined ? Boolean(st.graphicsOnAir) : !Boolean(tt.hideOverlay);
@@ -5096,8 +5110,10 @@ export class OlympiaGame {
         return OK;
       }
       case "chp:blank": {
-        cp.buzzedSeat = null;
-        cp.buzzHoldUntil = undefined;
+        if (a.resetBuzz === true) {
+          cp.buzzedSeat = null;
+          cp.buzzHoldUntil = undefined;
+        }
         this.setGraphicsOnAir(true, "auto");
         this.cue("6_NhacKhac/blank_space");
         return OK;

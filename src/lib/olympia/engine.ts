@@ -1049,6 +1049,10 @@ export class OlympiaGame {
     st.studioCameraManual = false;
     st.studioCamera = undefined;
     st.currentRound = round;
+    const planIdx = st.roundsPlan.indexOf(round);
+    if (planIdx >= 0) {
+      st.roundIdx = planIdx;
+    }
     st.roundStatus[round] = "active";
     // Automatic broadcast graphics bus cue on round start:
     // VCNV starts in pure 3D studio until Host clicks "Mở Các Hàng Ngang"; Về Đích starts in pure 3D studio until package selection
@@ -1291,10 +1295,15 @@ export class OlympiaGame {
   /** Advance to the next planned round (CHP is only played on a tie). */
   private nextRound(now: number): ActionResult {
     const st = this.state;
+    const curPlanIdx = st.currentRound ? st.roundsPlan.indexOf(st.currentRound) : -1;
     if (st.currentRound && st.roundStatus[st.currentRound] === "active") this.finishRound(now);
-    let idx = st.roundIdx + 1;
+    let idx = Math.max(st.roundIdx, curPlanIdx) + 1;
     while (idx < st.roundsPlan.length) {
       const r = st.roundsPlan[idx];
+      if (st.roundStatus[r] === "done") {
+        idx += 1;
+        continue;
+      }
       if (r === "cauHoiPhu") {
         const isStandalone = !!this.config.standaloneChp || (st.roundsPlan.length === 1 && st.roundsPlan[0] === "cauHoiPhu");
         if ((isStandalone || this.topTie().length >= 2) && st.roundStatus.cauHoiPhu === "pending") {

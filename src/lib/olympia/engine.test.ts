@@ -5521,3 +5521,25 @@ test("vcnv:reveal and tt:reveal are idempotent when already revealed on the same
   assert.equal(gTt.state.tangToc!.revealCount, 1, "Duplicate tt:reveal must be idempotent");
   assert.equal(gTt.state.cueSeq, cueSeqAfterFirstTt, "Duplicate tt:reveal must not re-cue SFX");
 });
+
+test("round:force syncs roundIdx so round:next NEVER loops back to khoiDong or earlier completed rounds", () => {
+  const g = game("O26", ["khoiDong", "vcnv", "tangToc", "veDich"], 4);
+  act(g, "game:start", {}, 100);
+  // Simulate Opening Ceremony ending with round:force("khoiDong") while roundIdx was -1
+  act(g, "round:force", { round: "khoiDong" }, 200);
+  assert.equal(g.state.currentRound, "khoiDong");
+  assert.equal(g.state.roundIdx, 0, "round:force('khoiDong') must sync roundIdx to 0");
+  act(g, "round:finish", {}, 300);
+  act(g, "round:next", {}, 400);
+  assert.equal(g.state.currentRound, "vcnv", "round:next after forced khoiDong must advance to vcnv, NOT loop back to khoiDong");
+  assert.equal(g.state.roundIdx, 1);
+
+  // Force-jumping ahead to tangToc must also sync roundIdx so round:next goes to veDich
+  act(g, "round:force", { round: "tangToc" }, 500);
+  assert.equal(g.state.currentRound, "tangToc");
+  assert.equal(g.state.roundIdx, 2);
+  act(g, "round:finish", {}, 600);
+  act(g, "round:next", {}, 700);
+  assert.equal(g.state.currentRound, "veDich", "round:next after forced tangToc must advance to veDich");
+  assert.equal(g.state.roundIdx, 3);
+});

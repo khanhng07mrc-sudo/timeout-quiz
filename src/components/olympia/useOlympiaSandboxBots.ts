@@ -845,14 +845,27 @@ export function useOlympiaSandboxBots(opts: {
       maxWaitMs = 26000,
       minQuietMs = 950
     ) => {
+      const scheduledRound = liveStateRef.current?.currentRound ?? null;
+      const runIfSameRound = () => {
+        if (!activeRef.current || !botsMasterEnabledRef.current) return;
+        const live = liveStateRef.current;
+        if ((live?.currentRound ?? null) !== scheduledRound || Boolean(live?.banner)) {
+          return;
+        }
+        fn();
+      };
       if (!ttsEnabled) {
-        schedule(fn, baseDelayMs);
+        schedule(runIfSameRound, baseDelayMs);
         return;
       }
       const startEpoch = Date.now();
       const extraInitial = Math.min(450, Math.max(120, minQuietMs));
       const checkAndRun = () => {
         if (!activeRef.current || !botsMasterEnabledRef.current) return;
+        const live = liveStateRef.current;
+        if ((live?.currentRound ?? null) !== scheduledRound || Boolean(live?.banner)) {
+          return;
+        }
         const now = Date.now();
         const elapsed = now - startEpoch;
         const mcPending = now < pendingMcStartUntilRef.current;
@@ -917,6 +930,20 @@ export function useOlympiaSandboxBots(opts: {
       if (s.currentRound !== prevBotRoundRef.current) {
         prevBotRoundRef.current = s.currentRound;
         prevKdSegIdxRef.current = s.khoiDong?.segIdx ?? null;
+        // Cancel ALL pending timers & transient speech/TTS locks from the previous round
+        // so stale callbacks never leak into the new round after its intro starts!
+        for (const t of timersRef.current) clearTimeout(t);
+        timersRef.current.clear();
+        isQuestionReadingRef.current = false;
+        isMcSpeakingRef.current = false;
+        isContestantSpeakingRef.current = false;
+        contestantSpeakingSinceRef.current = 0;
+        banterActiveUntilRef.current = 0;
+        pendingMcStartUntilRef.current = 0;
+        expectedMcSpeechUntilRef.current = 0;
+        expectedContestantSpeechUntilRef.current = 0;
+        pendingVdHopeStarUntilRef.current = 0;
+        dispatchedAutoHostRef.current = null;
         setLatestBotSpeech(null);
       } else if (s.summaryState?.active || s.awardsState?.active) {
         setLatestBotSpeech(null);

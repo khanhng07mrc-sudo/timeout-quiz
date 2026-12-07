@@ -661,6 +661,23 @@ export function useOlympiaCameraState(
     };
   }, [state?.currentRound, state?.khoiDong?.startCooldownUntil]);
 
+  // Exact boundary timer for Khởi Động globalTimer expiry so camera cuts straight to MC (CAM 3) at 0.0s
+  // (especially after kd:returnToStage cut back to contestant cam with <1.5s / <0.5s remaining)
+  useEffect(() => {
+    if (state?.currentRound !== "khoiDong" || !state.khoiDong?.globalTimer) return;
+    const gt = state.khoiDong.globalTimer;
+    if (gt.startedAt == null || gt.remainingMs <= 0) return;
+    const now = getNow();
+    const expireAt = gt.startedAt + gt.remainingMs;
+    if (now >= expireAt) return;
+    const id = setTimeout(() => setTick((t) => (t + 1) % 100000), expireAt - now + 24);
+    return () => clearTimeout(id);
+  }, [
+    state?.currentRound,
+    state?.khoiDong?.globalTimer?.startedAt,
+    state?.khoiDong?.globalTimer?.remainingMs,
+  ]);
+
   // Exact boundary timers for Về Đích seatDone (480ms exitCollapsing -> 500ms hide) & result (2.0s / 3.2s / 4.0s cuts)
   useEffect(() => {
     if (state?.currentRound !== "veDich" || !state.veDich) return;
@@ -933,14 +950,29 @@ export function useOlympiaCameraState(
         ? (validSeat ? getCameraForSeat(seatId, activeCount) : 1)
         : (kd.buzzedSeat != null ? getCameraForSeat(kd.buzzedSeat, activeCount) : 10);
 
-      // 3.1. Khi nhấn Đúng / Sai:
-      // Always cut straight to MC Desk (CAM 3) for answer readout across ALL Khởi Động seasons (including O13-O22),
-      // then cut back to contestant cam / CAM 10 when advancing to the next question.
-      if (kd.phase !== "segmentDone" && (kd.phase === "result" || kd.lastVerdict != null)) {
+      // 3.1. Khi nhấn Đúng / Sai HOẶC khi hết giờ lượt Khởi Động (đang chờ nhấn Kết thúc lượt):
+      // Always cut straight to MC Desk (CAM 3) for answer readout / end-of-turn announcement across ALL Khởi Động
+      // seasons (including after kd:returnToStage when remaining time was < 1.5s / < 0.5s), and hold MC until
+      // `kd:finishTurn` transitions `kd.phase` to `"segmentDone"` (which then runs CAM 18 -> CAM 10 -> CAM 1).
+      const isGlobalClockExpired = Boolean(
+        kd.globalTimer &&
+          (kd.globalTimer.finishedAt != null ||
+            kd.globalTimer.remainingMs <= 0 ||
+            (kd.globalTimer.startedAt != null &&
+              now - kd.globalTimer.startedAt >= kd.globalTimer.remainingMs))
+      );
+      const isTurnEndedWaitingFinish =
+        kd.phase === "question" &&
+        isGlobalClockExpired &&
+        kd.buzzedSeat == null;
+      if (
+        kd.phase !== "segmentDone" &&
+        (kd.phase === "result" || kd.lastVerdict != null || isTurnEndedWaitingFinish)
+      ) {
         return {
           camAngle: 3, // Góc quay thẳng bục MC
           transitionMode: "CUT",
-          isOverlayHidden: false, // Hiển thị đáp án trên màn hình
+          isOverlayHidden: false, // Hiển thị đáp án / đồ hoạ trên màn hình
           pushInProgress: 0,
         };
       }

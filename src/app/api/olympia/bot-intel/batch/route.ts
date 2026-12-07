@@ -236,9 +236,10 @@ export async function POST(req: NextRequest) {
         seatSpecs.find((s) => s.tiering.model === "gemini-2.5-flash")?.tiering.model ??
         seatSpecs[0].tiering.model;
       const fallbackModel = isKhoiDong ? "gemini-2.5-flash-lite" : seatSpecs[0].tiering.fallbackModel;
-      const groupThinkingBudget = isKhoiDong
-        ? 0
-        : Math.max(...seatSpecs.map((s) => s.tiering.thinkingBudget));
+      const groupThinkingBudget =
+        isKhoiDong || rep.round === "vcnv"
+          ? 0
+          : Math.min(96, Math.max(...seatSpecs.map((s) => s.tiering.thinkingBudget)));
       const groupMaxTokens = Math.min(720, Math.max(220, seatSpecs.length * 145));
       const avgTemp =
         seatSpecs.reduce((acc, s) => acc + s.tiering.temperature, 0) / Math.max(1, seatSpecs.length);
@@ -296,8 +297,8 @@ ${batchPassRule}`;
             maxOutputTokens: groupMaxTokens,
             responseMimeType: "application/json",
             thinkingBudget:
-              mediaParts.length > 0 ? Math.min(groupThinkingBudget, 128) : groupThinkingBudget,
-            timeoutMs: mediaParts.length > 0 ? 6400 : 4800,
+              mediaParts.length > 0 ? 0 : groupThinkingBudget,
+            timeoutMs: mediaParts.length > 0 ? 5200 : 3800,
           });
           if (gemRes.ok) rawText = gemRes.text;
         }

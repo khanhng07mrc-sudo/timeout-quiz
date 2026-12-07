@@ -38,8 +38,10 @@ export interface GeminiCascadeResult {
 const DEFAULT_MODEL_CASCADE = [
   "gemini-2.5-flash",
   "gemini-3.6-flash",
+  "gemini-3.1-flash-lite",
   "gemini-3.5-flash",
   "gemini-3.8-flash",
+  "gemini-3.1-flash-lite-preview",
   "gemini-3-flash-preview",
   "gemini-flash-latest",
   "gemini-3.5-flash-lite",
@@ -48,10 +50,11 @@ const DEFAULT_MODEL_CASCADE = [
 const DEPRECATED_REMAP: Record<string, string> = {
   "gemini-2.5-flash-lite": "gemini-3.6-flash",
   "gemini-2.0-flash": "gemini-3.6-flash",
-  "gemini-2.0-flash-lite": "gemini-3.5-flash-lite",
+  "gemini-2.0-flash-lite": "gemini-3.1-flash-lite",
 };
 
 const modelCooldownUntil = new Map<string, number>();
+let lastWorkingModel: string | null = null;
 
 export function normalizeGeminiModelName(name?: string | null): string | null {
   const clean = String(name ?? "").trim();
@@ -66,6 +69,9 @@ export function buildOrderedGeminiCascade(preferredModels?: string[]): string[] 
     const m = normalizeGeminiModelName(raw);
     if (m && !ordered.includes(m)) ordered.push(m);
   };
+  if (lastWorkingModel && (modelCooldownUntil.get(lastWorkingModel) ?? 0) <= now) {
+    pushUnique(lastWorkingModel);
+  }
   for (const m of preferredModels ?? []) pushUnique(m);
   for (const m of DEFAULT_MODEL_CASCADE) pushUnique(m);
 
@@ -98,10 +104,10 @@ export async function callGeminiWithCascade(
   }
 
   const cascade = buildOrderedGeminiCascade(opts.preferredModels);
-  const perAttemptTimeoutMs = Math.max(1500, opts.timeoutMs ?? 4500);
+  const perAttemptTimeoutMs = Math.max(1500, opts.timeoutMs ?? 3800);
   let lastStatus: number | undefined;
 
-  for (let i = 0; i < Math.min(cascade.length, 4); i++) {
+  for (let i = 0; i < Math.min(cascade.length, 5); i++) {
     const modelName = cascade[i];
     const generationConfig: Record<string, unknown> = {
       ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
@@ -134,6 +140,7 @@ export async function callGeminiWithCascade(
       const data = await res.json();
       const text = String(data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "").trim();
       if (text) {
+        lastWorkingModel = modelName;
         return { ok: true, text, model: modelName, lastStatus: res.status };
       }
     } catch {

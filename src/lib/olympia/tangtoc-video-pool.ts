@@ -415,6 +415,320 @@ export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
       { step: 14, keyword: "Tăng trưởng khép kín", detail: "Hệ thống phát triển kinh tế giữ tài nguyên lưu thông tối đa không bỏ phí", visual: "spark" },
     ],
   },
+  // ── 11 MRC FTU 4-Match Expansion Video Topics (7 × 30s + 4 × 40s; paired with ttv_mrc_brand_positioning = 8×30s + 4×40s) ──
+  {
+    id: "ttv_mrc_w1_consumer_insight",
+    title: "Consumer Insight (Sự thật ngầm hiểu)",
+    topicTag: "Nghiên cứu Thị trường · MRC FTU",
+    domain: "hieu_biet_chung",
+    presetOwner: "mrc_ftu",
+    q: "Đây là khái niệm cốt lõi nào trong Nghiên cứu thị trường & Marketing? Quan sát hành trình đào sâu tâm lý người tiêu dùng trong video.",
+    answer: "Consumer Insight",
+    acceptedAnswers: ["Consumer Insight", "Insight", "Sự thật ngầm hiểu"],
+    explanation:
+      "Consumer Insight (Sự thật ngầm hiểu) là động cơ, nỗi trăn trở hoặc mâu thuẫn tâm lý ẩn sâu bên dưới hành vi bề mặt của người tiêu dùng, hội tụ 3 yếu tố: Truth (Sự thật), Motivation (Động cơ) và Tension (Điểm căng thẳng).",
+    media30s: "/olympia/video_pool/ttv_mrc_w1_consumer_insight_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_w1_consumer_insight_40s.mp4",
+    accentColor: "#f59e0b",
+    clues: [
+      { step: 1, label: "Dưới bề mặt hành vi", detail: "Không phải điều khách hàng nói miệng, mà là lý do thực sự ẩn sau quyết định mua" },
+      { step: 2, label: "Bộ ba Truth – Motivation – Tension", detail: "Kết hợp sự thật đời sống, khao khát nội tâm và rào cản căng thẳng" },
+      { step: 3, label: "Khai thác qua phỏng vấn sâu", detail: "Thường tìm ra bằng kỹ thuật '5 Tại sao' (5 Whys), IDI và quan sát thực địa" },
+      { step: 4, label: "Đòn bẩy chiến dịch triệu view", detail: "Nền tảng cảm xúc tạo nên những chiến dịch kinh điển như 'Đi để trở về' của Biti's" },
+    ],
+    beats: [
+      { step: 1, keyword: "Tảng băng trôi hành vi", detail: "Phần nổi là số liệu mua hàng, phần chìm là cảm xúc chưa nói thành lời", visual: "mirror" },
+      { step: 2, keyword: "Câu hỏi 'Tại sao?'", detail: "Đào sâu qua 5 tầng nguyên nhân để chạm tới động cơ gốc rễ", visual: "orbit" },
+      { step: 3, keyword: "Điểm căng thẳng (Tension)", detail: "Mâu thuẫn giữa điều người dùng mong muốn và rào cản thực tế hàng ngày", visual: "wave" },
+      { step: 4, keyword: "Phỏng vấn sâu & Quan sát", detail: "Lắng nghe câu chuyện thật thay vì chỉ nhìn bảng thống kê khô cứng", visual: "network" },
+      { step: 5, keyword: "Sự thật ngầm hiểu", detail: "Khoảnh khắc 'À há!' khiến khách hàng cảm thấy thương hiệu hiểu mình nhất", visual: "spark" },
+    ],
+  },
+  {
+    id: "ttv_mrc_w2_ab_testing",
+    title: "Thử nghiệm A/B (A/B Testing)",
+    topicTag: "Phân tích Dữ liệu · MRC FTU",
+    domain: "toan_tin",
+    presetOwner: "mrc_ftu",
+    q: "Đây là phương pháp thử nghiệm tối ưu hóa dữ liệu nào? Quan sát cách chia đôi lưu lượng người dùng và so sánh chuyển đổi trong video.",
+    answer: "Thử nghiệm A/B",
+    acceptedAnswers: ["Thử nghiệm A/B", "A/B Testing", "Split Testing", "AB Testing"],
+    explanation:
+      "Thử nghiệm A/B (A/B Testing / Split Testing) chia ngẫu nhiên người dùng thành hai nhóm độc lập để trải nghiệm đồng thời phiên bản A (đối chứng) và phiên bản B (biến thể), sau đó kiểm định thống kê p-value nhằm chọn phương án tối ưu.",
+    media30s: "/olympia/video_pool/ttv_mrc_w2_ab_testing_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_w2_ab_testing_40s.mp4",
+    accentColor: "#38bdf8",
+    clues: [
+      { step: 1, label: "Chia đôi ngẫu nhiên 50/50", detail: "Phân bổ đồng thời lưu lượng truy cập vào hai nhánh độc lập để tránh thiên lệch" },
+      { step: 2, label: "Đổi đúng 1 biến số", detail: "So sánh nhóm đối chứng (Control) với nhóm biến thể (Variant) về nút CTA hoặc tiêu đề" },
+      { step: 3, label: "Kiểm định p-value < 0,05", detail: "Đảm bảo chênh lệch tỷ lệ chuyển đổi (CR) có ý nghĩa thống kê chứ không do may rủi" },
+      { step: 4, label: "Vũ khí tối ưu tăng trưởng số", detail: "Được Google, Netflix, Shopee chạy hàng nghìn thử nghiệm song song mỗi ngày" },
+    ],
+    beats: [
+      { step: 1, keyword: "Tách luồng 50 / 50", detail: "Chia ngẫu nhiên người truy cập vào hai phiên bản giao diện song song", visual: "network" },
+      { step: 2, keyword: "Nhóm A (Đối chứng)", detail: "Giữ nguyên thiết kế gốc làm mốc so sánh chuẩn mực ban đầu", visual: "chart" },
+      { step: 3, keyword: "Nhóm B (Biến thể)", detail: "Thay đổi duy nhất một yếu tố như màu nút, tiêu đề hoặc mức giá", visual: "mirror" },
+      { step: 4, keyword: "Đo lường CTR & CR", detail: "Thu thập dữ liệu thực tế và kiểm định giả thuyết với mức ý nghĩa 5%", visual: "wave" },
+      { step: 5, keyword: "Chọn bản thắng cuộc", detail: "Triển khai phiên bản đạt hiệu quả vượt trội cho 100% người dùng", visual: "spark" },
+    ],
+  },
+  {
+    id: "ttv_mrc_w2_omnichannel",
+    title: "Bán hàng Đa kênh (Omnichannel)",
+    topicTag: "Thương mại & Bán lẻ · MRC FTU",
+    domain: "hieu_biet_chung",
+    presetOwner: "mrc_ftu",
+    q: "Đây là mô hình trải nghiệm bán lẻ tích hợp nào? Quan sát cách dữ liệu khách hàng đồng bộ xuyên suốt các điểm chạm trong video.",
+    answer: "Bán hàng đa kênh",
+    acceptedAnswers: ["Bán hàng đa kênh", "Omnichannel", "Tiếp thị đa kênh", "Omnichannel Retail"],
+    explanation:
+      "Bán hàng đa kênh hợp nhất (Omnichannel) kết nối liền mạch cửa hàng vật lý, website, ứng dụng di động, mạng xã hội và tổng đài trên một hồ sơ dữ liệu khách hàng duy nhất (CDP), đặt khách hàng làm trung tâm.",
+    media30s: "/olympia/video_pool/ttv_mrc_w2_omnichannel_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_w2_omnichannel_40s.mp4",
+    accentColor: "#22d3ee",
+    clues: [
+      { step: 1, label: "Khách hàng ở tâm điểm", detail: "Vượt xa Multichannel rời rạc bằng cách liên thông toàn bộ kênh bán" },
+      { step: 2, label: "Online ↔ Offline liền mạch", detail: "Xem trên app, đặt trên web, nhận hàng tại cửa hàng (BOPIS) không đứt gãy" },
+      { step: 3, label: "Một hồ sơ dữ liệu duy nhất", detail: "Đồng bộ giỏ hàng, lịch sử mua và điểm thưởng thời gian thực qua CDP" },
+      { step: 4, label: "Chuẩn mực bán lẻ hiện đại", detail: "Tối ưu hành trình khách hàng xuyên suốt từ nhận biết tới hậu mãi" },
+    ],
+    beats: [
+      { step: 1, keyword: "Nhiều kênh rời rạc", detail: "Cửa hàng, website, ứng dụng hoạt động tách biệt khiến trải nghiệm đứt đoạn", visual: "network" },
+      { step: 2, keyword: "Hợp nhất dữ liệu CDP", detail: "Kết nối mọi điểm chạm về chung một hồ sơ khách hàng duy nhất", visual: "orbit" },
+      { step: 3, keyword: "Mua trực tuyến – Nhận tại quầy", detail: "Chuyển đổi mượt mà giữa điện thoại, máy tính và cửa hàng vật lý", visual: "road" },
+      { step: 4, keyword: "Trải nghiệm đồng nhất", detail: "Ưu đãi, giỏ hàng và hỗ trợ cá nhân hóa khớp nhau ở mọi nơi", visual: "gear" },
+      { step: 5, keyword: "Liên thông toàn kênh", detail: "Mô hình bán lẻ hiện đại đặt trải nghiệm khách hàng ở vị trí trung tâm", visual: "spark" },
+    ],
+  },
+  {
+    id: "ttv_mrc_w3_nps_loyalty",
+    title: "Chỉ số Đo lường Sự trung thành NPS",
+    topicTag: "Đo lường Khách hàng · MRC FTU",
+    domain: "toan_tin",
+    presetOwner: "mrc_ftu",
+    q: "Đây là chỉ số đo lường mức độ trung thành khách hàng nổi tiếng nào? Quan sát thang điểm 0–10 và cách tính hiệu số trong video.",
+    answer: "NPS",
+    acceptedAnswers: ["NPS", "Net Promoter Score", "Chỉ số NPS", "Chỉ số đo lường sự hài lòng NPS"],
+    explanation:
+      "NPS (Net Promoter Score) do Fred Reichheld (Bain & Company) đề xuất năm 2003, dựa trên một câu hỏi duy nhất trên thang 0–10 về mức độ sẵn sàng giới thiệu thương hiệu; công thức: NPS = % Promoters (9–10) − % Detractors (0–6), nhận giá trị từ −100 đến +100.",
+    media30s: "/olympia/video_pool/ttv_mrc_w3_nps_loyalty_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_w3_nps_loyalty_40s.mp4",
+    accentColor: "#a855f7",
+    clues: [
+      { step: 1, label: "Một câu hỏi duy nhất", detail: "'Bạn có sẵn sàng giới thiệu thương hiệu này cho bạn bè không?' trên thang 0–10" },
+      { step: 2, label: "Chia 3 nhóm đáp viên", detail: "Detractors (0–6), Passives (7–8) và Promoters (9–10)" },
+      { step: 3, label: "Thang kết quả −100 đến +100", detail: "Tính bằng tỷ lệ % Người ủng hộ trừ đi tỷ lệ % Người không hài lòng" },
+      { step: 4, label: "Ra đời năm 2003 (Bain & Co)", detail: "Được hơn 2/3 doanh nghiệp Fortune 1000 dùng theo dõi sức khỏe khách hàng" },
+    ],
+    beats: [
+      { step: 1, keyword: "Thang điểm 0 đến 10", detail: "Đo mức độ sẵn sàng giới thiệu sản phẩm cho người thân, đồng nghiệp", visual: "chart" },
+      { step: 2, keyword: "Nhóm 0–6: Detractors", detail: "Khách hàng chưa hài lòng, có nguy cơ rời bỏ hoặc phản hồi tiêu cực", visual: "wave" },
+      { step: 3, keyword: "Nhóm 7–8: Passives", detail: "Khách hàng trung lập, dễ chuyển sang đối thủ nếu có ưu đãi tốt hơn", visual: "mirror" },
+      { step: 4, keyword: "Nhóm 9–10: Promoters", detail: "Khách hàng trung thành nhiệt thành, chủ động lan tỏa thương hiệu", visual: "orbit" },
+      { step: 5, keyword: "% Promoters − % Detractors", detail: "Chỉ số 3 chữ cái kinh điển đo lường sức mạnh truyền miệng thương hiệu", visual: "spark" },
+    ],
+  },
+  {
+    id: "ttv_mrc_w3_social_listening",
+    title: "Lắng nghe Mạng xã hội (Social Listening)",
+    topicTag: "Dữ liệu Số · MRC FTU",
+    domain: "hieu_biet_chung",
+    presetOwner: "mrc_ftu",
+    q: "Đây là phương pháp thu thập và phân tích dữ liệu mạng xã hội nào? Quan sát quy trình quét thảo luận và phân loại cảm xúc trong video.",
+    answer: "Lắng nghe mạng xã hội",
+    acceptedAnswers: ["Lắng nghe mạng xã hội", "Social Listening", "Social Media Listening"],
+    explanation:
+      "Lắng nghe mạng xã hội (Social Listening) là quá trình thu thập, theo dõi và phân tích hàng triệu thảo luận tự nhiên về thương hiệu, đối thủ và xu hướng ngành hàng trên Facebook, TikTok, YouTube, diễn đàn để đo Share of Voice và Sentiment.",
+    media30s: "/olympia/video_pool/ttv_mrc_w3_social_listening_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_w3_social_listening_40s.mp4",
+    accentColor: "#ec4899",
+    clues: [
+      { step: 1, label: "Thu thập thảo luận tự nhiên", detail: "Quét từ khóa, hashtag, bình luận trên Facebook, TikTok, YouTube, diễn đàn" },
+      { step: 2, label: "Phân tích cảm xúc (Sentiment)", detail: "Phân loại luồng dư luận thành Tích cực, Trung tính và Tiêu cực theo thời gian thực" },
+      { step: 3, label: "Cảnh báo khủng hoảng sớm", detail: "Phát hiện làn sóng phàn nàn bất thường và đo thị phần thảo luận (SOV)" },
+      { step: 4, label: "Nền tảng phổ biến tại VN", detail: "Gắn liền với các công cụ như Buzzmetrics, YouNet Media, Kompa" },
+    ],
+    beats: [
+      { step: 1, keyword: "Hàng triệu bình luận số", detail: "Dữ liệu phi cấu trúc sinh ra từng giây trên TikTok, Facebook, diễn đàn", visual: "network" },
+      { step: 2, keyword: "Bộ lọc từ khóa & AI NLP", detail: "Thu gom toàn bộ đề cập về thương hiệu, sản phẩm và đối thủ cạnh tranh", visual: "gear" },
+      { step: 3, keyword: "Phân loại Sentiment", detail: "Tách sắc thái Tích cực – Trung tính – Tiêu cực để chấm điểm chỉ số cảm xúc", visual: "chart" },
+      { step: 4, keyword: "Đo Share of Voice", detail: "So sánh độ phủ thảo luận chiến dịch và phát hiện sớm nguy cơ khủng hoảng", visual: "wave" },
+      { step: 5, keyword: "Thấu hiểu tiếng nói cộng đồng", detail: "Biến dữ liệu hội thoại trực tuyến thành insight hành động tức thì", visual: "spark" },
+    ],
+  },
+  {
+    id: "ttv_mrc_m1_big_data_rfm",
+    title: "Mô hình Phân khúc Khách hàng RFM",
+    topicTag: "Phân tích CRM · MRC FTU",
+    domain: "toan_tin",
+    presetOwner: "mrc_ftu",
+    q: "Đây là mô hình phân nhóm khách hàng kinh điển nào trong CRM & phân tích dữ liệu bán lẻ? Quan sát 3 trục dữ liệu giao dịch trong video.",
+    answer: "RFM",
+    acceptedAnswers: ["RFM", "Mô hình RFM", "Phân khúc RFM", "RFM Analysis"],
+    explanation:
+      "Mô hình RFM phân khúc khách hàng dựa trên 3 biến số hành vi giao dịch thực tế: Recency (Thời gian mua gần nhất), Frequency (Tần suất mua hàng) và Monetary (Tổng giá trị chi tiêu), giúp nhận diện nhóm Champions hay nhóm có nguy cơ rời bỏ.",
+    media30s: "/olympia/video_pool/ttv_mrc_m1_big_data_rfm_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_m1_big_data_rfm_40s.mp4",
+    accentColor: "#6366f1",
+    clues: [
+      { step: 1, label: "Trục R — Recency", detail: "Đo khoảng thời gian kể từ lần mua hàng gần đây nhất của khách" },
+      { step: 2, label: "Trục F — Frequency", detail: "Đo tần suất lặp lại số đơn hàng trong một chu kỳ phân tích" },
+      { step: 3, label: "Trục M — Monetary", detail: "Đo tổng số tiền khách hàng đã chi tiêu mang lại cho doanh nghiệp" },
+      { step: 4, label: "Chấm điểm 1–5 phân nhóm VIP", detail: "Tách rõ nhóm Champions, Loyal, At Risk để cá nhân hóa ưu đãi CRM" },
+    ],
+    beats: [
+      { step: 1, keyword: "Lịch sử giao dịch CRM", detail: "Khai thác dữ liệu mua hàng thực tế thay vì chỉ dựa vào nhân khẩu học", visual: "chart" },
+      { step: 2, keyword: "Recency (Gần đây)", detail: "Khách vừa mua hôm qua có xác suất quay lại cao hơn khách bỏ bẵng 6 tháng", visual: "orbit" },
+      { step: 3, keyword: "Frequency (Tần suất)", detail: "Số lần mua lặp lại phản ánh thói quen và mức độ gắn kết thương hiệu", visual: "wave" },
+      { step: 4, keyword: "Monetary (Chi tiêu)", detail: "Tổng giá trị đơn hàng xác định đóng góp doanh thu của từng tệp khách", visual: "gear" },
+      { step: 5, keyword: "Bộ ba chữ cái R – F – M", detail: "Khung phân khúc chuẩn vàng tối ưu giữ chân và chăm sóc khách hàng VIP", visual: "spark" },
+    ],
+  },
+  {
+    id: "ttv_mrc_m1_livestream_commerce",
+    title: "Thương mại Giải trí (Shoppertainment)",
+    topicTag: "Kinh tế Số · MRC FTU",
+    domain: "hieu_biet_chung",
+    presetOwner: "mrc_ftu",
+    q: "Đây là xu hướng thương mại điện tử bùng nổ kết hợp nội dung giải trí và mua sắm trực tiếp nào? Quan sát mô hình tăng trưởng trong video.",
+    answer: "Shoppertainment",
+    acceptedAnswers: ["Shoppertainment", "Livestream Commerce", "Thương mại giải trí", "Mua sắm kết hợp giải trí"],
+    explanation:
+      "Shoppertainment (Shopping + Entertainment) kết hợp video ngắn, phát sóng trực tiếp (livestream) và tương tác KOC/KOL theo thời gian thực để khơi gợi cảm xúc trước khi dẫn dắt quyết định mua hàng ngay trong phiên phát sóng.",
+    media30s: "/olympia/video_pool/ttv_mrc_m1_livestream_commerce_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_m1_livestream_commerce_40s.mp4",
+    accentColor: "#f43f5e",
+    clues: [
+      { step: 1, label: "Nội dung dẫn dắt mua sắm", detail: "Chuyển từ 'tìm kiếm để mua' sang 'xem giải trí rồi chốt đơn tức thì'" },
+      { step: 2, label: "Sức mạnh phiên Livestream", detail: "Tương tác hỏi đáp trực tiếp, tung voucher giới hạn tạo hiệu ứng FOMO" },
+      { step: 3, label: "Hệ sinh thái KOC & Affiliate", detail: "Hàng nghìn nhà sáng tạo nội dung đánh giá chân thực gắn giỏ hàng" },
+      { step: 4, label: "Ghép từ Shopping + Entertainment", detail: "Báo cáo BCG dự báo đạt quy mô hàng trăm tỷ USD tại khu vực châu Á – TBD" },
+    ],
+    beats: [
+      { step: 1, keyword: "Video ngắn & Giải trí", detail: "Giữ chân người xem bằng câu chuyện cuốn hút thay vì banner khô khan", visual: "wave" },
+      { step: 2, keyword: "Phát sóng trực tiếp tương tác", detail: "Thử sản phẩm thật, giải đáp bình luận ngay trong tích tắc", visual: "network" },
+      { step: 3, keyword: "Giỏ hàng gắn liền màn hình", detail: "Rút ngắn phễu mua hàng từ nhận biết tới thanh toán chỉ còn vài giây", visual: "road" },
+      { step: 4, keyword: "KOC & Tiếp thị liên kết", detail: "Lan tỏa niềm tin cộng đồng qua trải nghiệm đánh giá chân thực", visual: "orbit" },
+      { step: 5, keyword: "Shopping + Entertainment", detail: "Làn sóng thương mại giải trí tái định hình bản đồ TMĐT Việt Nam", visual: "spark" },
+    ],
+  },
+  // ── 4 Dedicated 40s Video Topics (O22–O25 Q4 — 1 per match across 4 matches) ──
+  {
+    id: "ttv_mrc_w1_40s_marketing_funnel",
+    title: "Mô hình Phễu AIDA (40s)",
+    topicTag: "Marketing Căn bản · MRC FTU",
+    domain: "hieu_biet_chung",
+    presetOwner: "mrc_ftu",
+    q: "Đây là mô hình phễu truyền thông – bán hàng kinh điển gồm 4 tầng nào? Quan sát hành trình thu hẹp từ nhận biết tới chốt đơn trong video 40s.",
+    answer: "AIDA",
+    acceptedAnswers: ["AIDA", "Mô hình AIDA", "Phễu AIDA"],
+    explanation:
+      "Mô hình AIDA (Attention – Interest – Desire – Action) do Elias St. Elmo Lewis đề xuất năm 1898, mô tả 4 giai đoạn tâm lý dẫn dắt khách hàng từ lúc chú ý tới thông điệp, nảy sinh hứng thú, hình thành khao khát đến khi thực hiện hành động mua.",
+    media30s: "/olympia/video_pool/ttv_mrc_w1_40s_marketing_funnel_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_w1_40s_marketing_funnel_40s.mp4",
+    accentColor: "#0ea5e9",
+    clues: [
+      { step: 1, label: "Ra đời năm 1898", detail: "Do chuyên gia quảng cáo Mỹ Elias St. Elmo Lewis đặt nền móng" },
+      { step: 2, label: "Hình dáng chiếc phễu 4 tầng", detail: "Số lượng khách hàng thu hẹp dần qua từng bước chuyển đổi tâm lý" },
+      { step: 3, label: "Chú ý → Hứng thú → Mong muốn", detail: "Ba tầng đầu khơi gợi nhận thức và cảm xúc trước khi chốt đơn" },
+      { step: 4, label: "Tầng đáy: Hành động (Action)", detail: "Viết tắt bằng 4 chữ cái đầu tiếng Anh kinh điển trong mọi giáo trình Marketing" },
+    ],
+    beats: [
+      { step: 1, keyword: "Khởi nguồn năm 1898", detail: "Elias St. Elmo Lewis hệ thống hóa tâm lý người mua hàng qua quảng cáo", visual: "road" },
+      { step: 2, keyword: "Tầng 1: Attention (Chú ý)", detail: "Thu hút ánh nhìn giữa hàng nghìn thông điệp cạnh tranh mỗi ngày", visual: "wave" },
+      { step: 3, keyword: "Tầng 2: Interest (Hứng thú)", detail: "Khơi gợi sự tò mò bằng lợi ích liên quan trực tiếp vấn đề khách gặp", visual: "network" },
+      { step: 4, keyword: "Tầng 3: Desire (Mong muốn)", detail: "Chuyển hóa 'thích' thành 'khao khát sở hữu' nhờ bằng chứng thuyết phục", visual: "orbit" },
+      { step: 5, keyword: "Tầng 4: Action (Hành động)", detail: "Lời kêu gọi CTA rõ ràng dẫn tới bước mua hàng hoặc đăng ký", visual: "chart" },
+      { step: 6, keyword: "Phễu chuyển đổi 4 chữ cái", detail: "Nền tảng kinh điển cho mọi chiến dịch truyền thông và bán hàng hiện đại", visual: "spark" },
+    ],
+  },
+  {
+    id: "ttv_mrc_w2_40s_blue_ocean",
+    title: "Chiến lược Đại dương xanh (40s)",
+    topicTag: "Chiến lược Kinh doanh · MRC FTU",
+    domain: "hieu_biet_chung",
+    presetOwner: "mrc_ftu",
+    q: "Đây là học thuyết chiến lược kinh doanh nổi tiếng nào? Quan sát sự đối lập giữa hai vùng biển cạnh tranh và khung 4 hành động trong video 40s.",
+    answer: "Chiến lược Đại dương xanh",
+    acceptedAnswers: ["Chiến lược Đại dương xanh", "Đại dương xanh", "Blue Ocean Strategy", "Blue Ocean"],
+    explanation:
+      "Chiến lược Đại dương xanh (Blue Ocean Strategy) do W. Chan Kim và Renée Mauborgne công bố năm 2005, kêu gọi doanh nghiệp thoát khỏi 'đại dương đỏ' cạnh tranh khốc liệt để kiến tạo không gian thị trường mới qua khung ERRC (Loại bỏ – Cắt giảm – Gia tăng – Kiến tạo).",
+    media30s: "/olympia/video_pool/ttv_mrc_w2_40s_blue_ocean_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_w2_40s_blue_ocean_40s.mp4",
+    accentColor: "#06b6d4",
+    clues: [
+      { step: 1, label: "Thoát khỏi 'Đại dương đỏ'", detail: "Tránh cuộc chiến giảm giá khốc liệt tranh giành thị phần cũ đã bão hòa" },
+      { step: 2, label: "Đổi mới giá trị (Value Innovation)", detail: "Đồng thời theo đuổi cả khác biệt hóa lẫn chi phí thấp" },
+      { step: 3, label: "Khung 4 hành động ERRC", detail: "Loại bỏ – Cắt giảm – Gia tăng – Kiến tạo yếu tố mới cho ngành" },
+      { step: 4, label: "W. Chan Kim & Renée Mauborgne", detail: "Ví dụ kinh điển: gánh xiếc Cirque du Soleil bỏ thú dữ để kết hợp nghệ thuật Broadway" },
+    ],
+    beats: [
+      { step: 1, keyword: "Đại dương đỏ chật chội", detail: "Các đối thủ tranh giành khốc liệt trong ranh giới ngành hàng cũ", visual: "wave" },
+      { step: 2, keyword: "Phá vỡ sự đánh đổi", detail: "Không chọn giữa Giá rẻ hay Khác biệt — đạt cả hai qua Đổi mới giá trị", visual: "mirror" },
+      { step: 3, keyword: "Khung ERRC 4 bước", detail: "Loại bỏ chi phí thừa, Cắt giảm rườm rà, Gia tăng giá trị cốt lõi, Kiến tạo mới", visual: "gear" },
+      { step: 4, keyword: "Hình mẫu Cirque du Soleil", detail: "Bỏ biểu diễn thú đắt đỏ, nâng tầm xiếc thành nghệ thuật sân khấu đỉnh cao", visual: "orbit" },
+      { step: 5, keyword: "Biến cạnh tranh thành vô nghĩa", detail: "Mở ra khoảng trống thị trường hoàn toàn mới với cầu mới tự tạo", visual: "map" },
+      { step: 6, keyword: "Vùng biển xanh rộng mở", detail: "Học thuyết chiến lược kinh điển xuất bản năm 2005 của hai giáo sư INSEAD", visual: "spark" },
+    ],
+  },
+  {
+    id: "ttv_mrc_w3_40s_maslow_pyramid",
+    title: "Tháp nhu cầu Maslow (40s)",
+    topicTag: "Tâm lý Hành vi · MRC FTU",
+    domain: "hieu_biet_chung",
+    presetOwner: "mrc_ftu",
+    q: "Đây là mô hình tâm lý học nền tảng nào được ứng dụng rộng rãi trong nghiên cứu hành vi người tiêu dùng? Quan sát 5 bậc phát triển trong video 40s.",
+    answer: "Tháp nhu cầu Maslow",
+    acceptedAnswers: ["Tháp nhu cầu Maslow", "Maslow", "Tháp Maslow", "Maslow's Hierarchy of Needs"],
+    explanation:
+      "Tháp nhu cầu Maslow do nhà tâm lý học Abraham Maslow đề xuất năm 1943, sắp xếp động cơ con người theo 5 bậc từ đáy lên đỉnh: Sinh lý → An toàn → Xã hội (Gắn kết) → Được tôn trọng → Tự khẳng định bản thân.",
+    media30s: "/olympia/video_pool/ttv_mrc_w3_40s_maslow_pyramid_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_w3_40s_maslow_pyramid_40s.mp4",
+    accentColor: "#f97316",
+    clues: [
+      { step: 1, label: "Công bố năm 1943", detail: "Trong bài báo 'A Theory of Human Motivation' của nhà tâm lý học người Mỹ" },
+      { step: 2, label: "Đáy tháp: Sinh lý & An toàn", detail: "Đáp ứng ăn uống, nghỉ ngơi, sức khỏe, bảo hiểm trước khi tiến lên bậc cao" },
+      { step: 3, label: "Tầng giữa: Xã hội & Tôn trọng", detail: "Động lực cho mạng xã hội, thời trang, thương hiệu xa xỉ thể hiện đẳng cấp" },
+      { step: 4, label: "Đỉnh tháp: Tự khẳng định", detail: "Mô hình kim tự tháp 5 bậc mang tên học giả Abraham Maslow" },
+    ],
+    beats: [
+      { step: 1, keyword: "Bậc 1: Nhu cầu Sinh lý", detail: "Thực phẩm, nước uống, giấc ngủ — nền móng sống còn ở đáy tháp", visual: "chart" },
+      { step: 2, keyword: "Bậc 2: Nhu cầu An toàn", detail: "Sức khỏe, tài chính ổn định, bảo mật và nơi ở vững chắc", visual: "gear" },
+      { step: 3, keyword: "Bậc 3: Gắn kết Xã hội", detail: "Tình cảm gia đình, bạn bè và cảm giác thuộc về một cộng đồng", visual: "network" },
+      { step: 4, keyword: "Bậc 4: Được Tôn trọng", detail: "Địa vị, sự công nhận và tự hào khi sở hữu thương hiệu uy tín", visual: "orbit" },
+      { step: 5, keyword: "Bậc 5: Tự khẳng định", detail: "Sáng tạo, cống hiến và chạm tới phiên bản tốt nhất của chính mình", visual: "road" },
+      { step: 6, keyword: "Kim tự tháp 5 bậc (1943)", detail: "Khung lý thuyết kinh điển giải mã mọi tầng động cơ tiêu dùng", visual: "spark" },
+    ],
+  },
+  {
+    id: "ttv_mrc_m1_40s_behavioral_economics",
+    title: "Kinh tế học Hành vi (40s)",
+    topicTag: "Kinh tế & Tâm lý · MRC FTU",
+    domain: "hieu_biet_chung",
+    presetOwner: "mrc_ftu",
+    q: "Đây là lĩnh vực khoa học liên ngành nào đã đoạt nhiều giải Nobel Kinh tế và cách mạng hóa nghiên cứu hành vi khách hàng? Quan sát các hiệu ứng trong video 40s.",
+    answer: "Kinh tế học hành vi",
+    acceptedAnswers: ["Kinh tế học hành vi", "Behavioral Economics", "Kinh tế hành vi"],
+    explanation:
+      "Kinh tế học hành vi (Behavioral Economics) kết hợp tâm lý học nhận thức với kinh tế học để chứng minh con người không hoàn toàn lý trí, chịu ảnh hưởng bởi thiên kiến mỏ neo, sợ mất mát (Kahneman – Nobel 2002) và 'Cú hích' (Thaler – Nobel 2017).",
+    media30s: "/olympia/video_pool/ttv_mrc_m1_40s_behavioral_economics_30s.mp4",
+    media40s: "/olympia/video_pool/ttv_mrc_m1_40s_behavioral_economics_40s.mp4",
+    accentColor: "#8b5cf6",
+    clues: [
+      { step: 1, label: "Phản biện 'Con người lý trí'", detail: "Chứng minh người tiêu dùng thường quyết định theo cảm xúc và lối tắt tư duy" },
+      { step: 2, label: "Thuyết Triển vọng & Sợ mất mát", detail: "Daniel Kahneman nhận Nobel 2002: nỗi đau mất 100k mạnh gấp đôi niềm vui được 100k" },
+      { step: 3, label: "Hiệu ứng Mỏ neo & Chim mồi", detail: "Giải thích vì sao mức giá niêm yết đầu tiên và gói cỡ vừa điều hướng lựa chọn" },
+      { step: 4, label: "Cú hích (Nudge) — Nobel 2017", detail: "Richard Thaler ứng dụng kiến trúc lựa chọn giúp thiết kế chính sách và sản phẩm tốt hơn" },
+    ],
+    beats: [
+      { step: 1, keyword: "Giả định lý trí bị lung lay", detail: "Khách hàng ngoài đời thực không tính toán tối ưu như máy tính", visual: "mirror" },
+      { step: 2, keyword: "Hệ thống 1 & Hệ thống 2", detail: "Tư duy nhanh bản năng thường lấn át tư duy chậm phân tích", visual: "wave" },
+      { step: 3, keyword: "Sợ mất mát (Loss Aversion)", detail: "Thuyết Triển vọng của Kahneman & Tversky đặt nền móng Nobel 2002", visual: "chart" },
+      { step: 4, keyword: "Mỏ neo & Chim mồi", detail: "Giá gạch bỏ và lựa chọn thứ ba tinh tế dẫn dắt quyết định mua", visual: "gear" },
+      { step: 5, keyword: "Lý thuyết Cú hích (Nudge)", detail: "Richard Thaler (Nobel 2017) thiết kế mặc định thông minh không ép buộc", visual: "orbit" },
+      { step: 6, keyword: "Giao thoa Tâm lý & Kinh tế", detail: "Ngành khoa học giải mã những quyết định 'phi lý trí có quy luật'", visual: "spark" },
+    ],
+  },
 ];
 
 export function isO13To21Ruleset(rulesetId?: RulesetId | string | null): boolean {
@@ -454,7 +768,7 @@ export function resolveTangTocQuestionForRuleset(
   let resolvedMedia = q.media;
   let clueEndSec = q.videoClueEndSec;
   if (isVideoQ && (media30 || media40)) {
-    const prefer40 = durationSec >= 35 || uses40sTangTocQ4(rulesetId);
+    const prefer40 = durationSec >= 35 || (qIdx === 3 && uses40sTangTocQ4(rulesetId));
     resolvedMedia = prefer40 ? (media40 || media30 || q.media) : (media30 || media40 || q.media);
     if (clueEndSec == null && q.hasVideoAnswerTail !== false) {
       clueEndSec = prefer40 ? 40 : 30;
@@ -482,12 +796,14 @@ export function resolveTangTocQuestionForRuleset(
  * - O22–O27 picks `qs.tangToc` -> Q1 IQ, Q2 Cột mốc/Ảnh, Q3 Logic, Q4 Video 40s (O22-O25) or 30s (O26-O27)
  */
 export function resolveTangTocDeckForRuleset(
-  qs: Pick<QuestionSet, "tangToc" | "tangTocO13">,
+  qs: Pick<QuestionSet, "tangToc" | "tangTocO13" | "tangTocO22">,
   rulesetId: RulesetId
 ): TangTocQuestion[] {
   const source =
     isO13To21Ruleset(rulesetId) && qs.tangTocO13 && qs.tangTocO13.length > 0
       ? qs.tangTocO13
+      : uses40sTangTocQ4(rulesetId) && qs.tangTocO22 && qs.tangTocO22.length > 0
+      ? qs.tangTocO22
       : qs.tangToc ?? [];
   const unused = source.filter((q) => !q.used);
   const picked =

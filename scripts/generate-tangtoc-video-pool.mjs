@@ -404,7 +404,11 @@ const browser = await puppeteer.launch({ executablePath: edge, headless: true, a
 const jobs = [];
 for (const E of TANG_TOC_VIDEO_POOL) {
   if (args.only && args.only !== E.id) continue;
-  for (const D of [30, 40]) { if (args.dur && Number(args.dur) !== D) continue; jobs.push([E, D]); }
+  for (const D of [30, 40]) {
+    if (args.dur && Number(args.dur) !== D) continue;
+    if (args["only-missing"] && fs.existsSync(path.join(OUT, `${E.id}_${D}s.mp4`))) continue;
+    jobs.push([E, D]);
+  }
 }
 const CONC = Number(args.conc || 3);
 let idx = 0;

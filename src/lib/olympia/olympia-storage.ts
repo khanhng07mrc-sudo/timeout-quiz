@@ -242,6 +242,7 @@ export function markQuestionsUsedInSet(set: QuestionSet, questionTexts: string[]
   };
   updateTangTocList(next.tangToc);
   updateTangTocList(next.tangTocO13);
+  updateTangTocList(next.tangTocO22);
   updateTangTocList(next.tangTocBackup);
 
   const updateVcnvSet = (v?: typeof next.vcnv) => {
@@ -278,7 +279,7 @@ export function resetAllUsedInSet(set: QuestionSet): QuestionSet {
   next.khoiDong.shared.forEach(clear);
   Object.values(next.veDich).forEach((arr) => arr.forEach(clear));
   next.cauHoiPhu.forEach(clear);
-  for (const arr of [next.tangToc, next.tangTocO13, next.tangTocBackup]) {
+  for (const arr of [next.tangToc, next.tangTocO13, next.tangTocO22, next.tangTocBackup]) {
     if (!arr) continue;
     for (const t of arr) t.used = false;
   }

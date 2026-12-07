@@ -219,8 +219,10 @@ export interface OlympiaQuestionSet {
   vcnvSets?: VcnvSetDef[];
   vcnvBackup?: VcnvSetDef;
   tangToc: TangTocQuestion[];
-  /** Optional era-specific Tăng Tốc pack adhering to O13-O21 rules (Q1 IQ · Q2 Dữ kiện mở dần · Q3 Ảnh A-F · Q4 Video 30s) */
+  /** Optional era-specific Tăng Tốc pack adhering to O13-O21 rules (30s×4, including 2×30s videos per match) */
   tangTocO13?: TangTocQuestion[];
+  /** Optional era-specific Tăng Tốc pack adhering to O22-O25 rules (10/20/30/40s, including 30s Q3 + dedicated 40s Q4 video) */
+  tangTocO22?: TangTocQuestion[];
   tangTocBackup?: TangTocQuestion[];
   veDich: Record<string, VeDichQuestion[]>; // "10" | "20" | "30" | "40"
   cauHoiPhu: QA[];

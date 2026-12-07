@@ -312,9 +312,60 @@ const EXTRA_KD_POOL: QA[] = [
   { subject: "Hiểu biết chung", kdZone: "GENERAL", vdZone: "HBC", q: "Tập đoàn bán lẻ Hàn Quốc sở hữu chuỗi siêu thị lớn tại Việt Nam trùng tên với tòa nhà 65 tầng ở Hà Nội là gì?", a: "Lotte" },
   { subject: "Hiểu biết chung", kdZone: "GENERAL", vdZone: "HBC", q: "Chuỗi cửa hàng tiện lợi Nhật Bản nổi tiếng với khẩu hiệu mở cửa 24/7 và món cơm nắm Onigiri là gì?", a: "7-Eleven", acceptedAnswers: ["7-Eleven", "FamilyMart"] },
   { subject: "Hiểu biết chung", kdZone: "GENERAL", vdZone: "HBC", q: "Thành phố nào của Việt Nam là trung tâm kinh tế và tiêu dùng lớn nhất cả nước xét theo tổng mức bán lẻ?", a: "Thành phố Hồ Chí Minh", acceptedAnswers: ["Thành phố Hồ Chí Minh", "TP.HCM", "Sài Gòn"] },
+  // --- Thí điểm câu hỏi kèm Ảnh & Âm thanh (xác suất nhẹ ~2–4% trong kho Khởi Động, có câu điền ô trống âm thanh) ---
+  {
+    subject: "Âm thanh",
+    kdZone: "ARTS_SPORTS",
+    vdZone: "HBC",
+    q: "Nghe đoạn tín hiệu Morse sau và cho biết đây là mã cấp cứu quốc tế gồm 3 chữ cái nào?",
+    a: "SOS",
+    acceptedAnswers: ["SOS", "S O S"],
+    media: "/olympia/presets/mrc_ftu/audio/kd_audio_morse_sos.mp3",
+    mediaType: "audio",
+  },
+  {
+    subject: "Âm thanh",
+    kdZone: "ARTS_SPORTS",
+    vdZone: "HBC",
+    q: "Nghe đoạn nhạc hiệu đã cắt một nhịp thay bằng tiếng bíp ô trống: âm hiệu quen thuộc này thuộc vòng thi ... của Đường lên đỉnh Olympia?",
+    a: "Khởi động",
+    acceptedAnswers: ["Khởi động", "Khởi Động"],
+    media: "/olympia/presets/mrc_ftu/audio/kd_audio_olympia_blank.mp3",
+    mediaType: "audio",
+  },
+  {
+    subject: "Thương hiệu",
+    kdZone: "ARTS_SPORTS",
+    vdZone: "HBC",
+    q: "Nghe đoạn âm hiệu 4 nốt đặc trưng sau: kỹ thuật dùng giai điệu ngắn để nhận diện thương hiệu trong Marketing gọi là nhận diện bằng gì?",
+    a: "Âm thanh",
+    acceptedAnswers: ["Âm thanh", "Sonic Branding", "Nhận diện âm thanh", "Audio Branding"],
+    media: "/olympia/presets/mrc_ftu/audio/kd_audio_sonic_jingle.mp3",
+    mediaType: "audio",
+  },
+  {
+    subject: "Dữ liệu",
+    kdZone: "MATH_IT",
+    vdZone: "KHTN",
+    q: "Quan sát hình dãy số sau và cho biết số thích hợp điền vào dấu '?' là bao nhiêu?",
+    a: "191",
+    acceptedAnswers: ["191"],
+    media: "/olympia/tangtoc_v2/mrc_m1.png",
+    mediaType: "image",
+  },
+  {
+    subject: "Thị trường",
+    kdZone: "SOCIAL_SCI",
+    vdZone: "HBC",
+    q: "Quan sát hình minh họa các biểu tượng tăng trưởng, quả địa cầu và xe đẩy siêu thị: bức ảnh đại diện cho hoạt động kinh tế cốt lõi nào?",
+    a: "Thương mại",
+    acceptedAnswers: ["Thương mại", "Thị trường", "Mua sắm", "Bán lẻ"],
+    media: "/olympia/presets/mrc_ftu/vcnv_mystery.png",
+    mediaType: "image",
+  },
 ];
 
-/** 3 additional full VCNV sets (Tuần 2, Tuần 3, Tháng 1) to pair with Set 1 (THỊ TRƯỜNG). */
+/** 3 additional full VCNV sets (Tuần 2, Tuần 3, Tháng 1) — đa dạng hàng ngang số, tính toán, chữ cái/viết tắt và KHÔNG gợi nhắc trực tiếp từ khóa CNV. */
 export const MRC_EXTRA_VCNV_SETS: VcnvSetDef[] = [
   {
     id: "mrc_vcnv_w2_khach_hang",
@@ -330,33 +381,33 @@ export const MRC_EXTRA_VCNV_SETS: VcnvSetDef[] = [
     answer: "KHÁCH HÀNG",
     rows: [
       {
-        hint: "Hoạt động chia tổng thể thị trường rộng lớn thành các nhóm nhỏ có nhu cầu và đặc điểm tương đồng gọi là gì?",
+        hint: "Trong một mẫu khảo sát 400 người có đúng 25% thuộc nhóm ủng hộ tuyệt đối. Hỏi có bao nhiêu người thuộc nhóm này?",
+        answer: "100",
+        letterCount: 3,
+        explanation: "25% của 400 người bằng 100 người.",
+      },
+      {
+        hint: "Chỉ số do Fred Reichheld (Bain & Company) đề xuất năm 2003 để đo mức độ sẵn sàng giới thiệu trên thang 0–10 viết tắt bằng 3 chữ cái nào?",
+        answer: "NPS",
+        letterCount: 3,
+        explanation: "NPS (Net Promoter Score) nhận giá trị từ −100 đến +100.",
+      },
+      {
+        hint: "Hoạt động chia một tổng thể lớn thành các nhóm nhỏ có nhu cầu và đặc điểm tương đồng gọi là gì?",
         answer: "PHÂN KHÚC",
         letterCount: 8,
-        explanation: "Phân khúc (Segmentation) giúp doanh nghiệp tập trung nguồn lực đúng đối tượng.",
+        explanation: "Phân khúc (Segmentation) là chữ S đầu tiên trong mô hình STP.",
       },
       {
-        hint: "Mức độ gắn bó bền chặt khiến người tiêu dùng liên tục mua lại và ủng hộ thương hiệu bất chấp đối thủ cạnh tranh gọi là lòng gì?",
-        answer: "TRUNG THÀNH",
-        letterCount: 10,
-        explanation: "Lòng trung thành (Loyalty) là tài sản quý giá giúp giảm chi phí marketing dài hạn.",
-      },
-      {
-        hint: "Bản mô tả chi tiết nhân khẩu học, tâm lý và thói quen đại diện cho nhóm mục tiêu gọi là gì của khách hàng?",
-        answer: "CHÂN DUNG",
-        letterCount: 8,
-        explanation: "Chân dung khách hàng (Customer Persona) giúp đội ngũ thấu hiểu người mua mục tiêu.",
-      },
-      {
-        hint: "Tổng hòa mọi cảm nhận của người mua xuyên suốt các điểm chạm trước, trong và sau khi sử dụng sản phẩm gọi là gì?",
+        hint: "Tổng hòa mọi cảm nhận xuyên suốt trước, trong và sau khi sử dụng dịch vụ gọi là gì?",
         answer: "TRẢI NGHIỆM",
         letterCount: 10,
-        explanation: "Trải nghiệm khách hàng (CX) quyết định tỷ lệ quay lại và truyền miệng tự nhiên.",
+        explanation: "Trải nghiệm (Experience / CX) quyết định tỷ lệ quay lại lâu dài.",
       },
     ],
     centerQuestion: {
       subject: "Hành vi",
-      q: "Trạng thái cảm xúc tích cực khi chất lượng cảm nhận thực tế đạt hoặc vượt quá kỳ vọng ban đầu gọi là sự gì?",
+      q: "Trạng thái cảm xúc tích cực khi chất lượng thực tế đạt hoặc vượt quá kỳ vọng ban đầu gọi là sự gì?",
       a: "HÀI LÒNG",
     },
   },
@@ -365,7 +416,7 @@ export const MRC_EXTRA_VCNV_SETS: VcnvSetDef[] = [
     title: "Tuần 3 · THƯƠNG HIỆU",
     mysteryImage: "/olympia/presets/mrc_ftu/vcnv_mystery.png",
     pieceDescriptions: [
-      "đường gấp khúc tăng trưởng màu vàng vươn lên biểu trưng cho giá trị thương hiệu",
+      "đường gấp khúc tăng trưởng màu vàng vươn lên biểu trưng cho giá trị tăng trưởng",
       "biểu tượng địa cầu xanh sáng thể hiện độ phủ nhận diện rộng khắp",
       "chiếc xe đẩy mua hàng viền vàng thể hiện quyết định chọn mua tại điểm bán",
       "dãy cột biểu đồ tăng dần thể hiện mức độ nhận biết và thị phần",
@@ -374,33 +425,33 @@ export const MRC_EXTRA_VCNV_SETS: VcnvSetDef[] = [
     answer: "THƯƠNG HIỆU",
     rows: [
       {
-        hint: "Chiến lược khắc họa hình ảnh và giá trị khác biệt rõ nét của sản phẩm vào tâm trí người tiêu dùng gọi là gì?",
+        hint: "Mô hình kinh điển do Jerome McCarthy đề xuất năm 1960 gồm Sản phẩm, Giá, Kênh phân phối và Xúc tiến viết tắt bằng 2 ký tự nào?",
+        answer: "4P",
+        letterCount: 2,
+        explanation: "4P (Product, Price, Place, Promotion) là nền tảng của Marketing Mix.",
+      },
+      {
+        hint: "Cụm 3 chữ cái viết tắt của 'Unique Selling Proposition' — điểm bán hàng khác biệt độc nhất là gì?",
+        answer: "USP",
+        letterCount: 3,
+        explanation: "USP trả lời lý do độc nhất khiến người mua chọn sản phẩm thay vì đối thủ.",
+      },
+      {
+        hint: "Trường Đại học Ngoại thương (FTU) được thành lập vào năm nào?",
+        answer: "1960",
+        letterCount: 4,
+        explanation: "Trường Đại học Ngoại thương thành lập năm 1960.",
+      },
+      {
+        hint: "Chiến lược khắc họa hình ảnh và giá trị khác biệt rõ nét vào tâm trí công chúng gọi là gì?",
         answer: "ĐỊNH VỊ",
         letterCount: 6,
-        explanation: "Định vị (Positioning) trả lời câu hỏi vì sao khách hàng nên chọn bạn thay vì đối thủ.",
-      },
-      {
-        hint: "Khả năng người tiêu dùng nhớ lại hoặc nhận ra logo, màu sắc và tên gọi sản phẩm giữa đám đông gọi là độ gì?",
-        answer: "NHẬN DIỆN",
-        letterCount: 8,
-        explanation: "Nhận diện thương hiệu (Brand Awareness/Identity) là bước đầu tiên trong phễu tiếp thị.",
-      },
-      {
-        hint: "Tổng giá trị cộng thêm về uy tín và lợi nhuận mà tên tuổi mang lại cho sản phẩm gọi là gì của thương hiệu?",
-        answer: "TÀI SẢN",
-        letterCount: 6,
-        explanation: "Tài sản thương hiệu (Brand Equity) giúp doanh nghiệp bán giá cao hơn và bền vững hơn.",
-      },
-      {
-        hint: "Yếu tố tâm lý nền tảng giúp khách hàng an tâm chi tiền và giới thiệu sản phẩm cho người thân là gì?",
-        answer: "LÒNG TIN",
-        letterCount: 7,
-        explanation: "Lòng tin (Brand Trust) được xây dựng từ chất lượng nhất quán qua thời gian.",
+        explanation: "Định vị (Positioning) là chữ P cuối trong mô hình STP.",
       },
     ],
     centerQuestion: {
       subject: "Thương hiệu",
-      q: "Logo hình quả táo cắn dở hay dấu ngoặc Nike là ví dụ kinh điển của yếu tố trực quan nào?",
+      q: "Quả táo cắn dở của Apple hay dấu ngoặc Swoosh của Nike là ví dụ kinh điển của yếu tố trực quan nào?",
       a: "BIỂU TƯỢNG",
     },
   },
@@ -418,148 +469,258 @@ export const MRC_EXTRA_VCNV_SETS: VcnvSetDef[] = [
     answer: "CHUYỂN ĐỔI SỐ",
     rows: [
       {
-        hint: "Hình thức khảo sát, mua sắm và giao dịch diễn ra hoàn toàn trên môi trường Internet gọi là gì?",
-        answer: "TRỰC TUYẾN",
-        letterCount: 9,
-        explanation: "Kênh trực tuyến (Online) mở rộng quy mô tiếp cận vượt mọi giới hạn địa lý.",
+        hint: "Ngôn ngữ truy vấn cơ sở dữ liệu quan hệ chuẩn dùng để trích xuất bảng dữ liệu viết tắt là gì?",
+        answer: "SQL",
+        letterCount: 3,
+        explanation: "SQL (Structured Query Language) là công cụ nền tảng của mọi nhà phân tích dữ liệu.",
       },
       {
-        hint: "Việc ứng dụng phần mềm và AI để hệ thống tự gửi email, chấm điểm khách hàng tiềm năng mà không cần thao tác thủ công gọi là gì?",
-        answer: "TỰ ĐỘNG HÓA",
-        letterCount: 9,
-        explanation: "Marketing Automation giúp cá nhân hóa chăm sóc khách hàng trên quy mô hàng triệu người.",
+        hint: "Một chiến dịch quảng cáo đạt 200.000 lượt hiển thị và 5.000 lượt nhấp chuột, với tỷ lệ chuyển đổi mua là 4%. Hỏi chiến dịch thu được bao nhiêu đơn hàng?",
+        answer: "200",
+        letterCount: 3,
+        explanation: "5.000 lượt nhấp × 4% = 200 đơn hàng.",
       },
       {
-        hint: "Tập hợp thông tin khổng lồ với tốc độ sinh ra cực nhanh và đa dạng định dạng (3V) gọi là gì?",
-        answer: "DỮ LIỆU LỚN",
-        letterCount: 9,
-        explanation: "Dữ liệu lớn (Big Data) là nhiên liệu cho dự báo hành vi và trí tuệ nhân tạo.",
+        hint: "OpenAI chính thức ra mắt công cụ ChatGPT tới công chúng toàn cầu vào tháng 11 năm nào?",
+        answer: "2022",
+        letterCount: 4,
+        explanation: "ChatGPT ra mắt ngày 30/11/2022, tạo cú hích mạnh mẽ cho kỷ nguyên GenAI.",
       },
       {
         hint: "Chiến lược kết nối đồng bộ cửa hàng vật lý, website, ứng dụng di động và mạng xã hội gọi là bán hàng gì?",
         answer: "ĐA KÊNH",
         letterCount: 6,
-        explanation: "Bán hàng đa kênh (Omnichannel) mang lại trải nghiệm liền mạch cho khách hàng.",
+        explanation: "Bán hàng đa kênh (Omnichannel) mang lại trải nghiệm liền mạch xuyên suốt.",
       },
     ],
     centerQuestion: {
       subject: "Kinh tế số",
-      q: "Yếu tố cốt lõi thúc đẩy làn sóng AI, điện toán đám mây và thương mại điện tử hiện đại là gì?",
+      q: "Yếu tố nền tảng thúc đẩy làn sóng AI, điện toán đám mây và thương mại điện tử hiện đại là gì?",
       a: "CÔNG NGHỆ",
     },
   },
 ];
 
-function buildVideoQ(poolId: string): TangTocQuestion {
+function buildVideoQ(poolId: string, rulesetId: "O14" | "O24" | "O26", qIdx: number): TangTocQuestion {
   const entry = TANG_TOC_VIDEO_POOL.find((e) => e.id === poolId);
   if (!entry) {
     throw new Error(`Missing Tang Toc video pool entry: ${poolId}`);
   }
-  return videoPoolEntryToTangTocQuestion(entry, "O26", 3);
+  return videoPoolEntryToTangTocQuestion(entry, rulesetId, qIdx);
 }
 
-/** 12 extra Tăng Tốc questions (Matches 2, 3, 4 × 4 questions) — paired with Match 1 = 16 total. */
-export function buildMrcExtraTangTocQuestions(): TangTocQuestion[] {
-  return [
-    // ── Match 2 (Tuần 2): Q1 IQ · Q2 Cột mốc · Q3 Logic · Q4 Video (Kinh tế tuần hoàn) ──
-    {
-      category: "iq",
-      type: "image",
-      media: "/olympia/tangtoc_v2/mrc_b1.png",
-      q: "Tuần 2 · Câu 1 (IQ): Một khảo sát ghi nhận số lượng đáp viên tăng theo quy luật: 4, 9, 19, 39, 79, ?. Tìm số thích hợp điền vào dấu '?'.",
-      answer: "159",
-      acceptedAnswers: ["159"],
-      explanation: "Mỗi số bằng số liền trước nhân 2 cộng 1: 4×2+1=9, 9×2+1=19, 19×2+1=39, 39×2+1=79, nên 79×2+1=159.",
-      duration: 10,
-    },
-    {
-      category: "arrange",
-      type: "image",
-      media: "/olympia/tangtoc_v2/mrc_b2.png",
-      q: "Tuần 2 · Câu 2 (Sắp xếp): Sắp xếp 5 bước trong quy trình Nghiên cứu thị trường chuẩn từ đầu đến cuối: A. Thu thập dữ liệu (Fieldwork) · B. Xác định vấn đề nghiên cứu · C. Trình bày báo cáo & khuyến nghị · D. Thiết kế nghiên cứu & bảng hỏi · E. Làm sạch & phân tích dữ liệu.",
-      answer: "BDAEC",
-      acceptedAnswers: ["BDAEC", "B D A E C", "B-D-A-E-C"],
-      explanation: "Quy trình chuẩn: B Xác định vấn đề → D Thiết kế nghiên cứu → A Thu thập dữ liệu → E Làm sạch & phân tích → C Trình bày báo cáo.",
-      duration: 20,
-    },
-    {
-      category: "iq",
-      type: "image",
-      media: "/olympia/tangtoc_v2/mrc_b3.png",
-      q: "Tuần 2 · Câu 3 (Logic số liệu): Một chiến dịch có 40.000 lượt hiển thị, CTR = 2,5%, tỷ lệ chuyển đổi từ nhấp chuột sang mua hàng = 4%. Hỏi chiến dịch mang về bao nhiêu đơn hàng?",
-      answer: "40",
-      acceptedAnswers: ["40", "40 đơn hàng", "40 đơn"],
-      explanation: "Số lượt nhấp = 40.000 × 2,5% = 1.000 lượt; số đơn hàng = 1.000 × 4% = 40 đơn.",
-      duration: 30,
-    },
-    buildVideoQ("ttv_extra_circular_economy"),
+/**
+ * 12 dedicated MRC FTU VTV-smooth video topics across 4 consecutive matches (3 Weekly + 1 Monthly):
+ * - 8 distinct 30s video topics (2 per match)
+ * - 4 distinct 40s video topics (1 per match, dedicated to O22–O25 Q4)
+ */
+export const MRC_4MATCH_VIDEO_SCHEDULE = [
+  {
+    match: "Tuần 1",
+    video30sA: "ttv_mrc_brand_positioning",
+    video30sB: "ttv_mrc_w1_consumer_insight",
+    video40s: "ttv_mrc_w1_40s_marketing_funnel",
+  },
+  {
+    match: "Tuần 2",
+    video30sA: "ttv_mrc_w2_ab_testing",
+    video30sB: "ttv_mrc_w2_omnichannel",
+    video40s: "ttv_mrc_w2_40s_blue_ocean",
+  },
+  {
+    match: "Tuần 3",
+    video30sA: "ttv_mrc_w3_nps_loyalty",
+    video30sB: "ttv_mrc_w3_social_listening",
+    video40s: "ttv_mrc_w3_40s_maslow_pyramid",
+  },
+  {
+    match: "Tháng 1",
+    video30sA: "ttv_mrc_m1_big_data_rfm",
+    video30sB: "ttv_mrc_m1_livestream_commerce",
+    video40s: "ttv_mrc_m1_40s_behavioral_economics",
+  },
+] as const;
 
-    // ── Match 3 (Tuần 3): Q1 IQ · Q2 Sắp xếp · Q3 Logic · Q4 Video (Kaizen) ──
+/**
+ * Builds the 16-question (4 matches × 4 questions) Tăng Tốc decks for:
+ * - `tangToc`    (O26–O27: 10s/20s/30s/30s → Q3 = Video 30s #1, Q4 = Video 30s #2 → 8 distinct 30s videos)
+ * - `tangTocO22` (O22–O25: 10s/20s/30s/40s → Q3 = Video 30s #1, Q4 = Dedicated Video 40s → 4×30s + 4×40s)
+ * - `tangTocO13` (O13–O21: 30s×4 → Q2 = Video 30s #1, Q4 = Video 30s #2 → 8 distinct 30s videos)
+ */
+export function buildMrc4MatchTangTocDecks(baseTangToc: TangTocQuestion[], baseTangTocO13: TangTocQuestion[]): {
+  tangToc: TangTocQuestion[];
+  tangTocO22: TangTocQuestion[];
+  tangTocO13: TangTocQuestion[];
+} {
+  const matchNonVideoQ: Array<{ q1: TangTocQuestion; q2: TangTocQuestion; q3O13: TangTocQuestion }> = [
+    // Match 1 (Tuần 1)
     {
-      category: "iq",
-      type: "image",
-      media: "/olympia/tangtoc_v2/mrc_o1.png",
-      q: "Tuần 3 · Câu 1 (IQ): Tìm thuật ngữ khác biệt nhất trong nhóm sau: A. Likert · B. Nominal · C. Ordinal · D. Ratio · E. Focus Group.",
-      answer: "Focus Group",
-      acceptedAnswers: ["Focus Group", "E", "E. Focus Group"],
-      explanation: "Likert, Nominal, Ordinal, Ratio đều là các loại thang đo định lượng; Focus Group là phương pháp thu thập dữ liệu định tính.",
-      duration: 10,
+      q1: baseTangToc[0] ?? {
+        category: "iq",
+        type: "image",
+        media: "/olympia/tangtoc_v2/mrc_m1.png",
+        q: "Tuần 1 · Câu 1 (IQ): Tìm số còn thiếu ở dấu '?' trong dãy số sau.",
+        answer: "191",
+        acceptedAnswers: ["191"],
+        explanation: "Mỗi số bằng số liền trước nhân 2 cộng 1: 5→11→23→47→95→191.",
+        duration: 10,
+      },
+      q2: baseTangToc[1] ?? {
+        category: "arrange",
+        type: "image",
+        media: "/olympia/tangtoc_v2/mrc_m2.png",
+        q: "Tuần 1 · Câu 2 (Cột mốc): Sắp xếp năm cột mốc của ngành Marketing theo thứ tự thời gian từ sớm đến muộn.",
+        answer: "CEBAD",
+        acceptedAnswers: ["CEBAD", "C E B A D", "C-E-B-A-D"],
+        explanation: "C 4P (1960) → E Kotler (1967) → B Positioning (1969) → A Facebook (2004) → D Google Analytics (2005).",
+        duration: 20,
+      },
+      q3O13: baseTangTocO13[2] ?? {
+        category: "arrange",
+        type: "image",
+        media: "/olympia/tangtoc_v2/mrc_o3.png",
+        q: "Tuần 1 · Câu 3 (Lọc thẻ): Chọn các phương pháp nghiên cứu định tính trong 6 thẻ A–F.",
+        answer: "ACE",
+        acceptedAnswers: ["ACE", "A C E", "A-C-E"],
+        explanation: "Phỏng vấn sâu, thảo luận nhóm và dân tộc học là nghiên cứu định tính.",
+        duration: 30,
+      },
     },
+    // Match 2 (Tuần 2)
     {
-      category: "arrange",
-      type: "image",
-      media: "/olympia/tangtoc_v2/mrc_o3.png",
-      q: "Tuần 3 · Câu 2 (Sắp xếp): Sắp xếp 5 bước trong hành trình ra quyết định mua hàng của Philip Kotler theo đúng thứ tự: A. Quyết định mua · B. Đánh giá các phương án · C. Nhận diện nhu cầu · D. Hành vi sau khi mua · E. Tìm kiếm thông tin.",
-      answer: "CEBAD",
-      acceptedAnswers: ["CEBAD", "C E B A D", "C-E-B-A-D"],
-      explanation: "5 bước của Kotler: C Nhận diện nhu cầu → E Tìm kiếm thông tin → B Đánh giá phương án → A Quyết định mua → D Hành vi sau mua.",
-      duration: 20,
+      q1: {
+        category: "iq",
+        type: "image",
+        media: "/olympia/tangtoc_v2/mrc_b1.png",
+        q: "Tuần 2 · Câu 1 (IQ): Một khảo sát ghi nhận số lượng đáp viên tăng theo quy luật: 4, 9, 19, 39, 79, ?. Tìm số thích hợp điền vào dấu '?'.",
+        answer: "159",
+        acceptedAnswers: ["159"],
+        explanation: "Mỗi số bằng số liền trước nhân 2 cộng 1: 4×2+1=9, 9×2+1=19, 19×2+1=39, 39×2+1=79, nên 79×2+1=159.",
+        duration: 10,
+      },
+      q2: {
+        category: "arrange",
+        type: "image",
+        media: "/olympia/tangtoc_v2/mrc_b2.png",
+        q: "Tuần 2 · Câu 2 (Sắp xếp): Sắp xếp 5 bước trong quy trình Nghiên cứu thị trường chuẩn từ đầu đến cuối: A. Thu thập dữ liệu (Fieldwork) · B. Xác định vấn đề nghiên cứu · C. Trình bày báo cáo & khuyến nghị · D. Thiết kế nghiên cứu & bảng hỏi · E. Làm sạch & phân tích dữ liệu.",
+        answer: "BDAEC",
+        acceptedAnswers: ["BDAEC", "B D A E C", "B-D-A-E-C"],
+        explanation: "Quy trình chuẩn: B Xác định vấn đề → D Thiết kế nghiên cứu → A Thu thập dữ liệu → E Làm sạch & phân tích → C Trình bày báo cáo.",
+        duration: 20,
+      },
+      q3O13: {
+        category: "iq",
+        type: "image",
+        media: "/olympia/tangtoc_v2/mrc_b3.png",
+        q: "Tuần 2 · Câu 3 (Logic số liệu): Một chiến dịch có 40.000 lượt hiển thị, CTR = 2,5%, tỷ lệ chuyển đổi từ nhấp chuột sang mua hàng = 4%. Hỏi chiến dịch mang về bao nhiêu đơn hàng?",
+        answer: "40",
+        acceptedAnswers: ["40", "40 đơn hàng", "40 đơn"],
+        explanation: "Số lượt nhấp = 40.000 × 2,5% = 1.000 lượt; số đơn hàng = 1.000 × 4% = 40 đơn.",
+        duration: 30,
+      },
     },
+    // Match 3 (Tuần 3)
     {
-      category: "iq",
-      type: "image",
-      media: "/olympia/tangtoc_v2/mrc_m3.png",
-      q: "Tuần 3 · Câu 3 (Logic NPS): Một khảo sát có 500 đáp viên, trong đó 280 người chấm điểm 9–10, 120 người chấm điểm 7–8, số còn lại chấm từ 0–6. Chỉ số NPS của thương hiệu này bằng bao nhiêu?",
-      answer: "36",
-      acceptedAnswers: ["36", "+36"],
-      explanation: "Promoters = 280/500 = 56%; Detractors = (500 - 280 - 120)/500 = 100/500 = 20%; NPS = 56 - 20 = 36.",
-      duration: 30,
+      q1: {
+        category: "iq",
+        type: "image",
+        media: "/olympia/tangtoc_v2/mrc_o1.png",
+        q: "Tuần 3 · Câu 1 (IQ): Tìm thuật ngữ khác biệt nhất trong nhóm sau: A. Likert · B. Nominal · C. Ordinal · D. Ratio · E. Focus Group.",
+        answer: "Focus Group",
+        acceptedAnswers: ["Focus Group", "E", "E. Focus Group"],
+        explanation: "Likert, Nominal, Ordinal, Ratio đều là các loại thang đo định lượng; Focus Group là phương pháp thu thập dữ liệu định tính.",
+        duration: 10,
+      },
+      q2: {
+        category: "arrange",
+        type: "image",
+        media: "/olympia/tangtoc_v2/mrc_o3.png",
+        q: "Tuần 3 · Câu 2 (Sắp xếp): Sắp xếp 5 bước trong hành trình ra quyết định mua hàng của Philip Kotler theo đúng thứ tự: A. Quyết định mua · B. Đánh giá các phương án · C. Nhận diện nhu cầu · D. Hành vi sau khi mua · E. Tìm kiếm thông tin.",
+        answer: "CEBAD",
+        acceptedAnswers: ["CEBAD", "C E B A D", "C-E-B-A-D"],
+        explanation: "5 bước của Kotler: C Nhận diện nhu cầu → E Tìm kiếm thông tin → B Đánh giá phương án → A Quyết định mua → D Hành vi sau mua.",
+        duration: 20,
+      },
+      q3O13: {
+        category: "iq",
+        type: "image",
+        media: "/olympia/tangtoc_v2/mrc_m3.png",
+        q: "Tuần 3 · Câu 3 (Logic NPS): Một khảo sát có 500 đáp viên, trong đó 280 người chấm điểm 9–10, 120 người chấm điểm 7–8, số còn lại chấm từ 0–6. Chỉ số NPS của thương hiệu này bằng bao nhiêu?",
+        answer: "36",
+        acceptedAnswers: ["36", "+36"],
+        explanation: "Promoters = 280/500 = 56%; Detractors = (500 - 280 - 120)/500 = 100/500 = 20%; NPS = 56 - 20 = 36.",
+        duration: 30,
+      },
     },
-    buildVideoQ("ttv_qlh_kaizen"),
-
-    // ── Match 4 (Tháng 1): Q1 IQ · Q2 Sắp xếp · Q3 Logic · Q4 Video (Con đường Tơ lụa) ──
+    // Match 4 (Tháng 1)
     {
-      category: "iq",
-      type: "image",
-      media: "/olympia/tangtoc_v2/std_m1.png",
-      q: "Tháng 1 · Câu 1 (IQ): Trong phễu chuyển đổi AARRR, 5 chữ cái đại diện cho 5 giai đoạn tăng trưởng. Chữ cái đứng ở vị trí thứ tư (R thứ hai) đại diện cho từ tiếng Anh nào?",
-      answer: "Revenue",
-      acceptedAnswers: ["Revenue", "Doanh thu"],
-      explanation: "AARRR gồm: 1. Acquisition, 2. Activation, 3. Retention, 4. Revenue, 5. Referral.",
-      duration: 10,
+      q1: {
+        category: "iq",
+        type: "image",
+        media: "/olympia/tangtoc_v2/std_m1.png",
+        q: "Tháng 1 · Câu 1 (IQ): Trong phễu chuyển đổi AARRR, 5 chữ cái đại diện cho 5 giai đoạn tăng trưởng. Chữ cái đứng ở vị trí thứ tư (R thứ hai) đại diện cho từ tiếng Anh nào?",
+        answer: "Revenue",
+        acceptedAnswers: ["Revenue", "Doanh thu"],
+        explanation: "AARRR gồm: 1. Acquisition, 2. Activation, 3. Retention, 4. Revenue, 5. Referral.",
+        duration: 10,
+      },
+      q2: {
+        category: "arrange",
+        type: "image",
+        media: "/olympia/tangtoc_v2/std_m2.png",
+        q: "Tháng 1 · Câu 2 (Sắp xếp): Sắp xếp 5 nền tảng số theo năm ra mắt từ sớm đến muộn: A. TikTok · B. Google Search · C. Facebook · D. YouTube · E. ChatGPT.",
+        answer: "BCDAE",
+        acceptedAnswers: ["BCDAE", "B C D A E", "B-C-D-A-E"],
+        explanation: "B Google (1998) → C Facebook (2004) → D YouTube (2005) → A TikTok/Douyin (2016) → E ChatGPT (2022).",
+        duration: 20,
+      },
+      q3O13: {
+        category: "iq",
+        type: "image",
+        media: "/olympia/tangtoc_v2/std_m3.png",
+        q: "Tháng 1 · Câu 3 (Logic doanh thu): Doanh nghiệp chi 20 triệu quảng cáo đạt ROAS = 4,5. Biết giá trị đơn hàng trung bình (AOV) là 300.000 đồng. Hỏi doanh nghiệp đã bán được bao nhiêu đơn hàng?",
+        answer: "300",
+        acceptedAnswers: ["300", "300 đơn hàng", "300 đơn"],
+        explanation: "Tổng doanh thu = 20 triệu × 4,5 = 90 triệu đồng; Số đơn = 90.000.000 / 300.000 = 300 đơn.",
+        duration: 30,
+      },
     },
-    {
-      category: "arrange",
-      type: "image",
-      media: "/olympia/tangtoc_v2/std_m2.png",
-      q: "Tháng 1 · Câu 2 (Sắp xếp): Sắp xếp 5 nền tảng số theo năm ra mắt từ sớm đến muộn: A. TikTok · B. Google Search · C. Facebook · D. YouTube · E. ChatGPT.",
-      answer: "BCDAE",
-      acceptedAnswers: ["BCDAE", "B C D A E", "B-C-D-A-E"],
-      explanation: "B Google (1998) → C Facebook (2004) → D YouTube (2005) → A TikTok/Douyin (2016) → E ChatGPT (2022).",
-      duration: 20,
-    },
-    {
-      category: "iq",
-      type: "image",
-      media: "/olympia/tangtoc_v2/std_m3.png",
-      q: "Tháng 1 · Câu 3 (Logic doanh thu): Doanh nghiệp chi 20 triệu quảng cáo đạt ROAS = 4,5. Biết giá trị đơn hàng trung bình (AOV) là 300.000 đồng. Hỏi doanh nghiệp đã bán được bao nhiêu đơn hàng?",
-      answer: "300",
-      acceptedAnswers: ["300", "300 đơn hàng", "300 đơn"],
-      explanation: "Tổng doanh thu = 20 triệu × 4,5 = 90 triệu đồng; Số đơn = 90.000.000 / 300.000 = 300 đơn.",
-      duration: 30,
-    },
-    buildVideoQ("ttv_extra_silk_road"),
   ];
+
+  const tangToc: TangTocQuestion[] = [];
+  const tangTocO22: TangTocQuestion[] = [];
+  const tangTocO13: TangTocQuestion[] = [];
+
+  for (let i = 0; i < 4; i++) {
+    const nv = matchNonVideoQ[i];
+    const sched = MRC_4MATCH_VIDEO_SCHEDULE[i];
+
+    // O26–O27 (10/20/30/30): Q1 IQ · Q2 Arrange · Q3 Video 30s #1 · Q4 Video 30s #2
+    tangToc.push(
+      nv.q1,
+      nv.q2,
+      buildVideoQ(sched.video30sA, "O26", 2),
+      buildVideoQ(sched.video30sB, "O26", 3)
+    );
+
+    // O22–O25 (10/20/30/40): Q1 IQ · Q2 Arrange · Q3 Video 30s #1 · Q4 Dedicated Video 40s
+    tangTocO22.push(
+      nv.q1,
+      nv.q2,
+      buildVideoQ(sched.video30sA, "O24", 2),
+      buildVideoQ(sched.video40s, "O24", 3)
+    );
+
+    // O13–O21 (30/30/30/30): Q1 IQ · Q2 Video 30s #1 · Q3 Logic/Filter · Q4 Video 30s #2
+    tangTocO13.push(
+      { ...nv.q1, duration: 30 },
+      buildVideoQ(sched.video30sA, "O14", 1),
+      nv.q3O13,
+      buildVideoQ(sched.video30sB, "O14", 3)
+    );
+  }
+
+  return { tangToc, tangTocO22, tangTocO13 };
 }
 
 /** 24 extra Về Đích questions (+12 for 20đ, +12 for 30đ) with explanations & acceptedAnswers. */
@@ -660,6 +821,26 @@ export const MRC_EXTRA_VEDICH: Record<"20" | "30", VeDichQuestion[]> = {
       a: "HAVING",
       acceptedAnswers: ["HAVING"],
       explanation: "WHERE lọc trên từng dòng trước khi gộp, còn HAVING lọc trên kết quả hàm tổng hợp sau GROUP BY.",
+    },
+    {
+      subject: "Âm thanh",
+      vdZone: "HBC",
+      q: "Nghe đoạn giai điệu 5 nốt có một âm cao nổi bật ở giữa: trong tiếp thị đa giác quan, việc lồng ghép nhạc hiệu đặc trưng tại điểm bán và TVC thuộc loại hình marketing giác quan nào?",
+      a: "Marketing âm thanh",
+      acceptedAnswers: ["Marketing âm thanh", "Audio Marketing", "Sonic Branding", "Thính giác"],
+      explanation: "Audio Marketing / Sonic Branding kích thích trí nhớ cảm xúc qua thính giác nhanh hơn văn bản thuần.",
+      media: "/olympia/presets/mrc_ftu/audio/vd_audio_melody_blank.mp3",
+      mediaType: "audio",
+    },
+    {
+      subject: "Thống kê",
+      vdZone: "KHTN",
+      q: "Quan sát bảng ma trận số sau và cho biết quy luật tính giá trị còn thiếu ở dấu '?' là bao nhiêu?",
+      a: "42",
+      acceptedAnswers: ["42"],
+      explanation: "Mỗi hàng có số thứ ba bằng tích hai số đầu tiên: 2×3=6, 4×5=20, nên 6×7=42.",
+      media: "/olympia/tangtoc_v2/std_m3.png",
+      mediaType: "image",
     },
   ],
   "30": [
@@ -792,14 +973,12 @@ export function applyMrc4MatchExpansion(base: OlympiaQuestionSet): OlympiaQuesti
     solo[seatKey].push(q);
   });
 
-  const extraTangToc = buildMrcExtraTangTocQuestions();
-  const baseTangToc = [...(base.tangToc ?? [])];
-  const baseTangTocO13 = [...(base.tangTocO13 ?? baseTangToc)];
+  const decks = buildMrc4MatchTangTocDecks(base.tangToc ?? [], base.tangTocO13 ?? base.tangToc ?? []);
 
   return {
     ...base,
     description:
-      "Bộ đề Olympia chuyên đề Nghiên cứu Thị trường & MRC FTU mở rộng phủ đủ 4 cuộc thi liên tiếp (3 cuộc Tuần + 1 cuộc Tháng, không lặp câu): 384 câu Khởi động, 4 bộ VCNV hoàn chỉnh, 16 câu Tăng tốc (kèm 4 video VTV mượt 30s/40s), 120 câu Về đích 10/20/30/40đ và 18 Câu hỏi phụ.",
+      "Bộ đề Olympia chuyên đề Nghiên cứu Thị trường & MRC FTU mở rộng phủ đủ 4 cuộc thi liên tiếp (3 cuộc Tuần + 1 cuộc Tháng, không lặp câu): 384 câu Khởi động, 4 bộ VCNV hoàn chỉnh, 16 câu Tăng tốc kèm 12 chủ đề video VTV mượt (8 câu 30s + 4 câu 40s linh hoạt O13–O27), 120 câu Về đích 10/20/30/40đ và 18 Câu hỏi phụ.",
     khoiDong: {
       solo,
       shared: [...base.khoiDong.shared, ...sharedExtra],
@@ -808,8 +987,9 @@ export function applyMrc4MatchExpansion(base: OlympiaQuestionSet): OlympiaQuesti
       { id: "mrc_vcnv_w1_thi_truong", title: "Tuần 1 · THỊ TRƯỜNG", ...base.vcnv },
       ...MRC_EXTRA_VCNV_SETS,
     ],
-    tangToc: [...baseTangToc, ...extraTangToc],
-    tangTocO13: [...baseTangTocO13, ...extraTangToc],
+    tangToc: decks.tangToc,
+    tangTocO22: decks.tangTocO22,
+    tangTocO13: decks.tangTocO13,
     veDich: {
       ...base.veDich,
       "20": [...(base.veDich["20"] ?? []), ...MRC_EXTRA_VEDICH["20"]],

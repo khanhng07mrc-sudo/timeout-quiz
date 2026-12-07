@@ -1368,6 +1368,8 @@ export function useOlympiaSandboxBots(opts: {
                 step.actionType === "round:finish" ||
                 step.actionType === "kd:next" ||
                 step.actionType === "tt:next" ||
+                step.actionType === "vd:closeSteal" ||
+                step.actionType === "vd:finishTurn" ||
                 step.actionType === "vd:nextSeat" ||
                 (step.actionType === "tt:timer" && s.tangToc?.qIdx === 3)
               ) {

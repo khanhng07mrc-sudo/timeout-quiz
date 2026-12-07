@@ -1272,6 +1272,8 @@ export function planNextAutoHostAction(
             key: `ah:vd:nextQ:${vd.turnIdx}:${vd.qIdx + 1}`,
             actionType: "vd:startQuestion",
             delayMs: expDelay,
+            // Wait past DisplayScreen's 1150ms suspenseDelayMs + TTS startup so MC always announces the answer before next question
+            minDelayMs: ttsEnabled ? 2400 : 800,
             statusText: `Mở câu Về Đích ${vd.qIdx + 2}/${totalQs}`,
           },
           statusLabel: expText
@@ -1285,9 +1287,11 @@ export function planNextAutoHostAction(
           key: `ah:vd:finishTurn:${vd.turnIdx}:${ownerSeat}`,
           actionType: "vd:finishTurn",
           delayMs: expDelay,
+          // Wait past DisplayScreen's 1150ms suspenseDelayMs + TTS startup so MC always announces the answer (esp. after noSteal) before finishing the turn
+          minDelayMs: ttsEnabled ? 2400 : 800,
           statusText: `${seatName(ownerSeat)} hoàn thành lượt Về Đích`,
         },
-        statusLabel: "Kết thúc lượt Về Đích...",
+        statusLabel: "MC công bố đáp án & hoàn tất lượt Về Đích...",
         waitingForHuman: false,
       };
     }

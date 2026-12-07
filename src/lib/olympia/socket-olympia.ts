@@ -459,10 +459,29 @@ export function registerOlympiaSocket(io: SocketIOServer<any, any>) {
       if (res.ok) broadcast(info.code);
     });
 
+    socket.on("drawPick", (p: { cardId?: number; seatId?: number } | undefined, ack?: (r: { ok: boolean; error?: string }) => void) => {
+      const entry = withEntry();
+      if (!entry || !info || info.role !== "player" || info.seatId == null) return ack?.({ ok: false, error: "Không có quyền" });
+      let targetSeat = info.seatId;
+      if (p?.seatId !== undefined && p?.seatId !== null) {
+        const reqSeat = Number(p.seatId);
+        const curKey = entry.game.state.seats[info.seatId]?.playerKey || "";
+        const targetKey = entry.game.state.seats[reqSeat]?.playerKey || "";
+        if (curKey.startsWith("sandbox_") || targetKey.startsWith("sandbox_")) {
+          if (reqSeat >= 0 && reqSeat < entry.game.state.seats.length) {
+            targetSeat = reqSeat;
+          }
+        }
+      }
+      const res = entry.game.playerPickChpDraw(targetSeat, p?.cardId != null ? Number(p.cardId) : undefined, Date.now());
+      ack?.(res);
+      if (res.ok) broadcast(info.code);
+    });
+
     socket.on(
       "sandbox:bot",
       (
-        p: { kind?: "buzz" | "answer" | "pick"; seatId?: number; text?: string; points?: number[] } | undefined,
+        p: { kind?: "buzz" | "answer" | "pick" | "drawPick"; seatId?: number; text?: string; points?: number[]; cardId?: number } | undefined,
         ack?: (r: { ok: boolean; error?: string }) => void
       ) => {
         const entry = withEntry();
@@ -488,6 +507,8 @@ export function registerOlympiaSocket(io: SocketIOServer<any, any>) {
           res = entry.game.playerAnswer(seatId, String(p?.text ?? ""), now);
         } else if (p?.kind === "pick") {
           res = entry.game.playerPickPackage(seatId, (p?.points ?? []).map(Number), now);
+        } else if (p?.kind === "drawPick") {
+          res = entry.game.playerPickChpDraw(seatId, p?.cardId != null ? Number(p.cardId) : undefined, now);
         } else {
           return ack?.({ ok: false, error: "Hành động Bot không hợp lệ" });
         }

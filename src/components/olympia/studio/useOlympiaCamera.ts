@@ -561,7 +561,9 @@ export function useOlympiaCameraState(
       ? state?.veDich?.phase || ""
       : state?.currentRound === "khoiDong"
       ? state?.khoiDong?.phase || ""
-      : state?.khoiDong?.phase || state?.veDich?.phase || "";
+      : state?.currentRound === "cauHoiPhu"
+      ? state?.cauHoiPhu?.phase || ""
+      : state?.khoiDong?.phase || state?.veDich?.phase || state?.cauHoiPhu?.phase || "";
   if (curPhaseSync && curPhaseSync !== lastPhaseRef.current) {
     lastPhaseRef.current = curPhaseSync;
     phaseEnteredAtRef.current = getNow();
@@ -573,12 +575,14 @@ export function useOlympiaCameraState(
         ? state?.veDich?.phase || ""
         : state?.currentRound === "khoiDong"
         ? state?.khoiDong?.phase || ""
-        : state?.khoiDong?.phase || state?.veDich?.phase || "";
+        : state?.currentRound === "cauHoiPhu"
+        ? state?.cauHoiPhu?.phase || ""
+        : state?.khoiDong?.phase || state?.veDich?.phase || state?.cauHoiPhu?.phase || "";
     if (curPhase && curPhase !== lastPhaseRef.current) {
       lastPhaseRef.current = curPhase;
       phaseEnteredAtRef.current = getNow();
     }
-  }, [state?.currentRound, state?.khoiDong?.phase, state?.veDich?.phase]);
+  }, [state?.currentRound, state?.khoiDong?.phase, state?.veDich?.phase, state?.cauHoiPhu?.phase]);
 
   const vdState = state?.veDich;
   const vdTurnIdxCur = vdState?.turnIdx ?? 0;
@@ -606,8 +610,7 @@ export function useOlympiaCameraState(
       (state?.currentRound === "veDich" &&
         state?.veDich?.phase === "stealing" &&
         state?.veDich?.steal?.buzzedSeat != null) ||
-      (state?.currentRound === "vcnv" && Boolean(state?.vcnv?.bells && state.vcnv.bells.length > 0)) ||
-      (state?.currentRound === "cauHoiPhu" && state?.cauHoiPhu?.buzzedSeat != null)
+      (state?.currentRound === "vcnv" && Boolean(state?.vcnv?.bells && state.vcnv.bells.length > 0))
   );
 
   const isThinking = Boolean(
@@ -892,11 +895,10 @@ export function useOlympiaCameraState(
       };
     }
 
-    // 2.8. Post-Intro Opening Round Camera Sequence (applies to all rounds: Khởi Động, VCNV, Tăng Tốc, Về Đích, Câu Hỏi Phụ):
-    // Giai đoạn sau khi kết thúc intro vòng thi (roundIntroDoneAt):
-    // - 0s -> 3.0s: Bục MC (CAM 3), push nhẹ 15% khi MC đọc lời mở đầu
-    // - >= 3.0s: CUT ngay sang Toàn Cảnh Trường Quay (CAM 1) bao quát toàn bộ thí sinh và 2 MC cho tới khi Host nhấn [BẮT ĐẦU]
-    if (state.roundIntroDoneAt && !state.banner) {
+    // 2.8. Post-Intro Opening Round Camera Sequence (Khởi Động, VCNV, Tăng Tốc, Về Đích ONLY):
+    // Note: Câu Hỏi Phụ (round === "cauHoiPhu") NEVER uses MC camera orbiting or CAM 1 overview flash!
+    // It cuts strictly between Fixed MC (CAM 3), tight zoomed CHP podiums (CAM 31), and individual MCU (CAM 5..8).
+    if (state.roundIntroDoneAt && !state.banner && round !== "cauHoiPhu") {
       const isRoundNotStarted =
         (round === "khoiDong" &&
           !state.khoiDong?.started &&
@@ -905,7 +907,6 @@ export function useOlympiaCameraState(
         (round === "vcnv" && (state.vcnv?.phase === "grid" || (state.vcnv?.currentRow ?? -1) < 0)) ||
         (round === "tangToc" && state.tangToc?.phase === "idle") ||
         (round === "veDich" && state.veDich?.phase === "idle" && !state.veDich?.onStage) ||
-        (round === "cauHoiPhu" && state.cauHoiPhu?.phase === "idle") ||
         Boolean(state.introStandby);
 
       if (isRoundNotStarted) {
@@ -1410,38 +1411,50 @@ export function useOlympiaCameraState(
     }
 
     // ── 7. CÂU HỎI PHỤ ───────────────────────────────────────────────────────
+    // Strict fixed-shot CUT-only direction (zero MC rotation):
+    // 1. Pre-confirm / idle before Q1 / result without winner (MC reads answer) -> Fixed MC cam (CAM 3)
+    // 2. Question active awaiting buzz OR Draw Lots -> Deep zoomed tied-podiums group shot (CAM 31, crops out unused podiums)
+    // 3. Contestant buzzed / winner close-up -> 0ms instant CUT straight to individual close-up (CAM 5..8 mapped via seatToPodium)
     if (round === "cauHoiPhu" && state.cauHoiPhu) {
       const chp = state.cauHoiPhu;
       const chpMap = getChpPodiumMapping(state, activeCount);
       const useTightChpCam = chpMap.active || Boolean(chp.seatsConfirmed);
-      if (chp.buzzedSeat != null && chp.buzzedSeat >= 0 && chp.buzzedSeat < activeCount) {
-        if (lastChpBuzzedSeatRef.current !== chp.buzzedSeat) {
-          lastChpBuzzedSeatRef.current = chp.buzzedSeat;
+      if (chp.phase === "drawLots") {
+        lastChpBuzzedSeatRef.current = null;
+        chpBuzzedAtRef.current = 0;
+        return {
+          camAngle: useTightChpCam ? 31 : 2,
+          transitionMode: "CUT",
+          isOverlayHidden: false,
+          pushInProgress: 0,
+        };
+      }
+      const focusSeat = chp.buzzedSeat ?? chp.winner;
+      if (focusSeat != null && focusSeat >= 0 && focusSeat < activeCount) {
+        if (lastChpBuzzedSeatRef.current !== focusSeat) {
+          lastChpBuzzedSeatRef.current = focusSeat;
           chpBuzzedAtRef.current = now;
         }
-        const holdActive = chp.buzzHoldUntil
-          ? now < chp.buzzHoldUntil
-          : (now - chpBuzzedAtRef.current) / 1000 < 2.2;
-        if (holdActive) {
-          return {
-            camAngle: useTightChpCam ? 31 : 10,
-            transitionMode: "CUT",
-            isOverlayHidden: false,
-            pushInProgress: 0.05,
-          };
-        }
         const targetPodium = chpMap.active
-          ? (chpMap.seatToPodium[chp.buzzedSeat] ?? chp.buzzedSeat)
-          : chp.buzzedSeat;
+          ? (chpMap.seatToPodium[focusSeat] ?? focusSeat)
+          : focusSeat;
         return {
           camAngle: getCameraForSeat(targetPodium, activeCount),
           transitionMode: "CUT",
           isOverlayHidden: false,
-          pushInProgress: 0.25,
+          pushInProgress: 0,
         };
       } else {
         lastChpBuzzedSeatRef.current = null;
         chpBuzzedAtRef.current = 0;
+      }
+      if (chp.phase === "idle" || (chp.phase === "result" && chp.winner == null)) {
+        return {
+          camAngle: chp.seatsConfirmed && chp.phase === "idle" && chp.qIdx >= 0 ? (useTightChpCam ? 31 : 2) : 3,
+          transitionMode: "CUT",
+          isOverlayHidden: false,
+          pushInProgress: 0,
+        };
       }
       return {
         camAngle: useTightChpCam ? 31 : 2,

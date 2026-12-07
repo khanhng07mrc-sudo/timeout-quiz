@@ -113878,6 +113878,7 @@ var OlympiaGame = class _OlympiaGame {
       case "chp:blank": {
         if (a.resetBuzz === true) {
           cp.buzzedSeat = null;
+          cp.buzzedAt = void 0;
           cp.buzzHoldUntil = void 0;
         }
         this.setGraphicsOnAir(true, "auto");
@@ -113887,6 +113888,7 @@ var OlympiaGame = class _OlympiaGame {
       case "chp:buzzer": {
         cp.buzzOpen = !cp.buzzOpen;
         cp.buzzedSeat = null;
+        cp.buzzedAt = void 0;
         cp.buzzHoldUntil = void 0;
         this.setGraphicsOnAir(true, "auto");
         if (cp.buzzOpen) this.cue("5_CauHoiPhu/bell_ring");
@@ -113920,9 +113922,11 @@ var OlympiaGame = class _OlympiaGame {
         resetTimer(cp.timer);
         cp.buzzOpen = false;
         cp.buzzedSeat = null;
+        cp.buzzedAt = void 0;
         cp.buzzHoldUntil = void 0;
         cp.buzzedThisQuestion = [];
         cp.winner = null;
+        cp.drawLots = null;
         this.setGraphicsOnAir(true, "auto");
         return OK;
       }
@@ -113955,6 +113959,7 @@ var OlympiaGame = class _OlympiaGame {
         const winnerSeat = cp.buzzedSeat;
         const curQ = cp.questions[cp.qIdx];
         cp.winner = winnerSeat;
+        cp.buzzedAt = void 0;
         cp.buzzHoldUntil = void 0;
         this.setGraphicsOnAir(true, "auto");
         cp.phase = "result";
@@ -113993,6 +113998,7 @@ var OlympiaGame = class _OlympiaGame {
         const wrongSeat = cp.buzzedSeat;
         const curQ = cp.questions[cp.qIdx];
         cp.buzzedSeat = null;
+        cp.buzzedAt = void 0;
         cp.buzzHoldUntil = void 0;
         this.setGraphicsOnAir(true, "auto");
         this.cue("5_CauHoiPhu/wrong");
@@ -114026,8 +114032,130 @@ var OlympiaGame = class _OlympiaGame {
           cp.phase = "result";
         } else {
           cp.buzzOpen = true;
+          if (cp.timer.remainingMs < 2500) {
+            cp.timer.remainingMs = Math.min(cp.timer.totalMs || 15e3, 2500);
+          }
           startTimer(cp.timer, now);
           this.cue("5_CauHoiPhu/15s_tick", "bgm");
+        }
+        return OK;
+      }
+      case "chp:drawStart": {
+        if (cp.winner != null) return fail("\u0110\xE3 x\xE1c \u0111\u1ECBnh th\xED sinh chi\u1EBFn th\u1EAFng C\xE2u h\u1ECFi ph\u1EE5");
+        const tiedSeats = (cp.tied && cp.tied.length >= 2 ? cp.tied : this.activeSeatIds).slice();
+        if (tiedSeats.length < 2) return fail("C\u1EA7n t\u1ED1i thi\u1EC3u 2 th\xED sinh \u0111\u1EC3 b\u1ED1c th\u0103m");
+        cp.tied = tiedSeats;
+        cp.seatsConfirmed = true;
+        cp.phase = "drawLots";
+        cp.buzzOpen = false;
+        cp.buzzedSeat = null;
+        cp.buzzedAt = void 0;
+        cp.buzzHoldUntil = void 0;
+        pauseTimer(cp.timer, now);
+        st.roundStatus.cauHoiPhu = "active";
+        const outcomes = [
+          "winner",
+          ...Array.from({ length: tiedSeats.length - 1 }, () => "thanks")
+        ];
+        for (let i = outcomes.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [outcomes[i], outcomes[j]] = [outcomes[j], outcomes[i]];
+        }
+        cp.drawLots = {
+          phase: "waitingBell",
+          bellOpen: false,
+          buzzOrder: [],
+          currentPickerIdx: 0,
+          cards: outcomes.map((outcome, id) => ({
+            id,
+            pickedBySeat: null,
+            outcome,
+            revealed: false
+          })),
+          winnerSeat: null,
+          startedAt: now
+        };
+        this.setGraphicsOnAir(true, "auto");
+        this.cue("5_CauHoiPhu/open_question");
+        this.logMsg(`\u{1F3B2} B\u1EAFt \u0111\u1EA7u B\u1ED1c th\u0103m C\xE2u h\u1ECFi ph\u1EE5 cho ${tiedSeats.length} th\xED sinh.`);
+        return OK;
+      }
+      case "chp:drawOpenBell": {
+        if (cp.phase !== "drawLots" || !cp.drawLots) return fail("Ch\u01B0a m\u1EDF phi\xEAn b\u1ED1c th\u0103m");
+        cp.drawLots.phase = "waitingBell";
+        cp.drawLots.bellOpen = true;
+        cp.drawLots.bellStartedAt = now;
+        this.setGraphicsOnAir(true, "auto");
+        this.cue("5_CauHoiPhu/bell_ring");
+        return OK;
+      }
+      case "chp:drawFillOrder": {
+        if (cp.phase !== "drawLots" || !cp.drawLots) return fail("Ch\u01B0a m\u1EDF phi\xEAn b\u1ED1c th\u0103m");
+        const dl = cp.drawLots;
+        for (const sid of cp.tied) {
+          if (!dl.buzzOrder.includes(sid)) dl.buzzOrder.push(sid);
+        }
+        dl.bellOpen = false;
+        dl.phase = "picking";
+        dl.currentPickerIdx = Math.min(dl.currentPickerIdx, Math.max(0, dl.buzzOrder.length));
+        dl.pickedStartedAt = now;
+        return OK;
+      }
+      case "chp:drawPick": {
+        if (cp.phase !== "drawLots" || !cp.drawLots) return fail("Ch\u01B0a m\u1EDF phi\xEAn b\u1ED1c th\u0103m");
+        const dl = cp.drawLots;
+        const seatId = a.seatId != null ? Number(a.seatId) : dl.buzzOrder[dl.currentPickerIdx];
+        const cardId = a.cardId != null ? Number(a.cardId) : void 0;
+        return this.playerPickChpDraw(seatId, cardId, now);
+      }
+      case "chp:drawReveal": {
+        if (cp.phase !== "drawLots" || !cp.drawLots) return fail("Ch\u01B0a m\u1EDF phi\xEAn b\u1ED1c th\u0103m");
+        const dl = cp.drawLots;
+        for (const sid of cp.tied) {
+          if (!dl.buzzOrder.includes(sid)) dl.buzzOrder.push(sid);
+        }
+        for (const sid of dl.buzzOrder) {
+          if (!dl.cards.some((c) => c.pickedBySeat === sid)) {
+            const avail = dl.cards.find((c) => c.pickedBySeat == null);
+            if (avail) {
+              avail.pickedBySeat = sid;
+              dl.currentPickerIdx += 1;
+              avail.orderIndex = dl.currentPickerIdx;
+            }
+          }
+        }
+        for (const c of dl.cards) {
+          c.revealed = true;
+        }
+        const winCard = dl.cards.find((c) => c.outcome === "winner") ?? null;
+        const winSeat = winCard?.pickedBySeat ?? null;
+        dl.phase = "revealed";
+        dl.bellOpen = false;
+        dl.winnerSeat = winSeat;
+        dl.revealedAt = now;
+        if (winSeat != null) {
+          cp.winner = winSeat;
+          cp.buzzedSeat = winSeat;
+        }
+        cp.phase = "result";
+        this.setGraphicsOnAir(true, "auto");
+        this.cue("5_CauHoiPhu/correct");
+        if (winSeat != null) {
+          this.logMsg(`\u{1F3C6} B\u1ED1c th\u0103m C\xE2u h\u1ECFi ph\u1EE5: ${this.seatName(winSeat)} m\u1EDF tr\xFAng l\xE1 th\u0103m "B\u1EA1n l\xE0 ng\u01B0\u1EDDi chi\u1EBFn th\u1EAFng!"`);
+          this.pushTranscript({
+            at: now,
+            round: "cauHoiPhu",
+            roundLabel: ROUND_LABELS.cauHoiPhu,
+            segmentLabel: "B\u1ED1c th\u0103m ph\xE2n \u0111\u1ECBnh th\u1EAFng thua",
+            questionNumber: Math.max(1, cp.qIdx + 1),
+            entryKind: "question",
+            questionText: "B\u1ED1c th\u0103m may m\u1EAFn sau 3 C\xE2u h\u1ECFi ph\u1EE5",
+            correctAnswer: "B\u1EA1n l\xE0 ng\u01B0\u1EDDi chi\u1EBFn th\u1EAFng!",
+            actorSeat: winSeat,
+            actorName: this.seatName(winSeat),
+            verdict: "correct",
+            note: `${this.seatName(winSeat)} b\u1ED1c tr\xFAng l\xE1 th\u0103m chi\u1EBFn th\u1EAFng v\xE0 gi\xE0nh V\xF2ng nguy\u1EC7t qu\u1EBF!`
+          });
         }
         return OK;
       }
@@ -114124,12 +114252,30 @@ var OlympiaGame = class _OlympiaGame {
       }
       case "cauHoiPhu": {
         const cp = st.cauHoiPhu;
-        if (!cp || cp.phase !== "question" || !cp.buzzOpen) return fail("Chu\xF4ng ch\u01B0a m\u1EDF");
+        if (!cp) return fail("Ch\u01B0a m\u1EDF C\xE2u h\u1ECFi ph\u1EE5");
+        if (cp.phase === "drawLots" && cp.drawLots) {
+          const dl = cp.drawLots;
+          if (dl.phase !== "waitingBell" || !dl.bellOpen) return fail("Ch\u01B0a nh\u1EA5n B\u1EAFt \u0111\u1EA7u b\u1EA5m chu\xF4ng b\u1ED1c th\u0103m");
+          if (!cp.tied.includes(seatId)) return fail("B\u1EA1n kh\xF4ng thu\u1ED9c nh\xF3m b\u1ED1c th\u0103m");
+          if (dl.buzzOrder.includes(seatId)) return fail("B\u1EA1n \u0111\xE3 b\u1EA5m chu\xF4ng x\u1EBFp th\u1EE9 t\u1EF1 r\u1ED3i");
+          dl.buzzOrder.push(seatId);
+          this.setGraphicsOnAir(true, "auto");
+          this.cue("5_CauHoiPhu/bell_ring");
+          if (dl.buzzOrder.length >= cp.tied.length) {
+            dl.bellOpen = false;
+            dl.phase = "picking";
+            dl.currentPickerIdx = 0;
+            dl.pickedStartedAt = now;
+          }
+          break;
+        }
+        if (cp.phase !== "question" || !cp.buzzOpen) return fail("Chu\xF4ng ch\u01B0a m\u1EDF");
         if (!cp.tied.includes(seatId)) return fail("B\u1EA1n kh\xF4ng thu\u1ED9c nh\xF3m \u0111\u1ED3ng h\u1EA1ng");
         if (cp.buzzedThisQuestion.includes(seatId)) return fail("B\u1EA1n \u0111\xE3 b\u1EA5m c\xE2u n\xE0y");
         if (cp.buzzedSeat != null) return fail("\u0110\xE3 c\xF3 ng\u01B0\u1EDDi b\u1EA5m");
         cp.buzzedSeat = seatId;
-        cp.buzzHoldUntil = now + 2e3 + Math.floor(Math.random() * 1001);
+        cp.buzzedAt = now;
+        cp.buzzHoldUntil = now + 550;
         cp.buzzedThisQuestion.push(seatId);
         cp.buzzOpen = false;
         this.setGraphicsOnAir(true, "auto");
@@ -114142,6 +114288,29 @@ var OlympiaGame = class _OlympiaGame {
     }
     st.studioCameraManual = false;
     st.studioCamera = void 0;
+    this.touch(now);
+    return OK;
+  }
+  /** Contestant (or Host fallback) picks a draw-lots card in buzzer order */
+  playerPickChpDraw(seatId, cardId, now) {
+    const st = this.state;
+    if (st.stage !== "playing" || st.currentRound !== "cauHoiPhu" || !st.cauHoiPhu?.drawLots) {
+      return fail("Kh\xF4ng \u1EDF l\u01B0\u1EE3t b\u1ED1c th\u0103m C\xE2u h\u1ECFi ph\u1EE5");
+    }
+    const cp = st.cauHoiPhu;
+    const dl = cp.drawLots;
+    if (cp.phase !== "drawLots" || dl.phase !== "picking") {
+      return fail("Ch\u01B0a \u0111\u1EBFn b\u01B0\u1EDBc ch\u1ECDn l\xE1 th\u0103m");
+    }
+    const expectedSeat = dl.buzzOrder[dl.currentPickerIdx];
+    if (expectedSeat == null) return fail("T\u1EA5t c\u1EA3 th\xED sinh \u0111\xE3 ch\u1ECDn l\xE1 th\u0103m");
+    if (seatId !== expectedSeat) return fail("Ch\u01B0a \u0111\u1EBFn l\u01B0\u1EE3t b\u1ED1c th\u0103m c\u1EE7a b\u1EA1n");
+    const targetCard = cardId != null ? dl.cards.find((c) => c.id === cardId && c.pickedBySeat == null) : dl.cards.find((c) => c.pickedBySeat == null);
+    if (!targetCard) return fail("L\xE1 th\u0103m kh\xF4ng h\u1EE3p l\u1EC7 ho\u1EB7c \u0111\xE3 c\xF3 ng\u01B0\u1EDDi ch\u1ECDn");
+    targetCard.pickedBySeat = seatId;
+    targetCard.orderIndex = dl.currentPickerIdx + 1;
+    dl.currentPickerIdx += 1;
+    dl.pickedStartedAt = now;
     this.touch(now);
     return OK;
   }
@@ -114434,6 +114603,12 @@ var OlympiaGame = class _OlympiaGame {
     }
     if (s.cauHoiPhu) {
       const cp = s.cauHoiPhu;
+      if (cp.drawLots && cp.drawLots.phase !== "revealed") {
+        cp.drawLots.cards = cp.drawLots.cards.map((c) => ({
+          ...c,
+          outcome: c.revealed ? c.outcome : "hidden"
+        }));
+      }
       cp.questions = cp.questions.map((q, i) => {
         if (i === cp.qIdx && cp.phase !== "idle") {
           const revealed = cp.phase === "result";
@@ -114857,6 +115032,24 @@ function registerOlympiaSocket(io2) {
       ack?.(res);
       if (res.ok) broadcast(info.code);
     });
+    socket.on("drawPick", (p, ack) => {
+      const entry = withEntry();
+      if (!entry || !info || info.role !== "player" || info.seatId == null) return ack?.({ ok: false, error: "Kh\xF4ng c\xF3 quy\u1EC1n" });
+      let targetSeat = info.seatId;
+      if (p?.seatId !== void 0 && p?.seatId !== null) {
+        const reqSeat = Number(p.seatId);
+        const curKey = entry.game.state.seats[info.seatId]?.playerKey || "";
+        const targetKey = entry.game.state.seats[reqSeat]?.playerKey || "";
+        if (curKey.startsWith("sandbox_") || targetKey.startsWith("sandbox_")) {
+          if (reqSeat >= 0 && reqSeat < entry.game.state.seats.length) {
+            targetSeat = reqSeat;
+          }
+        }
+      }
+      const res = entry.game.playerPickChpDraw(targetSeat, p?.cardId != null ? Number(p.cardId) : void 0, Date.now());
+      ack?.(res);
+      if (res.ok) broadcast(info.code);
+    });
     socket.on(
       "sandbox:bot",
       (p, ack) => {
@@ -114880,6 +115073,8 @@ function registerOlympiaSocket(io2) {
           res = entry.game.playerAnswer(seatId, String(p?.text ?? ""), now);
         } else if (p?.kind === "pick") {
           res = entry.game.playerPickPackage(seatId, (p?.points ?? []).map(Number), now);
+        } else if (p?.kind === "drawPick") {
+          res = entry.game.playerPickChpDraw(seatId, p?.cardId != null ? Number(p.cardId) : void 0, now);
         } else {
           return ack?.({ ok: false, error: "H\xE0nh \u0111\u1ED9ng Bot kh\xF4ng h\u1EE3p l\u1EC7" });
         }

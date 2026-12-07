@@ -1296,7 +1296,11 @@ export const HostConsole = React.memo(function HostConsole({
                               return `Câu ${Math.max(0, state.veDich.qIdx + 1)}/${vdTotal}`;
                             })()
                           : curRound === "cauHoiPhu" && state.cauHoiPhu
-                            ? `Câu ${Math.max(0, state.cauHoiPhu.qIdx + 1)}/${state.chpQuestionLimit === "unlimited" ? "∞" : 3}`
+                            ? state.cauHoiPhu.phase === "drawLots"
+                              ? "Bốc thăm may mắn"
+                              : state.chpQuestionLimit === "unlimited"
+                              ? `Câu ${Math.max(0, state.cauHoiPhu.qIdx + 1)}`
+                              : `Câu ${Math.min(3, Math.max(0, state.cauHoiPhu.qIdx + 1))}/3`
                             : "Vòng đấu"}
                 </span>
                 <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 font-bold border border-amber-400/30 text-[11px]">
@@ -5665,25 +5669,47 @@ function CauHoiPhuDeck({ state, call, seats }: { state: OlympiaState; call: Call
 
         {/* Center: Luồng bấm 1-chạm (Mở câu -> Chạy giờ & Chuông -> Chấm) */}
         <div className="space-y-2 flex flex-col items-center">
-          <button
-            type="button"
-            onClick={() => {
-              if (!cp.seatsConfirmed && selectedSeats.length > 0 && cp.qIdx < 0) {
-                confirmSeats(selectedSeats);
-              }
-              call("chp:openNext");
-            }}
-            className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 text-white text-xs font-black shadow-lg uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
-          >
-            <span>▶</span>
-            <span>
-              {cp.phase === "idle" && cp.qIdx >= 0
-                ? `Hiện Câu ${cp.qIdx + 1}/${chpLimitLabel}`
-                : cp.qIdx < 0
-                ? `Mở Câu 1/${chpLimitLabel} (N)`
-                : `Mở Câu ${nextQNum}/${chpLimitLabel} (N)`}
-            </span>
-          </button>
+          {state.chpQuestionLimit !== "unlimited" &&
+          cp.winner == null &&
+          cp.qIdx >= 2 &&
+          (cp.phase === "result" || cp.phase === "done") &&
+          !cp.drawLots ? (
+            <button
+              type="button"
+              onClick={() => call("chp:drawStart")}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-black shadow-lg uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <span>🎲</span>
+              <span>Bốc thăm may mắn (Hết 3 câu)</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={cp.phase === "drawLots" || cp.winner != null}
+              onClick={() => {
+                if (!cp.seatsConfirmed && selectedSeats.length > 0 && cp.qIdx < 0) {
+                  confirmSeats(selectedSeats);
+                }
+                call("chp:openNext");
+              }}
+              className="w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 disabled:opacity-40 text-white text-xs font-black shadow-lg uppercase tracking-wider flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <span>▶</span>
+              <span>
+                {state.chpQuestionLimit === "unlimited"
+                  ? cp.phase === "idle" && cp.qIdx >= 0
+                    ? `Hiện Câu ${cp.qIdx + 1}`
+                    : cp.qIdx < 0
+                    ? "Mở Câu 1 (N)"
+                    : `Mở Câu ${nextQNum} (N)`
+                  : cp.phase === "idle" && cp.qIdx >= 0
+                  ? `Hiện Câu ${cp.qIdx + 1}/${chpLimitLabel}`
+                  : cp.qIdx < 0
+                  ? `Mở Câu 1/${chpLimitLabel} (N)`
+                  : `Mở Câu ${nextQNum}/${chpLimitLabel} (N)`}
+              </span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -5772,11 +5798,64 @@ function CauHoiPhuDeck({ state, call, seats }: { state: OlympiaState; call: Call
                 ∞ Không giới hạn
               </button>
             </div>
-            {cp.phase === "done" && cp.winner == null && (
+            {cp.winner == null && state.chpQuestionLimit !== "unlimited" && (cp.phase === "done" || (cp.phase === "result" && cp.qIdx + 1 >= 3)) && !cp.drawLots && (
+              <div className="space-y-1.5 bg-black/35 rounded-lg p-2 border border-amber-400/30">
+                <div className="text-[11px] text-amber-200">
+                  Đã hết 3 câu hỏi phụ mà chưa phân định thắng thua — sẵn sàng bốc thăm may mắn (O26 trở về trước).
+                </div>
+                <button
+                  type="button"
+                  onClick={() => call("chp:drawStart")}
+                  className="w-full py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 text-xs font-black shadow cursor-pointer"
+                >
+                  🎲 Bắt đầu Bốc thăm (Hết 3 câu)
+                </button>
+              </div>
+            )}
+            {cp.phase === "drawLots" && cp.drawLots && (
+              <div className="space-y-1.5 bg-amber-950/50 rounded-lg p-2 border border-amber-400/45">
+                <div className="text-[11px] font-black text-amber-200">
+                  🎲 Bốc thăm: {cp.drawLots.phase === "waitingBell" ? (cp.drawLots.bellOpen ? `Đang bấm chuông (${cp.drawLots.buzzOrder.length}/${cp.tied.length})` : "Chờ nhấn Bắt đầu") : cp.drawLots.phase === "picking" ? `Đang chọn lá (${cp.drawLots.currentPickerIdx}/${cp.drawLots.buzzOrder.length})` : "Đã lật mở"}
+                </div>
+                {cp.drawLots.phase === "waitingBell" && !cp.drawLots.bellOpen && (
+                  <button
+                    type="button"
+                    onClick={() => call("chp:drawOpenBell")}
+                    className="w-full py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-black cursor-pointer"
+                  >
+                    ▶ Bắt đầu bấm chuông bốc thăm
+                  </button>
+                )}
+                {cp.drawLots.phase === "waitingBell" && cp.drawLots.bellOpen && (
+                  <button
+                    type="button"
+                    onClick={() => call("chp:drawFillOrder")}
+                    className="w-full py-1 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    ⏩ Chốt nhanh thứ tự bốc thăm
+                  </button>
+                )}
+                {cp.drawLots.phase === "picking" && cp.drawLots.cards.some((c) => c.pickedBySeat == null) && (
+                  <button
+                    type="button"
+                    onClick={() => call("chp:drawPick")}
+                    className="w-full py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-[11px] font-bold cursor-pointer"
+                  >
+                    ✋ Chọn giùm lá thăm tiếp theo
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => call("chp:drawReveal")}
+                  className="w-full py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black cursor-pointer"
+                >
+                  ✨ Mở toàn bộ lá thăm
+                </button>
+              </div>
+            )}
+            {cp.phase === "done" && cp.winner == null && state.chpQuestionLimit === "unlimited" && (
               <div className="text-[11px] text-amber-200 bg-black/30 rounded-lg px-2 py-1 border border-amber-400/20">
-                {state.chpQuestionLimit !== "unlimited"
-                  ? "Đã hết 3 câu hỏi phụ mà chưa phân định thắng thua (có thể bốc thăm hoặc bật Không giới hạn để hỏi tiếp)."
-                  : "Đã kết thúc vòng Câu hỏi phụ."}
+                Đã kết thúc vòng Câu hỏi phụ.
               </div>
             )}
           </div>

@@ -5309,6 +5309,7 @@ export function planBlindBotBuzzDecision(opts: {
   domain: BotSubjectDomain;
   maxWindowMs: number;
   isSteal?: boolean;
+  isCauHoiPhu?: boolean;
   questionPoints?: number;
   seatScore?: number;
   opponents?: OpponentThreatSnapshot[];
@@ -5335,12 +5336,12 @@ export function planBlindBotBuzzDecision(opts: {
   const resolvedEntityType: QuestionEntityType =
     opts.entityType ?? classifyQuestionEntityType(opts.questionText, opts.visibleSubject);
   const resolvedRuleset = opts.rulesetId ?? opts.lookahead?.rulesetId;
-  const isO22 = !opts.isSteal && resolvedRuleset === "O22";
+  const isO22 = !opts.isSteal && !opts.isCauHoiPhu && resolvedRuleset === "O22";
   const boldnessNorm = clamp(opts.profile.boldness / 100, 0, 1);
   const composureNorm = clamp(opts.profile.composure / 100, 0, 1);
   const mood = opts.mentalEval.mental.mood;
   const style = resolveEffectivePlaystyle(opts.profile, {
-    round: opts.isSteal ? "veDich" : "khoiDong",
+    round: opts.isSteal ? "veDich" : opts.isCauHoiPhu ? "cauHoiPhu" : "khoiDong",
     mood,
     isTrailing: opts.isOpponentDominating,
   });
@@ -5429,7 +5430,7 @@ export function planBlindBotBuzzDecision(opts: {
   );
 
   // Personal subjective buzz threshold (NOT a binary "must know" gate!)
-  let buzzThreshold = opts.isSteal ? 0.56 : isO22 ? 0.44 : 0.48;
+  let buzzThreshold = opts.isSteal ? 0.56 : opts.isCauHoiPhu ? 0.42 : isO22 ? 0.44 : 0.48;
   buzzThreshold -= boldnessNorm * 0.16;
   if (style === "but_pha" || style === "toc_do") buzzThreshold -= 0.05;
   if (mood === "hyped") buzzThreshold -= 0.08;
@@ -5510,16 +5511,16 @@ export function planBlindBotBuzzDecision(opts: {
     }
   }
 
-  const delayMs = opts.isSteal
+  const delayMs = opts.isSteal || opts.isCauHoiPhu
     ? clamp(
         Math.round(
           effectiveConfidence >= 0.65
-            ? 65 + Math.round(rng() * 155)
+            ? 55 + Math.round(rng() * 145)
             : effectiveConfidence >= 0.48
-            ? 140 + Math.round(rng() * 240)
-            : 260 + Math.round(rng() * 440)
+            ? 125 + Math.round(rng() * 215)
+            : 230 + Math.round(rng() * 390)
         ),
-        60,
+        50,
         Math.max(500, opts.maxWindowMs)
       )
     : clamp(

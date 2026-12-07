@@ -629,3 +629,172 @@ test("Part 15: Về Đích video never cuts off at 750ms, syncs unmuted cleanly,
   const displaySrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf8");
   assert.ok(displaySrc.includes("muted={isMuted}") && displaySrc.includes("OLYMPIA_VD_VIDEO_ENDED"));
 });
+
+test("Part 16: Câu Hỏi Phụ fast buzz, >5.5s answer timeout yield, AI decision & fixed-cut deep camera", async () => {
+  const { OlympiaGame } = await import("./engine");
+  const { SAMPLE_QUESTION_SET } = await import("./sample-questions");
+  const { getChpGroupCameraPreset, isRoundPostIntroStandby } = await import("../../components/olympia/studio/CameraController");
+
+  // 1. Engine fast buzzHoldUntil (<= 600ms) + buzzedAt tracking + chp:wrong yield
+  const g = new OlympiaGame("CHP16", {
+    rulesetId: "O26",
+    rounds: ["khoiDong", "vcnv", "tangToc", "veDich"],
+    seatCount: 4,
+    questionSet: SAMPLE_QUESTION_SET,
+    teams: [{ name: "An" }, { name: "Bình" }, { name: "Chi" }, { name: "Dũng" }],
+  });
+  g.hostAction({ type: "game:start" }, 100);
+  g.hostAction({ type: "score:set", seat: 1, score: 210 }, 150);
+  g.hostAction({ type: "score:set", seat: 2, score: 210 }, 160);
+  g.hostAction({ type: "round:force", round: "cauHoiPhu" }, 200);
+  g.hostAction({ type: "chp:selectSeats", seats: [1, 2] }, 300);
+  g.hostAction({ type: "chp:openNext" }, 400);
+  g.hostAction({ type: "chp:timer" }, 500);
+
+  const buzzOk = g.playerBuzz(1, 1000);
+  assert.equal(buzzOk.ok, true);
+  assert.equal(g.state.cauHoiPhu?.buzzedAt, 1000);
+  assert.ok(
+    (g.state.cauHoiPhu?.buzzHoldUntil ?? 9999) <= 1600,
+    `CHP buzzHoldUntil must be crisp <= 600ms, got ${(g.state.cauHoiPhu?.buzzHoldUntil ?? 0) - 1000}ms`
+  );
+
+  // Auto-Host plans 5.6s human answer timeout -> chp:wrong yield!
+  const ahTimeout = planNextAutoHostAction(g.state, new Set([0, 2, 3]), 2000);
+  assert.equal(ahTimeout.step?.actionType, "chp:wrong");
+  assert.ok(ahTimeout.step?.key.startsWith("ah:chp:answerTimeout:"));
+  assert.ok((ahTimeout.step?.delayMs ?? 0) <= 5000 && (ahTimeout.step?.delayMs ?? 0) >= 4000);
+
+  // Execute timeout wrong -> yields to remaining tied seat 2 with >= 2500ms timer
+  g.hostAction({ type: "chp:wrong", reason: "timeout" }, 6600);
+  assert.equal(g.state.cauHoiPhu?.phase, "question");
+  assert.equal(g.state.cauHoiPhu?.buzzOpen, true);
+  assert.equal(g.state.cauHoiPhu?.buzzedAt, undefined);
+  assert.ok((g.state.cauHoiPhu?.timer?.remainingMs ?? 0) >= 2500);
+
+  // Remaining seat buzzes & times out too -> enters result & Auto-Host advances to Q2!
+  assert.equal(g.playerBuzz(2, 7000).ok, true);
+  g.hostAction({ type: "chp:wrong", reason: "timeout" }, 12600);
+  assert.equal(g.state.cauHoiPhu?.phase, "result");
+  const ahNext = planNextAutoHostAction(g.state, new Set([0, 2, 3]), 12700);
+  assert.equal(ahNext.step?.actionType, "chp:openNext");
+
+  // 2. Fast CHP bot reflex
+  const botP = createBotProfile(2, "tuan", true, "toan_dien");
+  const botM = evaluateBotMentalState(botP, createInitialMentalState(), {
+    round: "cauHoiPhu",
+    seatScore: 210,
+    leaderScore: 210,
+    isCauHoiPhu: true,
+  });
+  const chpDecision = planBlindBotBuzzDecision({
+    profile: botP,
+    mentalEval: botM,
+    questionText: "Triều đại phong kiến nào tồn tại lâu dài nhất trong lịch sử Việt Nam?",
+    domain: "van_su",
+    maxWindowMs: 5000,
+    isCauHoiPhu: true,
+    aiCandidateAnswer: "Nhà Hậu Lê",
+    aiConfidence: 0.85,
+    rng: () => 0.4,
+  });
+  assert.equal(chpDecision.shouldBuzz, true);
+  assert.ok(chpDecision.delayMs < 400, `Expected fast CHP buzz < 400ms, got ${chpDecision.delayMs}ms`);
+
+  // 3. No MC rotation standby on cauHoiPhu + tight zoomed group camera clipping unused podiums
+  assert.equal(isRoundPostIntroStandby(g.state, 250), false, "CHP must NEVER activate post-intro MC rotation standby");
+  const chpCam2of4 = getChpGroupCameraPreset([1, 2], 4);
+  assert.ok((chpCam2of4.fov ?? 99) <= 32, `Expected tight zoomed FOV <= 32 for 2/4 CHP podiums, got ${chpCam2of4.fov}`);
+  const camHookSrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/studio/useOlympiaCamera.ts"), "utf8");
+  assert.ok(camHookSrc.includes('round !== "cauHoiPhu"'), "useOlympiaCamera must exclude cauHoiPhu from roundIntroDoneAt MC sweep");
+});
+
+test("Part 17: Câu Hỏi Phụ Draw-Lots (Bốc thăm sau 3 câu O26) shared state, redaction, buzz order & reveal", async () => {
+  const { OlympiaGame } = await import("./engine");
+  const { SAMPLE_QUESTION_SET } = await import("./sample-questions");
+
+  const g = new OlympiaGame("CHP_DRAW17", {
+    rulesetId: "O26",
+    rounds: ["khoiDong", "vcnv", "tangToc", "veDich"],
+    seatCount: 4,
+    questionSet: SAMPLE_QUESTION_SET,
+    teams: [{ name: "An" }, { name: "Bình" }, { name: "Chi" }, { name: "Dũng" }],
+  });
+  g.hostAction({ type: "game:start" }, 100);
+  g.hostAction({ type: "score:set", seat: 0, score: 220 }, 120);
+  g.hostAction({ type: "score:set", seat: 1, score: 220 }, 130);
+  g.hostAction({ type: "score:set", seat: 2, score: 220 }, 140);
+  g.hostAction({ type: "round:force", round: "cauHoiPhu" }, 200);
+  g.hostAction({ type: "chp:selectSeats", seats: [0, 1, 2] }, 300);
+
+  // Run through 3 CHP questions with nobody answering
+  for (let i = 0; i < 3; i++) {
+    assert.equal(g.hostAction({ type: "chp:openNext" }, 1000 + i * 20000).ok, true);
+    assert.equal(g.hostAction({ type: "chp:timer" }, 1200 + i * 20000).ok, true);
+    assert.equal(g.playerBuzz(0, 1500 + i * 20000).ok, true);
+    assert.equal(g.hostAction({ type: "chp:wrong" }, 2000 + i * 20000).ok, true);
+    assert.equal(g.playerBuzz(1, 2500 + i * 20000).ok, true);
+    assert.equal(g.hostAction({ type: "chp:wrong" }, 3000 + i * 20000).ok, true);
+    assert.equal(g.playerBuzz(2, 3500 + i * 20000).ok, true);
+    assert.equal(g.hostAction({ type: "chp:wrong" }, 4000 + i * 20000).ok, true);
+    assert.equal(g.state.cauHoiPhu?.phase, "result");
+  }
+
+  // After 3 unresolved CHP questions under O26 (limit = 3), Auto-Host transitions to chp:drawStart!
+  const ahDraw = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), 50000);
+  assert.equal(ahDraw.step?.actionType, "chp:drawStart");
+  assert.equal(g.hostAction({ type: "chp:drawStart" }, 50500).ok, true);
+  assert.equal(g.state.cauHoiPhu?.phase, "drawLots");
+  assert.equal(g.state.cauHoiPhu?.drawLots?.cards.length, 3);
+
+  // Redaction check: display & player MUST NOT know which card is "winner" before reveal
+  const dispBefore = g.view("display").cauHoiPhu!.drawLots!;
+  assert.ok(dispBefore.cards.every((c) => c.outcome === "hidden"), "Unrevealed draw card outcomes must be redacted");
+  const pBefore = g.view("player", 0).cauHoiPhu!.drawLots!;
+  assert.ok(pBefore.cards.every((c) => c.outcome === "hidden"), "Player view must also redact draw outcomes before reveal");
+
+  // Auto-Host opens draw-order bell -> tied contestants buzz in order [2, 0, 1]
+  const ahOpenBell = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), 51000);
+  assert.equal(ahOpenBell.step?.actionType, "chp:drawOpenBell");
+  assert.equal(g.hostAction({ type: "chp:drawOpenBell" }, 51500).ok, true);
+  assert.equal(g.playerBuzz(2, 51700).ok, true);
+  assert.equal(g.playerBuzz(0, 51800).ok, true);
+  // Non-tied seat 3 cannot buzz
+  assert.equal(g.playerBuzz(3, 51850).ok, false);
+  assert.equal(g.playerBuzz(1, 51900).ok, true);
+  assert.equal(g.state.cauHoiPhu?.drawLots?.phase, "picking");
+  assert.deepEqual(g.state.cauHoiPhu?.drawLots?.buzzOrder, [2, 0, 1]);
+
+  // Strict pick order enforcement: seat 0 cannot pick before seat 2!
+  assert.equal(g.playerPickChpDraw(0, 0, 52000).ok, false);
+  assert.equal(g.playerPickChpDraw(2, 1, 52100).ok, true);
+  assert.equal(g.playerPickChpDraw(0, 2, 52200).ok, true);
+  assert.equal(g.playerPickChpDraw(1, 0, 52300).ok, true);
+
+  // Once all picked, Auto-Host reveals all cards -> exactly 1 winner & N-1 thanks, crowns cp.winner!
+  const ahReveal = planNextAutoHostAction(g.state, new Set([0, 1, 2, 3]), 52500);
+  assert.equal(ahReveal.step?.actionType, "chp:drawReveal");
+  assert.equal(g.hostAction({ type: "chp:drawReveal" }, 53000).ok, true);
+  const dispAfter = g.view("display").cauHoiPhu!;
+  assert.equal(dispAfter.drawLots?.phase, "revealed");
+  assert.equal(dispAfter.drawLots?.cards.filter((c) => c.outcome === "winner").length, 1);
+  assert.equal(dispAfter.drawLots?.cards.filter((c) => c.outcome === "thanks").length, 2);
+  assert.ok(dispAfter.winner != null && [0, 1, 2].includes(dispAfter.winner));
+
+  // Shared board component & clean unlimited labels & MC rules/computer cue checks
+  const drawCompSrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/ChpDrawLotsBoard.tsx"), "utf8");
+  assert.ok(drawCompSrc.includes("Bạn là người chiến thắng!") && drawCompSrc.includes("Cảm ơn đã tham gia chương trình!"));
+  const displaySrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf8");
+  const padSrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/PlayerPad.tsx"), "utf8");
+  assert.ok(!displaySrc.includes("/${chpLimitLabel}") && !displaySrc.includes('${chpLimitLabel}'), "DisplayScreen must never render /∞");
+  assert.ok(!padSrc.includes('${state.chpQuestionLimit === "unlimited" ? "∞" : "3"}'), "PlayerPad must never render /∞ on unlimited CHP");
+  const hostSrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/HostConsole.tsx"), "utf8");
+  assert.ok(hostSrc.includes("Bốc thăm may mắn (Hết 3 câu)"), "HostConsole center button switches cleanly after Q3 instead of Câu 4/3");
+  const botsSrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/useOlympiaSandboxBots.ts"), "utf8");
+  assert.ok(
+    botsSrc.includes("Các bạn đã sẵn sàng chưa ạ?") &&
+      botsSrc.includes("Sẵn sàng ạ!") &&
+      botsSrc.includes("hướng mắt về màn hình máy tính"),
+    "Bots orchestrator includes MC rules briefing + unison chorus + computer screen draw cue"
+  );
+});

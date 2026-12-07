@@ -121,6 +121,13 @@ export function isRoundPostIntroStandby(state: OlympiaState | null | undefined, 
   if (state.currentRound === "tangToc" && Boolean(state.tangToc?.phase) && state.tangToc?.phase !== "idle") {
     return false;
   }
+  if (
+    state.currentRound === "cauHoiPhu" &&
+    state.cauHoiPhu &&
+    (state.cauHoiPhu.phase !== "idle" || Boolean(state.cauHoiPhu.seatsConfirmed))
+  ) {
+    return false;
+  }
   if (state.roundIntroDoneAt && now !== undefined) {
     const elapsed = (now - state.roundIntroDoneAt) / 1000;
     if (elapsed >= 0 && elapsed < 3.0) {
@@ -463,7 +470,7 @@ export function getChpGroupCameraPreset(
   const sorted = [...activePodiums].filter((p) => p >= 0 && p < activeCount).sort((a, b) => a - b);
   const first = sorted[0] ?? 0;
   const last = sorted[sorted.length - 1] ?? (activeCount - 1);
-  const { radius, startPhi, endPhi } = getContestantArcParams(activeCount);
+  const { startPhi, endPhi } = getContestantArcParams(activeCount);
   const fracFirst = activeCount === 1 ? 0.5 : first / (activeCount - 1);
   const fracLast = activeCount === 1 ? 0.5 : last / (activeCount - 1);
   const midPhi = startPhi + ((fracFirst + fracLast) / 2) * (endPhi - startPhi);
@@ -476,14 +483,27 @@ export function getChpGroupCameraPreset(
   const nx = Math.cos(midPhi);
   const nz = Math.sin(midPhi);
   const k = Math.max(1, sorted.length);
-  const dist = k === 1 ? 2.45 : k === 2 ? 3.55 : k === 3 ? 4.65 : 5.55;
-  const fov = k === 1 ? 38 : k === 2 ? 36 : k === 3 ? 38 : 42;
+  const chordW = Math.hypot(x2 - x1, z2 - z1);
+
+  // Tightly crop the CHP group shot so participating podiums fill the stage cleanly while
+  // unused outer podiums remain clipped completely outside the 16:9 horizontal frame!
+  let fov = 40;
+  let dist = 4.95;
+  if (k < activeCount) {
+    fov = k === 1 ? 30 : k === 2 ? 29 : 31;
+    const step = k > 1 ? chordW / (k - 1) : 1.25;
+    const desiredHalfW = chordW / 2 + (k === 1 ? 0.56 : 0.58);
+    const clipNeighborHalfW = chordW / 2 + Math.max(0.72, step - 0.36);
+    const targetHalfW = Math.min(desiredHalfW, clipNeighborHalfW);
+    const tanHalfH = (16 / 9) * Math.tan((fov * Math.PI) / 360);
+    dist = +Math.max(1.95, Math.min(5.1, targetHalfW / Math.max(0.15, tanHalfH))).toFixed(3);
+  }
 
   return {
     id: 31,
     label: `Cận Nhóm Câu Hỏi Phụ (${k} Bục)`,
-    pos: [+(midX + dist * nx).toFixed(3), 1.65, +(midZ + dist * nz).toFixed(3)],
-    target: [midX, 1.12, midZ],
+    pos: [+(midX + dist * nx).toFixed(3), k < activeCount ? 1.48 : 1.62, +(midZ + dist * nz).toFixed(3)],
+    target: [midX, k < activeCount ? 1.24 : 1.14, midZ],
     fov,
   };
 }

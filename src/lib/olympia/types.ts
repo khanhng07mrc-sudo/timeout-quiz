@@ -591,18 +591,43 @@ export interface VeDichState {
   pendingScoreCommits?: Array<{ seatId: number; delta: number; commitAt: number }>;
 }
 
+export interface ChpDrawCard {
+  id: number;
+  pickedBySeat: number | null;
+  orderIndex?: number;
+  outcome: "winner" | "thanks" | "hidden";
+  revealed: boolean;
+}
+
+export interface ChpDrawLotsState {
+  phase: "waitingBell" | "picking" | "revealed";
+  bellOpen: boolean;
+  bellStartedAt?: number;
+  /** Tied contestants sorted strictly in buzzer-press order (1st buzzer picks 1st) */
+  buzzOrder: number[];
+  /** Index inside buzzOrder currently picking a card */
+  currentPickerIdx: number;
+  pickedStartedAt?: number;
+  cards: ChpDrawCard[];
+  winnerSeat: number | null;
+  startedAt: number;
+  revealedAt?: number;
+}
+
 export interface CauHoiPhuState {
   tied: number[];
   seatsConfirmed?: boolean;
   seatsConfirmedAt?: number;
   qIdx: number; // -1 none
-  phase: "idle" | "question" | "result" | "done";
+  phase: "idle" | "question" | "result" | "drawLots" | "done";
   timer: TimerState;
   buzzOpen: boolean;
   buzzedSeat: number | null;
+  buzzedAt?: number;
   buzzHoldUntil?: number;
   buzzedThisQuestion: number[];
   winner: number | null;
+  drawLots?: ChpDrawLotsState | null;
   questions: QA[];
 }
 

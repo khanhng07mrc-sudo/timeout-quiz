@@ -492,10 +492,11 @@ export function useOlympiaSandboxBots(opts: {
 
   const emitBot = useCallback(
     (payload: {
-      kind: "buzz" | "answer" | "pick";
+      kind: "buzz" | "answer" | "pick" | "drawPick";
       seatId: number;
       text?: string;
       points?: number[];
+      cardId?: number;
     }) => {
       const sock = olympiaSocketRef.current;
       if (!sock || !sock.connected) return;
@@ -1209,7 +1210,11 @@ export function useOlympiaSandboxBots(opts: {
               }
             }
           } else if (s.currentRound === "cauHoiPhu" && s.cauHoiPhu?.questions) {
-            for (const cq of s.cauHoiPhu.questions.slice(0, 1)) {
+            const chpStart =
+              s.cauHoiPhu.phase === "result"
+                ? Math.max(0, (s.cauHoiPhu.qIdx ?? -1) + 1)
+                : Math.max(0, s.cauHoiPhu.qIdx ?? 0);
+            for (const cq of s.cauHoiPhu.questions.slice(chpStart, chpStart + 1)) {
               if (cq?.q) {
                 upcomingQuestions.push({
                   questionText: cq.q,
@@ -1217,6 +1222,9 @@ export function useOlympiaSandboxBots(opts: {
                   round: "cauHoiPhu",
                   mediaUrl: cq.media ?? null,
                   mediaKind: inferMediaKindFromUrl(cq.media),
+                  visualClueTexts: (cq as { videoTranscript?: string }).videoTranscript
+                    ? [(cq as { videoTranscript?: string }).videoTranscript!]
+                    : undefined,
                 });
               }
             }
@@ -1225,9 +1233,13 @@ export function useOlympiaSandboxBots(opts: {
             const seatRequests: BlindBotIntelRequest[] = [];
             const isO22Round = s.currentRound === "khoiDong" && s.rulesetId === "O22";
             const prefetchLeaderScore = Math.max(0, ...s.seats.map((st) => st.score));
+            const prefetchProfiles =
+              s.currentRound === "cauHoiPhu" && s.cauHoiPhu?.tied?.length
+                ? activeProfiles.filter((bp) => s.cauHoiPhu!.tied.includes(bp.seatId))
+                : activeProfiles;
             for (const qItem of upcomingQuestions.slice(0, 1)) {
               const qDomain = classifyQuestionDomain(qItem.subject ?? null, qItem.questionText);
-              for (const bp of activeProfiles) {
+              for (const bp of prefetchProfiles) {
                 if (seatRequests.length >= 4) break;
                 const bpSeatScore = s.seats.find((st) => st.id === bp.seatId)?.score ?? 0;
                 const bpMental = evaluateBotMentalState(
@@ -1287,7 +1299,8 @@ export function useOlympiaSandboxBots(opts: {
         const nonSpeakingPhase =
           (s.currentRound === "vcnv" && (s.vcnv?.phase === "grid" || s.vcnv?.phase === "selecting" || s.vcnv?.phase === "question")) ||
           (s.currentRound === "tangToc" && (s.tangToc?.phase === "idle" || s.tangToc?.phase === "question")) ||
-          (s.currentRound === "veDich" && (s.veDich?.phase === "choosing" || s.veDich?.phase === "packageReady" || s.veDich?.phase === "idle"));
+          (s.currentRound === "veDich" && (s.veDich?.phase === "choosing" || s.veDich?.phase === "packageReady" || s.veDich?.phase === "idle")) ||
+          (s.currentRound === "cauHoiPhu" && (s.cauHoiPhu?.phase === "idle" || (s.cauHoiPhu?.phase === "question" && s.cauHoiPhu?.buzzedSeat == null)));
         if (nonSpeakingPhase && pendingSpeechDoneRef.current.size > 0) {
           pendingSpeechDoneRef.current.clear();
           isContestantSpeakingRef.current = false;
@@ -1596,9 +1609,15 @@ export function useOlympiaSandboxBots(opts: {
             step.key.startsWith("ah:kd:soloTimeout:") ||
             step.key.startsWith("ah:kd:buzzTimeout:") ||
             step.key.startsWith("ah:kd:nobuzz:");
+          const isChpStrictDeadline =
+            step.key.startsWith("ah:chp:answerTimeout:") ||
+            step.key.startsWith("ah:chp:botStallTimeout:") ||
+            step.key.startsWith("ah:chp:drawFillOrder:") ||
+            step.key.startsWith("ah:chp:drawPickFallback:");
           const isEventDrivenTtsStep =
             ttsEnabled &&
             !isKdStrictTimeout &&
+            !isChpStrictDeadline &&
             !isTtPreGradeExplain &&
             !allowKdOverlap &&
             step.actionType !== "vd:closeVideo";
@@ -1668,10 +1687,25 @@ export function useOlympiaSandboxBots(opts: {
                     : Date.now() + 3000;
                 mcQuietSinceRef.current = 0;
               }
+              if (step.key.startsWith("ah:chp:answerTimeout:")) {
+                const curChp = latest.cauHoiPhu;
+                const remainingCount = curChp
+                  ? curChp.tied.filter((sid) => !curChp.buzzedThisQuestion.includes(sid)).length
+                  : 0;
+                if (remainingCount > 0) {
+                  emitOptionalMcLine(
+                    latest,
+                    "Đã quá 5 giây nhưng chưa có câu trả lời! Cơ hội nhường lại cho thí sinh còn lại!",
+                    "cauHoiPhu",
+                    "ngoc_huy",
+                    true
+                  );
+                }
+              }
               sendOlympiaAction(step.actionType, step.payload);
             },
             strictTimeoutDelayMs,
-            allowKdOverlap || isKdStrictTimeout ? false : ttsEnabled,
+            allowKdOverlap || isKdStrictTimeout || isChpStrictDeadline ? false : ttsEnabled,
             step.actionType === "vcnv:clearBells"
               ? 4200
               : step.key.startsWith("ah:kd:nextSeg:") || step.key.startsWith("ah:kd:start:")
@@ -5161,13 +5195,231 @@ export function useOlympiaSandboxBots(opts: {
       // ── 3E. CÂU HỎI PHỤ ───────────────────────────────────────────────────
       if (round === "cauHoiPhu" && s.cauHoiPhu) {
         const chp = s.cauHoiPhu;
+        // Pre-Q1 MC Rules Briefing -> "Các bạn đã sẵn sàng chưa?" -> Contestants unison chorus "Sẵn sàng ạ!"
+        if (chp.phase === "idle" && chp.seatsConfirmed && chp.qIdx < 0 && autoHost && ttsEnabled) {
+          const rulesKey = `chp-preopen-rules:${s.roundIdx}`;
+          if (!executedKeysRef.current.has(rulesKey)) {
+            executedKeysRef.current.add(rulesKey);
+            const isUnlimitedChp = s.chpQuestionLimit === "unlimited";
+            const rulesLine = isUnlimitedChp
+              ? "Thưa quý vị và các bạn, ngay sau đây chúng ta sẽ bước vào phần thi Câu hỏi phụ để phân định ngôi vị dẫn đầu! Với thể lệ không giới hạn số câu hỏi, thí sinh bấm chuông nhanh nhất và trả lời đúng một câu hỏi trước sẽ giành Vòng nguyệt quế ngay lập tức. Các bạn thí sinh đã sẵn sàng chưa ạ?"
+              : "Thưa quý vị và các bạn, ngay sau đây là phần thi Câu hỏi phụ! Thể lệ gồm tối đa 3 câu hỏi, thí sinh bấm chuông nhanh nhất và trả lời chính xác sẽ giành chiến thắng ngay lập tức. Nếu hết 3 câu vẫn chưa phân thắng thua, các bạn sẽ tiến hành bốc thăm may mắn. Các bạn đã sẵn sàng chưa ạ?";
+            const askWaitMs = estimateReadingMs(rulesLine, true) + 3200;
+            banterActiveUntilRef.current = Date.now() + askWaitMs + 3200;
+            pendingMcStartUntilRef.current = Date.now() + askWaitMs + 3400;
+            speakMcPreVerdictAndWait(
+              rulesLine,
+              "ngoc_huy",
+              true,
+              undefined,
+              () => {
+                const curSt = liveStateRef.current;
+                if (!curSt || curSt.currentRound !== "cauHoiPhu" || (curSt.cauHoiPhu?.qIdx ?? -1) >= 0) {
+                  banterActiveUntilRef.current = 0;
+                  pendingMcStartUntilRef.current = 0;
+                  return;
+                }
+                const tiedSeats = curSt.cauHoiPhu?.tied?.length ? curSt.cauHoiPhu.tied : [0];
+                const leadSeat = tiedSeats[0] ?? 0;
+                const spReadyId = speakContestantAnswer(
+                  curSt,
+                  leadSeat,
+                  "cauHoiPhu",
+                  "Sẵn sàng Câu Hỏi Phụ",
+                  "Sẵn sàng ạ!",
+                  true,
+                  "hyped",
+                  false,
+                  true
+                );
+                waitForContestantSpeechDone(
+                  spReadyId,
+                  () => {
+                    banterActiveUntilRef.current = 0;
+                    pendingMcStartUntilRef.current = 0;
+                  },
+                  180,
+                  2600
+                );
+              },
+              askWaitMs
+            );
+          }
+        }
+        // Draw-Lots phase ("Bốc Thăm May Mắn" after 3 unresolved CHP questions under O26 & earlier)
+        if (chp.phase === "drawLots" && chp.drawLots) {
+          const dl = chp.drawLots;
+          if (dl.phase === "waitingBell" && !dl.bellOpen) {
+            const drawIntroKey = `chp-draw-intro:${dl.startedAt}`;
+            if (!executedKeysRef.current.has(drawIntroKey)) {
+              executedKeysRef.current.add(drawIntroKey);
+              if (autoHost && ttsEnabled) {
+                emitOptionalMcLine(
+                  s,
+                  "Sau 3 câu hỏi phụ vẫn chưa phân định được người chiến thắng! Xin mời các bạn thí sinh cùng hướng mắt về màn hình máy tính của mình để theo dõi các lá thăm may mắn. Kể từ thời điểm nhấn Bắt đầu, thứ tự bấm chuông sẽ quyết định thứ tự chọn thăm!",
+                  "cauHoiPhu",
+                  "ngoc_huy",
+                  true
+                );
+              }
+            }
+          } else if (dl.phase === "waitingBell" && dl.bellOpen) {
+            const drawBellKey = `chp-draw-bell:${dl.startedAt}`;
+            if (!executedKeysRef.current.has(drawBellKey)) {
+              executedKeysRef.current.add(drawBellKey);
+              if (autoHost && ttsEnabled) {
+                emitOptionalMcLine(
+                  s,
+                  "Bắt đầu! Xin mời các thí sinh nhấn chuông giành thứ tự bốc thăm!",
+                  "cauHoiPhu",
+                  "khanh_vy",
+                  true
+                );
+              }
+              for (const bot of activeProfiles) {
+                if (!chp.tied?.includes(bot.seatId)) continue;
+                if (dl.buzzOrder.includes(bot.seatId)) continue;
+                const speedNorm = Math.max(0, Math.min(1, bot.speed / 100));
+                const startBuzzMs = Math.round(90 + (1 - speedNorm) * 260 + Math.random() * 180);
+                scheduleOrganicBuzzerSpam({
+                  startDelayMs: startBuzzMs,
+                  speed: bot.speed,
+                  mood: evalMental(bot, { isCauHoiPhu: true }).mental.mood,
+                  maxTaps: 6,
+                  isStillOpen: () => {
+                    const latestDl = liveStateRef.current?.cauHoiPhu?.drawLots;
+                    return Boolean(
+                      latestDl &&
+                        latestDl.phase === "waitingBell" &&
+                        latestDl.bellOpen &&
+                        !latestDl.buzzOrder.includes(bot.seatId)
+                    );
+                  },
+                  onTap: () => emitBot({ kind: "buzz", seatId: bot.seatId }),
+                });
+              }
+            }
+          } else if (dl.phase === "picking") {
+            const curPickerSeat = dl.buzzOrder[dl.currentPickerIdx];
+            const pickBot = curPickerSeat != null ? bySeat.get(curPickerSeat) : undefined;
+            const pickKey = `chp-draw-pick:${dl.startedAt}:${dl.currentPickerIdx}:${curPickerSeat ?? "none"}`;
+            if (pickBot && !executedKeysRef.current.has(pickKey)) {
+              executedKeysRef.current.add(pickKey);
+              const unpicked = dl.cards.filter((c) => c.pickedBySeat == null);
+              if (unpicked.length > 0) {
+                const chosenCard = unpicked[Math.floor(Math.random() * unpicked.length)];
+                const delayPickMs = 700 + Math.round(Math.random() * 650);
+                scheduleTtsAware(
+                  () => {
+                    const latestDl = liveStateRef.current?.cauHoiPhu?.drawLots;
+                    if (
+                      !latestDl ||
+                      latestDl.phase !== "picking" ||
+                      latestDl.buzzOrder[latestDl.currentPickerIdx] !== pickBot.seatId
+                    ) {
+                      return;
+                    }
+                    addLog(`🎲🤖 ${getSeatName(pickBot.seatId)} chọn Lá thăm #${chosenCard.id + 1}`);
+                    speakContestantAnswer(
+                      liveStateRef.current!,
+                      pickBot.seatId,
+                      "cauHoiPhu",
+                      "Bốc Thăm CHP",
+                      `Em xin chọn lá thăm số ${chosenCard.id + 1} ạ!`,
+                      true,
+                      "calm"
+                    );
+                    emitBot({ kind: "drawPick", seatId: pickBot.seatId, cardId: chosenCard.id });
+                  },
+                  delayPickMs,
+                  ttsEnabled,
+                  6000
+                );
+              }
+            }
+          }
+        }
+        if (chp.phase === "result" && chp.drawLots?.phase === "revealed" && chp.drawLots.winnerSeat != null) {
+          const drawWinKey = `chp-draw-win:${chp.drawLots.startedAt}:${chp.drawLots.winnerSeat}`;
+          if (!executedKeysRef.current.has(drawWinKey)) {
+            executedKeysRef.current.add(drawWinKey);
+            if (autoHost && ttsEnabled) {
+              emitOptionalMcLine(
+                s,
+                `Xin chúc mừng bạn ${getSeatName(chp.drawLots.winnerSeat)} đã bốc trúng lá thăm 'Bạn là người chiến thắng!' và chính thức giành vòng nguyệt quế!`,
+                "cauHoiPhu",
+                "ngoc_huy",
+                true
+              );
+            }
+          }
+        }
         const chpCur = chp.qIdx >= 0 ? chp.questions?.[chp.qIdx] : undefined;
         if (chp.phase === "question" && chpCur) {
           const domain = classifyQuestionDomain(getVisibleSubject(chpCur.subject), chpCur.q);
+          const chpMediaKind = inferMediaKindFromUrl(chpCur.media) ?? undefined;
+          const chpVisualClues = (chpCur as { videoTranscript?: string }).videoTranscript
+            ? [(chpCur as { videoTranscript?: string }).videoTranscript!]
+            : undefined;
+          const leaderScoreChp = Math.max(0, ...s.seats.map((st) => st.score));
+
+          // Proactively warm Gemini Multimodal intel for all tied bots as soon as Q opens (even before buzzOpen!)
+          const chpWarmKey = `chp-warm:${chp.qIdx}`;
+          if (!executedKeysRef.current.has(chpWarmKey)) {
+            executedKeysRef.current.add(chpWarmKey);
+            const missingReqs: BlindBotIntelRequest[] = [];
+            for (const bot of activeProfiles) {
+              if (!chp.tied?.includes(bot.seatId)) continue;
+              const alreadyCached = getCachedBotIntel(
+                chpCur.q,
+                "cauHoiPhu",
+                undefined,
+                bot.seatId,
+                bot.playstyle,
+                bot.tier
+              );
+              if (alreadyCached) continue;
+              const bpMental = evalMental(bot, { isCauHoiPhu: true });
+              const readPreview = computeBotReadingDelayMs({
+                questionText: chpCur.q,
+                speed: bot.speed,
+                boldness: bot.boldness,
+                composure: bot.composure,
+                playstyle: bot.playstyle,
+                mood: bpMental.mental.mood,
+                isRapidTimed: true,
+                isO22: false,
+              });
+              missingReqs.push({
+                questionText: chpCur.q,
+                visibleSubject: getVisibleSubject(chpCur.subject) ?? undefined,
+                subject: chpCur.subject ?? undefined,
+                round: "cauHoiPhu",
+                seatId: bot.seatId,
+                tier: bot.tier,
+                playstyle: bot.playstyle,
+                knowledge: bot.knowledge,
+                boldness: bot.boldness,
+                composure: bot.composure,
+                mood: bpMental.mental.mood,
+                domain,
+                isSkimmingRush: readPreview.isSkimmingRush,
+                ...(chpCur.media ? { mediaUrl: chpCur.media } : {}),
+                ...(chpMediaKind ? { mediaKind: chpMediaKind } : {}),
+                ...(chpVisualClues ? { visualClueTexts: chpVisualClues } : {}),
+              });
+            }
+            if (missingReqs.length > 0) {
+              void fetchBotIntelBatchForSeats(missingReqs, { useBatchEndpoint: true }).catch(() => {});
+            }
+          }
+
           if (chp.buzzedSeat == null && chp.buzzOpen) {
-            const key = `chp-buzz:${chp.qIdx}:${(chp.buzzedThisQuestion || []).length}`;
-            if (!executedKeysRef.current.has(key)) {
-              executedKeysRef.current.add(key);
+            const buzzedLen = (chp.buzzedThisQuestion || []).length;
+            const key = `chp-buzz:${chp.qIdx}:${buzzedLen}`;
+            const tryPlanAndScheduleChpBuzz = (isRetryWarm: boolean) => {
+              let scheduledAny = false;
+              let missingCacheCount = 0;
               for (const bot of activeProfiles) {
                 if (!chp.tied?.includes(bot.seatId)) continue;
                 if (chp.buzzedThisQuestion?.includes(bot.seatId)) continue;
@@ -5180,12 +5432,14 @@ export function useOlympiaSandboxBots(opts: {
                   bot.playstyle,
                   bot.tier
                 );
+                if (!cachedChpIntel) missingCacheCount++;
                 const decision = planBlindBotBuzzDecision({
                   profile: bot,
                   mentalEval,
                   questionText: chpCur.q,
                   domain,
                   maxWindowMs: 5000,
+                  isCauHoiPhu: true,
                   questionPoints: 10,
                   seatScore: getSeatScore(bot.seatId),
                   opponents: buildOpponentsFor(
@@ -5201,35 +5455,37 @@ export function useOlympiaSandboxBots(opts: {
                   pool,
                 });
                 if (!decision.shouldBuzz) continue;
+                scheduledAny = true;
                 intendedBuzzAnswersRef.current.set(`chp-ans:${chp.qIdx}:${bot.seatId}`, {
                   spokenAnswer: decision.spokenAnswer,
                   confidence: decision.confidence,
                   buzzAt: Date.now(),
                 });
-                // Eager spam right as window opens ONLY when confident/bold & not still calculating;
-                // otherwise deliberate mid-window buzz (1–2 taps) once calculation/conviction settles!
                 const isCalcHeavy = /\d{2,}|[=+\-*/÷×%]|\btính\b|\btổng\b|\btích\b/i.test(chpCur.q);
-                const isEagerStealSpam =
+                const isEagerChpBuzz =
                   !isCalcHeavy &&
-                  (decision.confidence >= 0.50 ||
-                    bot.boldness >= 52 ||
+                  (decision.confidence >= 0.45 ||
+                    bot.boldness >= 48 ||
                     bot.playstyle === "toc_do" ||
                     bot.playstyle === "but_pha");
-                const eagerStealStartMs = isEagerStealSpam
-                  ? Math.max(55, Math.min(320, Math.round(decision.delayMs)))
-                  : Math.max(260, Math.min(850, decision.delayMs + Math.round(Math.random() * 240)));
+                const startBuzzMs = isRetryWarm
+                  ? 40 + Math.round(Math.random() * 140)
+                  : isEagerChpBuzz
+                  ? Math.max(45, Math.min(220, Math.round(decision.delayMs)))
+                  : Math.max(150, Math.min(460, Math.round(decision.delayMs)));
                 scheduleOrganicBuzzerSpam({
-                  startDelayMs: eagerStealStartMs,
+                  startDelayMs: startBuzzMs,
                   speed: bot.speed,
                   mood: mentalEval.mental.mood,
-                  maxTaps: isEagerStealSpam ? 7 : 4,
+                  maxTaps: 8,
                   isStillOpen: () => {
                     const latestChp = liveStateRef.current?.cauHoiPhu;
                     return Boolean(
                       latestChp &&
                         latestChp.buzzOpen &&
                         latestChp.buzzedSeat == null &&
-                        latestChp.qIdx === chp.qIdx
+                        latestChp.qIdx === chp.qIdx &&
+                        !latestChp.buzzedThisQuestion?.includes(bot.seatId)
                     );
                   },
                   onTap: () => {
@@ -5239,152 +5495,266 @@ export function useOlympiaSandboxBots(opts: {
                   },
                 });
               }
+              return { scheduledAny, missingCacheCount };
+            };
+
+            if (!executedKeysRef.current.has(key)) {
+              executedKeysRef.current.add(key);
+              const { scheduledAny, missingCacheCount } = tryPlanAndScheduleChpBuzz(false);
+              // If Gemini batch had not settled when bell first opened, re-evaluate smoothly ~850ms later
+              const rewarmKey = `chp-buzz-rewarm:${chp.qIdx}:${buzzedLen}`;
+              if (!scheduledAny && missingCacheCount > 0 && !executedKeysRef.current.has(rewarmKey)) {
+                executedKeysRef.current.add(rewarmKey);
+                schedule(() => {
+                  const latestChp = liveStateRef.current?.cauHoiPhu;
+                  if (
+                    !latestChp ||
+                    latestChp.phase !== "question" ||
+                    !latestChp.buzzOpen ||
+                    latestChp.buzzedSeat != null ||
+                    latestChp.qIdx !== chp.qIdx
+                  ) {
+                    return;
+                  }
+                  tryPlanAndScheduleChpBuzz(true);
+                }, 850);
+              }
+            }
+
+            // Final CHP question only: if < 6.2s remain on clock with nobody buzzing, boldest eligible bot takes a last-shot hypothesis
+            const chpLimit = s.chpQuestionLimit === "unlimited" ? Infinity : 3;
+            const isFinalChpQ = chp.qIdx + 1 >= chpLimit || chp.qIdx + 1 >= chp.questions.length;
+            const chpRemMs =
+              chp.timer?.startedAt != null
+                ? Math.max(0, chp.timer.remainingMs - (Date.now() - chp.timer.startedAt))
+                : chp.timer?.remainingMs ?? 15000;
+            const lastShotKey = `chp-lastshot:${chp.qIdx}:${buzzedLen}`;
+            if (isFinalChpQ && chpRemMs > 900 && chpRemMs <= 6200 && !executedKeysRef.current.has(lastShotKey)) {
+              executedKeysRef.current.add(lastShotKey);
+              const candidates = activeProfiles
+                .filter((b) => Boolean(chp.tied?.includes(b.seatId)) && !chp.buzzedThisQuestion?.includes(b.seatId))
+                .sort((a, b) => b.boldness - a.boldness);
+              const gambleBot = candidates[0];
+              if (gambleBot && gambleBot.boldness >= 45) {
+                const cachedLast = getCachedBotIntel(
+                  chpCur.q,
+                  "cauHoiPhu",
+                  undefined,
+                  gambleBot.seatId,
+                  gambleBot.playstyle,
+                  gambleBot.tier
+                );
+                const fallbackShot =
+                  cachedLast?.candidateAnswer ||
+                  cachedLast?.wrongGuesses?.[0] ||
+                  generateBlindContestantGuess({
+                    domain,
+                    mode: "oral",
+                    questionText: chpCur.q,
+                    visibleSubject: getVisibleSubject(chpCur.subject),
+                    pool,
+                    allowSkip: false,
+                    forceConcreteGuess: true,
+                    aiDistractors: cachedLast?.wrongGuesses,
+                    forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
+                  });
+                if (fallbackShot) {
+                  intendedBuzzAnswersRef.current.set(`chp-ans:${chp.qIdx}:${gambleBot.seatId}`, {
+                    spokenAnswer: fallbackShot,
+                    confidence: cachedLast?.confidence ?? 0.35,
+                    buzzAt: Date.now(),
+                  });
+                  scheduleOrganicBuzzerSpam({
+                    startDelayMs: 90 + Math.round(Math.random() * 240),
+                    speed: gambleBot.speed,
+                    mood: evalMental(gambleBot, { isCauHoiPhu: true }).mental.mood,
+                    maxTaps: 6,
+                    isStillOpen: () => {
+                      const lc = liveStateRef.current?.cauHoiPhu;
+                      return Boolean(lc && lc.buzzOpen && lc.buzzedSeat == null && lc.qIdx === chp.qIdx);
+                    },
+                    onTap: () => emitBot({ kind: "buzz", seatId: gambleBot.seatId }),
+                  });
+                }
+              }
             }
           } else if (chp.buzzedSeat != null) {
             const chpBot = bySeat.get(chp.buzzedSeat);
             const key = `chp-ans:${chp.qIdx}:${chp.buzzedSeat}`;
             if (chpBot && !executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
-              const mentalEval = evalMental(chpBot, { isCauHoiPhu: true });
-              const cachedChpAns = getCachedBotIntel(
-                chpCur.q,
-                "cauHoiPhu",
-                undefined,
-                chpBot.seatId,
-                chpBot.playstyle,
-                chpBot.tier
-              );
-              const intendedChp = intendedBuzzAnswersRef.current.get(key);
-              const prob = intendedChp?.confidence ?? cachedChpAns?.confidence ?? 0.55;
-              const chpAccepted = (chpCur as { acceptedAnswers?: string[] }).acceptedAnswers;
-              // 100% BLIND CHP ANSWER: NEVER reads chpCur.a!
-              const rawChp =
-                intendedChp && intendedChp.spokenAnswer.trim()
-                  ? intendedChp.spokenAnswer
-                  : cachedChpAns?.candidateAnswer && !cachedChpAns.shouldPass
-                  ? cachedChpAns.candidateAnswer
-                  : generateBlindContestantGuess({
-                      domain,
-                      mode: "oral",
+              void (async () => {
+                const mentalEval = evalMental(chpBot, { isCauHoiPhu: true });
+                let cachedChpAns = getCachedBotIntel(
+                  chpCur.q,
+                  "cauHoiPhu",
+                  undefined,
+                  chpBot.seatId,
+                  chpBot.playstyle,
+                  chpBot.tier
+                );
+                const intendedChp = intendedBuzzAnswersRef.current.get(key);
+                if (!intendedChp?.spokenAnswer?.trim() && !cachedChpAns) {
+                  const fetchedChp = await Promise.race<BlindBotIntelResult | null>([
+                    fetchBotIntelForSeat({
                       questionText: chpCur.q,
-                      visibleSubject: getVisibleSubject(chpCur.subject),
-                      pool,
-                      allowSkip: false,
-                      forceConcreteGuess: true,
-                      aiDistractors: cachedChpAns?.wrongGuesses,
-                      forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
-                    });
-              let isCorrect = isBlindAnswerCorrect(rawChp, chpCur.a, chpAccepted);
-              const chpMatchTier = inferMatchTierFromBotTiers(activeProfiles.map((p) => p.tier));
-              const chpJudgePromise = judgeContestantAnswer({
-                questionText: chpCur.q,
-                officialAnswer: chpCur.a,
-                acceptedAnswers: chpAccepted,
-                contestantAnswer: rawChp,
-                round: "cauHoiPhu",
-                matchTier: chpMatchTier,
-                enableSemanticAi: true,
-              });
-              if (!isCorrect && rawChp.trim()) {
-                recordUsedMatchGuess(rawChp);
-              }
-              const oralEval = evaluateOralConfidenceAndTiming({
-                profile: chpBot,
-                mentalEval,
-                isCorrect,
-                prob,
-                questionLength: chpCur.q?.length ?? 70,
-                round: "cauHoiPhu",
-                maxBudgetMs: 2800,
-              });
-              const spoken = formatNaturalSpokenAnswer({
-                rawAnswer: rawChp,
-                isCorrect,
-                mood: mentalEval.mental.mood,
-                confidence: oralEval.confidence,
-                round: "cauHoiPhu",
-              });
-              const chpHoldRemMs = chp.buzzHoldUntil
-                ? Math.max(0, chp.buzzHoldUntil - Date.now())
-                : 2400;
-              scheduleTtsAware(
-                () => {
-                  const latestChp = liveStateRef.current?.cauHoiPhu;
-                  if (!latestChp || latestChp.buzzedSeat !== chpBot.seatId) return;
-                  const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
-                  addLog(
-                    `🏆🤖 ${getSeatName(chpBot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] CHP trả lời: "${spoken}"`
-                  );
-                  const spId = speakContestantAnswer(
-                    liveStateRef.current!,
-                    chpBot.seatId,
-                    "cauHoiPhu",
-                    "Câu Hỏi Phụ",
-                    spoken,
-                    isCorrect,
-                    mentalEval.mental.mood,
-                    false,
-                    false,
-                    { confidence: oralEval.confidence, loudShout: oralEval.loudShout }
-                  );
-                  setLatestBotSpeech({
-                    id: `${key}-${Date.now()}`,
-                    seatId: chpBot.seatId,
-                    seatName: getSeatName(chpBot.seatId),
-                    roundLabel: "Câu Hỏi Phụ",
-                    spokenAnswer: spoken,
-                    correctAnswer: chpCur.a,
-                    isCorrect,
-                    mood: mentalEval.mental.mood,
-                    autoGraded: autoJudgeRef.current,
-                    correctAction: { type: "chp:correct" },
-                    wrongAction: { type: "chp:wrong" },
-                    timestamp: Date.now(),
-                  });
-                  if (autoJudgeRef.current) {
-                    const chpTtsOn = Boolean(liveStateRef.current?.ttsSettings?.enabled);
-                    waitForContestantSpeechDone(
-                      spId,
-                      () => {
-                        void (async () => {
-                          const chpJudgeRes = await chpJudgePromise;
-                          isCorrect = chpJudgeRes.isCorrect;
-                          const checkChp = liveStateRef.current?.cauHoiPhu;
-                          if (!checkChp || checkChp.buzzedSeat !== chpBot.seatId) return;
-                          if (chpJudgeRes.source === "ai_judge") {
-                            addLog(`⚖️ Ban Cố Vấn (${chpJudgeRes.matchTier}): ${isCorrect ? "ĐÚNG" : "SAI"} — ${chpJudgeRes.reason}`);
-                          }
-                          if (!chpTtsOn) {
-                            sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
-                            return;
-                          }
-                          const chpActorName = getSeatName(chpBot.seatId);
-                          const padLine = isCorrect
-                            ? `Đó là câu trả lời của bạn ${chpActorName}... Hãy cùng xem đáp án!`
-                            : `Bạn ${chpActorName} đã đưa ra câu trả lời rất nhanh... Liệu có chính xác không?`;
-                          speakMcPreVerdictAndWait(
-                            padLine,
-                            "ngoc_huy",
-                            true,
-                            undefined,
-                            () => {
-                              const checkChp2 = liveStateRef.current?.cauHoiPhu;
-                              if (!checkChp2 || checkChp2.buzzedSeat !== chpBot.seatId) return;
-                              sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
-                            },
-                            Math.max(5500, estimateReadingMs(padLine, true) + 2400)
-                          );
-                        })();
-                      },
-                      350,
-                      chpTtsOn ? Math.max(8500, spoken.length * 95 + 4200) : 1400
-                    );
+                      visibleSubject: getVisibleSubject(chpCur.subject) ?? undefined,
+                      subject: chpCur.subject ?? undefined,
+                      round: "cauHoiPhu",
+                      seatId: chpBot.seatId,
+                      tier: chpBot.tier,
+                      playstyle: chpBot.playstyle,
+                      knowledge: chpBot.knowledge,
+                      boldness: chpBot.boldness,
+                      composure: chpBot.composure,
+                      mood: mentalEval.mental.mood,
+                      domain,
+                      ...(chpCur.media ? { mediaUrl: chpCur.media } : {}),
+                      ...(chpMediaKind ? { mediaKind: chpMediaKind } : {}),
+                      ...(chpVisualClues ? { visualClueTexts: chpVisualClues } : {}),
+                    }),
+                    new Promise<null>((resolve) => setTimeout(() => resolve(null), 2100)),
+                  ]);
+                  if (fetchedChp) {
+                    cachedChpAns = fetchedChp;
                   }
-                },
-                Math.max(900, chpHoldRemMs + 950),
-                ttsEnabled,
-                14000
-              );
+                }
+                const checkActiveChp = liveStateRef.current?.cauHoiPhu;
+                if (!checkActiveChp || checkActiveChp.buzzedSeat !== chpBot.seatId || checkActiveChp.qIdx !== chp.qIdx) {
+                  return;
+                }
+                const prob = intendedChp?.confidence ?? cachedChpAns?.confidence ?? 0.58;
+                const chpAccepted = (chpCur as { acceptedAnswers?: string[] }).acceptedAnswers;
+                // 100% BLIND CHP ANSWER: prioritizes real Gemini Multimodal reasoning over random local fallback
+                const rawChp =
+                  intendedChp && intendedChp.spokenAnswer.trim()
+                    ? intendedChp.spokenAnswer
+                    : cachedChpAns?.candidateAnswer && !cachedChpAns.shouldPass
+                    ? cachedChpAns.candidateAnswer
+                    : cachedChpAns?.wrongGuesses?.[0] ||
+                      generateBlindContestantGuess({
+                        domain,
+                        mode: "oral",
+                        questionText: chpCur.q,
+                        visibleSubject: getVisibleSubject(chpCur.subject),
+                        pool,
+                        allowSkip: false,
+                        forceConcreteGuess: true,
+                        aiDistractors: cachedChpAns?.wrongGuesses,
+                        forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
+                      });
+                let isCorrect = isBlindAnswerCorrect(rawChp, chpCur.a, chpAccepted);
+                const chpMatchTier = inferMatchTierFromBotTiers(activeProfiles.map((p) => p.tier));
+                const chpJudgePromise = judgeContestantAnswer({
+                  questionText: chpCur.q,
+                  officialAnswer: chpCur.a,
+                  acceptedAnswers: chpAccepted,
+                  contestantAnswer: rawChp,
+                  round: "cauHoiPhu",
+                  matchTier: chpMatchTier,
+                  enableSemanticAi: true,
+                });
+                if (!isCorrect && rawChp.trim()) {
+                  recordUsedMatchGuess(rawChp);
+                }
+                const oralEval = evaluateOralConfidenceAndTiming({
+                  profile: chpBot,
+                  mentalEval,
+                  isCorrect,
+                  prob,
+                  questionLength: chpCur.q?.length ?? 70,
+                  round: "cauHoiPhu",
+                  maxBudgetMs: 2800,
+                });
+                const spoken = formatNaturalSpokenAnswer({
+                  rawAnswer: rawChp,
+                  isCorrect,
+                  mood: mentalEval.mental.mood,
+                  confidence: oralEval.confidence,
+                  round: "cauHoiPhu",
+                });
+                const chpHoldRemMs = chp.buzzHoldUntil
+                  ? Math.min(550, Math.max(0, chp.buzzHoldUntil - Date.now()))
+                  : 420;
+                scheduleTtsAware(
+                  () => {
+                    const latestChp = liveStateRef.current?.cauHoiPhu;
+                    if (!latestChp || latestChp.buzzedSeat !== chpBot.seatId) return;
+                    const moodMeta = BOT_MOOD_META[mentalEval.mental.mood];
+                    addLog(
+                      `🏆🤖 ${getSeatName(chpBot.seatId)} [${moodMeta.icon} ${moodMeta.label}${oralEval.loudShout ? " 🔊Tự tin" : ""}] CHP trả lời: "${spoken}"`
+                    );
+                    const spId = speakContestantAnswer(
+                      liveStateRef.current!,
+                      chpBot.seatId,
+                      "cauHoiPhu",
+                      "Câu Hỏi Phụ",
+                      spoken,
+                      isCorrect,
+                      mentalEval.mental.mood,
+                      false,
+                      false,
+                      { confidence: oralEval.confidence, loudShout: oralEval.loudShout }
+                    );
+                    setLatestBotSpeech({
+                      id: `${key}-${Date.now()}`,
+                      seatId: chpBot.seatId,
+                      seatName: getSeatName(chpBot.seatId),
+                      roundLabel: "Câu Hỏi Phụ",
+                      spokenAnswer: spoken,
+                      correctAnswer: chpCur.a,
+                      isCorrect,
+                      mood: mentalEval.mental.mood,
+                      autoGraded: autoJudgeRef.current,
+                      correctAction: { type: "chp:correct" },
+                      wrongAction: { type: "chp:wrong" },
+                      timestamp: Date.now(),
+                    });
+                    if (autoJudgeRef.current) {
+                      const chpTtsOn = Boolean(liveStateRef.current?.ttsSettings?.enabled);
+                      waitForContestantSpeechDone(
+                        spId,
+                        () => {
+                          void (async () => {
+                            const chpJudgeRes = await chpJudgePromise;
+                            isCorrect = chpJudgeRes.isCorrect;
+                            const checkChp = liveStateRef.current?.cauHoiPhu;
+                            if (!checkChp || checkChp.buzzedSeat !== chpBot.seatId) return;
+                            if (chpJudgeRes.source === "ai_judge") {
+                              addLog(`⚖️ Ban Cố Vấn (${chpJudgeRes.matchTier}): ${isCorrect ? "ĐÚNG" : "SAI"} — ${chpJudgeRes.reason}`);
+                            }
+                            if (!chpTtsOn) {
+                              sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
+                              return;
+                            }
+                            const chpActorName = getSeatName(chpBot.seatId);
+                            const padLine = isCorrect
+                              ? `Đó là câu trả lời của bạn ${chpActorName}... Hãy cùng xem đáp án!`
+                              : `Bạn ${chpActorName} đã đưa ra câu trả lời rất nhanh... Liệu có chính xác không?`;
+                            speakMcPreVerdictAndWait(
+                              padLine,
+                              "ngoc_huy",
+                              true,
+                              undefined,
+                              () => {
+                                const checkChp2 = liveStateRef.current?.cauHoiPhu;
+                                if (!checkChp2 || checkChp2.buzzedSeat !== chpBot.seatId) return;
+                                sendOlympiaAction(isCorrect ? "chp:correct" : "chp:wrong");
+                              },
+                              Math.max(5500, estimateReadingMs(padLine, true) + 2400)
+                            );
+                          })();
+                        },
+                        300,
+                        chpTtsOn ? Math.max(7000, spoken.length * 95 + 3200) : 1200
+                      );
+                    }
+                  },
+                  Math.max(180, Math.min(480, chpHoldRemMs)),
+                  ttsEnabled,
+                  12000
+                );
+              })();
             }
           }
         }

@@ -6,6 +6,7 @@ import { ROUND_LABELS, type OlympiaState, type RulesetId, type AudioSeason } fro
 import { RULESETS } from "@/lib/olympia/rulesets";
 import { parseVcnvAnswer, stripVcnvLetterCount, cleanVcnvWord } from "@/lib/olympia/engine";
 import { useOlympiaAudio, useOlympiaSocket } from "./hooks";
+import { ChpDrawLotsBoard } from "./ChpDrawLotsBoard";
 import { CircularTimer, MediaView, ScoreStrip, SEAT_COLORS, Timer, activeSeats, seatName, resolveMediaUrl } from "./ui";
 import { getCurrentQuestionMedia } from "./HostConsole";
 import { useOlympiaCameraState } from "./studio/useOlympiaCamera";
@@ -166,6 +167,7 @@ function hasActiveRoundContent(state: OlympiaState): boolean {
     case "cauHoiPhu": {
       const chp = state.cauHoiPhu;
       if (!chp) return false;
+      if (chp.phase === "drawLots") return false;
       return chp.phase === "question" || chp.phase === "result";
     }
     default:
@@ -3756,6 +3758,21 @@ export default function DisplayScreen({ code }: { code: string }) {
           </div>
         )}
 
+        {/* Floating Draw-Lots Board for Câu Hỏi Phụ (Synchronized 1:1 card layout over 3D studio) */}
+        {state.stage === "playing" &&
+          !state.banner &&
+          !state.summaryState?.active &&
+          !state.awardsState?.active &&
+          state.currentRound === "cauHoiPhu" &&
+          state.cauHoiPhu?.drawLots &&
+          (state.cauHoiPhu.phase === "drawLots" || state.cauHoiPhu.phase === "result") && (
+            <div className="fixed inset-x-0 top-12 bottom-[14%] z-[42] flex items-center justify-center px-3 sm:px-8 pointer-events-none">
+              <div className="w-full max-w-4xl">
+                <ChpDrawLotsBoard state={state} viewerRole="display" />
+              </div>
+            </div>
+          )}
+
         {/* ── UNIFIED BROADCAST GRAPHICS MASTER BUS (DSK) ──
             All 2D overlays (lower-third, fullscreen, questions, answers, scores, summary, awards)
             live inside ONE master switch controlled purely via CSS visibility/opacity so toggling
@@ -4485,9 +4502,12 @@ function Chp({ state, serverNow, isFullscreen }: P) {
         .find((e) => e.round === "cauHoiPhu" && e.entryKind === "question")
     : null;
   const chpWinner = cp.winner != null ? state.seats[cp.winner]?.name : undefined;
-  const chpLimitLabel = state.chpQuestionLimit === "unlimited" ? "∞" : "3";
   const chpBadgeLabel =
-    cp.qIdx >= 0 ? `CÂU HỎI PHỤ ${cp.qIdx + 1}/${chpLimitLabel}` : "CÂU HỎI PHỤ";
+    cp.qIdx >= 0
+      ? state.chpQuestionLimit === "unlimited"
+        ? `CÂU HỎI PHỤ ${cp.qIdx + 1}`
+        : `CÂU HỎI PHỤ ${Math.min(3, cp.qIdx + 1)}/3`
+      : "CÂU HỎI PHỤ";
   const readyPrompt =
     !q && cp.seatsConfirmed
       ? `Phần thi Câu hỏi phụ sẵn sàng (${cp.tied.length} thí sinh tranh tài)`

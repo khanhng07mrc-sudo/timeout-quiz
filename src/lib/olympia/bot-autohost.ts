@@ -280,12 +280,23 @@ export function planNextAutoHostAction(
   }
 
   // Post-banner MC lead-in breather so round never starts abruptly or interrupts 3.0s post-intro orbit
-  if (state.roundIntroDoneAt && now - state.roundIntroDoneAt < 3100) {
-    return {
-      step: null,
-      statusLabel: "MC đang dẫn dắt vào vòng thi...",
-      waitingForHuman: false,
-    };
+  // Note: Câu Hỏi Phụ has no intro video — use a crisp 1.1s MC lead-in when unconfirmed, or 0ms once seats are confirmed / active.
+  if (state.roundIntroDoneAt) {
+    const isChpActiveOrConfirmed =
+      state.currentRound === "cauHoiPhu" &&
+      Boolean(
+        !ttsEnabled ||
+          state.cauHoiPhu?.seatsConfirmed ||
+          (state.cauHoiPhu?.phase && state.cauHoiPhu.phase !== "idle")
+      );
+    const introBreatherMs = state.currentRound === "cauHoiPhu" ? 1100 : 3100;
+    if (!isChpActiveOrConfirmed && now - state.roundIntroDoneAt < introBreatherMs) {
+      return {
+        step: null,
+        statusLabel: "MC đang dẫn dắt vào vòng thi...",
+        waitingForHuman: false,
+      };
+    }
   }
 
   const seatName = (id: number) => state.seats[id]?.name || `TS${id + 1}`;
@@ -1353,6 +1364,102 @@ export function planNextAutoHostAction(
   // ── 5. CÂU HỎI PHỤ ────────────────────────────────────────────────────────
   if (round === "cauHoiPhu" && state.cauHoiPhu) {
     const chp = state.cauHoiPhu;
+    const chpLimit = state.chpQuestionLimit === "unlimited" ? Infinity : 3;
+    const isLimitedChp = state.chpQuestionLimit !== "unlimited";
+    const hasNextChpQ =
+      chp.qIdx + 1 < chpLimit &&
+      (state.chpQuestionLimit === "unlimited" || chp.qIdx + 1 < chp.questions.length);
+
+    if (chp.phase === "drawLots" && chp.drawLots) {
+      const dl = chp.drawLots;
+      if (dl.phase === "waitingBell" && !dl.bellOpen) {
+        return {
+          step: {
+            key: `ah:chp:drawOpenBell:${dl.startedAt}`,
+            actionType: "chp:drawOpenBell",
+            delayMs: ttsEnabled ? 3600 : 1200,
+            statusText: "Bắt đầu mở chuông bốc thăm Câu hỏi phụ",
+          },
+          statusLabel: "MC hướng dẫn thí sinh theo dõi máy tính rồi Bắt đầu bốc thăm...",
+          waitingForHuman: false,
+        };
+      }
+      if (dl.phase === "waitingBell" && dl.bellOpen) {
+        const bellElapsed = dl.bellStartedAt != null ? Math.max(0, now - dl.bellStartedAt) : 0;
+        const missingSeats = chp.tied.filter((sid) => !dl.buzzOrder.includes(sid));
+        const hasMissingHuman = missingSeats.some((sid) => !botSeatIds.has(sid));
+        const waitMs = hasMissingHuman ? 7500 : 3500;
+        const remainFillMs = Math.max(400, waitMs - bellElapsed);
+        return {
+          step: {
+            key: `ah:chp:drawFillOrder:${dl.buzzOrder.length}:${dl.bellStartedAt ?? 0}`,
+            actionType: "chp:drawFillOrder",
+            delayMs: remainFillMs,
+            minDelayMs: remainFillMs,
+            statusText: "Chốt thứ tự bốc thăm cho các thí sinh còn lại",
+          },
+          statusLabel: `Đang bấm chuông xếp thứ tự bốc thăm (${dl.buzzOrder.length}/${chp.tied.length})...`,
+          waitingForHuman: false,
+        };
+      }
+      if (dl.phase === "picking") {
+        const unpicked = dl.cards.filter((c) => c.pickedBySeat == null);
+        if (unpicked.length === 0 || dl.currentPickerIdx >= dl.buzzOrder.length) {
+          return {
+            step: {
+              key: `ah:chp:drawReveal:${dl.startedAt}`,
+              actionType: "chp:drawReveal",
+              delayMs: ttsEnabled ? 1700 : 1000,
+              statusText: "Mở toàn bộ lá thăm bốc thăm Câu hỏi phụ",
+            },
+            statusLabel: "Tất cả đã chọn xong lá thăm — Chuẩn bị lật mở!",
+            waitingForHuman: false,
+          };
+        }
+        const curPicker = dl.buzzOrder[dl.currentPickerIdx];
+        if (curPicker != null && !botSeatIds.has(curPicker)) {
+          const pickElapsed = dl.pickedStartedAt != null ? Math.max(0, now - dl.pickedStartedAt) : 0;
+          const remainPickMs = Math.max(450, 7500 - pickElapsed);
+          return {
+            step: {
+              key: `ah:chp:drawPickFallback:${dl.currentPickerIdx}:${curPicker}`,
+              actionType: "chp:drawPick",
+              payload: { seatId: curPicker, cardId: unpicked[0].id },
+              delayMs: remainPickMs,
+              minDelayMs: remainPickMs,
+              statusText: `${seatName(curPicker)} hết thời gian chọn lá thăm — Tự chọn lá #${unpicked[0].id + 1}`,
+            },
+            statusLabel: `Đến lượt ${seatName(curPicker)} chọn lá thăm (#${dl.currentPickerIdx + 1})...`,
+            waitingForHuman: false,
+          };
+        }
+        return {
+          step: null,
+          statusLabel: `Bot ${curPicker != null ? seatName(curPicker) : ""} đang chọn lá thăm...`,
+          waitingForHuman: false,
+        };
+      }
+      return { step: null, statusLabel: "Đang hiển thị kết quả bốc thăm...", waitingForHuman: false };
+    }
+
+    if (
+      (chp.phase === "done" && isLimitedChp && chp.winner == null && !chp.drawLots && state.roundStatus?.cauHoiPhu !== "done") ||
+      (chp.phase === "result" && !hasNextChpQ && isLimitedChp && chp.winner == null && !chp.drawLots)
+    ) {
+      const chpExp = chp.questions[chp.qIdx]?.explanation?.trim();
+      const drawDelay = chpExp ? estimateReadingMs(chpExp, ttsEnabled) + 1200 : ttsEnabled ? 2200 : 1200;
+      return {
+        step: {
+          key: `ah:chp:drawStart:${chp.qIdx}`,
+          actionType: "chp:drawStart",
+          delayMs: drawDelay,
+          statusText: "Hết 3 câu hỏi phụ chưa có người thắng — Chuyển sang Bốc thăm may mắn",
+        },
+        statusLabel: "Hết 3 câu hỏi phụ — Chuẩn bị Bốc thăm phân định thắng thua...",
+        waitingForHuman: false,
+      };
+    }
+
     if (chp.phase === "done" || state.roundStatus?.cauHoiPhu === "done") {
       return planEndOfRoundTransition("Câu Hỏi Phụ");
     }
@@ -1363,7 +1470,7 @@ export function planNextAutoHostAction(
           key: `ah:chp:selectSeats:${chp.tied.join(",")}`,
           actionType: "chp:selectSeats",
           payload: { seats: chp.tied },
-          delayMs: ttsEnabled ? 2000 : 1200,
+          delayMs: ttsEnabled ? 1100 : 500,
           statusText: `Chốt danh sách ${chp.tied.length} thí sinh dự Câu hỏi phụ`,
         },
         statusLabel: "Xác nhận danh sách thí sinh dự Câu hỏi phụ...",
@@ -1372,8 +1479,14 @@ export function planNextAutoHostAction(
     }
 
     if (chp.winner != null) {
-      const chpExp = chp.questions[chp.qIdx]?.explanation?.trim();
-      const winDelay = chpExp ? estimateReadingMs(chpExp, ttsEnabled) + 1400 : ttsEnabled ? 3000 : 1800;
+      const chpExp = !chp.drawLots ? chp.questions[chp.qIdx]?.explanation?.trim() : undefined;
+      const winDelay = chp.drawLots
+        ? (ttsEnabled ? 3600 : 2000)
+        : chpExp
+        ? estimateReadingMs(chpExp, ttsEnabled) + 1200
+        : ttsEnabled
+        ? 2200
+        : 1400;
       return {
         step: {
           key: `ah:chp:finish:win:${chp.winner}`,
@@ -1386,18 +1499,13 @@ export function planNextAutoHostAction(
       };
     }
 
-    const chpLimit = state.chpQuestionLimit === "unlimited" ? Infinity : 3;
-    const hasNextChpQ =
-      chp.qIdx + 1 < chpLimit &&
-      (state.chpQuestionLimit === "unlimited" || chp.qIdx + 1 < chp.questions.length);
-
     if (chp.phase === "idle") {
       if (chp.qIdx >= 0 && chp.qIdx < chp.questions.length) {
         return {
           step: {
             key: `ah:chp:show:${chp.qIdx}`,
             actionType: "chp:show",
-            delayMs: ttsEnabled ? 1600 : 900,
+            delayMs: ttsEnabled ? 1100 : 650,
             statusText: `Hiện Câu hỏi phụ ${chp.qIdx + 1}`,
           },
           statusLabel: `Hiện Câu hỏi phụ ${chp.qIdx + 1}...`,
@@ -1409,10 +1517,12 @@ export function planNextAutoHostAction(
           step: {
             key: `ah:chp:openNext:${chp.qIdx + 1}`,
             actionType: "chp:openNext",
-            delayMs: ttsEnabled ? 3600 : 2600,
+            delayMs: chp.qIdx < 0 ? (ttsEnabled ? 6800 : 900) : (ttsEnabled ? 1400 : 800),
             statusText: `Mở Câu hỏi phụ ${chp.qIdx + 2}`,
           },
-          statusLabel: `Mở Câu hỏi phụ ${chp.qIdx + 2}...`,
+          statusLabel: chp.qIdx < 0 && ttsEnabled
+            ? "MC phổ biến thể lệ & hỏi thí sinh sẵn sàng trước Câu 1..."
+            : `Mở Câu hỏi phụ ${chp.qIdx + 2}...`,
           waitingForHuman: false,
         };
       }
@@ -1420,7 +1530,7 @@ export function planNextAutoHostAction(
         step: {
           key: `ah:chp:finish:idle:${chp.qIdx}`,
           actionType: "chp:finish",
-          delayMs: 1800,
+          delayMs: 1400,
           statusText: "Kết thúc Câu hỏi phụ",
         },
         statusLabel: "Hoàn tất phần thi Câu hỏi phụ...",
@@ -1430,7 +1540,7 @@ export function planNextAutoHostAction(
 
     if (chp.phase === "result") {
       const chpExp = chp.questions[chp.qIdx]?.explanation?.trim();
-      const resDelay = chpExp ? estimateReadingMs(chpExp, ttsEnabled) + 1200 : ttsEnabled ? 2400 : 1500;
+      const resDelay = chpExp ? estimateReadingMs(chpExp, ttsEnabled) + 1000 : ttsEnabled ? 2000 : 1200;
       if (hasNextChpQ) {
         return {
           step: {
@@ -1457,15 +1567,37 @@ export function planNextAutoHostAction(
 
     if (chp.phase === "question") {
       if (chp.buzzedSeat != null) {
+        const buzzElapsedMs = chp.buzzedAt != null ? Math.max(0, now - chp.buzzedAt) : 0;
+        const buzzStamp = chp.buzzedAt ?? 0;
         if (!botSeatIds.has(chp.buzzedSeat)) {
+          // Human pressed bell: auto-wrong after ~5.5s if Host has not judged, yielding to remaining tied seats or advancing
+          const HUMAN_CHP_ANSWER_TIMEOUT_MS = 5600;
+          const remainWaitMs = Math.max(250, HUMAN_CHP_ANSWER_TIMEOUT_MS - buzzElapsedMs);
           return {
-            step: null,
-            statusLabel: `${seatName(chp.buzzedSeat)} bấm chuông CHP — Chờ Host chấm`,
-            waitingForHuman: true,
+            step: {
+              key: `ah:chp:answerTimeout:${chp.qIdx}:${chp.buzzedSeat}:${buzzStamp}`,
+              actionType: "chp:wrong",
+              payload: { reason: "timeout" },
+              delayMs: remainWaitMs,
+              minDelayMs: remainWaitMs,
+              statusText: `${seatName(chp.buzzedSeat)} quá 5s chưa trả lời — Nhường quyền / Chuyển tiếp`,
+            },
+            statusLabel: `${seatName(chp.buzzedSeat)} bấm chuông CHP — Chờ trả lời (~${Math.max(1, Math.ceil(remainWaitMs / 1000))}s tự nhường nếu im lặng)`,
+            waitingForHuman: false,
           };
         }
+        // Safety watchdog for Bot in CHP if API/TTS hangs (> 8.2s)
+        const BOT_CHP_STALL_TIMEOUT_MS = 8200;
+        const botRemainMs = Math.max(350, BOT_CHP_STALL_TIMEOUT_MS - buzzElapsedMs);
         return {
-          step: null,
+          step: {
+            key: `ah:chp:botStallTimeout:${chp.qIdx}:${chp.buzzedSeat}:${buzzStamp}`,
+            actionType: "chp:wrong",
+            payload: { reason: "timeout" },
+            delayMs: botRemainMs,
+            minDelayMs: botRemainMs,
+            statusText: `Bot ${seatName(chp.buzzedSeat)} quá thời gian trả lời — Nhường quyền`,
+          },
           statusLabel: `Bot ${seatName(chp.buzzedSeat)} đang trả lời CHP...`,
           waitingForHuman: false,
         };

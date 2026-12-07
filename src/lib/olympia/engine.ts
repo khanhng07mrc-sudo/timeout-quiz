@@ -5174,6 +5174,7 @@ export class OlympiaGame {
       case "chp:blank": {
         if (a.resetBuzz === true) {
           cp.buzzedSeat = null;
+          cp.buzzedAt = undefined;
           cp.buzzHoldUntil = undefined;
         }
         this.setGraphicsOnAir(true, "auto");
@@ -5183,6 +5184,7 @@ export class OlympiaGame {
       case "chp:buzzer": {
         cp.buzzOpen = !cp.buzzOpen;
         cp.buzzedSeat = null;
+        cp.buzzedAt = undefined;
         cp.buzzHoldUntil = undefined;
         this.setGraphicsOnAir(true, "auto");
         if (cp.buzzOpen) this.cue("5_CauHoiPhu/bell_ring");
@@ -5216,9 +5218,11 @@ export class OlympiaGame {
         resetTimer(cp.timer);
         cp.buzzOpen = false;
         cp.buzzedSeat = null;
+        cp.buzzedAt = undefined;
         cp.buzzHoldUntil = undefined;
         cp.buzzedThisQuestion = [];
         cp.winner = null;
+        cp.drawLots = null;
         this.setGraphicsOnAir(true, "auto");
         return OK;
       }
@@ -5251,6 +5255,7 @@ export class OlympiaGame {
         const winnerSeat = cp.buzzedSeat;
         const curQ = cp.questions[cp.qIdx];
         cp.winner = winnerSeat;
+        cp.buzzedAt = undefined;
         cp.buzzHoldUntil = undefined;
         this.setGraphicsOnAir(true, "auto");
         cp.phase = "result";
@@ -5289,6 +5294,7 @@ export class OlympiaGame {
         const wrongSeat = cp.buzzedSeat;
         const curQ = cp.questions[cp.qIdx];
         cp.buzzedSeat = null;
+        cp.buzzedAt = undefined;
         cp.buzzHoldUntil = undefined;
         this.setGraphicsOnAir(true, "auto");
         this.cue("5_CauHoiPhu/wrong");
@@ -5322,8 +5328,132 @@ export class OlympiaGame {
           cp.phase = "result";
         } else {
           cp.buzzOpen = true;
+          if (cp.timer.remainingMs < 2500) {
+            cp.timer.remainingMs = Math.min(cp.timer.totalMs || 15000, 2500);
+          }
           startTimer(cp.timer, now);
           this.cue("5_CauHoiPhu/15s_tick", "bgm");
+        }
+        return OK;
+      }
+      case "chp:drawStart": {
+        if (cp.winner != null) return fail("Đã xác định thí sinh chiến thắng Câu hỏi phụ");
+        const tiedSeats = (cp.tied && cp.tied.length >= 2 ? cp.tied : this.activeSeatIds).slice();
+        if (tiedSeats.length < 2) return fail("Cần tối thiểu 2 thí sinh để bốc thăm");
+        cp.tied = tiedSeats;
+        cp.seatsConfirmed = true;
+        cp.phase = "drawLots";
+        cp.buzzOpen = false;
+        cp.buzzedSeat = null;
+        cp.buzzedAt = undefined;
+        cp.buzzHoldUntil = undefined;
+        pauseTimer(cp.timer, now);
+        st.roundStatus.cauHoiPhu = "active";
+        // Build N envelopes: strictly 1 "winner", remaining N-1 "thanks", Fisher-Yates shuffled
+        const outcomes: Array<"winner" | "thanks"> = [
+          "winner",
+          ...Array.from({ length: tiedSeats.length - 1 }, () => "thanks" as const),
+        ];
+        for (let i = outcomes.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [outcomes[i], outcomes[j]] = [outcomes[j], outcomes[i]];
+        }
+        cp.drawLots = {
+          phase: "waitingBell",
+          bellOpen: false,
+          buzzOrder: [],
+          currentPickerIdx: 0,
+          cards: outcomes.map((outcome, id) => ({
+            id,
+            pickedBySeat: null,
+            outcome,
+            revealed: false,
+          })),
+          winnerSeat: null,
+          startedAt: now,
+        };
+        this.setGraphicsOnAir(true, "auto");
+        this.cue("5_CauHoiPhu/open_question");
+        this.logMsg(`🎲 Bắt đầu Bốc thăm Câu hỏi phụ cho ${tiedSeats.length} thí sinh.`);
+        return OK;
+      }
+      case "chp:drawOpenBell": {
+        if (cp.phase !== "drawLots" || !cp.drawLots) return fail("Chưa mở phiên bốc thăm");
+        cp.drawLots.phase = "waitingBell";
+        cp.drawLots.bellOpen = true;
+        cp.drawLots.bellStartedAt = now;
+        this.setGraphicsOnAir(true, "auto");
+        this.cue("5_CauHoiPhu/bell_ring");
+        return OK;
+      }
+      case "chp:drawFillOrder": {
+        if (cp.phase !== "drawLots" || !cp.drawLots) return fail("Chưa mở phiên bốc thăm");
+        const dl = cp.drawLots;
+        for (const sid of cp.tied) {
+          if (!dl.buzzOrder.includes(sid)) dl.buzzOrder.push(sid);
+        }
+        dl.bellOpen = false;
+        dl.phase = "picking";
+        dl.currentPickerIdx = Math.min(dl.currentPickerIdx, Math.max(0, dl.buzzOrder.length));
+        dl.pickedStartedAt = now;
+        return OK;
+      }
+      case "chp:drawPick": {
+        if (cp.phase !== "drawLots" || !cp.drawLots) return fail("Chưa mở phiên bốc thăm");
+        const dl = cp.drawLots;
+        const seatId = a.seatId != null ? Number(a.seatId) : dl.buzzOrder[dl.currentPickerIdx];
+        const cardId = a.cardId != null ? Number(a.cardId) : undefined;
+        return this.playerPickChpDraw(seatId, cardId, now);
+      }
+      case "chp:drawReveal": {
+        if (cp.phase !== "drawLots" || !cp.drawLots) return fail("Chưa mở phiên bốc thăm");
+        const dl = cp.drawLots;
+        // Fill any remaining unpicked seats cleanly before revealing
+        for (const sid of cp.tied) {
+          if (!dl.buzzOrder.includes(sid)) dl.buzzOrder.push(sid);
+        }
+        for (const sid of dl.buzzOrder) {
+          if (!dl.cards.some((c) => c.pickedBySeat === sid)) {
+            const avail = dl.cards.find((c) => c.pickedBySeat == null);
+            if (avail) {
+              avail.pickedBySeat = sid;
+              dl.currentPickerIdx += 1;
+              avail.orderIndex = dl.currentPickerIdx;
+            }
+          }
+        }
+        for (const c of dl.cards) {
+          c.revealed = true;
+        }
+        const winCard = dl.cards.find((c) => c.outcome === "winner") ?? null;
+        const winSeat = winCard?.pickedBySeat ?? null;
+        dl.phase = "revealed";
+        dl.bellOpen = false;
+        dl.winnerSeat = winSeat;
+        dl.revealedAt = now;
+        if (winSeat != null) {
+          cp.winner = winSeat;
+          cp.buzzedSeat = winSeat;
+        }
+        cp.phase = "result";
+        this.setGraphicsOnAir(true, "auto");
+        this.cue("5_CauHoiPhu/correct");
+        if (winSeat != null) {
+          this.logMsg(`🏆 Bốc thăm Câu hỏi phụ: ${this.seatName(winSeat)} mở trúng lá thăm "Bạn là người chiến thắng!"`);
+          this.pushTranscript({
+            at: now,
+            round: "cauHoiPhu",
+            roundLabel: ROUND_LABELS.cauHoiPhu,
+            segmentLabel: "Bốc thăm phân định thắng thua",
+            questionNumber: Math.max(1, cp.qIdx + 1),
+            entryKind: "question",
+            questionText: "Bốc thăm may mắn sau 3 Câu hỏi phụ",
+            correctAnswer: "Bạn là người chiến thắng!",
+            actorSeat: winSeat,
+            actorName: this.seatName(winSeat),
+            verdict: "correct",
+            note: `${this.seatName(winSeat)} bốc trúng lá thăm chiến thắng và giành Vòng nguyệt quế!`,
+          });
         }
         return OK;
       }
@@ -5434,12 +5564,30 @@ export class OlympiaGame {
       }
       case "cauHoiPhu": {
         const cp = st.cauHoiPhu;
-        if (!cp || cp.phase !== "question" || !cp.buzzOpen) return fail("Chuông chưa mở");
+        if (!cp) return fail("Chưa mở Câu hỏi phụ");
+        if (cp.phase === "drawLots" && cp.drawLots) {
+          const dl = cp.drawLots;
+          if (dl.phase !== "waitingBell" || !dl.bellOpen) return fail("Chưa nhấn Bắt đầu bấm chuông bốc thăm");
+          if (!cp.tied.includes(seatId)) return fail("Bạn không thuộc nhóm bốc thăm");
+          if (dl.buzzOrder.includes(seatId)) return fail("Bạn đã bấm chuông xếp thứ tự rồi");
+          dl.buzzOrder.push(seatId);
+          this.setGraphicsOnAir(true, "auto");
+          this.cue("5_CauHoiPhu/bell_ring");
+          if (dl.buzzOrder.length >= cp.tied.length) {
+            dl.bellOpen = false;
+            dl.phase = "picking";
+            dl.currentPickerIdx = 0;
+            dl.pickedStartedAt = now;
+          }
+          break;
+        }
+        if (cp.phase !== "question" || !cp.buzzOpen) return fail("Chuông chưa mở");
         if (!cp.tied.includes(seatId)) return fail("Bạn không thuộc nhóm đồng hạng");
         if (cp.buzzedThisQuestion.includes(seatId)) return fail("Bạn đã bấm câu này");
         if (cp.buzzedSeat != null) return fail("Đã có người bấm");
         cp.buzzedSeat = seatId;
-        cp.buzzHoldUntil = now + 2000 + Math.floor(Math.random() * 1001);
+        cp.buzzedAt = now;
+        cp.buzzHoldUntil = now + 550;
         cp.buzzedThisQuestion.push(seatId);
         cp.buzzOpen = false;
         this.setGraphicsOnAir(true, "auto");
@@ -5453,6 +5601,33 @@ export class OlympiaGame {
     // Release any manual camera override immediately on valid player buzz so Auto-Director cuts straight to the buzzer winner
     st.studioCameraManual = false;
     st.studioCamera = undefined;
+    this.touch(now);
+    return OK;
+  }
+
+  /** Contestant (or Host fallback) picks a draw-lots card in buzzer order */
+  playerPickChpDraw(seatId: number, cardId: number | undefined, now: number): ActionResult {
+    const st = this.state;
+    if (st.stage !== "playing" || st.currentRound !== "cauHoiPhu" || !st.cauHoiPhu?.drawLots) {
+      return fail("Không ở lượt bốc thăm Câu hỏi phụ");
+    }
+    const cp = st.cauHoiPhu;
+    const dl = cp.drawLots!;
+    if (cp.phase !== "drawLots" || dl.phase !== "picking") {
+      return fail("Chưa đến bước chọn lá thăm");
+    }
+    const expectedSeat = dl.buzzOrder[dl.currentPickerIdx];
+    if (expectedSeat == null) return fail("Tất cả thí sinh đã chọn lá thăm");
+    if (seatId !== expectedSeat) return fail("Chưa đến lượt bốc thăm của bạn");
+    const targetCard =
+      cardId != null
+        ? dl.cards.find((c) => c.id === cardId && c.pickedBySeat == null)
+        : dl.cards.find((c) => c.pickedBySeat == null);
+    if (!targetCard) return fail("Lá thăm không hợp lệ hoặc đã có người chọn");
+    targetCard.pickedBySeat = seatId;
+    targetCard.orderIndex = dl.currentPickerIdx + 1;
+    dl.currentPickerIdx += 1;
+    dl.pickedStartedAt = now;
     this.touch(now);
     return OK;
   }
@@ -5784,6 +5959,12 @@ export class OlympiaGame {
     }
     if (s.cauHoiPhu) {
       const cp = s.cauHoiPhu;
+      if (cp.drawLots && cp.drawLots.phase !== "revealed") {
+        cp.drawLots.cards = cp.drawLots.cards.map((c) => ({
+          ...c,
+          outcome: c.revealed ? c.outcome : "hidden",
+        }));
+      }
       cp.questions = cp.questions.map((q, i) => {
         if (i === cp.qIdx && cp.phase !== "idle") {
           const revealed = cp.phase === "result";

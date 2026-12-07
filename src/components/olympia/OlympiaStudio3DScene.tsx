@@ -469,6 +469,13 @@ export function OlympiaStudio3DScene({
     ? Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 0.9)
     : Math.min(typeof window !== "undefined" ? window.devicePixelRatio || 1 : 1, 1.0);
 
+  const rawChpActivePodiums = getChpPodiumMapping(state, state?.seats?.length || 4).activePodiums;
+  const chpActivePodiumsKey = rawChpActivePodiums.join(",");
+  const stableChpActivePodiums = useMemo(
+    () => (chpActivePodiumsKey ? chpActivePodiumsKey.split(",").map(Number) : []),
+    [chpActivePodiumsKey]
+  );
+
   const isVdActive = state?.currentRound === "veDich" && Boolean(state?.veDich);
   const vdPhase = state?.veDich?.phase ?? "";
   const vdOnStage = Boolean(state?.veDich?.onStage);
@@ -547,7 +554,7 @@ export function OlympiaStudio3DScene({
         <CameraController
           camAngle={effectiveCam}
           totalSeats={state?.seats?.length || 4}
-          chpActivePodiums={getChpPodiumMapping(state, state?.seats?.length || 4).activePodiums}
+          chpActivePodiums={stableChpActivePodiums}
           activeSeat={
             propActiveSeat ??
             (state?.summaryState?.active

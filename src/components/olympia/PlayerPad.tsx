@@ -6,6 +6,7 @@ import { resolveEffectiveVeDichRules } from "@/lib/olympia/rulesets";
 import { ROUND_LABELS, type OlympiaState, type TimerState } from "@/lib/olympia/types";
 import { getVcnvUnit } from "@/lib/olympia/engine";
 import { useOlympiaSocket, useStableToken, prewarmBuzzerSounds } from "./hooks";
+import { ChpDrawLotsBoard } from "./ChpDrawLotsBoard";
 import { MediaView, resolveMediaUrl, SEAT_COLORS, seatName, activeSeats } from "./ui";
 import { BoundedText, VCNV_QUAD_PIECES } from "./Vtv3BroadcastGraphics";
 
@@ -214,7 +215,7 @@ const PlayerPad = memo(function PlayerPad({
 
   const triggerBuzz = useCallback(async () => {
     const nowLocal = performance.now();
-    if (nowLocal - lastBuzzEmitAtRef.current < 160) return;
+    if (nowLocal - lastBuzzEmitAtRef.current < 90) return;
     lastBuzzEmitAtRef.current = nowLocal;
     setOptimisticBuzzPending(true);
 
@@ -288,7 +289,16 @@ const PlayerPad = memo(function PlayerPad({
       }
       case "cauHoiPhu": {
         const cp = state.cauHoiPhu;
-        if (!cp || cp.phase !== "question" || !cp.buzzOpen) return false;
+        if (!cp) return false;
+        if (cp.phase === "drawLots" && cp.drawLots) {
+          return (
+            cp.drawLots.phase === "waitingBell" &&
+            cp.drawLots.bellOpen &&
+            cp.tied.includes(seatId) &&
+            !cp.drawLots.buzzOrder.includes(seatId)
+          );
+        }
+        if (cp.phase !== "question" || !cp.buzzOpen) return false;
         return cp.tied.includes(seatId) && !cp.buzzedThisQuestion.includes(seatId) && cp.buzzedSeat == null;
       }
       default:
@@ -654,7 +664,9 @@ const PlayerPad = memo(function PlayerPad({
     Boolean(state.bellTestMode) ||
     (state.stage === "playing" && state.currentRound === "khoiDong" && !isSoloKd && Boolean(state.khoiDong?.started)) ||
     (state.stage === "playing" && state.currentRound === "veDich" && state.veDich?.phase === "stealing") ||
-    (state.stage === "playing" && state.currentRound === "cauHoiPhu" && state.cauHoiPhu?.phase === "question");
+    (state.stage === "playing" &&
+      state.currentRound === "cauHoiPhu" &&
+      (state.cauHoiPhu?.phase === "question" || state.cauHoiPhu?.phase === "drawLots"));
 
   const isClassic = state?.themeMode === "o26_classic";
   const compactUi = Boolean(isSandboxMode || (padSize.height > 0 && padSize.height < 460));
@@ -1075,8 +1087,11 @@ function getSubRoundLabel(state: OlympiaState): string {
     case "cauHoiPhu": {
       const cp = state.cauHoiPhu;
       if (!cp) return "";
-      const limitLabel = state.chpQuestionLimit === "unlimited" ? "∞" : "3";
-      return `Câu hỏi phụ ${cp.qIdx >= 0 ? `${cp.qIdx + 1}/${limitLabel}` : ""}`;
+      if (cp.phase === "drawLots") return "Bốc thăm may mắn";
+      if (cp.qIdx < 0) return "Câu hỏi phụ";
+      return state.chpQuestionLimit === "unlimited"
+        ? `Câu hỏi phụ ${cp.qIdx + 1}`
+        : `Câu hỏi phụ ${Math.min(3, cp.qIdx + 1)}/3`;
     }
     default:
       return "";
@@ -1648,6 +1663,21 @@ function QuestionBoxContent({
     case "cauHoiPhu": {
       const cp = state.cauHoiPhu;
       if (!cp) return null;
+      if ((cp.phase === "drawLots" || cp.phase === "result") && cp.drawLots) {
+        return (
+          <div className="w-full max-w-3xl mx-auto">
+            <ChpDrawLotsBoard
+              state={state}
+              viewerRole="player"
+              viewerSeatId={seatId}
+              compact={isSandbox}
+              onPickCard={(cardId) =>
+                emit?.("drawPick", isSandbox ? { cardId, seatId } : { cardId })
+              }
+            />
+          </div>
+        );
+      }
       const q = cp.questions[cp.qIdx];
       if (!q || cp.phase === "idle") {
         return (
@@ -1661,7 +1691,12 @@ function QuestionBoxContent({
           <div className={`text-xs sm:text-sm font-black uppercase tracking-wider text-left ${
             isClassic ? "text-[#fbbf24]" : "text-amber-300"
           }`}>
-            CÂU HỎI PHỤ {cp.qIdx >= 0 ? `${cp.qIdx + 1}/${state.chpQuestionLimit === "unlimited" ? "∞" : "3"}` : ""}
+            CÂU HỎI PHỤ{" "}
+            {cp.qIdx >= 0
+              ? state.chpQuestionLimit === "unlimited"
+                ? `${cp.qIdx + 1}`
+                : `${Math.min(3, cp.qIdx + 1)}/3`
+              : ""}
           </div>
           <div className={`select-text text-left py-1 ${
             isSandbox
@@ -1964,6 +1999,52 @@ function InteractionZone({
       const cp = state.cauHoiPhu;
       if (!cp) return null;
       const mine = cp.tied.includes(seatId);
+      if (cp.phase === "drawLots" && cp.drawLots) {
+        const dl = cp.drawLots;
+        const orderPos = dl.buzzOrder.indexOf(seatId);
+        const alreadyBuzzedDraw = orderPos >= 0;
+        const canBuzzDraw = mine && dl.phase === "waitingBell" && dl.bellOpen && !alreadyBuzzedDraw;
+        if (dl.phase === "waitingBell") {
+          return (
+            <CircularBuzzer3D
+              enabled={canBuzzDraw}
+              onPress={triggerBuzz}
+              label={
+                !mine
+                  ? "NGOÀI NHÓM BỐC THĂM"
+                  : alreadyBuzzedDraw
+                  ? `ĐÃ BẤM (#${orderPos + 1})`
+                  : "BẤM CHUÔNG BỐC THĂM"
+              }
+              subLabel={
+                canBuzzDraw
+                  ? "Nhấn Space hoặc chạm nút ngay để giành thứ tự!"
+                  : dl.bellOpen
+                  ? alreadyBuzzedDraw
+                    ? `Thứ tự bốc thăm của bạn: #${orderPos + 1}`
+                    : "Không thuộc nhóm bốc thăm"
+                  : "Chờ Host nhấn Bắt đầu bấm chuông..."
+              }
+              isClassic={isClassic}
+              isSandbox={isSandbox}
+            />
+          );
+        }
+        const curPickerSeat = dl.buzzOrder[dl.currentPickerIdx];
+        return (
+          <div className={`w-full text-center font-bold px-3 py-2 rounded-xl border ${
+            dl.phase === "picking" && curPickerSeat === seatId
+              ? "border-amber-400/70 bg-amber-500/20 text-amber-200 text-xs sm:text-sm animate-pulse"
+              : "border-white/10 bg-slate-900/60 text-slate-300 text-xs sm:text-sm"
+          }`}>
+            {dl.phase === "picking"
+              ? curPickerSeat === seatId
+                ? "👆 Chạm vào 1 lá thăm ở bảng phía trên để chọn!"
+                : `⏳ Đang chờ ${curPickerSeat != null ? seatName(state, curPickerSeat) : "..."} chọn lá thăm...`
+              : "🎉 Đã hoàn tất mở lá thăm!"}
+          </div>
+        );
+      }
       const alreadyBuzzed = cp.buzzedThisQuestion.includes(seatId);
       const canBuzz = mine && cp.phase === "question" && cp.buzzOpen && !alreadyBuzzed && cp.buzzedSeat == null;
 
@@ -2110,7 +2191,7 @@ function CircularBuzzer3D({
   const fireOnce = () => {
     if (!enabled) return;
     const now = performance.now();
-    if (now - lastFiredRef.current < 160) return;
+    if (now - lastFiredRef.current < 90) return;
     lastFiredRef.current = now;
     setPressedLocal(true);
     setTimeout(() => setPressedLocal(false), 300);

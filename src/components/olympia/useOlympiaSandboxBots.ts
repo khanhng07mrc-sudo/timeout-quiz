@@ -508,7 +508,7 @@ export function useOlympiaSandboxBots(opts: {
 
   // Track pending contestant speech-completion callbacks (`contestant_done` & `mc_pre_verdict_done` from DisplayScreen)
   const pendingSpeechDoneRef = useRef<Map<string, () => void>>(new Map());
-  const pendingMcPreVerdictDoneRef = useRef<Map<string, () => void>>(new Map());
+  const pendingMcPreVerdictDoneRef = useRef<Map<string, (spokeOk: boolean) => void>>(new Map());
   useEffect(() => {
     if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") return;
     const ch = new BroadcastChannel("quizorra_olympia_bot_speech");
@@ -523,7 +523,7 @@ export function useOlympiaSandboxBots(opts: {
         const cb = pendingMcPreVerdictDoneRef.current.get(d.speechId);
         if (cb) {
           pendingMcPreVerdictDoneRef.current.delete(d.speechId);
-          cb();
+          cb(Boolean(d.spokeOk));
         }
         return;
       }
@@ -573,7 +573,10 @@ export function useOlympiaSandboxBots(opts: {
         pendingMcPreVerdictDoneRef.current.delete(speechId);
         onDone(completedBySpeech);
       };
-      pendingMcPreVerdictDoneRef.current.set(speechId, () => finish(true));
+      pendingMcPreVerdictDoneRef.current.set(speechId, (spokeOk: boolean) => finish(spokeOk));
+      const startedAt = Date.now();
+      pendingMcStartUntilRef.current = Math.max(pendingMcStartUntilRef.current, startedAt + 3200);
+      mcQuietSinceRef.current = 0;
       try {
         const ch = new BroadcastChannel("quizorra_olympia_bot_speech");
         ch.postMessage({
@@ -583,14 +586,28 @@ export function useOlympiaSandboxBots(opts: {
           role,
           ttsEnabled: true,
           markAnnouncedKey,
-          ts: Date.now(),
+          ts: startedAt,
         });
         ch.close();
       } catch {
         finish(false);
         return;
       }
-      setTimeout(() => finish(false), Math.max(2500, maxWaitMs));
+      const hardCapMs = Math.max(26000, maxWaitMs + 14000);
+      const checkSafetyFallback = () => {
+        if (finished) return;
+        const now = Date.now();
+        const mcStillSpeaking =
+          isMcSpeakingRef.current ||
+          now < pendingMcStartUntilRef.current ||
+          (expectedMcSpeechUntilRef.current > 0 && now < expectedMcSpeechUntilRef.current);
+        if (mcStillSpeaking && now - startedAt < hardCapMs) {
+          setTimeout(checkSafetyFallback, 300);
+          return;
+        }
+        finish(false);
+      };
+      setTimeout(checkSafetyFallback, Math.max(3500, maxWaitMs));
     },
     []
   );
@@ -3640,31 +3657,36 @@ export function useOlympiaSandboxBots(opts: {
                     playRevealAndCommit(false);
                     return;
                   }
-                  const replyText = buildContestantMcFollowUpReply({
-                    mood: opts.mood,
-                    confidence: opts.confidence,
-                    isCorrect: opts.verdict !== "stealWrong",
-                    hopeStarActive: Boolean(stReply.veDich?.hopeStarActive),
-                    mcQuestionText: mcAsk.text,
-                    questionText: qObj?.q,
-                  });
-                  addLog(`💬🤖 ${actorName} trả lời MC: "${replyText}"`);
-                  const replySpId = speakContestantAnswer(
-                    stReply,
-                    opts.actorSeat,
-                    "veDich",
-                    `Phản hồi MC`,
-                    replyText,
-                    opts.verdict !== "stealWrong",
-                    opts.mood,
-                    false
-                  );
-                  waitForContestantSpeechDone(
-                    replySpId,
-                    () => playRevealAndCommit(true),
-                    240,
-                    5500
-                  );
+                  // Natural 480ms television breath on MC CAM 3 before contestant begins explaining
+                  schedule(() => {
+                    const stReply2 = liveStateRef.current;
+                    if (!stReply2 || !opts.isStillValid(stReply2)) return;
+                    const replyText = buildContestantMcFollowUpReply({
+                      mood: opts.mood,
+                      confidence: opts.confidence,
+                      isCorrect: opts.verdict !== "stealWrong",
+                      hopeStarActive: Boolean(stReply2.veDich?.hopeStarActive),
+                      mcQuestionText: mcAsk.text,
+                      questionText: qObj?.q,
+                    });
+                    addLog(`💬🤖 ${actorName} trả lời MC: "${replyText}"`);
+                    const replySpId = speakContestantAnswer(
+                      stReply2,
+                      opts.actorSeat,
+                      "veDich",
+                      "Giải thích Về Đích",
+                      replyText,
+                      opts.verdict !== "stealWrong",
+                      opts.mood,
+                      false
+                    );
+                    waitForContestantSpeechDone(
+                      replySpId,
+                      () => playRevealAndCommit(true),
+                      300,
+                      Math.max(7000, replyText.length * 80 + 2800)
+                    );
+                  }, 480);
                 },
                 7500
               );
@@ -3682,24 +3704,31 @@ export function useOlympiaSandboxBots(opts: {
                       ? Math.max(0, checkVd.timer.remainingMs - (Date.now() - checkVd.timer.startedAt))
                       : 0;
                   const waitUntilEndMs = remainingTimerMs > 0 ? remainingTimerMs + 350 : 200;
-                  schedule(() => {
-                    const finalVd = liveStateRef.current?.veDich;
-                    if (!finalVd || finalVd.phase !== "thinking" || finalVd.qIdx !== vd.qIdx) return;
-                    if (!isCorrect) {
-                      // Wrong -> keep immediate vd:wrong & 5s steal flow unchanged
-                      sendOlympiaAction("vd:wrong");
-                      return;
-                    }
-                    runVeDichPreVerdictDialogueAndGrade({
-                      verdict: "correct",
-                      actionType: "vd:correct",
-                      actorSeat: ownerSeat,
-                      mood: mentalEval.mental.mood,
-                      confidence: confidenceVal,
-                      isStillValid: (stCheck) =>
-                        Boolean(stCheck?.veDich && stCheck.veDich.phase === "thinking" && stCheck.veDich.qIdx === vd.qIdx),
-                    });
-                  }, waitUntilEndMs);
+                  const vdTtsEnabledNow = Boolean(liveStateRef.current?.ttsSettings?.enabled);
+                  scheduleTtsAware(
+                    () => {
+                      const finalVd = liveStateRef.current?.veDich;
+                      if (!finalVd || finalVd.phase !== "thinking" || finalVd.qIdx !== vd.qIdx) return;
+                      if (!isCorrect) {
+                        // Wait for MC & contestant speech to finish cleanly before committing vd:wrong
+                        sendOlympiaAction("vd:wrong");
+                        return;
+                      }
+                      runVeDichPreVerdictDialogueAndGrade({
+                        verdict: "correct",
+                        actionType: "vd:correct",
+                        actorSeat: ownerSeat,
+                        mood: mentalEval.mental.mood,
+                        confidence: confidenceVal,
+                        isStillValid: (stCheck) =>
+                          Boolean(stCheck?.veDich && stCheck.veDich.phase === "thinking" && stCheck.veDich.qIdx === vd.qIdx),
+                      });
+                    },
+                    waitUntilEndMs,
+                    vdTtsEnabledNow,
+                    12000,
+                    450
+                  );
                 },
                 280,
                 5500

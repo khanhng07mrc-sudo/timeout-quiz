@@ -71,26 +71,60 @@ function createStereoPinkClapBed(ctx: AudioContext, durationSec: number): AudioB
   return buf;
 }
 
-function createHandClapTransientBuffer(ctx: AudioContext, decayMs: number): AudioBuffer {
-  const dur = Math.max(0.035, decayMs / 1000);
-  const len = Math.max(1, Math.floor(ctx.sampleRate * dur));
-  const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-  const data = buf.getChannelData(0);
-  const attackSamples = Math.max(8, Math.floor(ctx.sampleRate * 0.0014));
-  let hpPrev = 0;
-  let hpOut = 0;
+/**
+ * Synthesizes a realistic single human hand-clap waveform (multi-finger micro-impacts +
+ * resonant hollow palm cavity formant, zero continuous white/pink rain hiss).
+ */
+function buildSingleClapSamples(
+  sampleRate: number,
+  decayMs: number,
+  palmFreqHz: number,
+  brightFactor: number
+): Float32Array {
+  const dur = Math.max(0.028, decayMs / 1000);
+  const len = Math.max(1, Math.floor(sampleRate * dur));
+  const out = new Float32Array(len);
+
+  // 2-state biquad bandpass coefficients around hollow palm cavity resonance (850-1750Hz)
+  const w0 = (2 * Math.PI * palmFreqHz) / sampleRate;
+  const Q = 2.4 + (1 - brightFactor) * 1.4;
+  const alpha = Math.sin(w0) / (2 * Q);
+  const b0 = alpha;
+  const b2 = -alpha;
+  const a0 = 1 + alpha;
+  const a1 = -2 * Math.cos(w0);
+  const a2 = 1 - alpha;
+
+  let x1 = 0;
+  let x2 = 0;
+  let y1 = 0;
+  let y2 = 0;
+
+  // Authentic palm slap consists of 2-3 tight finger-to-palm micro-impacts within 0..10ms
+  const hit2Sample = Math.floor(sampleRate * (0.0032 + Math.random() * 0.0024));
+  const hit3Sample = Math.floor(sampleRate * (0.0068 + Math.random() * 0.0032));
+
   for (let i = 0; i < len; i++) {
-    const tNorm = i / len;
-    const attack = i < attackSamples ? i / attackSamples : 1;
-    // Two-stage clap envelope: initial palm slap + short studio bounce
-    const bounce = tNorm > 0.28 && tNorm < 0.5 ? 1.18 : 1.0;
-    const env = attack * Math.pow(1 - tNorm, 2.35) * bounce;
-    const w = Math.random() * 2 - 1;
-    hpOut = 0.82 * (hpOut + w - hpPrev);
-    hpPrev = w;
-    data[i] = Math.max(-1, Math.min(1, (hpOut * 0.72 + w * 0.42) * env));
+    const tSec = i / sampleRate;
+    const attack = i < 18 ? i / 18 : 1;
+    const micro1 = Math.exp(-tSec * 195);
+    const micro2 = i >= hit2Sample ? 0.72 * Math.exp(-(i - hit2Sample) / (sampleRate * 0.0045)) : 0;
+    const micro3 = i >= hit3Sample ? 0.52 * Math.exp(-(i - hit3Sample) / (sampleRate * 0.0075)) : 0;
+    const tail = 0.22 * Math.exp(-tSec / (dur * 0.34));
+    const env = attack * (micro1 + micro2 + micro3 + tail);
+
+    const noise = (Math.random() * 2 - 1) * env;
+    const y = (b0 * noise + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+    x2 = x1;
+    x1 = noise;
+    y2 = y1;
+    y1 = y;
+
+    // Blend resonant hollow palm body + crisp finger slap attack
+    const sample = y * 2.35 + noise * (0.14 + brightFactor * 0.14);
+    out[i] = Math.max(-1, Math.min(1, sample));
   }
-  return buf;
+  return out;
 }
 
 function connectWithPan(
@@ -109,7 +143,7 @@ function connectWithPan(
   }
 }
 
-function createStudioHallBus(ctx: AudioContext, mainDest: AudioNode, wetLevel = 0.28): GainNode {
+function createStudioHallBus(ctx: AudioContext, mainDest: AudioNode, wetLevel = 0.24): GainNode {
   const dryIn = ctx.createGain();
   dryIn.gain.setValueAtTime(1.0, ctx.currentTime);
   dryIn.connect(mainDest);
@@ -120,16 +154,16 @@ function createStudioHallBus(ctx: AudioContext, mainDest: AudioNode, wetLevel = 
       wetGain.gain.setValueAtTime(wetLevel, ctx.currentTime);
 
       const d1 = ctx.createDelay(0.25);
-      d1.delayTime.setValueAtTime(0.041, ctx.currentTime);
+      d1.delayTime.setValueAtTime(0.038, ctx.currentTime);
       const d2 = ctx.createDelay(0.25);
-      d2.delayTime.setValueAtTime(0.074, ctx.currentTime);
+      d2.delayTime.setValueAtTime(0.069, ctx.currentTime);
 
       const damp = ctx.createBiquadFilter();
       damp.type = "lowpass";
-      damp.frequency.setValueAtTime(2400, ctx.currentTime);
+      damp.frequency.setValueAtTime(2200, ctx.currentTime);
 
       const fb = ctx.createGain();
-      fb.gain.setValueAtTime(0.24, ctx.currentTime);
+      fb.gain.setValueAtTime(0.2, ctx.currentTime);
 
       dryIn.connect(d1);
       d1.connect(damp);
@@ -158,92 +192,83 @@ function spawnApplauseLayers(
   }
 ): void {
   const { durationSec, intensity, clapCount, rhythmicBoost } = options;
+  const sr = ctx.sampleRate;
+  const totalSamples = Math.max(1, Math.floor((durationSec + 0.15) * sr));
+  const stereoBuf = ctx.createBuffer(2, totalSamples, sr);
+  const left = stereoBuf.getChannelData(0);
+  const right = stereoBuf.getChannelData(1);
 
-  // Layer A1: Warm lower-mid studio palm body (650-1050Hz)
-  const bedBuf = createStereoPinkClapBed(ctx, durationSec);
-  const bodySrc = ctx.createBufferSource();
-  bodySrc.buffer = bedBuf;
-  const bodyFilter = ctx.createBiquadFilter();
-  bodyFilter.type = "bandpass";
-  bodyFilter.frequency.setValueAtTime(790, now);
-  bodyFilter.Q.setValueAtTime(0.65, now);
-
-  // Layer A2: Crisp upper skin-clap shimmer (1850-2650Hz)
-  const crispSrc = ctx.createBufferSource();
-  crispSrc.buffer = bedBuf;
-  const crispFilter = ctx.createBiquadFilter();
-  crispFilter.type = "bandpass";
-  crispFilter.frequency.setValueAtTime(2150, now);
-  crispFilter.Q.setValueAtTime(0.8, now);
-
-  const bedGain = ctx.createGain();
-  bedGain.gain.setValueAtTime(0.001, now);
-  bedGain.gain.linearRampToValueAtTime(0.46 * intensity, now + 0.34);
-
-  // Sustained wave swells (realistic human applause rises and settles naturally instead of ending quickly)
-  const sustainEnd = Math.max(0.9, durationSec - 1.25);
-  for (let t = 0.48; t < sustainEnd; t += 0.22) {
-    const wave = rhythmicBoost
-      ? t % 0.44 < 0.22
-        ? 0.54
-        : 0.36
-      : 0.38 + Math.random() * 0.16;
-    bedGain.gain.linearRampToValueAtTime(wave * intensity, now + t);
-  }
-  bedGain.gain.linearRampToValueAtTime(0.24 * intensity, now + sustainEnd + 0.35);
-  bedGain.gain.exponentialRampToValueAtTime(0.001, now + durationSec);
-
-  bodySrc.connect(bodyFilter);
-  bodyFilter.connect(bedGain);
-  crispSrc.connect(crispFilter);
-  crispFilter.connect(bedGain);
-  bedGain.connect(bus);
-
-  bodySrc.start(now);
-  bodySrc.stop(now + durationSec + 0.02);
-  crispSrc.start(now);
-  crispSrc.stop(now + durationSec + 0.02);
-
-  // Layer B: Discrete stereo individual hand-clap bursts across the bleachers
-  const transientVariants = [
-    createHandClapTransientBuffer(ctx, 34),
-    createHandClapTransientBuffer(ctx, 46),
-    createHandClapTransientBuffer(ctx, 58),
+  // Pre-render 6 distinct human hand-clap timbres (cupped warm palms -> crisp bright palms)
+  const palette = [
+    buildSingleClapSamples(sr, 36, 920, 0.2),
+    buildSingleClapSamples(sr, 32, 1120, 0.38),
+    buildSingleClapSamples(sr, 42, 1020, 0.25),
+    buildSingleClapSamples(sr, 28, 1360, 0.58),
+    buildSingleClapSamples(sr, 34, 1240, 0.48),
+    buildSingleClapSamples(sr, 26, 1580, 0.72),
   ];
 
-  for (let i = 0; i < clapCount; i++) {
-    const progress = i / Math.max(1, clapCount - 1);
-    const offset = rhythmicBoost
-      ? (i * (durationSec * 0.82)) / clapCount + (Math.random() - 0.5) * 0.045
-      : 0.04 + Math.pow(progress, 0.92) * (durationSec - 0.52) + Math.random() * 0.14;
-    if (offset >= durationSec - 0.12) continue;
+  // Simulate 20-34 distinct audience members clapping rhythmically across the stereo studio bleachers
+  // (ZERO continuous pink-noise rain bed!)
+  const numClappers = Math.max(18, Math.min(34, Math.round(clapCount / 4.2)));
+  const sharedBeatSec = rhythmicBoost ? 0.255 : 0;
 
-    // Envelope taper near tail
-    const tailAtten =
-      offset < 0.35
-        ? 0.45 + (offset / 0.35) * 0.55
-        : offset > durationSec - 1.1
-        ? Math.max(0.18, (durationSec - offset) / 1.1)
-        : 1.0;
+  for (let c = 0; c < numClappers; c++) {
+    const pan = ((c / Math.max(1, numClappers - 1)) * 2 - 1) * 0.86 + (Math.random() - 0.5) * 0.14;
+    const clampedPan = Math.max(-0.92, Math.min(0.92, pan));
+    const gainL = Math.cos(((clampedPan + 1) * Math.PI) / 4);
+    const gainR = Math.sin(((clampedPan + 1) * Math.PI) / 4);
 
-    const cSrc = ctx.createBufferSource();
-    cSrc.buffer = transientVariants[i % transientVariants.length];
-    cSrc.playbackRate.setValueAtTime(0.86 + Math.random() * 0.32, now + offset);
+    // Distance layering: front-row clappers clearer & louder, rear-row clappers softer
+    const distAtten = 0.32 + Math.pow(Math.random(), 1.25) * 0.68;
+    const clapperPeriod = rhythmicBoost
+      ? sharedBeatSec * (0.94 + Math.random() * 0.12)
+      : 0.215 + Math.random() * 0.115; // 3.0 to 4.65 claps/sec per person
+    const startSec = 0.02 + Math.random() * 0.42;
+    // Natural staggered tapering so applause ends with distinct trailing claps (never a rain fade-out)
+    const stopSec = Math.max(
+      startSec + clapperPeriod * 2,
+      durationSec - 0.12 - Math.pow(Math.random(), 1.4) * Math.min(1.35, durationSec * 0.38)
+    );
+    const timbre = palette[c % palette.length];
 
-    const bp = ctx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.setValueAtTime(980 + Math.random() * 1950, now + offset);
-    bp.Q.setValueAtTime(1.15 + Math.random() * 0.9, now + offset);
-
-    const g = ctx.createGain();
-    const peak = (0.16 + Math.random() * 0.22) * intensity * tailAtten;
-    g.gain.setValueAtTime(peak, now + offset);
-
-    cSrc.connect(bp);
-    bp.connect(g);
-    connectWithPan(ctx, g, (Math.random() * 2 - 1) * 0.85, bus);
-    cSrc.start(now + offset);
+    let t = startSec;
+    while (t < stopSec) {
+      const startSample = Math.floor(t * sr);
+      if (startSample >= totalSamples) break;
+      const clapGain = (0.14 + Math.random() * 0.09) * distAtten * intensity;
+      const endK = Math.min(timbre.length, totalSamples - startSample);
+      for (let k = 0; k < endK; k++) {
+        const v = timbre[k] * clapGain;
+        left[startSample + k] += v * gainL;
+        right[startSample + k] += v * gainR;
+      }
+      t += clapperPeriod + (Math.random() - 0.5) * (rhythmicBoost ? 0.022 : 0.036);
+    }
   }
+
+  // Soft tanh limiter to keep multi-clapper peaks warm & broadcast-clean
+  for (let i = 0; i < totalSamples; i++) {
+    left[i] = Math.tanh(left[i] * 1.15) * 0.88;
+    right[i] = Math.tanh(right[i] * 1.15) * 0.88;
+  }
+
+  const src = ctx.createBufferSource();
+  src.buffer = stereoBuf;
+
+  // Gentle studio-body EQ (roll off sub-rumble < 180Hz and harsh hiss > 5200Hz)
+  const hp = ctx.createBiquadFilter();
+  hp.type = "highpass";
+  hp.frequency.setValueAtTime(185, now);
+
+  const lp = ctx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.setValueAtTime(5200, now);
+
+  src.connect(hp);
+  hp.connect(lp);
+  lp.connect(bus);
+  src.start(now);
 }
 
 /**

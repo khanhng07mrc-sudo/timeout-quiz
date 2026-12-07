@@ -235,10 +235,12 @@ export function evaluateVeDichCameraState(
 
     // verdict === "wrong" (pending steal) or "noSteal"
     const pendingStealOpen = verdict === "wrong" && !vd.steal;
-    const reactionHoldSec = pendingStealOpen ? 4.0 : 2.0;
+    const reactionHoldSec = pendingStealOpen ? 4.0 : 2.2;
     if (resultElapsed < reactionHoldSec) {
       const reactionCam =
-        vd.steal?.buzzedSeat != null
+        verdict === "noSteal"
+          ? 2
+          : vd.steal?.buzzedSeat != null
           ? getCameraForSeat(vd.steal.buzzedSeat, activeCount)
           : 17;
       return {

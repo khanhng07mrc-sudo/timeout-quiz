@@ -790,6 +790,8 @@ export default function DisplayScreen({ code }: { code: string }) {
         }
       }
       if (d.kind === "mc_pre_verdict" && typeof d.text === "string" && d.text.trim()) {
+        // Ignore in explicitly muted preview iframes so only the audible Display drives mc_pre_verdict_done
+        if (isExplicitMuteParam) return;
         const speechId = typeof d.speechId === "string" ? d.speechId : undefined;
         let spokeOk = false;
         void (async () => {
@@ -818,7 +820,7 @@ export default function DisplayScreen({ code }: { code: string }) {
           } finally {
             if (speechId) {
               try {
-                ch.postMessage({ kind: "mc_pre_verdict_done", speechId, ts: Date.now() });
+                ch.postMessage({ kind: "mc_pre_verdict_done", speechId, spokeOk, ts: Date.now() });
               } catch {
                 // ignore
               }
@@ -4214,19 +4216,32 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
     }
   }, [vd.phase, vd.turnIdx, state.themeMode, overlayVisible, cur]);
 
-  // Giữ bảng gói điểm hiển thị trọn vẹn qua choosing & packageReady cho đến khi câu hỏi bắt đầu (đồng bộ đồ họa & chuyển cảnh)
+  // Ngay khi chốt xong gói điểm (packageReady), giữ bảng gói ~2.2s rồi tự động chuyển mượt sang khung đồ hoạ câu hỏi (~2.5s)
   const [closing, setClosing] = useState(false);
   const [closed, setClosed] = useState(false);
 
   useEffect(() => {
-    if (isChoosing || isPackageReady) {
+    if (isChoosing) {
       setClosing(false);
       setClosed(false);
-    } else {
-      setClosing(false);
-      setClosed(true);
+      return;
     }
-  }, [isChoosing, isPackageReady]);
+    if (isPackageReady) {
+      setClosing(false);
+      setClosed(false);
+      const tCloseStart = setTimeout(() => setClosing(true), 2200);
+      const tCloseEnd = setTimeout(() => {
+        setClosing(false);
+        setClosed(true);
+      }, 2550);
+      return () => {
+        clearTimeout(tCloseStart);
+        clearTimeout(tCloseEnd);
+      };
+    }
+    setClosing(false);
+    setClosed(true);
+  }, [isChoosing, isPackageReady, vd.turnIdx]);
 
   if (vd.phase === "idle" || (vd.phase === "seatDone" && (exitDone || !exitCollapsing))) return null;
   const renderCur = cur || (exitCollapsing ? lastActiveCurRef.current : null);

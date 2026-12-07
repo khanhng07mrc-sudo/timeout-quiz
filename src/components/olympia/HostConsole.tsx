@@ -4231,14 +4231,28 @@ function VcnvDeck({ state, call, seats }: { state: OlympiaState; call: Call; sea
               type="button"
               disabled={!v.bells || v.bells.length === 0}
               onClick={() => {
-                call("vcnv:wrongCNV", activeCnvSeat != null ? { seat: activeCnvSeat } : {});
+                const pendingBells = (v.bells || []).filter((b) => !(b as any).judgedWrong);
+                if (pendingBells.length === 0) {
+                  call("vcnv:wrongCNV", {});
+                  return;
+                }
+                const names = pendingBells
+                  .map((b) => state.seats[b.seat]?.name || `TS${b.seat + 1}`)
+                  .join(", ");
+                const msg =
+                  pendingBells.length > 1
+                    ? `Bạn có chắc muốn chấm SAI TẤT CẢ ${pendingBells.length} thí sinh đang có tín hiệu chuông CNV (${names}) không?`
+                    : `Bạn có chắc muốn chấm SAI tất cả tín hiệu chuông CNV hiện tại (${names}) không?`;
+                if (window.confirm(msg)) {
+                  call("vcnv:wrongCNV", {});
+                }
               }}
               className={`py-2 px-2 rounded-lg text-white text-xs font-black shadow transition whitespace-nowrap ${
                 v.bells && v.bells.length > 0
                   ? "bg-rose-600 hover:bg-rose-500 cursor-pointer"
                   : "bg-rose-950/40 text-slate-500 border border-white/10 opacity-50 cursor-not-allowed"
               }`}
-              title="Chấm Sai cho thí sinh đang chọn hoặc tất cả thí sinh đang có chuông"
+              title="Chấm Sai TẤT CẢ các thí sinh đang có tín hiệu chuông CNV"
             >
               ✘ Chấm SAI
             </button>

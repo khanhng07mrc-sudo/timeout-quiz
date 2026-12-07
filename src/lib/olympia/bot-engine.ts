@@ -2246,6 +2246,16 @@ export function formatNaturalSpokenAnswer(opts: {
     return rng() < 0.25 ? `${clean} ạ!` : clean;
   }
 
+  // If `clean` is already a full first-person / hesitant / skip sentence (e.g. "Em không chắc lắm"),
+  // return it directly without wrapping in redundant prefixes like "Hình như là em không chắc lắm ạ!".
+  if (
+    /^(?:dạ|à\.\.\.|ừm|thưa\s+anh\s+chị|câu\s+này|câu\s+trả\s+lời|đáp\s+án|hình\s+như|theo\s+em|em\s+(?:nghĩ|đoán|chọn|không|chưa|chịu|xin)|bỏ\s+qua|chịu)/iu.test(
+      clean
+    )
+  ) {
+    return dedupeA(/[.!?]$/.test(clean) ? clean : `${clean} ạ!`);
+  }
+
   const lowerLead = clean.charAt(0).toLowerCase() + clean.slice(1);
   const keepCaseClean = /^[A-ZĐÂĂÊÔƠƯ]{2,}|^[A-ZÀ-Ỹ][a-zà-ỹ]+\s+[A-ZÀ-Ỹ]/.test(clean) ? clean : lowerLead;
   const isYesNoOrBool = /^(đúng|sai|có|không)$/i.test(clean);
@@ -2346,24 +2356,41 @@ export function buildContestantMcFollowUpReply(opts: {
   const clue = extractPromptClueSnippet(opts.questionText);
 
   if (isWhyOrClueQuestion) {
+    if (clue) {
+      if (conf >= 0.76 || opts.mood === "hyped" || opts.mood === "clutch") {
+        return pick([
+          `Dạ ngay khi nghe nhắc tới "${clue}" là em nhớ ngay kiến thức phần này nên tự tin chốt luôn ạ!`,
+          `Dạ em bám thẳng vào chi tiết "${clue}" trong đề để suy luận ra đáp án vừa rồi ạ!`,
+          `Dạ phần kiến thức về "${clue}" em có ôn khá kỹ trước khi thi nên nghe xong là nhận ra ngay ạ!`,
+        ]);
+      }
+      if (conf >= 0.5) {
+        return pick([
+          `Dạ từ chi tiết "${clue}" trong câu hỏi, em liên hệ với kiến thức đã học rồi chọn phương án hợp lý nhất ạ!`,
+          `Dạ em dựa vào ý "${clue}" để loại trừ các phương án khác và chốt đáp án này ạ!`,
+          `Dạ nghe nhắc đến "${clue}" nên em suy luận nhanh theo hướng quen thuộc nhất ạ!`,
+        ]);
+      }
+      return pick([
+        `Dạ câu này khá khó, em chỉ kịp bám vào chi tiết "${clue}" để phán đoán nhanh thôi ạ!`,
+        `Dạ lúc này em hơi hồi hộp, em dựa vào gợi ý "${clue}" để đưa ra phương án khả dĩ nhất ạ!`,
+      ]);
+    }
     if (conf >= 0.76 || opts.mood === "hyped" || opts.mood === "clutch") {
       return pick([
-        "Dạ phần kiến thức này em đã ôn khá kỹ nên khi nghe đề bài là em nhận ra ngay ạ!",
-        "Dạ em dựa trực tiếp vào dữ kiện chính của câu hỏi để suy luận ra đáp án này ạ!",
-        "Dạ các gợi ý trong câu hỏi nêu rất rõ nên em tự tin chốt phương án này ạ!",
+        "Dạ phần kiến thức này em đã ôn khá kỹ trước khi thi nên khi nghe đề bài là em nhận ra ngay ạ!",
+        "Dạ em từng gặp dạng câu hỏi tương tự trong lúc ôn luyện nên khá tự tin chốt phương án này ạ!",
       ]);
     }
     if (conf >= 0.5) {
       return pick([
-        "Dạ em tổng hợp các dữ kiện trong câu hỏi rồi chọn phương án hợp lý nhất ạ!",
-        "Dạ em liên hệ từ kiến thức đã học với gợi ý của đề bài nên chọn đáp án này ạ!",
-        "Dạ dựa theo mạch ý của câu hỏi thì em thấy phương án này là phù hợp nhất ạ!",
+        "Dạ em liên hệ từ kiến thức đã học rồi dùng phương pháp loại trừ để chọn đáp án này ạ!",
+        "Dạ em cân nhắc giữa hai khả năng và thấy phương án này khớp kiến thức nhất ạ!",
       ]);
     }
     return pick([
-      "Dạ lúc này em hơi hồi hộp nhưng vẫn cố gắng bám sát câu hỏi để đưa ra câu trả lời ạ!",
-      "Dạ em chưa thật sự chắc chắn tuyệt đối nhưng đây là phương án hợp lý nhất mà em nghĩ tới ạ!",
-      "Dạ câu này khá khó, em dựa vào gợi ý trong đề để suy luận nhanh thôi ạ!",
+      "Dạ lúc này em hơi hồi hộp nhưng vẫn cố gắng phán đoán theo trí nhớ của mình ạ!",
+      "Dạ em chưa chắc chắn tuyệt đối nhưng đây là phương án hợp lý nhất mà em nghĩ tới lúc đó ạ!",
     ]);
   }
 

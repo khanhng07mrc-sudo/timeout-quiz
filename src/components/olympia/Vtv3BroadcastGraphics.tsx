@@ -1986,12 +1986,12 @@ export function ClassicUnifiedLowerThird({
       {subjectBadge && <HangingBrassSubjectPlacard subject={subjectBadge} />}
 
       <div className="relative z-10 w-full flex items-stretch gap-2.5 sm:gap-3.5 overflow-visible">
-      {/* Floating Hope Star Badge rising above outer top-right corner of the Classic lower-third — parity 164px */}
+      {/* Floating Hope Star Badge perched cleanly on the top-right corner of the Classic lower-third — parity 164px */}
       {hopeStarActive && (
         <div
-          className="absolute right-[-66px] sm:right-[-84px] z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
+          className="absolute right-[-20px] sm:right-[-26px] z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
           style={{
-            top: "-116px",
+            top: "-98px",
             filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
           }}
         >
@@ -5808,9 +5808,10 @@ export function EconovaLowerThirdV3({
   const timerClipPath = `polygon(${(tLx0 - timerMinX).toFixed(1)}px 0, ${(tRx0 - timerMinX).toFixed(1)}px 0, ${(tRx1 - timerMinX).toFixed(1)}px 100%, ${(tLx1 - timerMinX).toFixed(1)}px 100%)`;
 
   const starSize = 164;
-  const starCx = isVeDich ? shell.endX + 68 : (shell.endX - 44);
+  // Align Hope Star directly atop the top-right shoulder of the V3 score panel (shell.edgeR(0) ≈ shell.endX - 42)
+  const starCx = isVeDich ? shell.endX - 42 : (shell.endX - 44);
   const starLeft = Math.round(starCx - starSize / 2);
-  const starTop = -Math.round(starSize * 0.72);
+  const starTop = -Math.round(starSize * 0.62);
   const { closedClip, openClip } = getHexClipPoints(shell);
   const ecoHexClipCss = buildHexClipKeyframes(shell, {
     name: "v3-eco-hex-body",
@@ -6471,9 +6472,9 @@ export function ClassicVeDichGoldenTabletsGraphic({
 
       {Boolean(vd?.hopeStarActive) && (
         <div
-          className="absolute right-[-66px] sm:right-[-84px] z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
+          className="absolute right-[-20px] sm:right-[-26px] z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
           style={{
-            top: "-116px",
+            top: "-98px",
             filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",
           }}
         >
@@ -6834,8 +6835,8 @@ export function VeDichSlantedGridGraphic({
             <div
               className="absolute z-40 pointer-events-none transition-all duration-300 animate-in zoom-in-50"
               style={{
-                left: `${Math.round(shell.endX + 68 - 164 / 2)}px`,
-                top: `${-Math.round(164 * 0.72)}px`,
+                left: `${Math.round(shell.endX - 42 - 164 / 2)}px`,
+                top: `${-Math.round(164 * 0.62)}px`,
                 width: "164px",
                 height: "164px",
                 filter: "drop-shadow(0 4px 14px rgba(0,0,0,0.9))",

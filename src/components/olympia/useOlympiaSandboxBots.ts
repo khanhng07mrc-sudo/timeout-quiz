@@ -3837,20 +3837,24 @@ export function useOlympiaSandboxBots(opts: {
           const vdPrefetchKey = `vd-prefetch:${vd.turnIdx}:${vd.qIdx}`;
           if (!executedKeysRef.current.has(vdPrefetchKey)) {
             executedKeysRef.current.add(vdPrefetchKey);
-            const vdDomainAll = classifyQuestionDomain(getVisibleSubject(vd.current.q.subject), vd.current.q.q);
+            const curQObj = vd.current.q;
+            const vdBlindQuestionText = curQObj.videoTranscript
+              ? `${curQObj.answerLanguage === "en" ? "[Answer concisely in ENGLISH] " : ""}${curQObj.videoTranscript}`
+              : curQObj.q;
+            const vdDomainAll = classifyQuestionDomain(getVisibleSubject(curQObj.subject), vdBlindQuestionText);
             const vdPtsAll = vd.current.points;
             const vdBatchReqs: BlindBotIntelRequest[] = [];
             for (const b of activeProfiles) {
-              const already = getCachedBotIntel(vd.current.q.q, "veDich", vdPtsAll, b.seatId, b.playstyle, b.tier);
+              const already = getCachedBotIntel(vdBlindQuestionText, "veDich", vdPtsAll, b.seatId, b.playstyle, b.tier);
               if (!already) {
                 const bm = evalMental(b, {
                   isHopeStar: b.seatId === ownerSeat ? vd.hopeStarActive : false,
                   isStealAttempt: b.seatId !== ownerSeat,
                 });
                 vdBatchReqs.push({
-                  questionText: vd.current.q.q,
-                  visibleSubject: getVisibleSubject(vd.current.q.subject) ?? undefined,
-                  subject: vd.current.q.subject,
+                  questionText: vdBlindQuestionText,
+                  visibleSubject: getVisibleSubject(curQObj.subject) ?? undefined,
+                  subject: curQObj.subject,
                   round: "veDich",
                   points: vdPtsAll,
                   seatId: b.seatId,
@@ -3877,9 +3881,12 @@ export function useOlympiaSandboxBots(opts: {
             executedKeysRef.current.add(key);
             const pts = vd.current.points;
             const curVdQ = vd.current.q;
+            const vdBlindQuestionText = curVdQ.videoTranscript
+              ? `${curVdQ.answerLanguage === "en" ? "[Answer concisely in ENGLISH] " : ""}${curVdQ.videoTranscript}`
+              : curVdQ.q;
             const vdFetchStartAt = Date.now();
             const mentalEval = evalMental(ownerBot, { isHopeStar: vd.hopeStarActive });
-            const domain = classifyQuestionDomain(getVisibleSubject(curVdQ.subject), curVdQ.q);
+            const domain = classifyQuestionDomain(getVisibleSubject(curVdQ.subject), vdBlindQuestionText);
             const visibleVdSubject = getVisibleSubject(curVdQ.subject);
             const vdAnswer = curVdQ.a;
             const vdAccepted = (curVdQ as { acceptedAnswers?: string[] }).acceptedAnswers;
@@ -3888,7 +3895,7 @@ export function useOlympiaSandboxBots(opts: {
 
             void (async () => {
               let resolvedVdIntel: CachedBotIntel | null = getCachedBotIntel(
-                curVdQ.q,
+                vdBlindQuestionText,
                 "veDich",
                 pts,
                 ownerBot.seatId,
@@ -3899,7 +3906,7 @@ export function useOlympiaSandboxBots(opts: {
                 try {
                   const liveVd = await Promise.race([
                     fetchBotIntelForSeat({
-                      questionText: curVdQ.q,
+                      questionText: vdBlindQuestionText,
                       visibleSubject: visibleVdSubject ?? undefined,
                       subject: curVdQ.subject,
                       round: "veDich",
@@ -3923,7 +3930,7 @@ export function useOlympiaSandboxBots(opts: {
                 }
                 if (!resolvedVdIntel) {
                   resolvedVdIntel = getCachedBotIntel(
-                    curVdQ.q,
+                    vdBlindQuestionText,
                     "veDich",
                     pts,
                     ownerBot.seatId,
@@ -5150,6 +5157,22 @@ export function useOlympiaSandboxBots(opts: {
     }, 600);
     return () => clearInterval(id);
   }, [active, botsMasterEnabled, autoHostEnabled, processLiveState]);
+
+  // Auto-close Về Đích video modal immediately when DisplayScreen finishes playing the video
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onVdVideoEnded = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ turnIdx?: number; qIdx?: number; autoClose?: boolean }>).detail;
+      if (detail?.autoClose === false) return;
+      const curVd = liveStateRef.current?.veDich;
+      if (!curVd || !curVd.videoModal?.open) return;
+      if (detail?.turnIdx != null && curVd.turnIdx !== detail.turnIdx) return;
+      if (detail?.qIdx != null && curVd.qIdx !== detail.qIdx) return;
+      sendOlympiaAction("vd:closeVideo");
+    };
+    window.addEventListener("olympia:vd-video-ended", onVdVideoEnded);
+    return () => window.removeEventListener("olympia:vd-video-ended", onVdVideoEnded);
+  }, [sendOlympiaAction]);
 
   const enabledBotCount = useMemo(
     () =>

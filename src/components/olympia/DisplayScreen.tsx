@@ -4318,7 +4318,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             hopeStarActive={vd.hopeStarActive}
             questionText={cur?.q?.q || ""}
             mediaElement={
-              cur?.q?.media ? (
+              cur?.q?.media && cur.q.mediaType !== "video" ? (
                 <MediaView
                   url={cur.q.media}
                   type={cur.q.mediaType}
@@ -4347,7 +4347,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             headerBadge={null}
             questionText={renderCur?.q?.q || ""}
             mediaElement={
-              renderCur?.q?.media ? (
+              renderCur?.q?.media && renderCur.q.mediaType !== "video" ? (
                 <MediaView
                   url={renderCur.q.media}
                   type={renderCur.q.mediaType}
@@ -4369,6 +4369,35 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             closing={exitCollapsing}
           />
         ) : null}
+
+      {/* Broadcast 16:9 Về Đích Video Question Overlay (English / Practical) */}
+      {vd.videoModal?.open && cur?.q?.media && cur.q.mediaType === "video" ? (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/90 backdrop-blur-md p-4 sm:p-8 animate-fadeIn">
+          <div className="relative w-full max-w-5xl aspect-video rounded-2xl overflow-hidden border-2 border-sky-400/70 shadow-[0_0_60px_rgba(56,189,248,0.35)] bg-black">
+            <video
+              key={`vd-video-${vd.turnIdx}-${vd.qIdx}-${vd.videoModal.startedAt ?? 0}`}
+              src={cur.q.media}
+              autoPlay
+              playsInline
+              controls={false}
+              onEnded={() => {
+                if (typeof window !== "undefined") {
+                  window.dispatchEvent(
+                    new CustomEvent("olympia:vd-video-ended", {
+                      detail: {
+                        turnIdx: vd.turnIdx,
+                        qIdx: vd.qIdx,
+                        autoClose: vd.videoModal?.autoClose !== false,
+                      },
+                    })
+                  );
+                }
+              }}
+              className="w-full h-full object-contain"
+            />
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

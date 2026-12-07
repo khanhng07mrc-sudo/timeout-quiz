@@ -4699,6 +4699,13 @@ export class OlympiaGame {
           thinkDuration = mult * itemsCount * 1000;
         }
         vd.timer = mkTimer(thinkDuration);
+        vd.videoModal = {
+          open: false,
+          playing: false,
+          playedOnce: false,
+          autoClose: vd.videoModal?.autoClose ?? true,
+          startedAt: null,
+        };
         vd.steal = null;
         // Strict single-question Ngôi sao hy vọng consumption: never carry over a previous question's star
         const pendingMatches =
@@ -4714,8 +4721,45 @@ export class OlympiaGame {
         // Note: open_question is played exclusively when package is confirmed (packageReady), NOT replayed on next question
         return OK;
       }
+      case "vd:playVideo": {
+        if (!vd.current?.q?.media || vd.current.q.mediaType !== "video") {
+          return fail("Câu hỏi hiện tại không có video");
+        }
+        vd.videoModal = {
+          open: true,
+          playing: true,
+          playedOnce: vd.videoModal?.playedOnce ?? false,
+          autoClose: vd.videoModal?.autoClose ?? true,
+          startedAt: now,
+        };
+        return OK;
+      }
+      case "vd:closeVideo": {
+        vd.videoModal = {
+          open: false,
+          playing: false,
+          playedOnce: true,
+          autoClose: vd.videoModal?.autoClose ?? true,
+          startedAt: null,
+        };
+        return OK;
+      }
+      case "vd:toggleAutoCloseVideo": {
+        const nextAuto = typeof a.enabled === "boolean" ? a.enabled : !(vd.videoModal?.autoClose ?? true);
+        vd.videoModal = {
+          open: vd.videoModal?.open ?? false,
+          playing: vd.videoModal?.playing ?? false,
+          playedOnce: vd.videoModal?.playedOnce ?? false,
+          autoClose: nextAuto,
+          startedAt: vd.videoModal?.startedAt ?? null,
+        };
+        return OK;
+      }
       case "vd:timer": {
         if (vd.phase !== "thinking") return fail("Không có câu hỏi đang chờ");
+        if (vd.videoModal?.open) {
+          vd.videoModal = { ...vd.videoModal, open: false, playing: false, playedOnce: true, startedAt: null };
+        }
         st.studioCameraManual = false;
         if (timerRunning(vd.timer)) pauseTimer(vd.timer, now);
         else {

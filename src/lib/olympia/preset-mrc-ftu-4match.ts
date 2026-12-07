@@ -695,23 +695,23 @@ export function buildMrc4MatchTangTocDecks(baseTangToc: TangTocQuestion[], baseT
     const nv = matchNonVideoQ[i];
     const sched = MRC_4MATCH_VIDEO_SCHEDULE[i];
 
-    // O26–O27 (10/20/30/30): Q1 IQ · Q2 Arrange · Q3 Video 30s #1 · Q4 Video 30s #2
+    // O26–O27 (10/20/30/30): Q1 IQ · Q2 Arrange · Q3 Logic/Calculation 30s · Q4 Video 30s
     tangToc.push(
       nv.q1,
       nv.q2,
-      buildVideoQ(sched.video30sA, "O26", 2),
-      buildVideoQ(sched.video30sB, "O26", 3)
+      nv.q3O13,
+      buildVideoQ(sched.video30sA, "O26", 3)
     );
 
-    // O22–O25 (10/20/30/40): Q1 IQ · Q2 Arrange · Q3 Video 30s #1 · Q4 Dedicated Video 40s
+    // O22–O25 (10/20/30/40): Q1 IQ · Q2 Arrange · Q3 Logic/Calculation 30s · Q4 Dedicated Video 40s (ONLY 1 video!)
     tangTocO22.push(
       nv.q1,
       nv.q2,
-      buildVideoQ(sched.video30sA, "O24", 2),
+      nv.q3O13,
       buildVideoQ(sched.video40s, "O24", 3)
     );
 
-    // O13–O21 (30/30/30/30): Q1 IQ · Q2 Video 30s #1 · Q3 Logic/Filter · Q4 Video 30s #2
+    // O13–O21 (30/30/30/30): Q1 IQ · Q2 Video 30s #1 · Q3 Logic/Filter · Q4 Video 30s #2 (2×30s videos per match = 8 total!)
     tangTocO13.push(
       { ...nv.q1, duration: 30 },
       buildVideoQ(sched.video30sA, "O14", 1),
@@ -842,6 +842,63 @@ export const MRC_EXTRA_VEDICH: Record<"20" | "30", VeDichQuestion[]> = {
       media: "/olympia/tangtoc_v2/std_m3.png",
       mediaType: "image",
     },
+    // --- 4 Câu Video Về Đích 20đ (2 Tiếng Anh + 2 Thực tế MRC, luôn kết thúc bằng Good luck! / Chúc các bạn thành công!) ---
+    {
+      subject: "Tiếng Anh",
+      vdZone: "HBC",
+      q: "Bạn hãy trả lời câu hỏi sau bằng tiếng Anh.",
+      a: "Brazil",
+      acceptedAnswers: ["Brazil", "Federative Republic of Brazil"],
+      explanation: "Brazil là quốc gia xuất khẩu cà phê lớn nhất thế giới (chiếm hơn 1/3 sản lượng toàn cầu), nổi tiếng với bang Minas Gerais trồng Arabica.",
+      media: "/olympia/video_pool/vd_en_dialogue_coffee_market.mp4",
+      mediaType: "video",
+      answerLanguage: "en",
+      videoStyle: "dialogue",
+      videoDurationSec: 29,
+      videoTranscript: "Emma: David, I am preparing a market report on the world's largest coffee exporter. David: Interesting! Its green and yellow flag is famous, and it supplies over one third of global coffee volume. Emma: Yes, and its Portuguese-speaking farmers in Minas Gerais lead global Arabica production. Which South American country are we analyzing? Good luck!",
+    },
+    {
+      subject: "Tiếng Anh",
+      vdZone: "HBC",
+      q: "Bạn hãy trả lời câu hỏi sau bằng tiếng Anh.",
+      a: "Price Skimming",
+      acceptedAnswers: ["Price Skimming", "Skimming", "Skimming pricing"],
+      explanation: "Price Skimming (Định giá hớt váng) đặt giá khởi điểm cao khi ra mắt sản phẩm công nghệ mới rồi hạ dần theo thời gian để thu hút các phân khúc nhạy cảm giá.",
+      media: "/olympia/video_pool/vd_en_narrator_pricing_strategy.mp4",
+      mediaType: "video",
+      answerLanguage: "en",
+      videoStyle: "narrator",
+      videoDurationSec: 31,
+      videoTranscript: "Narrator: Welcome contestants! Think about how major tech companies launch a brand-new flagship smartphone. First, they set a very high introductory price to capture maximum revenue from eager early adopters. Later, as competitors enter the market, they gradually lower the price to attract price-sensitive segments. What two-word English pricing strategy is this? Good luck!",
+    },
+    {
+      subject: "Thị trường",
+      vdZone: "KHXH",
+      q: "Bạn hãy trả lời câu hỏi sau của chương trình.",
+      a: "MT",
+      acceptedAnswers: ["MT", "Modern Trade", "Kênh MT"],
+      explanation: "MT (Modern Trade — Kênh thương mại hiện đại) gồm siêu thị, cửa hàng tiện lợi và trung tâm thương mại, đối lập với kênh truyền thống GT (General Trade).",
+      media: "/olympia/video_pool/vd_vi_dialogue_retail_channels.mp4",
+      mediaType: "video",
+      answerLanguage: "vi",
+      videoStyle: "dialogue",
+      videoDurationSec: 32,
+      videoTranscript: "Minh: Lan ơi, trong báo cáo bán lẻ hàng tiêu dùng nhanh ở Việt Nam, kênh tạp hóa và chợ dân sinh được gọi tắt là GT đúng không? Lan: Đúng rồi Minh ạ! Còn nhóm siêu thị, cửa hàng tiện lợi và trung tâm thương mại có hệ thống quản lý chuỗi hiện đại thì lại dùng một ký hiệu khác. Minh: Nhóm kênh hiện đại này đang tăng trưởng rất nhanh ở các đô thị lớn. Đố bạn, kênh thương mại hiện đại đó được viết tắt bằng hai chữ cái tiếng Anh nào? Chúc các bạn thành công!",
+    },
+    {
+      subject: "Kinh tế",
+      vdZone: "KHXH",
+      q: "Bạn hãy trả lời câu hỏi sau của chương trình.",
+      a: "Pareto",
+      acceptedAnswers: ["Pareto", "Vilfredo Pareto", "Nguyên lý Pareto"],
+      explanation: "Nhà kinh tế học người Ý Vilfredo Pareto phát hiện quy tắc 80/20: khoảng 80% doanh thu doanh nghiệp thường đến từ 20% khách hàng cốt lõi.",
+      media: "/olympia/video_pool/vd_vi_narrator_pareto_rule.mp4",
+      mediaType: "video",
+      answerLanguage: "vi",
+      videoStyle: "narrator",
+      videoDurationSec: 25,
+      videoTranscript: "Người dẫn chuyện: Khi phân tích dữ liệu bán hàng thực tế, các chuyên gia nhận ra một hiện tượng phân bổ cực kỳ bất cân xứng. Phần lớn kết quả — xấp xỉ tám mươi phần trăm doanh thu doanh nghiệp — thường chỉ đến từ khoảng hai mươi phần trăm nhóm khách hàng cốt lõi. Quy tắc tám mươi hai mươi nổi tiếng này mang tên nhà kinh tế học người Ý nào? Chúc các bạn thành công!",
+    },
   ],
   "30": [
     {
@@ -939,6 +996,63 @@ export const MRC_EXTRA_VEDICH: Record<"20" | "30", VeDichQuestion[]> = {
       a: "Sẵn có về vật lý",
       acceptedAnswers: ["Sẵn có về vật lý", "Physical Availability", "Sẵn có tại điểm bán"],
       explanation: "Mental & Physical Availability giúp thương hiệu dễ nghĩ tới và dễ mua nhất tại mọi tình huống tiêu dùng.",
+    },
+    // --- 4 Câu Video Về Đích 30đ (2 Tiếng Anh + 2 Thực tế MRC, luôn kết thúc bằng Good luck! / Chúc các bạn thành công!) ---
+    {
+      subject: "Tiếng Anh",
+      vdZone: "KHTN",
+      q: "Bạn hãy trả lời câu hỏi sau bằng tiếng Anh.",
+      a: "100",
+      acceptedAnswers: ["100", "100 students", "one hundred", "one hundred students"],
+      explanation: "40% of 250 students = 250 × 0.40 = 100 students prefer online shopping.",
+      media: "/olympia/video_pool/vd_en_dialogue_survey_math.mp4",
+      mediaType: "video",
+      answerLanguage: "en",
+      videoStyle: "dialogue",
+      videoDurationSec: 30,
+      videoTranscript: "Alex: Sarah, did you finish checking our student shopping survey from yesterday? Sarah: Yes! We collected valid answers from exactly two hundred and fifty students. Alex: And what percentage said they prefer online shopping over physical stores? Sarah: Exactly forty percent! Based on our numbers, how many students in the survey prefer online shopping? Good luck!",
+    },
+    {
+      subject: "Tiếng Anh",
+      vdZone: "KHTN",
+      q: "Bạn hãy trả lời câu hỏi sau bằng tiếng Anh.",
+      a: "20000",
+      acceptedAnswers: ["20000", "$20,000", "20,000", "20000 dollars", "20,000 US dollars", "twenty thousand dollars", "twenty thousand"],
+      explanation: "25% of $80,000 = $20,000 allocated to market research.",
+      media: "/olympia/video_pool/vd_en_narrator_budget_allocation.mp4",
+      mediaType: "video",
+      answerLanguage: "en",
+      videoStyle: "narrator",
+      videoDurationSec: 28,
+      videoTranscript: "Narrator: A consumer goods brand allocates a total annual marketing budget of eighty thousand US dollars. Forty percent goes to digital advertising, thirty-five percent goes to trade promotions, and the remaining twenty-five percent is dedicated to market research. Based on the allocation you just heard, how many US dollars are allocated to market research? Good luck!",
+    },
+    {
+      subject: "Dữ liệu",
+      vdZone: "KHTN",
+      q: "Bạn hãy trả lời câu hỏi sau của chương trình.",
+      a: "50",
+      acceptedAnswers: ["50", "+50"],
+      explanation: "Promoters = 130/200 = 65%; Detractors = 30/200 = 15%; NPS = 65 − 15 = 50.",
+      media: "/olympia/video_pool/vd_vi_dialogue_nps_calculation.mp4",
+      mediaType: "video",
+      answerLanguage: "vi",
+      videoStyle: "dialogue",
+      videoDurationSec: 27,
+      videoTranscript: "Huy: Thảo ơi, mình vừa tổng hợp xong phiếu khảo sát NPS của hai trăm khách hàng tháng này rồi! Thảo: Kết quả chia ba nhóm cụ thể ra sao hả Huy? Huy: Có một trăm ba mươi người chấm chín đến mười điểm, bốn mươi người chấm bảy đến tám điểm, và ba mươi người chấm từ không đến sáu điểm. Theo số liệu này, chỉ số NPS bằng bao nhiêu? Chúc các bạn thành công!",
+    },
+    {
+      subject: "Kinh tế",
+      vdZone: "KHTN",
+      q: "Bạn hãy trả lời câu hỏi sau của chương trình.",
+      a: "1000",
+      acceptedAnswers: ["1000", "1.000", "1000 ly", "1.000 ly"],
+      explanation: "Số dư đảm phí mỗi ly = 35.000 − 20.000 = 15.000đ; Sản lượng hòa vốn = 15.000.000 / 15.000 = 1.000 ly.",
+      media: "/olympia/video_pool/vd_vi_narrator_market_break_even.mp4",
+      mediaType: "video",
+      answerLanguage: "vi",
+      videoStyle: "narrator",
+      videoDurationSec: 27,
+      videoTranscript: "Người dẫn chuyện: Một nhóm sinh viên Ngoại thương mở quầy trà sữa khởi nghiệp với chi phí thuê mặt bằng cố định là mười lăm triệu đồng mỗi tháng. Mỗi ly trà sữa bán ra với giá ba mươi lăm nghìn đồng, trong khi chi phí nguyên liệu biến đổi là hai mươi nghìn đồng một ly. Dựa vào số liệu vừa nghe, hỏi nhóm sinh viên cần bán đúng bao nhiêu ly trà sữa trong tháng để đạt điểm hòa vốn? Chúc các bạn thành công!",
     },
   ],
 };

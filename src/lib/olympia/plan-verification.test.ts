@@ -7,6 +7,7 @@ import { markQuestionsUsedInSet, resetAllUsedInSet } from "./olympia-storage";
 import { OlympiaGame } from "./engine";
 import { computeTangTocAnswerTailSec, resolveTangTocDeckForRuleset } from "./tangtoc-video-pool";
 import { resolveBotLlmTiering } from "./bot-cognitive-tiering";
+import { planNextAutoHostAction } from "./bot-autohost";
 import {
   chooseBotVeDichPackage,
   createBotProfile,
@@ -241,42 +242,38 @@ test("Part 7: 4-match MRC Tang Toc provides 8 distinct 30s videos + 4 distinct 4
   }
   assert.equal(o14Videos.size, 8, "O13-O21 must have 8 distinct 30s videos across 4 matches");
 
-  // 2. O24 (O22-O25): Q3 = 30s video, Q4 = dedicated 40s video -> 4 distinct 30s + 4 distinct 40s
+  // 2. O24 (O22-O25): ONLY 1 video (Q4 = dedicated 40s video), Q3 remains 30s logic/calculation!
   let bankO24 = resetAllUsedInSet(MRC_FTU_QUESTION_SET);
-  const o24Videos30 = new Set<string>();
   const o24Videos40 = new Set<string>();
   for (let m = 0; m < 4; m++) {
     const deck = resolveTangTocDeckForRuleset(bankO24, "O24");
-    assert.equal(deck[2].type, "video", `O24 Match ${m + 1} Q3 must be 30s video`);
-    assert.equal(deck[3].type, "video", `O24 Match ${m + 1} Q4 must be 40s video`);
+    assert.notEqual(deck[2].type, "video", `O24 Match ${m + 1} Q3 must be Logic/Calculation (NOT video)`);
     assert.equal(deck[2].duration, 30);
+    assert.equal(deck[3].type, "video", `O24 Match ${m + 1} Q4 must be 40s video`);
     assert.equal(deck[3].duration, 40);
-    assert.ok(deck[2].media?.endsWith("_30s.mp4"), `O24 Q3 must strictly use _30s.mp4, got ${deck[2].media}`);
     assert.ok(deck[3].media?.endsWith("_40s.mp4"), `O24 Q4 must strictly use _40s.mp4, got ${deck[3].media}`);
-    o24Videos30.add(deck[2].videoPoolId!);
     o24Videos40.add(deck[3].videoPoolId!);
     bankO24 = markQuestionsUsedInSet(bankO24, deck.map((q) => q.q || ""), true);
   }
-  assert.equal(o24Videos30.size, 4, "O22-O25 must have 4 distinct 30s videos at Q3");
   assert.equal(o24Videos40.size, 4, "O22-O25 must have 4 distinct dedicated 40s videos at Q4");
   for (const id40 of o24Videos40) {
     assert.ok(!o14Videos.has(id40), `Dedicated 40s video ${id40} must not overlap with the 8 x 30s video topics`);
   }
 
-  // 3. O26 (O26-O27): Q3 & Q4 = 2 x 30s videos per match -> 8 distinct 30s videos across 4 matches
+  // 3. O26 (O26-O27): Q3 = Logic 30s, Q4 = 30s video (4 distinct 30s videos across 4 matches)
   let bankO26 = resetAllUsedInSet(MRC_FTU_QUESTION_SET);
   const o26Videos = new Set<string>();
   for (let m = 0; m < 4; m++) {
     const deck = resolveTangTocDeckForRuleset(bankO26, "O26");
+    assert.notEqual(deck[2].type, "video", `O26 Match ${m + 1} Q3 must be Logic/Calculation`);
     assert.equal(deck[2].duration, 30);
+    assert.equal(deck[3].type, "video");
     assert.equal(deck[3].duration, 30);
-    assert.ok(deck[2].media?.endsWith("_30s.mp4"));
     assert.ok(deck[3].media?.endsWith("_30s.mp4"));
-    o26Videos.add(deck[2].videoPoolId!);
     o26Videos.add(deck[3].videoPoolId!);
     bankO26 = markQuestionsUsedInSet(bankO26, deck.map((q) => q.q || ""), true);
   }
-  assert.equal(o26Videos.size, 8, "O26-O27 must have 8 distinct 30s videos across 4 matches");
+  assert.equal(o26Videos.size, 4, "O26-O27 must have 4 distinct 30s videos at Q4");
 });
 
 test("Part 8: 4 VCNV sets diversify numeric/acronym rows without CNV hint leakage & pilot KD/VD media files exist", () => {
@@ -306,12 +303,77 @@ test("Part 8: 4 VCNV sets diversify numeric/acronym rows without CNV hint leakag
   assert.ok(kdMedia.length >= 4 && kdMedia.length / kdAll.length < 0.08, `Expected subtle KD media ratio, got ${kdMedia.length}/${kdAll.length}`);
 
   const vdAll = Object.values(MRC_FTU_QUESTION_SET.veDich).flat();
-  const vdMedia = vdAll.filter((q) => q.media);
-  assert.ok(vdMedia.length >= 2 && vdMedia.length / vdAll.length < 0.08, `Expected subtle VD media ratio, got ${vdMedia.length}/${vdAll.length}`);
+  const vdPilotNonVideo = vdAll.filter((q) => q.media && q.mediaType !== "video");
+  assert.ok(vdPilotNonVideo.length >= 2 && vdPilotNonVideo.length / vdAll.length < 0.08, `Expected subtle VD image/audio ratio, got ${vdPilotNonVideo.length}/${vdAll.length}`);
 
-  for (const q of [...kdMedia, ...vdMedia]) {
+  for (const q of [...kdMedia, ...vdPilotNonVideo]) {
     const rel = String(q.media).replace(/^\/+/, "");
     const abs = path.join(process.cwd(), "public", rel);
     assert.ok(fs.existsSync(abs), `Missing pilot media file on disk: ${abs}`);
   }
+});
+
+test("Part 9: 8 MRC Ve Dich video questions (4 EN + 4 VI) end with Good luck!/Chúc các bạn thành công! & drive Auto-Host video lifecycle", () => {
+  const vdAll = Object.values(MRC_FTU_QUESTION_SET.veDich).flat();
+  const vdVideos = vdAll.filter((q) => q.mediaType === "video");
+  assert.equal(vdVideos.length, 8, "Expected 8 MRC Ve Dich video questions (4 EN + 4 VI)");
+
+  const enVideos = vdVideos.filter((q) => q.answerLanguage === "en");
+  const viVideos = vdVideos.filter((q) => q.answerLanguage === "vi");
+  assert.equal(enVideos.length, 4);
+  assert.equal(viVideos.length, 4);
+
+  for (const q of enVideos) {
+    assert.equal(q.q, "Bạn hãy trả lời câu hỏi sau bằng tiếng Anh.");
+    assert.ok(q.videoTranscript?.endsWith("Good luck!"), `EN video must end with 'Good luck!': ${q.media}`);
+  }
+  for (const q of viVideos) {
+    assert.equal(q.q, "Bạn hãy trả lời câu hỏi sau của chương trình.");
+    assert.ok(q.videoTranscript?.endsWith("Chúc các bạn thành công!"), `VI video must end with 'Chúc các bạn thành công!': ${q.media}`);
+  }
+
+  // Verify Auto-Host flow: thinking(not played) -> vd:playVideo -> thinking(open) -> vd:closeVideo -> thinking(playedOnce) -> vd:timer
+  const sampleVideoQ = enVideos[0];
+  const baseState = {
+    stage: "playing",
+    rulesetId: "O26",
+    currentRound: "veDich",
+    roundStatus: { khoiDong: "done", vcnv: "done", tangToc: "done", veDich: "active", cauHoiPhu: "pending" },
+    seats: [{ id: 0, name: "TS1", score: 100, active: true, connected: true }],
+    veDich: {
+      order: [0],
+      turnIdx: 0,
+      phase: "thinking",
+      onStage: true,
+      qIdx: 0,
+      packages: { 0: [{ points: 20, q: sampleVideoQ }] },
+      current: { points: 20, q: sampleVideoQ },
+      timer: { totalMs: 15000, remainingMs: 15000, startedAt: null },
+      videoModal: { open: false, playing: false, playedOnce: false, autoClose: true, startedAt: null },
+      steal: null,
+      hopeStarUsed: [],
+      hopeStarActive: false,
+      deductedOnSteal: false,
+      pointers: {},
+      lastVerdict: null,
+    },
+  } as any;
+
+  const botSeats = new Set([0]);
+  const step1 = planNextAutoHostAction(baseState, botSeats, 1000);
+  assert.equal(step1.step?.actionType, "vd:playVideo", "Auto-Host must play Ve Dich video first");
+
+  const openState = {
+    ...baseState,
+    veDich: { ...baseState.veDich, videoModal: { open: true, playing: true, playedOnce: false, autoClose: true, startedAt: 2000 } },
+  };
+  const step2 = planNextAutoHostAction(openState, botSeats, 3000);
+  assert.equal(step2.step?.actionType, "vd:closeVideo", "Auto-Host must wait & schedule safety vd:closeVideo while video plays");
+
+  const closedState = {
+    ...baseState,
+    veDich: { ...baseState.veDich, videoModal: { open: false, playing: false, playedOnce: true, autoClose: true, startedAt: null } },
+  };
+  const step3 = planNextAutoHostAction(closedState, botSeats, 25000);
+  assert.equal(step3.step?.actionType, "vd:timer", "After video closes, Auto-Host must start vd:timer");
 });

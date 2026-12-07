@@ -1170,14 +1170,44 @@ export function planNextAutoHostAction(
 
     if (vd.phase === "thinking") {
       if (!isTimerRunning(vd.timer) && !isTimerExpired(vd.timer, now)) {
+        const isVdVideoQ = Boolean(vd.current?.q?.media && vd.current?.q?.mediaType === "video");
+        if (isVdVideoQ && !vd.videoModal?.playedOnce) {
+          if (!vd.videoModal?.open) {
+            return {
+              step: {
+                key: `ah:vd:playVideo:${vd.turnIdx}:${vd.qIdx}`,
+                actionType: "vd:playVideo",
+                delayMs: estimateReadingMs(vd.current?.q?.q, ttsEnabled) + 500,
+                statusText: "Phát Video câu hỏi Về Đích",
+              },
+              statusLabel: "MC đọc câu dẫn rồi mở Video câu hỏi Về Đích...",
+              waitingForHuman: false,
+            };
+          }
+          const safetyMs = Math.round(((vd.current?.q?.videoDurationSec ?? 16) + 2.5) * 1000);
+          return {
+            step: {
+              key: `ah:vd:closeVideo:${vd.turnIdx}:${vd.qIdx}`,
+              actionType: "vd:closeVideo",
+              delayMs: safetyMs,
+              statusText: "Đóng Video câu hỏi Về Đích sau khi phát xong",
+            },
+            statusLabel: "🎬 Đang phát Video câu hỏi Về Đích...",
+            waitingForHuman: false,
+          };
+        }
         return {
           step: {
             key: `ah:vd:timer:${vd.turnIdx}:${vd.qIdx}`,
             actionType: "vd:timer",
-            delayMs: estimateReadingMs(vd.current?.q?.q, ttsEnabled) + (ownerIsBot ? 1800 : 900),
+            delayMs: isVdVideoQ
+              ? 850
+              : estimateReadingMs(vd.current?.q?.q, ttsEnabled) + (ownerIsBot ? 1800 : 900),
             statusText: "Bắt đầu tính giờ Về Đích",
           },
-          statusLabel: "Đợi MC đọc câu hỏi & phần đệm rồi chạy giờ Về Đích...",
+          statusLabel: isVdVideoQ
+            ? "Video đã phát xong — chuẩn bị chạy giờ Về Đích..."
+            : "Đợi MC đọc câu hỏi & phần đệm rồi chạy giờ Về Đích...",
           waitingForHuman: false,
         };
       }

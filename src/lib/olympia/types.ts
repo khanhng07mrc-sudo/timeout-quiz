@@ -130,6 +130,14 @@ export interface QA {
   /** optional media attached to the question (image/video/audio url) */
   media?: string;
   mediaType?: "image" | "video" | "audio";
+  /** Expected spoken/written answer language ("en" for English Về Đích video questions) */
+  answerLanguage?: "vi" | "en";
+  /** Broadcast video format: 2-person Q&A dialogue vs foreign speaker / narrator with subtle clues */
+  videoStyle?: "dialogue" | "narrator";
+  /** 100% blind spoken script heard in the video (NEVER includes the official answer) */
+  videoTranscript?: string;
+  /** Approximate video duration in seconds (used by Auto-Host safety timer) */
+  videoDurationSec?: number;
 }
 
 export interface VeDichQuestion extends QA {
@@ -552,6 +560,14 @@ export interface VeDichState {
   current: { points: number; q: VeDichQuestion } | null;
   timer: TimerState;
   practiceTimerActive?: boolean;
+  /** Video playback modal state for Về Đích video questions (English / Practical) */
+  videoModal?: {
+    open: boolean;
+    playing: boolean;
+    playedOnce: boolean;
+    autoClose: boolean;
+    startedAt: number | null;
+  };
   steal: { timer: TimerState; open: boolean; buzzedSeat: number | null; buzzHoldUntil?: number } | null;
   hopeStarUsed: number[];
   hopeStarActive: boolean;

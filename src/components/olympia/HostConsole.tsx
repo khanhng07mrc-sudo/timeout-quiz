@@ -5148,6 +5148,34 @@ function VeDichDeck({
             <span>Về TS chính &amp; Hiện đồ hoạ</span>
           </button>
 
+          {vd.current?.q?.media && vd.current.q.mediaType === "video" && (
+            <div className="w-full mb-2 p-2 rounded-xl bg-sky-950/50 border border-sky-500/40 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => call("vd:playVideo")}
+                className="flex-1 py-2 px-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-black uppercase cursor-pointer"
+              >
+                🎬 {vd.videoModal?.open ? "Phát lại Video" : "Phát Video Câu Hỏi"}
+              </button>
+              {vd.videoModal?.open && (
+                <button
+                  type="button"
+                  onClick={() => call("vd:closeVideo")}
+                  className="py-2 px-3 rounded-lg bg-rose-700 hover:bg-rose-600 text-white text-xs font-bold uppercase cursor-pointer"
+                >
+                  ✕ Đóng
+                </button>
+              )}
+              <label className="flex items-center gap-1 text-[11px] text-sky-200 cursor-pointer select-none px-1">
+                <input
+                  type="checkbox"
+                  checked={vd.videoModal?.autoClose !== false}
+                  onChange={(e) => call("vd:toggleAutoCloseVideo", { enabled: e.target.checked })}
+                />
+                Tự đóng
+              </label>
+            </div>
+          )}
           <div className="w-full grid grid-cols-2 gap-1.5">
             <button
               type="button"

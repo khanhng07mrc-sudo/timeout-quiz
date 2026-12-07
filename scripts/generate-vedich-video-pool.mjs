@@ -410,12 +410,23 @@ window.renderFrame=(t,spec,timeline,totalDur)=>{
   g.textAlign='right';g.fillStyle='#cbd5e1';g.font='600 18px '+FONT;g.fillText(spec.title,W-48,51);
   g.textAlign='left';g.restore();
 
-  // Active speaking segment
-  let active=timeline[timeline.length-1];
-  let isCurrentlySpeaking=false;
-  for(const seg of timeline){
-    if(t>=seg.start&&t<=seg.end){active=seg;isCurrentlySpeaking=true;break}
+  // Active speaking segment — NEVER default to timeline[last] during lead-in or inter-line pauses!
+  let active = null;
+  let isCurrentlySpeaking = false;
+  for (let i = 0; i < timeline.length; i++) {
+    const seg = timeline[i];
+    if (t >= seg.start && t <= seg.end) {
+      active = seg;
+      isCurrentlySpeaking = true;
+      break;
+    }
+    if (t > seg.end) {
+      // During pause between line i and line i+1 (or tail after last line), HOLD line i calmly!
+      active = seg;
+      isCurrentlySpeaking = false;
+    }
   }
+  const presenterRef = active || timeline[0];
   const isDialogue=spec.style==='dialogue';
 
   // Stage vertical positioning: English has NO subtitle box so portraits take full cinematic center!
@@ -430,7 +441,7 @@ window.renderFrame=(t,spec,timeline,totalDur)=>{
       name: left.speaker,
       isFemale: left.role==='khanh_vy',
       isWestern: isEn,
-      isActive: isCurrentlySpeaking && active.speaker===left.speaker,
+      isActive: isCurrentlySpeaking && presenterRef.speaker===left.speaker,
       accent: acc,
       t,
       showBadge: true,
@@ -439,15 +450,15 @@ window.renderFrame=(t,spec,timeline,totalDur)=>{
       name: right.speaker,
       isFemale: right.role==='khanh_vy',
       isWestern: isEn,
-      isActive: isCurrentlySpeaking && active.speaker===right.speaker,
+      isActive: isCurrentlySpeaking && presenterRef.speaker===right.speaker,
       accent: '#38bdf8',
       t,
       showBadge: true,
     });
   } else {
     drawHumanPresenter(W/2, stageCenterY, portraitScale * 1.06, {
-      name: active.speaker,
-      isFemale: active.role==='khanh_vy',
+      name: presenterRef.speaker,
+      isFemale: presenterRef.role==='khanh_vy',
       isWestern: isEn,
       isActive: isCurrentlySpeaking,
       accent: acc,
@@ -465,8 +476,8 @@ window.renderFrame=(t,spec,timeline,totalDur)=>{
     rr(startX+i*(bw+gap),waveY-amp/2,bw,amp,5);g.fill();
   }
 
-  // Subtitles: STRICTLY DISABLED for English videos (true listening test), ENABLED for Vietnamese videos!
-  if(!isEn){
+  // Subtitles: STRICTLY DISABLED for English videos, ENABLED & strictly monotonic for Vietnamese videos!
+  if(!isEn && active){
     g.save();
     rr(64,514,W-128,150,22);g.fillStyle='rgba(4,10,28,0.92)';g.fill();g.strokeStyle=hexA(acc,0.68);g.lineWidth=2;g.stroke();
     g.fillStyle=acc;g.font='bold 19px '+FONT;g.fillText(active.speaker.toUpperCase(),94,546);
@@ -474,7 +485,7 @@ window.renderFrame=(t,spec,timeline,totalDur)=>{
     g.fillStyle='#f8fafc';g.font='600 25px '+FONT;
     subLines.slice(0,3).forEach((ln,idx)=>g.fillText(ln,94,581+idx*34));
     g.restore();
-  } else {
+  } else if (isEn) {
     g.save();
     g.textAlign='center';
     g.fillStyle='rgba(203,213,225,0.78)';
@@ -515,7 +526,7 @@ async function buildOneVideo(browser, spec) {
       role: spec.lines[i].role,
       text: spec.lines[i].text,
       start: cursor,
-      end: cursor + dur + 0.15,
+      end: cursor + dur,
     });
     concatList.push(mp3);
     cursor += dur;
@@ -579,14 +590,16 @@ async function buildOneVideo(browser, spec) {
   console.log(`DONE_V2 ${spec.id}.mp4 (${totalDur}s, ${totalFrames} frames, lang=${spec.lang}, subs=${spec.lang !== "en"})`);
 }
 
+const onlyLang = process.argv.find((a) => a.startsWith("--lang="))?.split("=")[1];
+const targetSpecs = onlyLang ? VE_DICH_VIDEO_SPECS.filter((s) => s.lang === onlyLang) : VE_DICH_VIDEO_SPECS;
 const browser = await puppeteer.launch({ executablePath: edge, headless: true, args: ["--no-sandbox"] });
 try {
   let idx = 0;
   const CONC = 4;
   await Promise.all(
     Array.from({ length: CONC }, async () => {
-      while (idx < VE_DICH_VIDEO_SPECS.length) {
-        const spec = VE_DICH_VIDEO_SPECS[idx++];
+      while (idx < targetSpecs.length) {
+        const spec = targetSpecs[idx++];
         await buildOneVideo(browser, spec);
       }
     })

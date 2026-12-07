@@ -23,6 +23,7 @@ import {
   resolveBotLlmTiering,
 } from "@/lib/olympia/bot-cognitive-tiering";
 import { loadServerMediaParts } from "@/lib/olympia/server-media-loader";
+import { callGeminiWithCascade } from "@/lib/olympia/gemini-resilient";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -320,30 +321,6 @@ ${lengthRule}
 ${passRule}
 ${reasoningInstruction}`;
 
-  const callGeminiModel = async (modelName: string): Promise<Response> => {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${resolvedGeminiKey}`;
-    const generationConfig: Record<string, unknown> = {
-      temperature: tiering.temperature,
-      topP: tiering.topP,
-      maxOutputTokens: tiering.maxOutputTokens,
-      responseMimeType: "application/json",
-    };
-    if (modelName.startsWith("gemini-2.5")) {
-      generationConfig.thinkingConfig = {
-        thinkingBudget: mediaParts.length > 0 ? Math.min(tiering.thinkingBudget, 128) : tiering.thinkingBudget,
-      };
-    }
-    return fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(mediaParts.length > 0 ? 6400 : 4800),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }, ...mediaParts] }],
-        generationConfig,
-      }),
-    });
-  };
-
   const callOpenAiFallback = async (): Promise<string | null> => {
     if (!resolvedOpenAiKey) return null;
     const res = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -368,17 +345,26 @@ ${reasoningInstruction}`;
 
   try {
     let rawText = "";
+    let lastStatus: number | undefined;
     if (resolvedGeminiKey) {
-      let response = await callGeminiModel(tiering.model);
-      if (!response.ok && tiering.model !== tiering.fallbackModel) {
-        response = await callGeminiModel(tiering.fallbackModel);
-      }
-      if (response.ok) {
-        const data = await response.json();
-        rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      const gemRes = await callGeminiWithCascade({
+        apiKey: resolvedGeminiKey,
+        parts: [{ text: prompt }, ...mediaParts],
+        preferredModels: [tiering.model, tiering.fallbackModel],
+        temperature: tiering.temperature,
+        topP: tiering.topP,
+        maxOutputTokens: tiering.maxOutputTokens,
+        responseMimeType: "application/json",
+        thinkingBudget:
+          mediaParts.length > 0 ? Math.min(tiering.thinkingBudget, 128) : tiering.thinkingBudget,
+        timeoutMs: mediaParts.length > 0 ? 6400 : 4800,
+      });
+      lastStatus = gemRes.lastStatus;
+      if (gemRes.ok) {
+        rawText = gemRes.text;
       } else if (!resolvedOpenAiKey) {
         return NextResponse.json(
-          buildFallbackPayload(normalizedReq, resolvedEntityType, `http_${response.status}`),
+          buildFallbackPayload(normalizedReq, resolvedEntityType, `http_${lastStatus ?? "unavailable"}`),
           { status: 200 }
         );
       }

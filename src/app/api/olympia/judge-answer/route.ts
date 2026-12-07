@@ -6,6 +6,7 @@ import {
   type ClientJudgeResult,
   type JudgeAnswerRequest,
 } from "@/lib/olympia/judge-client";
+import { callGeminiWithCascade } from "@/lib/olympia/gemini-resilient";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -104,38 +105,17 @@ Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
   try {
     let rawText = "";
     if (resolvedApiKey) {
-      for (const [modelName, timeoutMs] of [
-        ["gemini-2.5-flash", 4200],
-        ["gemini-2.5-flash-lite", 3000],
-      ] as const) {
-        try {
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${resolvedApiKey}`;
-          const response = await fetch(endpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(timeoutMs),
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: {
-                temperature: 0.1,
-                maxOutputTokens: 160,
-                responseMimeType: "application/json",
-                thinkingConfig: { thinkingBudget: 0 },
-              },
-            }),
-          });
-          if (response.ok) {
-            const data = await response.json();
-            const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-            if (txt) {
-              rawText = txt;
-              break;
-            }
-          }
-        } catch {
-          // Try lite model / OpenAI fallback below
-        }
-      }
+      const gemRes = await callGeminiWithCascade({
+        apiKey: resolvedApiKey,
+        parts: [{ text: prompt }],
+        preferredModels: ["gemini-2.5-flash", "gemini-3.6-flash"],
+        temperature: 0.1,
+        maxOutputTokens: 160,
+        responseMimeType: "application/json",
+        thinkingBudget: 0,
+        timeoutMs: 4200,
+      });
+      if (gemRes.ok) rawText = gemRes.text;
     }
     if (!rawText && resolvedOpenAiKey) {
       const oaiRes = await fetch("https://api.openai.com/v1/chat/completions", {

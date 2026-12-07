@@ -798,3 +798,22 @@ test("Part 17: Câu Hỏi Phụ Draw-Lots (Bốc thăm sau 3 câu O26) shared st
     "Bots orchestrator includes MC rules briefing + unison chorus + computer screen draw cue"
   );
 });
+
+test("Part 18: Resilient Gemini model cascade & deprecated 2.0/2.5-lite remapping across Judge & Bot routes", async () => {
+  const { buildOrderedGeminiCascade, normalizeGeminiModelName } = await import("./gemini-resilient");
+  assert.equal(normalizeGeminiModelName("gemini-2.5-flash-lite"), "gemini-3.6-flash");
+  assert.equal(normalizeGeminiModelName("gemini-2.0-flash"), "gemini-3.6-flash");
+  const cascade = buildOrderedGeminiCascade(["gemini-2.5-flash", "gemini-2.5-flash-lite"]);
+  assert.equal(cascade[0], "gemini-2.5-flash");
+  assert.ok(cascade.includes("gemini-3.6-flash"));
+  assert.ok(!cascade.includes("gemini-2.5-flash-lite"));
+
+  for (const rel of [
+    "src/app/api/olympia/judge-answer/route.ts",
+    "src/app/api/olympia/bot-intel/route.ts",
+    "src/app/api/olympia/bot-intel/batch/route.ts",
+  ]) {
+    const src = fs.readFileSync(path.join(process.cwd(), rel), "utf8");
+    assert.ok(src.includes("callGeminiWithCascade"), `${rel} must delegate to shared callGeminiWithCascade helper`);
+  }
+});

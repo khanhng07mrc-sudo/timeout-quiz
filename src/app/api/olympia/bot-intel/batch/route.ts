@@ -24,6 +24,7 @@ import {
   resolveBotLlmTiering,
 } from "@/lib/olympia/bot-cognitive-tiering";
 import { loadServerMediaParts } from "@/lib/olympia/server-media-loader";
+import { callGeminiWithCascade } from "@/lib/olympia/gemini-resilient";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -284,52 +285,21 @@ Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
 ${batchPassRule}`;
 
       try {
-        const callGeminiModel = async (modelName: string, timeoutMs: number) => {
-          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${resolvedApiKey}`;
-          const genConfig: Record<string, unknown> = {
+        let rawText = "";
+        if (resolvedApiKey) {
+          const gemRes = await callGeminiWithCascade({
+            apiKey: resolvedApiKey,
+            parts: [{ text: prompt }, ...mediaParts],
+            preferredModels: [fastestModel, fallbackModel],
             temperature: Math.max(0.25, Math.min(1.1, avgTemp)),
             topP: 0.9,
             maxOutputTokens: groupMaxTokens,
             responseMimeType: "application/json",
-          };
-          if (modelName.startsWith("gemini-2.5")) {
-            genConfig.thinkingConfig = {
-              thinkingBudget:
-                mediaParts.length > 0 ? Math.min(groupThinkingBudget, 128) : groupThinkingBudget,
-            };
-          }
-          return fetch(endpoint, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: AbortSignal.timeout(mediaParts.length > 0 ? Math.max(timeoutMs, 6400) : timeoutMs),
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }, ...mediaParts] }],
-              generationConfig: genConfig,
-            }),
+            thinkingBudget:
+              mediaParts.length > 0 ? Math.min(groupThinkingBudget, 128) : groupThinkingBudget,
+            timeoutMs: mediaParts.length > 0 ? 6400 : 4800,
           });
-        };
-
-        let rawText = "";
-        if (resolvedApiKey) {
-          for (const [mName, tMs] of [
-            [fastestModel, 4800],
-            [fallbackModel, 3600],
-          ] as const) {
-            if (!mName) continue;
-            try {
-              const response = await callGeminiModel(mName, tMs);
-              if (response.ok) {
-                const data = await response.json();
-                const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-                if (txt) {
-                  rawText = txt;
-                  break;
-                }
-              }
-            } catch {
-              // Fall through to lite/OpenAI fallback
-            }
-          }
+          if (gemRes.ok) rawText = gemRes.text;
         }
         if (!rawText && resolvedOpenAiKey) {
           const oaiRes = await fetch("https://api.openai.com/v1/chat/completions", {
@@ -507,27 +477,22 @@ Quy tắc:
 2. "banterHook": nếu câu hỏi (đặc biệt ở tangToc, veDich, cauHoiPhu) có một chi tiết đời thường gần gũi (chơi bi, nấu ăn, nghe nhạc, đi tàu, bóng đá, đọc truyện, cà phê, du lịch, v.v.), trả về { "ask": "câu hỏi vui ngắn của MC hỏi các thí sinh (<= 18 từ)", "topicNoun": "cụm 2-4 từ (vd: chơi bi)" }; nếu câu hỏi thuần học thuật khô khan, đặt null.`;
 
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${resolvedApiKey}`;
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(3500),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.25,
-          maxOutputTokens: Math.min(2048, 120 * items.length + 120),
-          responseMimeType: "application/json",
-        },
-      }),
+    const gemRes = await callGeminiWithCascade({
+      apiKey: resolvedApiKey,
+      parts: [{ text: prompt }],
+      preferredModels: ["gemini-3.6-flash", "gemini-2.5-flash"],
+      temperature: 0.25,
+      maxOutputTokens: Math.min(2048, 120 * items.length + 120),
+      responseMimeType: "application/json",
+      thinkingBudget: 0,
+      timeoutMs: 3800,
     });
 
-    if (!response.ok) {
-      return NextResponse.json({ fallback: true, reason: `http_${response.status}`, results: {} }, { status: 200 });
+    if (!gemRes.ok) {
+      return NextResponse.json({ fallback: true, reason: `http_${gemRes.lastStatus ?? "unavailable"}`, results: {} }, { status: 200 });
     }
 
-    const data = await response.json();
-    const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    const rawText: string = gemRes.text;
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       return NextResponse.json({ fallback: true, reason: "parse_error", results: {} }, { status: 200 });

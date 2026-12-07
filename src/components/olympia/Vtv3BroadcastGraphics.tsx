@@ -741,9 +741,14 @@ export function computeZeroLagElapsedMs(
       : Date.now();
   if (skewRef.current.runKey !== runKey) {
     const rawDelta = serverNowMs - startedAt;
-    // Clamp abnormal clock skew so a fresh 5s/15s timer never starts ahead or insta-finishes at 100%
-    const safeInitialElapsed =
-      rawDelta < 0 || rawDelta > Math.min(totalMs * 0.45, 2500) ? 0 : rawDelta;
+    // Preserve authentic elapsed progress on continuous timers (e.g. 60s/90s Khởi Động globalTimer)
+    // across remounts/question transitions, while still rejecting negative or wildly unsynced clocks.
+    let safeInitialElapsed = 0;
+    if (rawDelta >= 0 && rawDelta <= remainingMs) {
+      safeInitialElapsed = rawDelta;
+    } else if (rawDelta > remainingMs && rawDelta <= Math.max(totalMs, remainingMs) + 60_000) {
+      safeInitialElapsed = remainingMs;
+    }
     skewRef.current = {
       runKey,
       skewMs: safeInitialElapsed,
@@ -823,7 +828,7 @@ function Vtv3BottomEdgeTimerBar({
     const runKey = `${total}:${timer.startedAt}`;
     const remAtReset = Math.max(0, timer.remainingMs ?? total);
     const resetPct = Math.max(0, Math.min(100, ((total - remAtReset) / total) * 100));
-    if (lastRunKeyRef.current !== runKey || resetPct + 2 < lastPctRef.current) {
+    if (lastRunKeyRef.current !== runKey) {
       lastRunKeyRef.current = runKey;
       finishedRunKeyRef.current = "";
       lastPctRef.current = resetPct;
@@ -1025,7 +1030,7 @@ export function EconovaSpecializedTimerBar({
     const runKey = `${total}:${timer.startedAt}`;
     const remAtReset = Math.max(0, Math.min(total, timer.remainingMs ?? total));
     const resetPct = Math.max(0, Math.min(100, ((total - remAtReset) / total) * 100));
-    if (lastRunKeyRef.current !== runKey || resetPct + 2 < lastPctRef.current) {
+    if (lastRunKeyRef.current !== runKey) {
       lastRunKeyRef.current = runKey;
       finishedRunKeyRef.current = "";
       lastPctRef.current = resetPct;

@@ -164,33 +164,33 @@ export function computeBotReadingDelayMs(opts: {
   const boldnessNorm = Math.max(0.1, Math.min(1.0, (opts.boldness ?? 50) / 100));
   const composureNorm = Math.max(0.1, Math.min(1.0, (opts.composure ?? 55) / 100));
 
-  // Vietnamese silent reading speed on podium monitor: ~6.5 to 15.5 words/sec
-  let readingWps = 6.5 + speedNorm * 7.0;
+  // Competitive Olympia podium reading speed: ~11.0 to 20.5 words/sec
+  let readingWps = 11.0 + speedNorm * 8.5;
   if (opts.playstyle === "toc_do") readingWps *= 1.18;
-  else if (opts.playstyle === "cau_kho") readingWps *= 0.9;
+  else if (opts.playstyle === "cau_kho") readingWps *= 0.94;
   if (opts.isRapidTimed || opts.isO22) readingWps *= 1.15;
 
-  if (opts.mood === "hyped") readingWps *= 1.15;
-  else if (opts.mood === "nervous") readingWps *= 0.8;
-  else if (opts.mood === "shaken") readingWps *= 0.72;
-  else if (opts.mood === "clutch") readingWps *= 1.05;
+  if (opts.mood === "hyped") readingWps *= 1.12;
+  else if (opts.mood === "nervous") readingWps *= 0.85;
+  else if (opts.mood === "shaken") readingWps *= 0.78;
+  else if (opts.mood === "clutch") readingWps *= 1.06;
 
-  // Base comprehension + finger reflex latency (ms)
-  const calcPenaltyMs = hasCalcOrNumbers ? 360 + (1 - speedNorm) * 400 : 0;
+  // Crisp comprehension + reflex latency (ms)
+  const calcPenaltyMs = hasCalcOrNumbers ? 160 + (1 - speedNorm) * 180 : 0;
   const moodReflexMs =
     opts.mood === "nervous"
-      ? 420
+      ? 220
       : opts.mood === "shaken"
-      ? 880
+      ? 420
       : opts.mood === "hyped"
-      ? -120
+      ? -80
       : 0;
-  const rawReadMs = (wordCount / Math.max(4.5, readingWps)) * 1000;
-  const jitterMs = (rng() - 0.5) * 260;
-  const minFloor = opts.isO22 ? 420 : opts.isRapidTimed ? 520 : 650;
-  const cap = opts.maxWindowMs ?? (opts.isO22 ? 3200 : 4200);
+  const rawReadMs = (wordCount / Math.max(7.5, readingWps)) * 1000;
+  const jitterMs = (rng() - 0.5) * 160;
+  const minFloor = opts.isO22 ? 280 : opts.isRapidTimed ? 340 : 420;
+  const cap = opts.maxWindowMs ?? (opts.isO22 ? 2050 : 2350);
   const readingMs = Math.round(
-    Math.max(minFloor, Math.min(cap, rawReadMs + 220 + calcPenaltyMs + moodReflexMs + jitterMs))
+    Math.max(minFloor, Math.min(cap, rawReadMs + 110 + calcPenaltyMs + moodReflexMs + jitterMs))
   );
 
   // Skimming rush happens naturally when a fast/hyped/bold contestant scans rapidly under 60s pressure with lower composure
@@ -201,7 +201,7 @@ export function computeBotReadingDelayMs(opts: {
     boldnessNorm * 0.22 -
     composureNorm * 0.34;
   const isSkimmingRush = Boolean(
-    (opts.isO22 || opts.isRapidTimed) && skimmingScore >= 0.26 && readingWps >= 10.5
+    (opts.isO22 || opts.isRapidTimed) && skimmingScore >= 0.26 && readingWps >= 14.5
   );
 
   return {
@@ -252,20 +252,18 @@ export function buildBotMemoryPerception(opts: {
   let maskRatio = 0;
   let pForget = 0;
   if (tier === "tap_su" || L < 0.45) {
-    maskRatio = isWeakDomain ? 0.45 : 0.35;
-    pForget = Math.max(0.55, Math.min(0.92, 1 - L + (isWeakDomain ? 0.15 : 0) + (isStressed ? 0.12 : 0)));
+    maskRatio = isWeakDomain ? 0.28 : 0.16;
+    pForget = Math.max(0.42, Math.min(0.8, 0.9 - L + (isWeakDomain ? 0.15 : 0) + (isStressed ? 0.1 : 0)));
   } else if (tier === "tuan" || L < 0.68) {
-    if (isClutch && isStrongDomain) {
-      maskRatio = 0;
-      pForget = 0;
-    } else {
-      maskRatio = isWeakDomain || isStressed ? 0.3 : 0.18;
-      pForget = isWeakDomain ? 0.62 : isStressed ? 0.52 : 0.34;
+    // Tuần sees full question cleanly except when BOTH weak domain AND shaken
+    if (isWeakDomain && opts.mood === "shaken") {
+      maskRatio = 0.14;
+      pForget = 0.25;
     }
   } else if (tier === "thang" || tier === "quy" || L < 0.85) {
-    if (isWeakDomain || isStressed) {
-      maskRatio = 0.2;
-      pForget = isWeakDomain && isStressed ? 0.55 : 0.35;
+    if (isWeakDomain && opts.mood === "shaken") {
+      maskRatio = 0.12;
+      pForget = 0.25;
     }
   } else {
     // Chung kết Năm: 100% crisp when calm/clutch; at most 1 niche blur when BOTH weak domain AND shaken

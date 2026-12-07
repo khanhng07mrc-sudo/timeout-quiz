@@ -3620,6 +3620,53 @@ export default function DisplayScreen({ code }: { code: string }) {
         );
       })()}
 
+      {/* ── 4.8.5 BROADCAST PROMINENT QUESTION IMAGE STAGE (KD / VCNV Row / VD / CHP) ── */}
+      {(() => {
+        if (
+          isOverlayHidden ||
+          state.stage !== "playing" ||
+          state.banner ||
+          state.summaryState?.active ||
+          state.awardsState?.active ||
+          state.currentRound === "tangToc"
+        ) {
+          return null;
+        }
+        const isVdVideoOpen = state.currentRound === "veDich" && Boolean(state.veDich?.videoModal?.open);
+        if (isVdVideoOpen) return null;
+
+        const questionCurrentlyVisible =
+          (state.currentRound === "khoiDong" &&
+            Boolean(state.khoiDong?.started && state.khoiDong.questionRevealed && state.khoiDong.phase === "question")) ||
+          (state.currentRound === "veDich" &&
+            Boolean(state.veDich && (state.veDich.phase === "thinking" || state.veDich.phase === "stealing"))) ||
+          (state.currentRound === "vcnv" && Boolean(state.vcnv?.phase === "question")) ||
+          (state.currentRound === "cauHoiPhu" && Boolean(state.cauHoiPhu?.phase === "question"));
+        if (!questionCurrentlyVisible) return null;
+
+        const curMedia = getCurrentQuestionMedia(state);
+        if (!curMedia?.url || curMedia.isVideo) return null;
+        if (/\.(?:mp3|wav|ogg|m4a|aac|flac)(?:\?|#|$)/i.test(curMedia.url)) return null;
+        const resolvedImgUrl = resolveMediaUrl(curMedia.url);
+        if (!resolvedImgUrl) return null;
+
+        return (
+          <div
+            data-testid="broadcast-stage-question-image"
+            className="fixed inset-x-4 sm:inset-x-10 top-12 bottom-[29%] z-[42] flex items-center justify-center pointer-events-none animate-fade-in"
+          >
+            <div className="relative max-h-full max-w-[84vw] sm:max-w-[74vw] flex items-center justify-center rounded-2xl border-2 border-cyan-400/80 bg-slate-950/92 p-2.5 sm:p-4 shadow-[0_18px_55px_rgba(0,0,0,0.88)] backdrop-blur-md">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={resolvedImgUrl}
+                alt="Hình ảnh câu hỏi"
+                className="max-h-[54vh] max-w-full w-auto object-contain rounded-xl"
+              />
+            </div>
+          </div>
+        );
+      })()}
+
       {/* ── 5. GAME STAGE LAYERS (Z-20) ── */}
       <div className="flex-1 min-h-0 relative z-20 flex flex-col justify-end overflow-hidden pointer-events-none">
         {/* ── 1. 3D BROADCAST STUDIO (Instant non-animated snap for VCNV Quad View -> exact 47.5% fit, zero 18-frame WebGL resize stutter, always 100% fullscreen on round switch) ── */}
@@ -3738,7 +3785,7 @@ export default function DisplayScreen({ code }: { code: string }) {
                 {state.currentRound === "khoiDong" && <KhoiDong state={state} serverNow={serverNow} />}
                 {state.currentRound === "vcnv" && <Vcnv state={state} serverNow={serverNow} isLowerThird={true} />}
                 {state.currentRound === "tangToc" && <TangToc state={state} serverNow={serverNow} />}
-                {state.currentRound === "veDich" && <VeDich state={state} serverNow={serverNow} overlayVisible={!isOverlayHidden} />}
+                {state.currentRound === "veDich" && <VeDich state={state} serverNow={serverNow} overlayVisible={!isOverlayHidden} isMuted={isExplicitMuteParam} />}
                 {state.currentRound === "cauHoiPhu" && <Chp state={state} serverNow={serverNow} />}
               </div>
             </div>
@@ -3759,7 +3806,7 @@ export default function DisplayScreen({ code }: { code: string }) {
                 {state.currentRound === "khoiDong" && <KhoiDong state={state} serverNow={serverNow} isFullscreen={true} />}
                 {state.currentRound === "vcnv" && <Vcnv state={state} serverNow={serverNow} isLowerThird={false} />}
                 {state.currentRound === "tangToc" && <TangToc state={state} serverNow={serverNow} />}
-                {state.currentRound === "veDich" && <VeDich state={state} serverNow={serverNow} isFullscreen={true} />}
+                {state.currentRound === "veDich" && <VeDich state={state} serverNow={serverNow} isFullscreen={true} isMuted={isExplicitMuteParam} />}
                 {state.currentRound === "cauHoiPhu" && <Chp state={state} serverNow={serverNow} isFullscreen={true} />}
               </div>
             </div>
@@ -3796,7 +3843,7 @@ function highlightSeats(s: OlympiaState): (number | null)[] {
   return [];
 }
 
-type P = { state: OlympiaState; serverNow: () => number; isLowerThird?: boolean; isFullscreen?: boolean; overlayVisible?: boolean };
+type P = { state: OlympiaState; serverNow: () => number; isLowerThird?: boolean; isFullscreen?: boolean; overlayVisible?: boolean; isMuted?: boolean };
 
 function Lobby({ state, code, origin }: { state: OlympiaState; code: string; origin: string }) {
   const seats = state.seats;
@@ -4027,7 +4074,9 @@ function KhoiDong({ state, serverNow, isFullscreen }: P) {
           subjectBadge={hasRevealedQ && effectiveShowSubject && kd.current?.subject ? kd.current.subject.toUpperCase() : null}
           questionText={hasRevealedQ ? kd.current?.q : ""}
           mediaElement={
-            hasRevealedQ && kd.current?.media ? (
+            hasRevealedQ &&
+            kd.current?.media &&
+            (kd.current.mediaType === "audio" || /\.(?:mp3|wav|ogg|m4a|aac|flac)(?:\?|#|$)/i.test(kd.current.media)) ? (
               <MediaView
                 url={kd.current.media}
                 type={kd.current.mediaType}
@@ -4058,7 +4107,9 @@ function KhoiDong({ state, serverNow, isFullscreen }: P) {
           headerBadge={hasRevealedQ && effectiveShowSubject && kd.current?.subject ? `${kd.current.subject.toUpperCase()}` : null}
           questionText={hasRevealedQ ? kd.current?.q : ""}
           mediaElement={
-            hasRevealedQ && kd.current?.media ? (
+            hasRevealedQ &&
+            kd.current?.media &&
+            (kd.current.mediaType === "audio" || /\.(?:mp3|wav|ogg|m4a|aac|flac)(?:\?|#|$)/i.test(kd.current.media)) ? (
               <MediaView
                 url={kd.current.media}
                 type={kd.current.mediaType}
@@ -4163,7 +4214,7 @@ function getVeDichSubject(state: OlympiaState): string | null {
   return q?.subject ? q.subject.toUpperCase() : null;
 }
 
-function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
+function VeDich({ state, serverNow, isFullscreen, overlayVisible = true, isMuted = false }: P) {
   const vd = state.veDich!;
   const owner = vd.order[vd.turnIdx];
   const cur = vd.current;
@@ -4318,7 +4369,9 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             hopeStarActive={vd.hopeStarActive}
             questionText={cur?.q?.q || ""}
             mediaElement={
-              cur?.q?.media && cur.q.mediaType !== "video" ? (
+              cur?.q?.media &&
+              cur.q.mediaType !== "video" &&
+              (cur.q.mediaType === "audio" || /\.(?:mp3|wav|ogg|m4a|aac|flac)(?:\?|#|$)/i.test(cur.q.media)) ? (
                 <MediaView
                   url={cur.q.media}
                   type={cur.q.mediaType}
@@ -4347,7 +4400,9 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             headerBadge={null}
             questionText={renderCur?.q?.q || ""}
             mediaElement={
-              renderCur?.q?.media && renderCur.q.mediaType !== "video" ? (
+              renderCur?.q?.media &&
+              renderCur.q.mediaType !== "video" &&
+              (renderCur.q.mediaType === "audio" || /\.(?:mp3|wav|ogg|m4a|aac|flac)(?:\?|#|$)/i.test(renderCur.q.media)) ? (
                 <MediaView
                   url={renderCur.q.media}
                   type={renderCur.q.mediaType}
@@ -4379,18 +4434,35 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
               src={cur.q.media}
               autoPlay
               playsInline
+              muted={isMuted}
               controls={false}
+              onLoadedData={(e) => {
+                const vEl = e.currentTarget;
+                if (vEl.paused) {
+                  void vEl.play().catch(() => {
+                    // Fallback to muted playback if browser autoplay policy blocks unmuted sound inside iframe
+                    vEl.muted = true;
+                    void vEl.play().catch(() => {});
+                  });
+                }
+              }}
               onEnded={() => {
                 if (typeof window !== "undefined") {
+                  const detail = {
+                    turnIdx: vd.turnIdx,
+                    qIdx: vd.qIdx,
+                    autoClose: vd.videoModal?.autoClose !== false,
+                  };
                   window.dispatchEvent(
-                    new CustomEvent("olympia:vd-video-ended", {
-                      detail: {
-                        turnIdx: vd.turnIdx,
-                        qIdx: vd.qIdx,
-                        autoClose: vd.videoModal?.autoClose !== false,
-                      },
-                    })
+                    new CustomEvent("olympia:vd-video-ended", { detail })
                   );
+                  try {
+                    if (window.parent && window.parent !== window) {
+                      window.parent.postMessage({ type: "OLYMPIA_VD_VIDEO_ENDED", ...detail }, "*");
+                    }
+                  } catch {
+                    // ignore cross-origin postMessage
+                  }
                 }
               }}
               className="w-full h-full object-contain"

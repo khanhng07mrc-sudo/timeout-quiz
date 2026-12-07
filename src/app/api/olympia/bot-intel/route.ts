@@ -22,6 +22,7 @@ import {
   normalizeBotSkillLevel,
   resolveBotLlmTiering,
 } from "@/lib/olympia/bot-cognitive-tiering";
+import { loadServerMediaParts } from "@/lib/olympia/server-media-loader";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -282,11 +283,26 @@ export async function POST(req: NextRequest) {
       ? `2. Ở vòng Khởi Động, thí sinh luôn trả lời ngay mọi câu kiến thức phổ thông/cơ bản nhận ra được ("shouldPass": false, "confidence" >= 0.50); chỉ đặt "candidateAnswer": null, "shouldPass": true (confidence <= 0.30) khi câu thực sự khó/nằm ngoài tầm kiến thức ${knowledge}/100.`
       : `2. Hãy ưu tiên trả lời khi thí sinh có đủ kiến thức nhận diện câu hỏi ("shouldPass": false); chỉ đặt "candidateAnswer": null, "shouldPass": true, "confidence" <= 0.30 khi thực sự không biết hoặc câu vượt quá mức kiến thức ${knowledge}/100.`;
 
+  const visualCluesList = normalizedReq.visualClueTexts ?? [];
+  const visualCluesNote =
+    visualCluesList.length > 0
+      ? `\n- Dữ kiện hình ảnh / video quan sát được theo thời điểm:\n  ${visualCluesList.join("\n  ")}`
+      : "";
+  const mediaParts = loadServerMediaParts({
+    mediaUrl: normalizedReq.mediaUrl,
+    inlineMediaDataUrl: normalizedReq.inlineMediaDataUrl,
+    hasTextualVideoClues: visualCluesList.length > 0,
+  });
+  const multimodalCueNote =
+    mediaParts.length > 0 || visualCluesList.length > 0
+      ? "\n- LƯU Ý QUAN SÁT: Hãy đọc kỹ hình ảnh/SVG, nghe kỹ file âm thanh (nếu là Morse/nhạc hiệu hãy giải mã) hoặc tổng hợp các mốc dữ kiện video đính kèm để tìm ra đáp án chính xác; tuyệt đối KHÔNG trả lời bừa dạng 'Hình 1' hay 'Phương án A' nếu câu hỏi không liệt kê các phương án đó."
+      : "";
+
   const prompt = `${seatSystemLine}
 Phong cách: ${styleDesc} | Táo bạo ${boldness}/100 | Bản lĩnh ${composure}/100.
 Bạn hoàn toàn MÙ ĐÁP ÁN — không biết đáp án chính thức. Hãy suy luận độc lập theo đúng năng lực và trí nhớ thực tế của thí sinh này:
 - Vòng: ${normalizedReq.round || "chung"} | Điểm: ${normalizedReq.points ?? "?"} | Lĩnh vực hiển thị: ${subj || "chưa rõ"}
-- BẮT BUỘC đúng loại thực thể "${resolvedEntityType}": ${ENTITY_GUIDANCE[resolvedEntityType]}${vcnvLenNote}${forbiddenNote}${priorNote}
+- BẮT BUỘC đúng loại thực thể "${resolvedEntityType}": ${ENTITY_GUIDANCE[resolvedEntityType]}${vcnvLenNote}${forbiddenNote}${priorNote}${visualCluesNote}${multimodalCueNote}
 - Câu hỏi: "${botVisibleQuestion}"
 
 Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
@@ -313,14 +329,16 @@ ${reasoningInstruction}`;
       responseMimeType: "application/json",
     };
     if (modelName.startsWith("gemini-2.5")) {
-      generationConfig.thinkingConfig = { thinkingBudget: tiering.thinkingBudget };
+      generationConfig.thinkingConfig = {
+        thinkingBudget: mediaParts.length > 0 ? Math.min(tiering.thinkingBudget, 128) : tiering.thinkingBudget,
+      };
     }
     return fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(4800),
+      signal: AbortSignal.timeout(mediaParts.length > 0 ? 6400 : 4800),
       body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
+        contents: [{ parts: [{ text: prompt }, ...mediaParts] }],
         generationConfig,
       }),
     });

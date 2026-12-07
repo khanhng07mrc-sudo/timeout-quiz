@@ -211,11 +211,16 @@ export function planNextAutoHostAction(
       step: {
         key: `ah:summary:stop:${summaryRoundKey}`,
         actionType: "summary:stop",
-        delayMs: ttsEnabled ? 3800 : 2600,
-        statusText: "Hoàn tất Tổng kết điểm",
+        delayMs: sum.isPostMatch ? (ttsEnabled ? 1900 : 1100) : (ttsEnabled ? 3800 : 2600),
+        minDelayMs: sum.isPostMatch ? 950 : undefined,
+        statusText: sum.isPostMatch
+          ? "Chuyển nhanh sang Bục Trao Giải Quán quân"
+          : "Hoàn tất Tổng kết điểm",
         markSummaryRound: summaryRoundKey,
       },
-      statusLabel: "Hoàn tất bảng tổng kết điểm...",
+      statusLabel: sum.isPostMatch
+        ? "Chốt bảng điểm Quán quân — chuẩn bị lên bục trao giải..."
+        : "Hoàn tất bảng tổng kết điểm...",
       waitingForHuman: false,
     };
   }
@@ -375,10 +380,11 @@ export function planNextAutoHostAction(
       step: {
         key: `ah:awards:start:${summaryRoundKey}`,
         actionType: "awards:start",
-        delayMs: 2400,
+        delayMs: 350,
+        minDelayMs: 250,
         statusText: "Mở Lễ Trao Giải Thưởng 3D",
       },
-      statusLabel: "Chuẩn bị Lễ Trao Giải Thưởng...",
+      statusLabel: "Tiến vào Bục Trao Giải Quán quân...",
       waitingForHuman: false,
     };
   };
@@ -1190,6 +1196,7 @@ export function planNextAutoHostAction(
               key: `ah:vd:closeVideo:${vd.turnIdx}:${vd.qIdx}`,
               actionType: "vd:closeVideo",
               delayMs: safetyMs,
+              minDelayMs: safetyMs,
               statusText: "Đóng Video câu hỏi Về Đích sau khi phát xong",
             },
             statusLabel: "🎬 Đang phát Video câu hỏi Về Đích...",

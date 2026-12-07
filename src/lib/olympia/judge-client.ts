@@ -125,7 +125,7 @@ export async function judgeContestantAnswer(opts: {
     const res = await fetch("/api/olympia/judge-answer", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(2400),
+      signal: AbortSignal.timeout(4000),
       body: JSON.stringify({
         questionText: opts.questionText,
         officialAnswer: official,

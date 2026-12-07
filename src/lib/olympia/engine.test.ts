@@ -5165,7 +5165,11 @@ test("Tăng Tốc redesign: era decks (O13 vs O22 vs O26), 30s/40s Q4 video, zer
   }
   assert.equal(uses40sTangTocQ4("O22"), true);
   assert.equal(uses40sTangTocQ4("O26"), false);
-  assert.equal(TANG_TOC_VIDEO_POOL.length, 10);
+  assert.ok(TANG_TOC_VIDEO_POOL.length >= 21, `Expected >= 21 video pool entries, got ${TANG_TOC_VIDEO_POOL.length}`);
+  assert.equal(
+    TANG_TOC_VIDEO_POOL.filter((e: { id: string }) => !e.id.startsWith("ttv_mrc_w") && !e.id.startsWith("ttv_mrc_m")).length,
+    10
+  );
   const qs = new Set<string>();
   const as = new Set<string>();
   for (const s of TANG_TOC_V2_SPECS as Array<{ owner: string; q: string; answer: string; deck: string; id: string }>) {

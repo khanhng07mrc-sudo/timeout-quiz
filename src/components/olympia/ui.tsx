@@ -400,12 +400,14 @@ export function MediaView({
   type,
   className,
   isTiming,
+  muted = false,
   onZoom,
 }: {
   url?: string;
   type?: string;
   className?: string;
   isTiming?: boolean;
+  muted?: boolean;
   onZoom?: (info: { url: string; isVideo: boolean }) => void;
 }) {
   const resolved = resolveMediaUrl(url);
@@ -447,7 +449,7 @@ export function MediaView({
           src={resolved}
           controls
           playsInline
-          muted
+          muted={muted}
           preload="auto"
           className={className ?? "max-h-[45vh] rounded-xl mx-auto shadow-2xl"}
         />
@@ -471,7 +473,7 @@ export function MediaView({
       src={resolved}
       controls
       playsInline
-      muted
+      muted={muted}
       preload="auto"
       className={className ?? "max-h-[45vh] rounded-xl mx-auto shadow-2xl"}
     />

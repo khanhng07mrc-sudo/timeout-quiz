@@ -504,21 +504,32 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
   const [forceDirectUrl, setForceDirectUrl] = useState(false);
   const directMp4 = isValidRound && round ? ROUND_MP4_VIDEOS[round] || null : null;
   const directWebm = isValidRound && round ? ROUND_VIDEOS[round] || null : null;
-  const mp4Src = forceDirectUrl
-    ? directMp4
-    : isValidRound && round
-      ? getPreloadedVideoUrl(round, "mp4") || directMp4
-      : null;
-  const webmSrc = forceDirectUrl
-    ? directWebm
-    : isValidRound && round
-      ? getPreloadedVideoUrl(round, "webm") || directWebm
-      : null;
+
+  // Freeze resolved video URLs per (round, bannerSeq, forceDirectUrl) so background Blob preloading
+  // never swaps <source> mid-playback and restarts the first ~0.5s!
+  const { mp4Src, webmSrc, preferWebmFirst } = React.useMemo(() => {
+    if (!isValidRound || !round) {
+      return { mp4Src: null as string | null, webmSrc: null as string | null, preferWebmFirst: true };
+    }
+    if (forceDirectUrl) {
+      return { mp4Src: directMp4, webmSrc: directWebm, preferWebmFirst: false };
+    }
+    const resolvedWebm = getPreloadedVideoUrl(round, "webm") || directWebm;
+    const resolvedMp4 = getPreloadedVideoUrl(round, "mp4") || directMp4;
+    const webmReadyBlob = Boolean(resolvedWebm && resolvedWebm.startsWith("blob:"));
+    const mp4ReadyBlob = Boolean(resolvedMp4 && resolvedMp4.startsWith("blob:"));
+    return {
+      mp4Src: resolvedMp4,
+      webmSrc: resolvedWebm,
+      preferWebmFirst: webmReadyBlob || !mp4ReadyBlob,
+    };
+  }, [isValidRound, round, state.bannerSeq, forceDirectUrl, directMp4, directWebm]);
 
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasError, setHasError] = useState(false);
   const dismissedRef = useRef(false);
   const isPlayingRef = useRef(false);
+  const playStartedRef = useRef(false);
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
   isPlayingRef.current = isPlaying;
@@ -526,10 +537,11 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
   useEffect(() => {
     setIsPlaying(false);
     isPlayingRef.current = false;
+    playStartedRef.current = false;
     setHasError(false);
     setForceDirectUrl(false);
     dismissedRef.current = false;
-  }, [round, state.bannerSeq]);
+  }, [round, state.bannerSeq, state.banner]);
 
   const handleDismiss = useCallback(
     (opts?: { isSkip?: boolean }) => {
@@ -644,21 +656,22 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
           className={`relative z-20 w-full h-full object-cover pointer-events-none transition-opacity duration-200 ${
             isPlaying ? "opacity-100" : "opacity-0"
           }`}
-          onLoadedData={(e) => {
-            if (e.currentTarget.paused) {
-              void e.currentTarget.play().catch(() => {});
-            }
-          }}
           onCanPlay={(e) => {
-            isPlayingRef.current = true;
-            setIsPlaying(true);
-            if (e.currentTarget.paused) {
+            if (!isPlayingRef.current) {
+              isPlayingRef.current = true;
+              setIsPlaying(true);
+            }
+            if (!playStartedRef.current && e.currentTarget.paused) {
+              playStartedRef.current = true;
               void e.currentTarget.play().catch(() => {});
             }
           }}
           onPlaying={() => {
-            isPlayingRef.current = true;
-            setIsPlaying(true);
+            playStartedRef.current = true;
+            if (!isPlayingRef.current) {
+              isPlayingRef.current = true;
+              setIsPlaying(true);
+            }
           }}
           onEnded={() => handleDismiss()}
           onError={() => {
@@ -672,8 +685,17 @@ export const BroadcastRoundIntroOverlay = React.memo(function BroadcastRoundIntr
             setHasError(true);
           }}
         >
-          {mp4Src && <source src={mp4Src} type="video/mp4" />}
-          {webmSrc && <source src={webmSrc} type="video/webm" />}
+          {preferWebmFirst ? (
+            <>
+              {webmSrc && <source src={webmSrc} type="video/webm" />}
+              {mp4Src && <source src={mp4Src} type="video/mp4" />}
+            </>
+          ) : (
+            <>
+              {mp4Src && <source src={mp4Src} type="video/mp4" />}
+              {webmSrc && <source src={webmSrc} type="video/webm" />}
+            </>
+          )}
         </video>
       )}
 

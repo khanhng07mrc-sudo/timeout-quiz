@@ -4455,8 +4455,9 @@ export class OlympiaGame {
       for (const pkg of Object.values(vd.packages ?? {})) {
         for (const p of pkg ?? []) {
           if (p?.q?.q) {
-            usedSet.add(p.q.q);
-            usedSet.add(norm(p.q.q));
+            const ident = p.q.media ? `${p.q.q}::${p.q.media}` : p.q.q;
+            usedSet.add(ident);
+            usedSet.add(norm(ident));
             if (p.q.a) usedSet.add(`ans:${norm(p.q.a)}`);
           }
         }

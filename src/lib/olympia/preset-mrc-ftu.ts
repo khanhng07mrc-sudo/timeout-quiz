@@ -271,5 +271,5 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
 
 export const MRC_FTU_QUESTION_SET: OlympiaQuestionSet = autoTagOlympiaSet(
   applyMrc4MatchExpansion(withExtraKhoiDong(RAW_MRC_FTU_SET, MRC_EXTRA_KD)),
-  true
+  false
 );

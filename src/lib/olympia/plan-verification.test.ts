@@ -6,14 +6,29 @@ import { MRC_FTU_QUESTION_SET } from "./preset-mrc-ftu";
 import { markQuestionsUsedInSet, resetAllUsedInSet } from "./olympia-storage";
 import { OlympiaGame } from "./engine";
 import { computeTangTocAnswerTailSec, resolveTangTocDeckForRuleset } from "./tangtoc-video-pool";
-import { resolveBotLlmTiering } from "./bot-cognitive-tiering";
+import {
+  buildBotMemoryPerception,
+  computeBotReadingDelayMs,
+  resolveBotLlmTiering,
+} from "./bot-cognitive-tiering";
 import { planNextAutoHostAction } from "./bot-autohost";
+import { fastPathJudgeAnswer } from "./judge-client";
+import { detectBankTaxonomyProfile } from "./domain-taxonomy";
+import { resolveVideoPoolVisualClues } from "./media-perception";
+import { loadServerMediaParts, resolveSafePublicMediaPath } from "./server-media-loader";
+import { pickBalancedVeDichPackage } from "./ai-classifier";
 import {
   chooseBotVeDichPackage,
+  classifyQuestionDomain,
+  classifyQuestionEntityType,
   createBotProfile,
   createInitialMentalState,
   evaluateBotMentalState,
   evaluateMatchLookahead,
+  evaluateVcnvKeywordLengthMismatch,
+  generateBlindContestantGuess,
+  isBlindAnswerCorrect,
+  planBlindBotBuzzDecision,
 } from "./bot-engine";
 import { evaluateVeDichCameraState } from "../../components/olympia/studio/useOlympiaCamera";
 
@@ -376,4 +391,241 @@ test("Part 9: 8 MRC Ve Dich video questions (4 EN + 4 VI) end with Good luck!/Ch
   };
   const step3 = planNextAutoHostAction(closedState, botSeats, 25000);
   assert.equal(step3.step?.actionType, "vd:timer", "After video closes, Auto-Host must start vd:timer");
+});
+
+test("Part 10: Answer judge handles category lead-ins, parens, thousand-separators, and semantic AI config", () => {
+  assert.equal(isBlindAnswerCorrect("Xanh dương", "Màu xanh dương"), true, "Xanh dương must match Màu xanh dương");
+  assert.equal(isBlindAnswerCorrect("Dạ đáp án là màu xanh dương ạ", "Xanh dương"), true);
+  assert.equal(isBlindAnswerCorrect("Ag", "Bạc (Ag)"), true, "Parenthetical symbol Ag must match");
+  assert.equal(isBlindAnswerCorrect("Oát", "Oát (W)"), true, "Without parenthetical unit must match");
+  assert.equal(isBlindAnswerCorrect("Pareto", "Nguyên lý Pareto"), true, "Category prefix Nguyên lý must strip");
+  assert.equal(isBlindAnswerCorrect("1000", "1.000"), true, "Thousand separators must normalize");
+  assert.equal(isBlindAnswerCorrect("Nguyễn Huệ", "Quang Trung"), false, "Historical alias requires semantic judge (not blindly matched by string)");
+
+  const fp = fastPathJudgeAnswer({
+    questionText: "Màu sắc nào được ưu tiên nhất?",
+    officialAnswer: "Màu xanh dương",
+    contestantAnswer: "Xanh dương",
+    matchTier: "tuan",
+  });
+  assert.equal(fp?.isCorrect, true);
+  assert.equal(fp?.source, "fast_path");
+
+  const judgeRouteSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/api/olympia/judge-answer/route.ts"),
+    "utf8"
+  );
+  assert.ok(judgeRouteSrc.includes("thinkingBudget: 0"), "judge-answer must disable Gemini 2.5 thinking budget for sub-second grading");
+  assert.ok(judgeRouteSrc.includes("Nguyễn Huệ"), "judge-answer prompt must explicitly cover valid historical aliases like Nguyễn Huệ / Quang Trung");
+});
+
+test("Part 11: Unified per-bank Taxonomy Profiles preserve specialized domains without Lĩnh vực khác collapse", () => {
+  const mrcProfile = detectBankTaxonomyProfile(MRC_FTU_QUESTION_SET);
+  assert.equal(mrcProfile.id, "mrc_ftu");
+  assert.equal(mrcProfile.preserveCustomLabels, true);
+
+  const allMrcKd = [
+    ...Object.values(MRC_FTU_QUESTION_SET.khoiDong.solo).flat(),
+    ...MRC_FTU_QUESTION_SET.khoiDong.shared,
+  ];
+  const fallbackCount = allMrcKd.filter((q) => q.subject === "Lĩnh vực khác").length;
+  assert.equal(fallbackCount, 0, `MRC FTU Khởi Động must preserve specialized labels (0 'Lĩnh vực khác'), got ${fallbackCount}`);
+  assert.equal(classifyQuestionDomain("Thống kê", "Tính trung vị mẫu"), "toan_tin");
+  assert.equal(classifyQuestionDomain("Marketing", "4P gồm những yếu tố nào?"), "hieu_biet_chung");
+});
+
+test("Part 12: Sandbox socket listener updates full timer state, tuan perception is crisp, and VCNV wrong count is swiftly rejected", () => {
+  const sandboxPageSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/app/admin/sandbox/page.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    !sandboxPageSrc.includes("prev.stage === s.stage &&\n          prev.currentRound === s.currentRound"),
+    "sock.on('state') must not short-circuit and drop nested kd.timer/qIdx updates"
+  );
+
+  const tuanPerception = buildBotMemoryPerception({
+    questionText: "Năm 1995, Philip Kotler xuất bản cuốn sách kinh điển nào về Quản trị Marketing?",
+    botLevel: 0.62,
+    tier: "tuan",
+    seatId: 0,
+    domain: "hieu_biet_chung",
+    playstyle: "san_toc_do",
+    mood: "calm",
+    seedKey: "test-tuan-calm",
+  });
+  assert.equal(tuanPerception.maskedCount, 0, "Calm Tuần bot must receive full unmasked question text");
+
+  const checkLetters = evaluateVcnvKeywordLengthMismatch("Kinh tế", "Thị trường", 9);
+  assert.equal(checkLetters.isMismatch, true);
+  assert.equal(checkLetters.unitLabel, "chữ cái");
+  assert.equal(checkLetters.spokenLength, 6);
+  assert.equal(checkLetters.expectedLength, 9);
+
+  const checkDigits = evaluateVcnvKeywordLengthMismatch("1945", "30041975", 8);
+  assert.equal(checkDigits.isMismatch, true);
+  assert.equal(checkDigits.unitLabel, "chữ số");
+
+  const botsHookSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/olympia/useOlympiaSandboxBots.ts"),
+    "utf8"
+  );
+  assert.ok(botsHookSrc.includes("đã đếm tổng số ${lenCheck.unitLabel} chưa ạ?"));
+  assert.ok(botsHookSrc.includes("À chết, em sai rồi!"));
+  assert.ok(botsHookSrc.includes("Rất tiếc, từ khoá của em không chính xác."));
+});
+
+test("Part 13: Answer-Blind Multimodal Video/Image/Audio perception excludes answers and blocks fake 'Hình 1 / Phương án A'", () => {
+  const midSnap = resolveVideoPoolVisualClues("ttv_sample_alan_turing", 0.5);
+  const lateSnap = resolveVideoPoolVisualClues("ttv_sample_alan_turing", 0.85);
+  assert.ok(midSnap && lateSnap);
+  assert.ok(lateSnap.revealedCount > midSnap.revealedCount, "85% checkpoint must reveal strictly more beats than 50% checkpoint");
+  const joinedMid = midSnap.visualClueTexts.join(" ");
+  assert.ok(!joinedMid.includes("Alan Turing"), "Visual beats MUST NOT leak official answer 'Alan Turing'");
+
+  // Server media loader: resolves local PNG/MP3 cleanly and blocks path traversal
+  assert.equal(resolveSafePublicMediaPath("/../../etc/passwd"), null);
+  const imgParts = loadServerMediaParts({ mediaUrl: "/olympia/tangtoc_v2/mrc_m1.png" });
+  assert.equal(imgParts.length, 1);
+  assert.ok("inlineData" in imgParts[0] && imgParts[0].inlineData.mimeType === "image/png");
+
+  const audioParts = loadServerMediaParts({ mediaUrl: "/olympia/presets/mrc_ftu/audio/kd_audio_morse_sos.mp3" });
+  assert.equal(audioParts.length, 1);
+  assert.ok("inlineData" in audioParts[0] && audioParts[0].inlineData.mimeType === "audio/mpeg");
+
+  // Fake fallback "Hình 1" / "Phương án A" must NEVER appear for open-ended Tăng Tốc visual concepts
+  for (let i = 0; i < 8; i++) {
+    const fallbackGuess = generateBlindContestantGuess({
+      domain: "hieu_biet_chung",
+      mode: "tangToc",
+      questionText: "Đây là khái niệm chiến lược marketing nào? Theo dõi chuỗi dữ kiện và mô hình minh họa để đưa ra tên gọi chính xác.",
+      forceConcreteGuess: true,
+    });
+    assert.ok(
+      !/^(?:Hình|Phương án)\s*[A-D1-4]$/i.test(fallbackGuess),
+      `Must never output fake placeholder '${fallbackGuess}'`
+    );
+  }
+});
+
+test("Part 14: Interrogative entity classification avoids % hijack, bots read faster, and Display/PlayerPad enlarge question images", () => {
+  const entityR2 = classifyQuestionEntityType(
+    "Trong phân tích hồi quy tuyến tính, hệ số xác định R-squared phản ánh tỷ lệ phần trăm biến thiên của biến nào được giải thích bởi mô hình?",
+    "Thống kê"
+  );
+  assert.equal(entityR2, "general", "Question asking 'của biến nào' must classify as 'general' concept, NEVER 'percent' or 'number'");
+
+  const entityActualPct = classifyQuestionEntityType("Tỷ lệ thất nghiệp năm 2024 là bao nhiêu phần trăm?");
+  assert.equal(entityActualPct, "percent");
+
+  const readSpeed = computeBotReadingDelayMs({
+    questionText:
+      "Trong phân tích hồi quy tuyến tính, hệ số xác định R-squared phản ánh tỷ lệ phần trăm biến thiên của biến nào được giải thích bởi mô hình?",
+    speed: 55,
+    boldness: 50,
+    composure: 55,
+    playstyle: "truc_quan",
+    mood: "calm",
+  });
+  assert.ok(readSpeed.readingWps >= 11, `Expected competitive reading speed >= 11 wps, got ${readSpeed.readingWps}`);
+  assert.ok(readSpeed.readingMs <= 2400, `Expected capped reading latency <= 2400ms, got ${readSpeed.readingMs}`);
+
+  const displaySrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/olympia/DisplayScreen.tsx"),
+    "utf8"
+  );
+  assert.ok(displaySrc.includes("broadcast-stage-question-image"), "DisplayScreen must show prominent stage image card for static image questions");
+
+  const padSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/olympia/PlayerPad.tsx"),
+    "utf8"
+  );
+  assert.ok(padSrc.includes("max-h-[clamp(170px,36vh,250px)]"), "PlayerPad Sandbox must enlarge question image for legibility");
+
+  const vtvGraphicsSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/olympia/Vtv3BroadcastGraphics.tsx"),
+    "utf8"
+  );
+  assert.ok(
+    vtvGraphicsSrc.includes("preferWebmFirst") && vtvGraphicsSrc.includes("playStartedRef"),
+    "BroadcastRoundIntroOverlay must freeze URLs per bannerSeq and guard duplicate play triggers"
+  );
+});
+
+test("Part 15: Về Đích video never cuts off at 750ms, syncs unmuted cleanly, draws higher video rate, and bots spam steal buzzes quickly", () => {
+  const botsHookSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/olympia/useOlympiaSandboxBots.ts"),
+    "utf8"
+  );
+  assert.ok(
+    botsHookSrc.includes('step.actionType !== "vd:closeVideo"') &&
+      botsHookSrc.includes("OLYMPIA_VD_VIDEO_ENDED") &&
+      botsHookSrc.includes("vd-pre-steal-buzz:"),
+    "useOlympiaSandboxBots must NOT clamp vd:closeVideo to 750ms, must listen to OLYMPIA_VD_VIDEO_ENDED, and must start steal spam pre-unlock"
+  );
+
+  const vdVideoState = {
+    stage: "playing",
+    rulesetId: "O26",
+    currentRound: "veDich",
+    roundStatus: { khoiDong: "done", vcnv: "done", tangToc: "done", veDich: "active", cauHoiPhu: "pending" },
+    seats: [{ id: 0, name: "TS1", score: 100, active: true, connected: true }],
+    veDich: {
+      order: [0],
+      turnIdx: 0,
+      phase: "thinking",
+      onStage: true,
+      qIdx: 0,
+      packages: { 0: [{ points: 20, q: { q: "Video Q", a: "MT", media: "/v.mp4", mediaType: "video", videoDurationSec: 29 } }] },
+      current: { points: 20, q: { q: "Video Q", a: "MT", media: "/v.mp4", mediaType: "video", videoDurationSec: 29 } },
+      timer: { totalMs: 15000, remainingMs: 15000, startedAt: null },
+      videoModal: { open: true, playing: true, playedOnce: false, autoClose: true, startedAt: 2000 },
+      steal: null,
+      hopeStarUsed: [],
+      hopeStarActive: false,
+      deductedOnSteal: false,
+      pointers: {},
+      lastVerdict: null,
+    },
+  } as any;
+  const closeStep = planNextAutoHostAction(vdVideoState, new Set([0]), 3000);
+  assert.equal(closeStep.step?.actionType, "vd:closeVideo");
+  assert.ok(
+    (closeStep.step?.minDelayMs ?? 0) >= 31000,
+    `vd:closeVideo must enforce minDelayMs >= videoDuration + 2.5s (got ${closeStep.step?.minDelayMs})`
+  );
+
+  // Pick 4 turns with 20/30 packages on MRC FTU -> verify video questions are prioritized >= 1 per turn
+  const used = new Set<string>();
+  let totalVideosDrawn = 0;
+  for (let t = 0; t < 4; t++) {
+    const pkg = pickBalancedVeDichPackage(MRC_FTU_QUESTION_SET.veDich, [20, 20, 30], used, t, () => 0.42);
+    if (pkg.some((item) => item.q.mediaType === "video")) totalVideosDrawn += 1;
+  }
+  assert.ok(totalVideosDrawn >= 4, `Expected >= 4 Về Đích turns with a video question in 1 MRC match, got ${totalVideosDrawn}`);
+
+  // Fast Về Đích steal reflex: must buzz within 60..400ms (no re-reading readingMs delay)
+  const p = createBotProfile(1, "tuan", true, "toan_dien");
+  const m = evaluateBotMentalState(p, createInitialMentalState(), { round: "veDich", seatScore: 100, leaderScore: 120, isStealAttempt: true });
+  const stealBuzz = planBlindBotBuzzDecision({
+    profile: p,
+    mentalEval: m,
+    questionText: "Trong phân tích hồi quy tuyến tính, hệ số xác định R-squared phản ánh tỷ lệ phần trăm biến thiên của biến nào được giải thích bởi mô hình?",
+    domain: "hieu_biet_chung",
+    maxWindowMs: 4500,
+    isSteal: true,
+    questionPoints: 20,
+    aiCandidateAnswer: "Biến phụ thuộc",
+    aiConfidence: 0.78,
+    rng: () => 0.5,
+  });
+  assert.equal(stealBuzz.shouldBuzz, true);
+  assert.ok(stealBuzz.delayMs < 400, `Về Đích steal buzzer must be fast (< 400ms), got ${stealBuzz.delayMs}ms`);
+
+  const uiSrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/ui.tsx"), "utf8");
+  assert.ok(uiSrc.includes("muted = false"), "MediaView must default to unmuted outside Tăng Tốc");
+  const padSrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/PlayerPad.tsx"), "utf8");
+  assert.ok(padSrc.includes("VeDichSyncedVideoPanel") && padSrc.includes("SyncedQuestionVideo"));
+  const displaySrc = fs.readFileSync(path.join(process.cwd(), "src/components/olympia/DisplayScreen.tsx"), "utf8");
+  assert.ok(displaySrc.includes("muted={isMuted}") && displaySrc.includes("OLYMPIA_VD_VIDEO_ENDED"));
 });

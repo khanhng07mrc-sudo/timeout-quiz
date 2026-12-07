@@ -1198,8 +1198,8 @@ function QuestionBoxContent({
   onZoomMedia?: (media: ZoomedMediaState) => void;
 }) {
   const mediaFrameClass = `${
-    isSandbox ? "max-h-28 sm:max-h-40" : "max-h-[clamp(160px,34vh,300px)]"
-  } w-auto max-w-full object-contain rounded-xl mx-auto`;
+    isSandbox ? "max-h-[clamp(170px,36vh,250px)]" : "max-h-[clamp(220px,44vh,360px)]"
+  } w-auto max-w-full object-contain rounded-xl mx-auto shadow-lg`;
   if (state.stage === "lobby") {
     return (
       <div className={`w-full text-center ${isClassic ? "text-amber-200/90 text-lg sm:text-xl font-bold" : "text-slate-300 text-lg sm:text-xl font-bold"}`}>
@@ -1600,17 +1600,37 @@ function QuestionBoxContent({
           }`}>
             {vd.current.q.q}
           </div>
-          {vd.current.q.media && (
-            <MediaView
+          {vd.current.q.media && vd.current.q.mediaType === "video" ? (
+            <VeDichSyncedVideoPanel
               url={vd.current.q.media}
-              type={vd.current.q.mediaType}
-              className={mediaFrameClass}
+              videoModal={vd.videoModal}
+              videoDurationSec={vd.current.q.videoDurationSec}
+              serverNow={serverNow}
+              mediaFrameClass={mediaFrameClass}
+              isSandbox={isSandbox}
               onZoom={
                 onZoomMedia
-                  ? ({ url, isVideo }) => onZoomMedia({ kind: isVideo ? "video" : "image", url })
+                  ? () =>
+                      onZoomMedia({
+                        kind: "video",
+                        url: resolveMediaUrl(vd.current!.q.media) || vd.current!.q.media!,
+                      })
                   : undefined
               }
             />
+          ) : (
+            vd.current.q.media && (
+              <MediaView
+                url={vd.current.q.media}
+                type={vd.current.q.mediaType}
+                className={mediaFrameClass}
+                onZoom={
+                  onZoomMedia
+                    ? ({ url, isVideo }) => onZoomMedia({ kind: isVideo ? "video" : "image", url })
+                    : undefined
+                }
+              />
+            )
           )}
           {vd.phase === "result" && vd.lastVerdict !== "wrong" && vd.current.q.a && (
             <div className={`mt-1 inline-block px-3 py-1 rounded-xl font-black text-xs sm:text-sm text-left ${
@@ -2195,11 +2215,77 @@ function CircularBuzzer3D({
   );
 }
 
-function SyncedTangTocVideo({
+function VeDichSyncedVideoPanel({
+  url,
+  videoModal,
+  videoDurationSec,
+  serverNow,
+  mediaFrameClass,
+  isSandbox,
+  onZoom,
+}: {
+  url: string;
+  videoModal?: { open: boolean; playing: boolean; playedOnce?: boolean; startedAt?: number | null } | null;
+  videoDurationSec?: number;
+  serverNow: () => number;
+  mediaFrameClass: string;
+  isSandbox?: boolean;
+  onZoom?: () => void;
+}) {
+  const [unmutedOnPad, setUnmutedOnPad] = useState(!isSandbox);
+
+  if (videoModal?.open) {
+    const durMs = Math.round((videoDurationSec ?? 32) * 1000);
+    return (
+      <div className="space-y-1.5 w-full">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/50 text-sky-200 text-[11px] font-bold">
+            <span>🎬 Đang phát đồng bộ với Màn hình chính (Display)</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setUnmutedOnPad((prev) => !prev)}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-800/90 hover:bg-slate-700 border border-white/20 text-[11px] font-bold text-amber-200 cursor-pointer transition"
+          >
+            {unmutedOnPad ? "🔊 Đang bật tiếng" : "🔇 Bật tiếng tại đây"}
+          </button>
+        </div>
+        <SyncedQuestionVideo
+          url={url}
+          muted={!unmutedOnPad}
+          timer={{
+            totalMs: durMs,
+            remainingMs: durMs,
+            startedAt: videoModal.startedAt ?? null,
+          }}
+          clueLimitSec={videoDurationSec}
+          serverNow={serverNow}
+          className={mediaFrameClass}
+          onZoom={onZoom}
+        />
+      </div>
+    );
+  }
+  if (videoModal?.playedOnce) {
+    return (
+      <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-sky-400/35 text-sky-200 text-xs font-bold">
+        <span>🎬 Đã phát xong video câu hỏi Về Đích</span>
+      </div>
+    );
+  }
+  return (
+    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-900/80 border border-cyan-400/30 text-cyan-200/85 text-xs font-bold">
+      <span>🎬 Video câu hỏi Về Đích sẽ tự động phát trên Màn hình chính & máy thí sinh</span>
+    </div>
+  );
+}
+
+function SyncedQuestionVideo({
   url,
   timer,
   serverNow,
   clueLimitSec,
+  muted = true,
   className = "",
   onZoom,
 }: {
@@ -2207,10 +2293,17 @@ function SyncedTangTocVideo({
   timer?: { startedAt: number | null; remainingMs: number; totalMs: number } | null;
   serverNow: () => number;
   clueLimitSec?: number;
+  muted?: boolean;
   className?: string;
   onZoom?: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    v.muted = Boolean(muted);
+  }, [muted]);
 
   useEffect(() => {
     const v = videoRef.current;
@@ -2248,14 +2341,19 @@ function SyncedTangTocVideo({
         }
       }
       if (v.paused) {
-        void v.play().catch(() => {});
+        void v.play().catch(() => {
+          if (!v.muted) {
+            v.muted = true;
+            void v.play().catch(() => {});
+          }
+        });
       }
     };
 
     syncPlayback();
     const id = setInterval(syncPlayback, 250);
     return () => clearInterval(id);
-  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, serverNow, url, clueLimitSec]);
+  }, [timer?.startedAt, timer?.remainingMs, timer?.totalMs, serverNow, url, clueLimitSec, muted]);
 
   const hasCountdownStarted = Boolean(
     timer &&
@@ -2292,7 +2390,7 @@ function SyncedTangTocVideo({
       <video
         ref={videoRef}
         src={url}
-        muted
+        muted={muted}
         playsInline
         controls={false}
         preload="auto"
@@ -2308,6 +2406,8 @@ function SyncedTangTocVideo({
     </div>
   );
 }
+
+const SyncedTangTocVideo = SyncedQuestionVideo;
 
 function HorizontalAnswerBar({
   enabled,

@@ -23,6 +23,7 @@ import {
   normalizeBotSkillLevel,
   resolveBotLlmTiering,
 } from "@/lib/olympia/bot-cognitive-tiering";
+import { loadServerMediaParts } from "@/lib/olympia/server-media-loader";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -57,6 +58,17 @@ const VALID_ENTITY_TYPES = new Set<QuestionEntityType>([
 
 const EXCUSE_PHRASE_RE =
   /^(?:(?:em|tôi|mình)\s+)?(?:không biết|chưa rõ|chưa biết|bỏ qua|câu này.*bỏ qua|xin bỏ qua|chịu|quên|không nhớ|không chắc|chưa nhớ|nhường)/i;
+
+const MAX_SEAT_BATCH_CACHE = 400;
+const seatBatchCache = new Map<string, BlindBotIntelResult>();
+
+function writeSeatBatchCache(key: string, val: BlindBotIntelResult) {
+  if (seatBatchCache.size >= MAX_SEAT_BATCH_CACHE) {
+    const oldest = seatBatchCache.keys().next().value;
+    if (oldest) seatBatchCache.delete(oldest);
+  }
+  seatBatchCache.set(key, val);
+}
 
 function itemKey(item: BatchItem): string {
   const q = item.questionText.trim().toLowerCase().replace(/\s+/g, " ");
@@ -151,33 +163,43 @@ export async function POST(req: NextRequest) {
     }
 
     const results: Record<string, BlindBotIntelResult> = {};
-    await Promise.all(
-      requests.map(async (r) => {
-        const key = buildSeatIntelCacheKey(r);
-        const entityType = r.entityType ?? "general";
-        const seatIdx = typeof r.seatId === "number" ? Math.max(0, r.seatId) : 0;
+    const uncached: Array<typeof requests[number] & { cacheKey: string }> = [];
+    for (const r of requests) {
+      const cacheKey = buildSeatIntelCacheKey(r);
+      const hit = seatBatchCache.get(cacheKey);
+      if (hit) {
+        results[cacheKey] = hit;
+      } else {
+        uncached.push({ ...r, cacheKey });
+      }
+    }
+
+    // Group uncached podium requests sharing the exact same question + media checkpoint into ONE blind multi-seat Gemini call
+    // to eliminate burst concurrency throttling (4x-16x fewer outbound requests).
+    const questionGroups = new Map<string, Array<typeof uncached[number]>>();
+    for (const r of uncached) {
+      const cluesSig = (r.visualClueTexts ?? []).join("|").slice(0, 180);
+      const qGroupKey = `${r.round ?? "chung"}::${r.points ?? 0}::${r.clueCheckpoint ?? "full"}::${r.mediaUrl ?? ""}::${cluesSig}::${normalizeAnswer(r.questionText)}`;
+      const arr = questionGroups.get(qGroupKey) ?? [];
+      arr.push(r);
+      questionGroups.set(qGroupKey, arr);
+    }
+
+    for (const group of questionGroups.values()) {
+      const rep = group[0];
+      const localDiff = estimateQuestionDifficulty({
+        questionText: rep.questionText,
+        round: rep.round as OlympiaRoundKey | undefined,
+        points: rep.points,
+      });
+      const isKhoiDong = rep.round === "khoiDong" || rep.round === "cauHoiPhu";
+
+      const seatSpecs = group.map((r, idx) => {
+        const seatIdx = typeof r.seatId === "number" ? Math.max(0, r.seatId) : idx;
         const botTier = r.persona?.tier ?? r.tier ?? "tuan";
         const playstyle = String(r.persona?.playstyle ?? r.playstyle ?? "toan_dien");
         const knowledge = r.persona?.knowledge ?? r.knowledge ?? 55;
         const mood = r.mood ?? "calm";
-        const combinedForbidden = Array.from(
-          new Set([...(r.forbiddenAnswers ?? []), ...(r.forbiddenGuesses ?? [])])
-        );
-        const forbiddenNorm = new Set(
-          combinedForbidden.map((x) => normalizeAnswer(x)).filter(Boolean)
-        );
-        const mismatchedPriorNorm = new Set(
-          (r.priorRoundEntities ?? [])
-            .filter((e) => e.entityType !== entityType)
-            .map((e) => normalizeAnswer(e.text))
-            .filter(Boolean)
-        );
-
-        const localDiff = estimateQuestionDifficulty({
-          questionText: r.questionText,
-          round: r.round as OlympiaRoundKey | undefined,
-          points: r.points,
-        });
         const botLevel = normalizeBotSkillLevel(knowledge);
         const tiering = resolveBotLlmTiering(botLevel, localDiff.tier, {
           tier: botTier,
@@ -205,89 +227,178 @@ export async function POST(req: NextRequest) {
           isStrongDomain: perception.isStrongDomain,
           isSkimmingRush: r.isSkimmingRush,
         });
-        const batchPassRule =
-          r.round === "veDich"
-            ? "Ở Về Đích, chủ động đưa ra đáp án tốt nhất nếu có suy luận (shouldPass: false); chỉ đặt candidateAnswer: null, shouldPass: true khi hoàn toàn không biết."
-            : "Ở Khởi Động, hãy trả lời ngay mọi câu kiến thức phổ thông nhận ra được (shouldPass: false, confidence >= 0.50); chỉ đặt candidateAnswer: null, shouldPass: true khi thực sự không biết câu khó.";
-        const prompt = `${seatSystemLine}
-Mù đáp án tuyệt đối. Vòng: ${r.round || "chung"} | Điểm: ${r.points ?? "?"} | Loại thực thể bắt buộc: "${entityType}".
-Câu hỏi: "${perception.perceivedText}"
-Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${entityType}","candidateAnswer":string|null,"wrongGuesses":string[],"confidence":number,"shouldPass":boolean}. ${batchPassRule}`;
+        const seatTag = `seat_${seatIdx}_${idx}`;
+        return { r, seatIdx, seatTag, tiering, perception, seatSystemLine };
+      });
 
-        try {
-          const callGeminiModel = async (modelName: string) => {
-            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${resolvedApiKey}`;
-            const genConfig: Record<string, unknown> = {
-              temperature: tiering.temperature,
-              topP: tiering.topP,
-              maxOutputTokens: tiering.maxOutputTokens,
-              responseMimeType: "application/json",
+      const fastestModel =
+        seatSpecs.find((s) => s.tiering.model === "gemini-2.5-flash")?.tiering.model ??
+        seatSpecs[0].tiering.model;
+      const fallbackModel = isKhoiDong ? "gemini-2.5-flash-lite" : seatSpecs[0].tiering.fallbackModel;
+      const groupThinkingBudget = isKhoiDong
+        ? 0
+        : Math.max(...seatSpecs.map((s) => s.tiering.thinkingBudget));
+      const groupMaxTokens = Math.min(720, Math.max(220, seatSpecs.length * 145));
+      const avgTemp =
+        seatSpecs.reduce((acc, s) => acc + s.tiering.temperature, 0) / Math.max(1, seatSpecs.length);
+
+      const batchPassRule =
+        rep.round === "veDich"
+          ? "Ở Về Đích, thí sinh chủ động đưa ra đáp án tốt nhất nếu có suy luận (shouldPass: false); chỉ đặt candidateAnswer: null, shouldPass: true khi hoàn toàn không biết."
+          : "Ở Khởi Động và Tăng Tốc, thí sinh trả lời ngay mọi câu nhận ra được từ câu hỏi và dữ kiện hình ảnh/âm thanh/video đính kèm (shouldPass: false, confidence >= 0.50); chỉ đặt candidateAnswer: null, shouldPass: true khi thực sự không thể suy luận được hoặc chưa đủ dữ kiện. TUYỆT ĐỐI KHÔNG tự bịa đáp án giả như 'Hình 1', 'Hình 2', 'Phương án A'.";
+
+      const visualCluesList = rep.visualClueTexts ?? [];
+      const visualCluesBlock =
+        visualCluesList.length > 0
+          ? `\nDữ kiện hình ảnh / video quan sát được (${rep.clueCheckpoint ?? "full"}):\n- ${visualCluesList.join("\n- ")}`
+          : "";
+      const mediaParts = loadServerMediaParts({
+        mediaUrl: rep.mediaUrl,
+        inlineMediaDataUrl: rep.inlineMediaDataUrl,
+        hasTextualVideoClues: visualCluesList.length > 0,
+      });
+
+      const seatsBlock = seatSpecs
+        .map(
+          (sp) =>
+            `- "${sp.seatTag}": ${sp.seatSystemLine}${
+              sp.perception.maskedCount > 0 ? ` | Trí nhớ thí sinh này nhìn thấy: "${sp.perception.perceivedText}"` : ""
+            }`
+        )
+        .join("\n");
+
+      const prompt = `Bạn là hệ thống mô phỏng độc lập từng thí sinh Olympia (MÙ ĐÁP ÁN TUYỆT ĐỐI).
+Vòng: ${rep.round || "chung"} | Điểm: ${rep.points ?? "?"} | Loại thực thể bắt buộc: "${rep.entityType}".
+Câu hỏi: "${rep.questionText}"${visualCluesBlock}
+
+Danh sách các thí sinh cần trả lời ĐỘC LẬP (tuyệt đối giữ đúng năng lực, phong cách và tâm lý riêng của từng người):
+${seatsBlock}
+
+Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
+{"tier":"trivial|easy|medium|hard|extreme","entityType":"${rep.entityType}","seats":{${seatSpecs
+        .map(
+          (sp) =>
+            `"${sp.seatTag}":{"candidateAnswer":string|null,"wrongGuesses":string[],"confidence":number,"shouldPass":boolean}`
+        )
+        .join(",")}}}
+${batchPassRule}`;
+
+      try {
+        const callGeminiModel = async (modelName: string, timeoutMs: number) => {
+          const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${resolvedApiKey}`;
+          const genConfig: Record<string, unknown> = {
+            temperature: Math.max(0.25, Math.min(1.1, avgTemp)),
+            topP: 0.9,
+            maxOutputTokens: groupMaxTokens,
+            responseMimeType: "application/json",
+          };
+          if (modelName.startsWith("gemini-2.5")) {
+            genConfig.thinkingConfig = {
+              thinkingBudget:
+                mediaParts.length > 0 ? Math.min(groupThinkingBudget, 128) : groupThinkingBudget,
             };
-            if (modelName.startsWith("gemini-2.5")) {
-              genConfig.thinkingConfig = { thinkingBudget: tiering.thinkingBudget };
-            }
-            return fetch(endpoint, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              signal: AbortSignal.timeout(4800),
-              body: JSON.stringify({
-                contents: [{ parts: [{ text: prompt }] }],
-                generationConfig: genConfig,
-              }),
-            });
-          };
+          }
+          return fetch(endpoint, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: AbortSignal.timeout(mediaParts.length > 0 ? Math.max(timeoutMs, 6400) : timeoutMs),
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }, ...mediaParts] }],
+              generationConfig: genConfig,
+            }),
+          });
+        };
 
-          let rawText = "";
-          if (resolvedApiKey) {
-            let response = await callGeminiModel(tiering.model);
-            if (!response.ok && tiering.model !== tiering.fallbackModel) {
-              response = await callGeminiModel(tiering.fallbackModel);
-            }
-            if (response.ok) {
-              const data = await response.json();
-              rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-            }
-          }
-          if (!rawText && resolvedOpenAiKey) {
-            const oaiRes = await fetch("https://api.openai.com/v1/chat/completions", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                Authorization: `Bearer ${resolvedOpenAiKey}`,
-              },
-              signal: AbortSignal.timeout(2600),
-              body: JSON.stringify({
-                model: "gpt-4o-mini",
-                temperature: Math.min(1.4, tiering.temperature),
-                max_tokens: tiering.maxOutputTokens,
-                response_format: { type: "json_object" },
-                messages: [{ role: "user", content: prompt }],
-              }),
-            });
-            if (oaiRes.ok) {
-              const oaiData = await oaiRes.json();
-              rawText = oaiData?.choices?.[0]?.message?.content ?? "";
+        let rawText = "";
+        if (resolvedApiKey) {
+          for (const [mName, tMs] of [
+            [fastestModel, 4800],
+            [fallbackModel, 3600],
+          ] as const) {
+            if (!mName) continue;
+            try {
+              const response = await callGeminiModel(mName, tMs);
+              if (response.ok) {
+                const data = await response.json();
+                const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+                if (txt) {
+                  rawText = txt;
+                  break;
+                }
+              }
+            } catch {
+              // Fall through to lite/OpenAI fallback
             }
           }
-          if (!rawText) {
-            results[key] = buildBlindBatchFallbackEntry(r, entityType, "llm_unavailable");
-            return;
+        }
+        if (!rawText && resolvedOpenAiKey) {
+          const oaiRes = await fetch("https://api.openai.com/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${resolvedOpenAiKey}`,
+            },
+            signal: AbortSignal.timeout(3400),
+            body: JSON.stringify({
+              model: "gpt-4o-mini",
+              temperature: 0.4,
+              max_tokens: groupMaxTokens,
+              response_format: { type: "json_object" },
+              messages: [{ role: "user", content: prompt }],
+            }),
+          });
+          if (oaiRes.ok) {
+            const oaiData = await oaiRes.json();
+            rawText = oaiData?.choices?.[0]?.message?.content ?? "";
           }
-          const jsonMatch = rawText.match(/\{[\s\S]*\}/);
-          if (!jsonMatch) {
-            results[key] = buildBlindBatchFallbackEntry(r, entityType, "parse_error");
-            return;
+        }
+
+        if (!rawText) {
+          for (const sp of seatSpecs) {
+            results[sp.r.cacheKey] = buildBlindBatchFallbackEntry(sp.r, sp.r.entityType, "llm_unavailable");
           }
-          const parsed = JSON.parse(jsonMatch[0]) as {
-            tier?: string;
-            candidateAnswer?: unknown;
-            wrongGuesses?: unknown;
-            confidence?: unknown;
-            shouldPass?: unknown;
-          };
-          const tier: QuestionDifficultyTier = VALID_TIERS.has(parsed.tier as QuestionDifficultyTier)
-            ? (parsed.tier as QuestionDifficultyTier)
-            : "medium";
+          continue;
+        }
+        const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+        if (!jsonMatch) {
+          for (const sp of seatSpecs) {
+            results[sp.r.cacheKey] = buildBlindBatchFallbackEntry(sp.r, sp.r.entityType, "parse_error");
+          }
+          continue;
+        }
+        const parsed = JSON.parse(jsonMatch[0]) as {
+          tier?: string;
+          seats?: Record<
+            string,
+            {
+              candidateAnswer?: unknown;
+              wrongGuesses?: unknown;
+              confidence?: unknown;
+              shouldPass?: unknown;
+            }
+          >;
+          candidateAnswer?: unknown;
+          wrongGuesses?: unknown;
+          confidence?: unknown;
+          shouldPass?: unknown;
+        };
+        const tier: QuestionDifficultyTier = VALID_TIERS.has(parsed.tier as QuestionDifficultyTier)
+          ? (parsed.tier as QuestionDifficultyTier)
+          : localDiff.tier;
+
+        for (const sp of seatSpecs) {
+          const r = sp.r;
+          const entityType = r.entityType;
+          const combinedForbidden = Array.from(
+            new Set([...(r.forbiddenAnswers ?? []), ...(r.forbiddenGuesses ?? [])])
+          );
+          const forbiddenNorm = new Set(combinedForbidden.map((x) => normalizeAnswer(x)).filter(Boolean));
+          const mismatchedPriorNorm = new Set(
+            (r.priorRoundEntities ?? [])
+              .filter((e) => e.entityType !== entityType)
+              .map((e) => normalizeAnswer(e.text))
+              .filter(Boolean)
+          );
           const maxCandLen = isOpenEndedExplanationQuestion(r.questionText, r.round) ? 180 : 60;
           const isClean = (c: string) => {
             if (!c || c.length > maxCandLen || EXCUSE_PHRASE_RE.test(c) || isSurrenderOrExcuseAnswer(c)) return false;
@@ -303,29 +414,35 @@ Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${enti
             }
             return isCandidateCompatibleWithEntity(entityType, c);
           };
+
+          const seatObj =
+            parsed.seats?.[sp.seatTag] ??
+            (seatSpecs.length === 1 ? parsed : undefined);
+
           let candidateAnswer: string | null =
-            typeof parsed.candidateAnswer === "string" && parsed.candidateAnswer.trim()
-              ? parsed.candidateAnswer.trim()
+            typeof seatObj?.candidateAnswer === "string" && seatObj.candidateAnswer.trim()
+              ? seatObj.candidateAnswer.trim()
               : null;
-          let shouldPass = Boolean(parsed.shouldPass);
+          let shouldPass = Boolean(seatObj?.shouldPass);
           if (candidateAnswer && !isClean(candidateAnswer)) {
             candidateAnswer = null;
             shouldPass = true;
           }
           if (!candidateAnswer) shouldPass = true;
-          const wrongGuesses = Array.isArray(parsed.wrongGuesses)
-            ? parsed.wrongGuesses
+          const wrongGuesses = Array.isArray(seatObj?.wrongGuesses)
+            ? seatObj.wrongGuesses
                 .map((x) => String(x ?? "").trim())
                 .filter(isClean)
                 .slice(0, 4)
             : [];
           const confidence =
-            typeof parsed.confidence === "number" && Number.isFinite(parsed.confidence)
-              ? Math.max(0, Math.min(1, parsed.confidence))
+            typeof seatObj?.confidence === "number" && Number.isFinite(seatObj.confidence)
+              ? Math.max(0, Math.min(1, seatObj.confidence))
               : candidateAnswer
               ? 0.65
               : 0.2;
-          results[key] = {
+
+          const entry: BlindBotIntelResult = {
             entityType,
             candidateAnswer,
             wrongGuesses,
@@ -334,11 +451,15 @@ Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${enti
             tier,
             source: "gemini",
           };
-        } catch {
-          results[key] = buildBlindBatchFallbackEntry(r, entityType, "timeout_or_network");
+          results[r.cacheKey] = entry;
+          writeSeatBatchCache(r.cacheKey, entry);
         }
-      })
-    );
+      } catch {
+        for (const sp of seatSpecs) {
+          results[sp.r.cacheKey] = buildBlindBatchFallbackEntry(sp.r, sp.r.entityType, "timeout_or_network");
+        }
+      }
+    }
     return NextResponse.json({ results }, { status: 200 });
   }
 

@@ -16,6 +16,11 @@ import {
   type VdZoneId,
   type VeDichQuestion,
 } from "./types";
+import {
+  detectBankTaxonomyProfile,
+  resolveSpecializedTaxonomy,
+  type BankTaxonomyProfile,
+} from "./domain-taxonomy";
 
 export interface KdZoneMeta {
   id: KdZoneId;
@@ -48,7 +53,7 @@ export const VD_ZONES: VdZoneMeta[] = [
 ];
 
 export interface ClassificationResult {
-  subject: KhoiDongSubject;
+  subject: KhoiDongSubject | (string & {});
   kdZone: KdZoneId;
   vdZone: VdZoneId;
   confidence: number;
@@ -276,8 +281,21 @@ export function classifyOlympiaQuestion(
   aText = "",
   existingSubject?: string,
   existingKdZone?: KdZoneId,
-  existingVdZone?: VdZoneId
+  existingVdZone?: VdZoneId,
+  taxonomyProfile?: BankTaxonomyProfile
 ): ClassificationResult {
+  if (taxonomyProfile?.preserveCustomLabels) {
+    const specialized = resolveSpecializedTaxonomy(existingSubject, qText, aText, taxonomyProfile);
+    if (specialized) {
+      return {
+        subject: specialized.subject,
+        kdZone: existingKdZone ?? specialized.kdZone,
+        vdZone: existingVdZone ?? specialized.vdZone,
+        confidence: 96,
+      };
+    }
+  }
+
   const normalizedExisting = normalizeSubjectLabel(existingSubject);
   if (normalizedExisting && existingSubject && existingSubject.trim() !== "") {
     const kdZone = existingKdZone ?? SUBJECT_TO_KD_ZONE[normalizedExisting];
@@ -359,13 +377,18 @@ export function classifyOlympiaQuestion(
 }
 
 /** Enrich a single QA item with AI subject, kdZone, vdZone, and aiConfidence */
-export function tagQAWithAI<T extends QA>(item: T, overwrite = false): T {
+export function tagQAWithAI<T extends QA>(
+  item: T,
+  overwrite = false,
+  taxonomyProfile?: BankTaxonomyProfile
+): T {
   const res = classifyOlympiaQuestion(
     item.q,
     item.a,
     overwrite ? undefined : item.subject,
     overwrite ? undefined : item.kdZone,
-    overwrite ? undefined : item.vdZone
+    overwrite ? undefined : item.vdZone,
+    taxonomyProfile
   );
   return {
     ...item,
@@ -379,14 +402,15 @@ export function tagQAWithAI<T extends QA>(item: T, overwrite = false): T {
 /** Run AI auto-tagging across an entire OlympiaQuestionSet */
 export function autoTagOlympiaSet(set: OlympiaQuestionSet, overwrite = false): OlympiaQuestionSet {
   const next: OlympiaQuestionSet = structuredClone(set);
+  const profile = detectBankTaxonomyProfile(next);
   for (const seat of Object.keys(next.khoiDong.solo)) {
-    next.khoiDong.solo[seat] = (next.khoiDong.solo[seat] ?? []).map((q) => tagQAWithAI(q, overwrite));
+    next.khoiDong.solo[seat] = (next.khoiDong.solo[seat] ?? []).map((q) => tagQAWithAI(q, overwrite, profile));
   }
-  next.khoiDong.shared = (next.khoiDong.shared ?? []).map((q) => tagQAWithAI(q, overwrite));
+  next.khoiDong.shared = (next.khoiDong.shared ?? []).map((q) => tagQAWithAI(q, overwrite, profile));
   for (const pts of Object.keys(next.veDich)) {
-    next.veDich[pts] = (next.veDich[pts] ?? []).map((q) => tagQAWithAI(q, overwrite));
+    next.veDich[pts] = (next.veDich[pts] ?? []).map((q) => tagQAWithAI(q, overwrite, profile));
   }
-  next.cauHoiPhu = (next.cauHoiPhu ?? []).map((q) => tagQAWithAI(q, overwrite));
+  next.cauHoiPhu = (next.cauHoiPhu ?? []).map((q) => tagQAWithAI(q, overwrite, profile));
   return next;
 }
 
@@ -421,8 +445,9 @@ export function analyzeSetDiversity(set: OlympiaQuestionSet): SetDiversityReport
     ...(set.khoiDong.shared ?? []),
   ];
 
+  const profile = detectBankTaxonomyProfile(set);
   for (const raw of allKd) {
-    const tagged = tagQAWithAI(raw, false);
+    const tagged = tagQAWithAI(raw, false, profile);
     const z = tagged.kdZone ?? "GENERAL";
     kdZoneCounts[z] = (kdZoneCounts[z] ?? 0) + 1;
     const s = (tagged.subject as KhoiDongSubject) || "Lĩnh vực khác";
@@ -444,7 +469,7 @@ export function analyzeSetDiversity(set: OlympiaQuestionSet): SetDiversityReport
   for (const [pts, list] of Object.entries(set.veDich ?? {})) {
     if (!vdByPointsAndZone[pts]) vdByPointsAndZone[pts] = { KHTN: 0, KHXH: 0, HBC: 0 };
     for (const raw of list ?? []) {
-      const tagged = tagQAWithAI(raw, false);
+      const tagged = tagQAWithAI(raw, false, profile);
       const vz = tagged.vdZone ?? "HBC";
       vdZoneCounts[vz] = (vdZoneCounts[vz] ?? 0) + 1;
       vdByPointsAndZone[pts][vz] = (vdByPointsAndZone[pts][vz] ?? 0) + 1;
@@ -990,6 +1015,17 @@ export function pickBalancedVeDichPackage(
 
   const result: { points: number; q: VeDichQuestion }[] = [];
 
+  const qIdent = (q: VeDichQuestion) => (q.media ? `${q.q}::${q.media}` : q.q);
+
+  const getFreshUnusedInBucket = (p: number) => {
+    const raw = (veDichPool[String(p)] ?? []).map((q) => tagQAWithAI(q, false));
+    return raw.filter((q) => {
+      const ident = qIdent(q);
+      const qKey = normKey(ident);
+      return !q.used && !usedKeys.has(`${p}:${ident}`) && !usedKeys.has(qKey) && !usedKeys.has(ident);
+    });
+  };
+
   for (let i = 0; i < pointsList.length; i++) {
     const p = pointsList[i];
     const desiredZone = targetZones[i];
@@ -1009,24 +1045,39 @@ export function pickBalancedVeDichPackage(
     }
 
     const isUnused = (q: VeDichQuestion) => {
-      const qKey = normKey(q.q);
-      return !usedKeys.has(`${p}:${q.q}`) && !usedKeys.has(qKey) && !usedKeys.has(q.q);
+      const ident = qIdent(q);
+      const qKey = normKey(ident);
+      return !usedKeys.has(`${p}:${ident}`) && !usedKeys.has(qKey) && !usedKeys.has(ident);
     };
 
     const freshPool = rawBucket.filter((q) => !q.used && isUnused(q));
     const unplayedInMatchPool = rawBucket.filter((q) => isUnused(q));
     const activePool = freshPool.length > 0 ? freshPool : unplayedInMatchPool.length > 0 ? unplayedInMatchPool : rawBucket;
 
+    const hasPickedVideoAlready = result.some((r) => r.q.mediaType === "video");
+    const videoInActive = activePool.filter((q) => q.mediaType === "video");
+    const laterHasUnusedVideo = pointsList
+      .slice(i + 1)
+      .some((lp) => getFreshUnusedInBucket(lp).some((lq) => lq.mediaType === "video"));
+
+    // Prioritize ensuring at least 1 unplayed Video question per contestant's Về Đích turn when available
+    // (spreading placement naturally across 20đ / 30đ slots instead of locking always onto slot 1)
+    const shouldPreferVideoHere =
+      !hasPickedVideoAlready &&
+      videoInActive.length > 0 &&
+      (!laterHasUnusedVideo || rng() < 0.72);
+
+    const scopedPool = shouldPreferVideoHere ? videoInActive : activePool;
     const zonesInPkg = new Set(result.map((r) => r.q.vdZone));
-    const inDesiredZone = activePool.filter((q) => q.vdZone === desiredZone);
-    const inUnseenZone = activePool.filter((q) => q.vdZone && !zonesInPkg.has(q.vdZone));
+    const inDesiredZone = scopedPool.filter((q) => q.vdZone === desiredZone);
+    const inUnseenZone = scopedPool.filter((q) => q.vdZone && !zonesInPkg.has(q.vdZone));
 
     const candidatePool =
       inDesiredZone.length > 0
         ? inDesiredZone
         : inUnseenZone.length > 0
           ? inUnseenZone
-          : activePool;
+          : scopedPool;
 
     // Prioritize candidates whose answer has not been used in the match
     const freshAnswerCandidates = candidatePool.filter((q) => {
@@ -1036,9 +1087,10 @@ export function pickBalancedVeDichPackage(
     const finalPool = freshAnswerCandidates.length > 0 ? freshAnswerCandidates : candidatePool;
 
     const picked = finalPool[Math.floor(rng() * finalPool.length)];
-    usedKeys.add(`${p}:${picked.q}`);
-    usedKeys.add(normKey(picked.q));
-    usedKeys.add(picked.q);
+    const pickedIdent = qIdent(picked);
+    usedKeys.add(`${p}:${pickedIdent}`);
+    usedKeys.add(normKey(pickedIdent));
+    usedKeys.add(pickedIdent);
     if (picked.a) {
       usedKeys.add(`ans:${normKey(picked.a)}`);
     }

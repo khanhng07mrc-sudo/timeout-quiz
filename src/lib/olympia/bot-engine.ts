@@ -807,7 +807,23 @@ export function classifyQuestionDomain(
   subject?: string | null,
   questionText?: string | null
 ): BotSubjectDomain {
+  const cleanSubj = stripAccentsLower(subject ?? "");
   const cleanQ = stripAccentsLower(questionText ?? "");
+
+  // Specialized bank taxonomy mappings (MRC FTU, Quản lý học, Đấu thầu Bác Ái)
+  if (cleanSubj) {
+    if (/(thong ke|du lieu|kinh te so|xac suat)/.test(cleanSubj)) return "toan_tin";
+    if (/(ky thuat thuy dien|nang luong|an toan - moi truong)/.test(cleanSubj)) return "ly_hoa";
+    if (/(tieng anh|am thanh)/.test(cleanSubj)) return "anh_nghe_thuat";
+    if (
+      /(nghien cuu|marketing|hanh vi|thuong hieu|chien luoc|kinh te|thi truong|thuong mai dien tu|mrc|quan ly|ke hoach|to chuc|lanh dao|kiem soat|ra quyet dinh|phap ly|hop dong)/.test(
+        cleanSubj
+      )
+    ) {
+      return "hieu_biet_chung";
+    }
+  }
+
   // Strong management/economics/business content always overrides stale/wrong 'Sử'/'Văn' tags
   if (
     /\b(quan ly|quan tri|lanh dao|nha quan ly|nhan vien|nhan su|doanh nghiep|kinh te|marketing|thi truong|tai chinh|ke toan|ngan sach|khach hang)\b/.test(
@@ -816,7 +832,7 @@ export function classifyQuestionDomain(
   ) {
     return "hieu_biet_chung";
   }
-  const fromSubject = matchDomainFromText(stripAccentsLower(subject ?? ""));
+  const fromSubject = matchDomainFromText(cleanSubj);
   if (fromSubject) return fromSubject;
   const fromText = matchDomainFromText(cleanQ);
   return fromText ?? "hieu_biet_chung";
@@ -2708,15 +2724,34 @@ export function inferExpectedAnswerKind(
   qLower: string,
   qNorm: string
 ): ExpectedAnswerKind {
-  if (
-    /\b(bao nhieu phan tram|ty le phan tram|ti le phan tram|chiem bao nhieu %|phan tram nao)\b/.test(
+  // Interrogative focus guard: when the question explicitly asks WHAT variable, concept, factor, person,
+  // place, method, or name (e.g. "hệ số R-squared phản ánh tỷ lệ phần trăm biến thiên của biến nào?"),
+  // do NOT hijack entityType to "percent" / "ratio" / "number" merely because "%" or "hệ số" appears earlier!
+  const asksConceptualTextTarget =
+    /\b(?:cua|ve|la)\s+(?:bien|yeu to|chi so|he so|khai niem|mo hinh|phuong phap|thuat ngu|nguyen ly|dinh luat|hien tuong|bo phan|thanh phan|cong cu|giai phap|chien luoc|san pham|thi truong|nganh|linh vuc)\s+(?:nao|gi)\b/.test(
       qNorm
     ) ||
-    qLower.includes("%")
-  ) {
+    /\b(?:bien|yeu to|khai niem|mo hinh|phuong phap|thuat ngu|nguyen ly|dinh luat|chien luoc|cong cu|doi tuong|nhom|loai|ten goi)\s+(?:nao|gi|ten la gi)\b/.test(
+      qNorm
+    ) ||
+    /\b(?:goi la gi|co ten la gi|ten la gi|ten goi nao|la ai|o dau|quoc gia nao|tinh nao|thanh pho nao)\b/.test(
+      qNorm
+    );
+
+  // Explicit numeric/percentage interrogatives (only accept percent/ratio if question actually asks for quantity)
+  const asksHowMuchPercent =
+    /\b(bao nhieu phan tram|bao nhieu %|chiem bao nhieu phan tram|chiem bao nhieu %|ty le phan tram la bao nhieu|ti le phan tram la bao nhieu|dat bao nhieu phan tram)\b/.test(
+      qNorm
+    ) ||
+    (!asksConceptualTextTarget &&
+      (/\b(ty le phan tram|ti le phan tram|chiem bao nhieu %|phan tram nao)\b/.test(qNorm) ||
+        qLower.includes("%")));
+
+  if (asksHowMuchPercent) {
     return "percent";
   }
   if (
+    !asksConceptualTextTarget &&
     /\b(ty le|ti le|xac suat|phan so|ti so|ty so|gap may lan|bang may phan)\b/.test(
       qNorm
     )
@@ -2738,10 +2773,11 @@ export function inferExpectedAnswerKind(
     return "year";
   }
   if (
-    /\b(co bao nhieu|co may|gom bao nhieu|bao nhieu|bao lau|may ngay|may thang|may nam|may lan|so nao|so may|gia tri|ket qua|con so|dien so|so thich hop|con thieu|tinh tong|tinh hieu|tinh tich|tinh thuong|bang bao nhieu|chu vi|dien tich|the tich|khoi luong|van toc|toc do|nong do|so mol|nhiet do|chieu cao|chieu dai|do dai|ban kinh|duong kinh|tuoi|toa do|hoanh do|tung do|he so)\b/.test(
+    !asksConceptualTextTarget &&
+    (/\b(co bao nhieu|co may|gom bao nhieu|bao nhieu|bao lau|may ngay|may thang|may nam|may lan|so nao|so may|gia tri|ket qua|con so|dien so|so thich hop|con thieu|tinh tong|tinh hieu|tinh tich|tinh thuong|bang bao nhieu|chu vi|dien tich|the tich|khoi luong|van toc|toc do|nong do|so mol|nhiet do|chieu cao|chieu dai|do dai|ban kinh|duong kinh|tuoi|toa do|hoanh do|tung do)\b/.test(
       qNorm
     ) ||
-    /(\d+(?:[.,]\d+)?)\s*([+\-x*÷:/])\s*(\d+(?:[.,]\d+)?)/.test(qLower)
+      /(\d+(?:[.,]\d+)?)\s*([+\-x*÷:/])\s*(\d+(?:[.,]\d+)?)/.test(qLower))
   ) {
     return "number";
   }
@@ -3090,6 +3126,63 @@ function inferBlindNumericOrYearGuess(
   return null;
 }
 
+const ANSWER_POLITE_PREFIX_RE = /^(?:dạ\s+|thưa\s+(?:anh|chị|mc)\s+|em\s+xin\s+trả\s+lời(?:\s+là)?\s+|câu\s+trả\s+lời\s+(?:của\s+em\s+)?(?:là\s+)?|đáp\s+án\s+(?:của\s+em\s+)?(?:là\s+)?|là\s+)/i;
+const ANSWER_POLITE_SUFFIX_RE = /(?:\s+(?:ạ|nha|nhé|thôi\s+ạ|đó\s+ạ))+$/i;
+const ANSWER_CATEGORY_PREFIX_RE =
+  /^(?:màu|số|chữ|năm|tháng|ngày|thế\s+kỷ|nguyên\s+lý|định\s+luật|hiệu\s+ứng|phương\s+pháp|chiến\s+lược|mô\s+hình|thuyết|quy\s+luật|chỉ\s+số|tỷ\s+lệ|đơn\s+vị|hành\s+tinh|quốc\s+gia|nước|tỉnh|thành\s+phố|sông|biển|hồ|núi|người|nhà|ông|bà|vua|chủ\s+tịch|bác|hãng|công\s+ty|tập\s+đoàn)\s+/i;
+
+function extractAnswerMatchVariants(raw: string): string[] {
+  const base = String(raw ?? "").trim();
+  if (!base) return [];
+  const rawPieces = new Set<string>([base]);
+
+  // Extract & strip parenthetical aliases e.g. "Bạc (Ag)" -> "Bạc" and "Ag"
+  const withoutParens = base.replace(/\s*[\(\[][^\)\]]{1,48}[\)\]]/g, " ").replace(/\s+/g, " ").trim();
+  if (withoutParens) rawPieces.add(withoutParens);
+  for (const m of base.matchAll(/[\(\[]([^\)\]]{1,36})[\)\]]/g)) {
+    const inner = m[1].trim();
+    if (
+      inner &&
+      inner.split(/\s+/).length <= 4 &&
+      !/^(?:không|trừ|ngoài|chỉ|viết\s+tắt|tức|ví\s+dụ)/i.test(inner)
+    ) {
+      rawPieces.add(inner);
+    }
+  }
+
+  // Split explicit slash/pipe separator aliases e.g. "Quang Trung / Nguyễn Huệ" (only spaced slash)
+  for (const piece of Array.from(rawPieces)) {
+    if (/\s+\/\s+|\s*\|\s*|\s*;\s*/.test(piece)) {
+      for (const part of piece.split(/\s+\/\s+|\s*\|\s*|\s*;\s*/)) {
+        const clean = part.trim();
+        if (clean) rawPieces.add(clean);
+      }
+    }
+  }
+
+  const normalizedSet = new Set<string>();
+  for (const piece of rawPieces) {
+    // Normalize thousand separators ("1.000.000" -> "1000000") before normalizeAnswer turns "." into space
+    const numSqueezed = piece.replace(/(\d)[.,](?=\d{3}(?:\b|[.,]))/g, "$1").replace(/(\d)[.,](\d{3})\b/g, "$1$2");
+    let stripPolite = numSqueezed.replace(ANSWER_POLITE_SUFFIX_RE, "").trim();
+    for (let pass = 0; pass < 3; pass++) {
+      const next = stripPolite.replace(ANSWER_POLITE_PREFIX_RE, "").trim();
+      if (next === stripPolite) break;
+      stripPolite = next;
+    }
+    for (const candidate of [numSqueezed, stripPolite]) {
+      const norm = normalizeAnswer(candidate);
+      if (!norm) continue;
+      normalizedSet.add(norm);
+      const noCat = norm.replace(ANSWER_CATEGORY_PREFIX_RE, "").trim();
+      if (noCat && noCat !== norm && noCat.length >= 2) {
+        normalizedSet.add(noCat);
+      }
+    }
+  }
+  return Array.from(normalizedSet);
+}
+
 /**
  * Compares a contestant's blind guess against an official answer key (AutoJudge post-check).
  */
@@ -3098,17 +3191,59 @@ export function isBlindAnswerCorrect(
   correctAnswer: string,
   acceptedAnswers?: string[]
 ): boolean {
-  const gNorm = normalizeAnswer(guess);
-  if (!gNorm) return false;
+  const guessVariants = extractAnswerMatchVariants(guess);
+  if (guessVariants.length === 0) return false;
   const compactSeq = (norm: string) => {
     const squeezed = norm.replace(/[\s\-.,]+/g, "");
     return /^(?:[a-f]{3,6}|[1-6]{3,6})$/.test(squeezed) ? squeezed : norm;
   };
-  const gCompact = compactSeq(gNorm);
-  const candidates = [correctAnswer, ...(acceptedAnswers ?? [])]
-    .map((c) => normalizeAnswer(String(c ?? "")))
+  const guessCompacts = new Set(guessVariants.map(compactSeq));
+  const candidateVariants = [correctAnswer, ...(acceptedAnswers ?? [])]
+    .flatMap((c) => extractAnswerMatchVariants(String(c ?? "")))
     .filter(Boolean);
-  return candidates.some((c) => c === gNorm || compactSeq(c) === gCompact);
+  return candidateVariants.some(
+    (c) => guessVariants.includes(c) || guessCompacts.has(compactSeq(c))
+  );
+}
+
+export interface VcnvKeywordLengthCheck {
+  isMismatch: boolean;
+  spokenLength: number;
+  expectedLength: number;
+  unitLabel: "chữ cái" | "ký tự" | "chữ số";
+}
+
+/**
+ * Checks whether a contestant's CNV keyword matches the exact character/letter/digit count
+ * required by the VCNV board.
+ */
+export function evaluateVcnvKeywordLengthMismatch(
+  spokenKeyword: string,
+  officialKeyword: string,
+  officialDeclaredLength?: number
+): VcnvKeywordLengthCheck {
+  const spokenClean = cleanVcnvWord(spokenKeyword);
+  const officialClean = cleanVcnvWord(officialKeyword);
+  const expectedLength =
+    officialDeclaredLength && officialDeclaredLength > 0
+      ? officialDeclaredLength
+      : officialClean.length;
+  const spokenLength = spokenClean.length;
+  const hasDigits = /\d/.test(officialClean);
+  const hasLetters = /[a-zA-ZÀ-ỹà-ỹ]/.test(officialClean);
+  const hasSymbols = /[^a-zA-Z0-9À-ỹà-ỹ]/.test(officialClean);
+  const unitLabel: "chữ cái" | "ký tự" | "chữ số" =
+    hasDigits && !hasLetters && !hasSymbols
+      ? "chữ số"
+      : hasDigits || hasSymbols
+      ? "ký tự"
+      : "chữ cái";
+  return {
+    isMismatch: expectedLength > 0 && spokenLength !== expectedLength,
+    spokenLength,
+    expectedLength,
+    unitLabel,
+  };
 }
 
 /**
@@ -3863,11 +3998,19 @@ export function generateBlindContestantGuess(opts: BlindGuessOptions): string {
       );
       if (fallbackList.length > 0) return fallbackList[Math.floor(rng() * fallbackList.length)];
     }
-    if (opts.forceConcreteGuess) {
-      const neutralTangToc = qAsksNumberOrYear
-        ? numericFallbackForKind(expectedKind).filter(isAllowed)
-        : ["Phương án A", "Phương án B", "Hình 1", "Hình 2"].filter(isAllowed);
-      if (neutralTangToc.length > 0) return neutralTangToc[Math.floor(rng() * neutralTangToc.length)];
+    // NEVER invent fake "Hình 1" / "Phương án A" unless the prompt genuinely offers explicit A/B/1/2 choice options!
+    const hasExplicitChoiceLabels =
+      /\b(?:phuong an|lua chon|hinh|buc tranh|mo hinh|the)\s*(?:[a-d]\b|[1-4]\b)/i.test(qNorm) &&
+      /\b(?:chon|hinh nao|phuong an nao|la hinh)\b/i.test(qNorm);
+    if (opts.forceConcreteGuess && qAsksNumberOrYear) {
+      const typedNums = numericFallbackForKind(expectedKind).filter(isAllowed);
+      if (typedNums.length > 0) return typedNums[Math.floor(rng() * typedNums.length)];
+    }
+    if (hasExplicitChoiceLabels) {
+      const choiceFallback = /\bhinh\b/i.test(qNorm)
+        ? ["Hình 1", "Hình 2", "Hình 3"].filter(isAllowed)
+        : ["Phương án A", "Phương án B", "Phương án C"].filter(isAllowed);
+      if (choiceFallback.length > 0) return choiceFallback[Math.floor(rng() * choiceFallback.length)];
     }
     return "";
   }
@@ -5367,14 +5510,26 @@ export function planBlindBotBuzzDecision(opts: {
     }
   }
 
-  const delayMs = clamp(
-    Math.round(
-      reading.readingMs +
-        (effectiveConfidence < 0.5 ? 180 + Math.round(rng() * 260) : Math.round(rng() * 140))
-    ),
-    opts.isSteal ? 420 : 320,
-    Math.max(500, opts.maxWindowMs)
-  );
+  const delayMs = opts.isSteal
+    ? clamp(
+        Math.round(
+          effectiveConfidence >= 0.65
+            ? 65 + Math.round(rng() * 155)
+            : effectiveConfidence >= 0.48
+            ? 140 + Math.round(rng() * 240)
+            : 260 + Math.round(rng() * 440)
+        ),
+        60,
+        Math.max(500, opts.maxWindowMs)
+      )
+    : clamp(
+        Math.round(
+          reading.readingMs +
+            (effectiveConfidence < 0.5 ? 180 + Math.round(rng() * 260) : Math.round(rng() * 140))
+        ),
+        320,
+        Math.max(500, opts.maxWindowMs)
+      );
 
   return {
     shouldBuzz: shouldBuzz && Boolean(chosenAnswer),

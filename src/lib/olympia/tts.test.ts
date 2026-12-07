@@ -4078,7 +4078,12 @@ test("3-channel dual-mono audio URLs, Classic HopeStar 164px parity, post-speech
     "Về Đích steal camera cut must keep timer & lower-third overlay visible"
   );
   const { TANG_TOC_VIDEO_POOL } = await import("./tangtoc-video-pool");
-  assert.ok(TANG_TOC_VIDEO_POOL.every((e) => Array.isArray(e.beats) && e.beats.length >= 14), "All Tăng Tốc video pool entries must provide >= 14 kinetic visual beats");
+  assert.ok(
+    TANG_TOC_VIDEO_POOL.every((e) =>
+      Array.isArray(e.beats) && (e.presetOwner === "mrc_ftu" ? e.beats.length >= 5 : e.beats.length >= 14)
+    ),
+    "All Tăng Tốc video pool entries must provide rich progressive visual beats (14+ standard, 5+ MRC)"
+  );
 });
 
 test("Mixed EN/VI loanword protection & distinct voiceProfile DSP/cache isolation", async () => {

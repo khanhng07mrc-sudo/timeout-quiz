@@ -647,25 +647,9 @@ const [olympiaRulesetId, setOlympiaRulesetId] = useState<string>("O26");
       sock.emit("join", { code, role: "host", key: olympiaHostKey });
     });
     sock.on("state", (s: OlympiaState) => {
-      setOlympiaState((prev) => {
-        if (
-          prev &&
-          prev.stage === s.stage &&
-          prev.currentRound === s.currentRound &&
-          prev.rulesetId === s.rulesetId &&
-          prev.o22Quarter === s.o22Quarter &&
-          Boolean(prev.introTimer) === Boolean(s.introTimer) &&
-          prev.banner === s.banner &&
-          prev.bannerSeq === s.bannerSeq &&
-          prev.overlayMode === s.overlayMode &&
-          prev.roundIntroDoneAt === s.roundIntroDoneAt &&
-          prev.themeMode === s.themeMode &&
-          prev.showScoreboard === s.showScoreboard
-        ) {
-          return prev;
-        }
-        return s;
-      });
+      // Always apply fresh server snapshots so round timers (kd:timer, vd:timer), question index,
+      // phases, buzzers, and scores never freeze on stale `prev` state during gameplay.
+      setOlympiaState(s);
       // Tự động chuyển tab thí sinh CHỈ KHI bắt đầu một lượt chơi đơn mới (không snapback khi admin tự chọn tab)
       let curTurnKey = "";
       let newActiveSeat: number | null = null;

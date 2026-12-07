@@ -112,6 +112,12 @@ export interface BlindBotIntelRequest {
   forbiddenAnswers?: string[];
   forbiddenGuesses?: string[];
   priorRoundEntities?: Array<{ text: string; entityType: QuestionEntityType }>;
+  /** Strictly blind media & progressive visual clue fields (zero secret answers) */
+  mediaUrl?: string | null;
+  mediaKind?: "image" | "audio" | "video" | null;
+  inlineMediaDataUrl?: string | null;
+  visualClueTexts?: string[];
+  clueCheckpoint?: "mid" | "late" | "full";
 }
 
 export interface BlindBotIntelResult {
@@ -298,17 +304,36 @@ export function sanitizeBlindBotIntelPayload(raw: unknown): BlindBotIntelRequest
     typeof src.domain === "string" && src.domain.trim() ? src.domain.trim().slice(0, 32) : undefined;
   const isSkimmingRush = typeof src.isSkimmingRush === "boolean" ? src.isSkimmingRush : undefined;
 
-  const cleanStrList = (arr: unknown): string[] | undefined => {
+  const cleanStrList = (arr: unknown, maxLen = 120, maxItems = 16): string[] | undefined => {
     if (!Array.isArray(arr)) return undefined;
     const cleaned = arr
       .map((x) => String(x ?? "").trim())
-      .filter((s) => s.length > 0 && s.length <= 120)
-      .slice(0, 16);
+      .filter((s) => s.length > 0 && s.length <= maxLen)
+      .slice(0, maxItems);
     return cleaned.length > 0 ? cleaned : undefined;
   };
 
   const forbiddenAnswers = cleanStrList(src.forbiddenAnswers);
   const forbiddenGuesses = cleanStrList(src.forbiddenGuesses);
+  const visualClueTexts = cleanStrList(src.visualClueTexts, 260, 18);
+  const mediaUrl =
+    typeof src.mediaUrl === "string" && src.mediaUrl.trim() && src.mediaUrl.trim().length <= 512
+      ? src.mediaUrl.trim()
+      : undefined;
+  const mediaKind =
+    src.mediaKind === "image" || src.mediaKind === "audio" || src.mediaKind === "video"
+      ? src.mediaKind
+      : undefined;
+  const inlineMediaDataUrl =
+    typeof src.inlineMediaDataUrl === "string" &&
+    src.inlineMediaDataUrl.startsWith("data:") &&
+    src.inlineMediaDataUrl.length <= 2_000_000
+      ? src.inlineMediaDataUrl
+      : undefined;
+  const clueCheckpoint =
+    src.clueCheckpoint === "mid" || src.clueCheckpoint === "late" || src.clueCheckpoint === "full"
+      ? src.clueCheckpoint
+      : undefined;
 
   const priorRoundEntities = Array.isArray(src.priorRoundEntities)
     ? src.priorRoundEntities
@@ -346,6 +371,11 @@ export function sanitizeBlindBotIntelPayload(raw: unknown): BlindBotIntelRequest
     ...(forbiddenAnswers ? { forbiddenAnswers } : {}),
     ...(forbiddenGuesses ? { forbiddenGuesses } : {}),
     ...(priorRoundEntities && priorRoundEntities.length > 0 ? { priorRoundEntities } : {}),
+    ...(mediaUrl ? { mediaUrl } : {}),
+    ...(mediaKind ? { mediaKind } : {}),
+    ...(inlineMediaDataUrl ? { inlineMediaDataUrl } : {}),
+    ...(visualClueTexts ? { visualClueTexts } : {}),
+    ...(clueCheckpoint ? { clueCheckpoint } : {}),
   };
   return out;
 }
@@ -402,7 +432,14 @@ export function buildSeatIntelCacheKey(req: BlindBotIntelRequest): string {
   ).sort();
   const forbiddenDigest =
     forbiddenCombined.length > 0 ? fnv1aDigest(forbiddenCombined.join("|")) : "0";
-  return `${seatTag}:${tierTag}:${styleTag}:k${kTag}:b${bTag}:c${cTag}:${moodTag}:${entityTag}:L${lenTag}:F${forbiddenDigest}:${buildIntelKey(
+  const mediaSigParts = [
+    req.clueCheckpoint ?? "full",
+    req.mediaUrl ?? "",
+    req.inlineMediaDataUrl ? `in${req.inlineMediaDataUrl.length}:${req.inlineMediaDataUrl.slice(-24)}` : "",
+    ...(req.visualClueTexts ?? []),
+  ].filter(Boolean);
+  const mediaDigest = mediaSigParts.length > 0 ? fnv1aDigest(mediaSigParts.join("|")) : "0";
+  return `${seatTag}:${tierTag}:${styleTag}:k${kTag}:b${bTag}:c${cTag}:${moodTag}:${entityTag}:L${lenTag}:F${forbiddenDigest}:M${mediaDigest}:${buildIntelKey(
     req.questionText,
     req.round,
     req.points

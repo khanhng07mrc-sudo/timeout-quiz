@@ -392,8 +392,8 @@ export function resolveBotLlmTiering(
   const isComplex = complexity === "hard" || complexity === "extreme";
   const selfVerify = (extra?.tier === "chung_ket_nam" || L >= 0.9) && !extra?.isSkimmingRush;
 
-  const model = isWeak ? "gemini-2.5-flash-lite" : "gemini-2.0-flash";
-  const fallbackModel = "gemini-2.0-flash";
+  const model = isWeak ? "gemini-2.5-flash-lite" : "gemini-2.5-flash";
+  const fallbackModel = "gemini-2.5-flash";
   const allowThoughtScratchpad = (isStrong || (!isWeak && isComplex)) && !extra?.isSkimmingRush;
   const baseThinkingBudget = isWeak ? 0 : isStrong ? 128 : 48;
   const thinkingBudget = extra?.isSkimmingRush

@@ -4180,7 +4180,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
     hadPackageGridThisTurnRef.current = false;
     arrowSettledTurnRef.current = false;
   }
-  if (isChoosing && overlayVisible) {
+  if ((isChoosing || isPackageReady) && overlayVisible) {
     hadPackageGridThisTurnRef.current = true;
   }
   // If overlay hides or we jump straight to stealing/result mid-flight, settle chevron animations for this turn
@@ -4276,6 +4276,7 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
 
   const showQuestionFrame =
     exitCollapsing ||
+    (isPackageReady && closed) ||
     Boolean(renderCur && (vd.phase === "thinking" || vd.phase === "stealing" || vd.phase === "result"));
   const vdPkgTotal =
     (vd.packages?.[owner]?.length && vd.packages[owner].length > 0
@@ -4306,7 +4307,13 @@ function VeDich({ state, serverNow, isFullscreen, overlayVisible = true }: P) {
             isFullscreen={isFullscreen}
             activeSeatId={owner}
             buzzedSeatId={vd.steal?.buzzedSeat ?? null}
-            badgeLabel={cur?.points ? `${cur.points} ĐIỂM` : `CÂU ${vd.qIdx + 1}/${vdPkgTotal}`}
+            badgeLabel={
+              cur?.points
+                ? `${cur.points} ĐIỂM`
+                : vd.qIdx >= 0
+                  ? `CÂU ${vd.qIdx + 1}/${vdPkgTotal}`
+                  : null
+            }
             subjectBadge={Boolean(state.showSubject) ? getVeDichSubject(state) : null}
             hopeStarActive={vd.hopeStarActive}
             questionText={cur?.q?.q || ""}

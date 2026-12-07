@@ -233,6 +233,39 @@ export function markQuestionsUsedInSet(set: QuestionSet, questionTexts: string[]
   next.khoiDong.shared.forEach(updateQA);
   Object.values(next.veDich).forEach((arr) => arr.forEach(updateQA));
   next.cauHoiPhu.forEach(updateQA);
+
+  const updateTangTocList = (arr?: typeof next.tangToc) => {
+    if (!arr) return;
+    for (const t of arr) {
+      if (t.q && keys.has(normKey(t.q))) t.used = usedState;
+    }
+  };
+  updateTangTocList(next.tangToc);
+  updateTangTocList(next.tangTocO13);
+  updateTangTocList(next.tangTocBackup);
+
+  const updateVcnvSet = (v?: typeof next.vcnv) => {
+    if (!v) return;
+    let touched = false;
+    for (const r of v.rows ?? []) {
+      if (r.hint && keys.has(normKey(r.hint))) {
+        r.used = usedState;
+        touched = true;
+      }
+    }
+    if (v.centerQuestion && keys.has(normKey(v.centerQuestion.q))) {
+      v.centerQuestion.used = usedState;
+      touched = true;
+    }
+    if (v.answer && (keys.has(normKey(v.answer)) || keys.has(normKey(`cnv:${v.answer}`)))) {
+      touched = true;
+    }
+    if (touched) {
+      v.used = usedState;
+    }
+  };
+  updateVcnvSet(next.vcnv);
+  (next.vcnvSets ?? []).forEach(updateVcnvSet);
   return next;
 }
 
@@ -245,6 +278,16 @@ export function resetAllUsedInSet(set: QuestionSet): QuestionSet {
   next.khoiDong.shared.forEach(clear);
   Object.values(next.veDich).forEach((arr) => arr.forEach(clear));
   next.cauHoiPhu.forEach(clear);
+  for (const arr of [next.tangToc, next.tangTocO13, next.tangTocBackup]) {
+    if (!arr) continue;
+    for (const t of arr) t.used = false;
+  }
+  for (const v of [next.vcnv, ...(next.vcnvSets ?? [])]) {
+    if (!v) continue;
+    v.used = false;
+    for (const r of v.rows ?? []) r.used = false;
+    if (v.centerQuestion) v.centerQuestion.used = false;
+  }
   return next;
 }
 

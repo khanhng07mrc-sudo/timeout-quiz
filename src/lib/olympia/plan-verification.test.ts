@@ -1,0 +1,223 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { MRC_FTU_QUESTION_SET } from "./preset-mrc-ftu";
+import { markQuestionsUsedInSet, resetAllUsedInSet } from "./olympia-storage";
+import { OlympiaGame } from "./engine";
+import { computeTangTocAnswerTailSec, resolveTangTocDeckForRuleset } from "./tangtoc-video-pool";
+import { resolveBotLlmTiering } from "./bot-cognitive-tiering";
+import {
+  chooseBotVeDichPackage,
+  createBotProfile,
+  createInitialMentalState,
+  evaluateBotMentalState,
+  evaluateMatchLookahead,
+} from "./bot-engine";
+import { evaluateVeDichCameraState } from "../../components/olympia/studio/useOlympiaCamera";
+
+test("Part 2: MRC FTU preset bank covers 4 consecutive non-repeating matches (3 Weekly + 1 Monthly)", () => {
+  let bankSet = resetAllUsedInSet(MRC_FTU_QUESTION_SET);
+  const soloCount = Object.values(bankSet.khoiDong.solo).reduce((acc, arr) => acc + arr.length, 0);
+  const kdTotal = soloCount + bankSet.khoiDong.shared.length;
+  const vdTotal = Object.values(bankSet.veDich).reduce((acc, arr) => acc + arr.length, 0);
+
+  assert.ok(kdTotal >= 360, `Expected >= 360 KD questions, got ${kdTotal}`);
+  assert.equal(bankSet.vcnvSets?.length, 4, "Expected 4 complete VCNV sets");
+  assert.equal(bankSet.tangToc.length, 16, "Expected 16 Tang Toc questions (4 matches x 4)");
+  assert.ok(vdTotal >= 80, `Expected >= 80 Ve Dich questions, got ${vdTotal}`);
+  assert.ok(bankSet.cauHoiPhu.length >= 12, `Expected >= 12 Cau Hoi Phu, got ${bankSet.cauHoiPhu.length}`);
+
+  const seenVcnvKeywords = new Set<string>();
+  const seenTangTocQ = new Set<string>();
+
+  for (let matchIdx = 0; matchIdx < 4; matchIdx++) {
+    const game = new OlympiaGame(
+      `MRC_M${matchIdx + 1}`,
+      {
+        rulesetId: "O26",
+        rounds: ["khoiDong", "vcnv", "tangToc", "veDich", "cauHoiPhu"],
+        questionSet: bankSet,
+      },
+      1000
+    );
+    for (let i = 0; i < 4; i++) game.joinSeat(`TS${i + 1}`, `k${i}`);
+    game.hostAction({ type: "game:start" }, 1100);
+    game.hostAction({ type: "round:force", round: "vcnv" }, 1200);
+
+    const usedInThisMatch: string[] = [];
+
+    // 1. VCNV selection should rotate to a brand-new unused set each match
+    const vcnv = game.state.vcnv!;
+    assert.ok(!seenVcnvKeywords.has(vcnv.keyword), `VCNV keyword repeated on match ${matchIdx + 1}: ${vcnv.keyword}`);
+    seenVcnvKeywords.add(vcnv.keyword);
+    vcnv.rows.forEach((r) => usedInThisMatch.push(r.hint));
+
+    // 2. Tang Toc selection should pick 4 brand-new unused questions each match
+    const ttDeck = resolveTangTocDeckForRuleset(bankSet, "O26");
+    assert.equal(ttDeck.length, 4);
+    for (const q of ttDeck) {
+      const key = (q.q ?? "").trim().toLowerCase();
+      assert.ok(key && !seenTangTocQ.has(key), `Tang Toc question repeated on match ${matchIdx + 1}: ${q.q}`);
+      seenTangTocQ.add(key);
+      if (q.q) usedInThisMatch.push(q.q);
+    }
+
+    // Mark match questions as used before next match
+    bankSet = markQuestionsUsedInSet(bankSet, usedInThisMatch, true);
+  }
+
+  assert.equal(seenVcnvKeywords.size, 4);
+  assert.equal(seenTangTocQ.size, 16);
+});
+
+test("Part 3: computeTangTocAnswerTailSec strictly stays within [1.0, 3.0]s", () => {
+  const samples = [
+    computeTangTocAnswerTailSec(30, "AI"),
+    computeTangTocAnswerTailSec(30, "Định vị thương hiệu"),
+    computeTangTocAnswerTailSec(30, "Một đáp án rất dài hơn hai mươi tám ký tự trong chương trình Olympia"),
+    computeTangTocAnswerTailSec(40, "Kaizen"),
+    computeTangTocAnswerTailSec(40, "Kính thiên văn không gian James Webb (JWST)"),
+  ];
+  for (const tail of samples) {
+    assert.ok(tail >= 1.0 && tail <= 3.0, `Expected answer tail in [1.0, 3.0]s, got ${tail}`);
+  }
+  assert.ok(
+    computeTangTocAnswerTailSec(40, "Định vị thương hiệu") > computeTangTocAnswerTailSec(30, "Định vị thương hiệu"),
+    "40s video should give slightly more answer reveal time than 30s for the same answer"
+  );
+});
+
+test("Part 4: AI bot lookahead exposes ruleset min/max question points and adapts Ve Dich package tactics", () => {
+  const profile = createBotProfile(0, "tuan");
+  const standings = [
+    { seatId: 0, score: 110, playedVeDich: false },
+    { seatId: 1, score: 170, playedVeDich: true },
+    { seatId: 2, score: 130, playedVeDich: true },
+    { seatId: 3, score: 120, playedVeDich: true },
+  ];
+
+  const lookO14 = evaluateMatchLookahead(profile, {
+    rulesetId: "O14",
+    round: "veDich",
+    seatId: 0,
+    seatScore: 110,
+    leaderScore: 170,
+    standings,
+    remainingTurnsAfterMe: 0,
+  });
+
+  const lookO26 = evaluateMatchLookahead(profile, {
+    rulesetId: "O26",
+    round: "veDich",
+    seatId: 0,
+    seatScore: 110,
+    leaderScore: 170,
+    standings,
+    remainingTurnsAfterMe: 0,
+  });
+
+  assert.equal(lookO14.minQuestionPoints, 10);
+  assert.equal(lookO14.maxQuestionPoints, 30);
+  assert.equal(lookO14.minPackagePoints, 40);
+  assert.equal(lookO14.maxPackagePoints, 80);
+
+  assert.equal(lookO26.minQuestionPoints, 20);
+  assert.equal(lookO26.maxQuestionPoints, 30);
+  assert.equal(lookO26.minPackagePoints, 60);
+  assert.equal(lookO26.maxPackagePoints, 90);
+
+  const mentalEval = evaluateBotMentalState(profile, createInitialMentalState(), {
+    seatScore: 110,
+    leaderScore: 170,
+    round: "veDich",
+  });
+
+  // Trailing by 60 points (>= minPackagePoints) -> should escalate to include 30pt questions
+  const pkgO26 = chooseBotVeDichPackage({
+    profile,
+    mentalEval,
+    rulesetId: "O26",
+    seatScore: 110,
+    leaderScore: 170,
+    remainingTurnsAfterMe: 0,
+    lookahead: {
+      rulesetId: "O26",
+      round: "veDich",
+      seatId: 0,
+      seatScore: 110,
+      leaderScore: 170,
+      standings,
+      remainingTurnsAfterMe: 0,
+    },
+    rng: () => 0.5,
+  });
+  assert.equal(pkgO26.length, 3);
+  assert.ok(pkgO26.includes(30), `Trailing bot on O26 should include 30pt questions, got ${pkgO26.join(",")}`);
+});
+
+test("Part 5: Ve Dich camera holds CAM 10 on noSteal and stays decisively on CAM 3 (MC) after verdict", () => {
+  const baseVd = {
+    phase: "result",
+    onStage: true,
+    turnIdx: 0,
+    order: [0, 1, 2, 3],
+    qIdx: 0,
+    lastVerdict: "noSteal",
+    lastVerdictAt: 1000,
+    steal: null,
+  } as any;
+
+  // Right after 5s steal expires with no buzz (0.8s elapsed < 2.2s hold) -> must hold CAM 10 (all podiums), NOT CAM 2
+  const noStealState = evaluateVeDichCameraState(
+    baseVd,
+    1800,
+    1000,
+    0,
+    4,
+    undefined,
+    undefined,
+    undefined,
+    { isMcSpeaking: false }
+  );
+  assert.equal(noStealState.camAngle, 10, "noSteal must hold CAM 10 (all contestant podiums)");
+
+  // Once 3.2s+ elapsed -> cuts decisively to MC CAM 3 and does NOT flicker back when isMcSpeaking is false
+  const mcHoldState = evaluateVeDichCameraState(
+    { ...baseVd, lastVerdict: "correct", lastVerdictAt: 1000 },
+    5000,
+    1000,
+    0,
+    4,
+    undefined,
+    undefined,
+    undefined,
+    { isMcSpeaking: false }
+  );
+  assert.equal(mcHoldState.camAngle, 3, "After verdict beat, camera must hold decisively on MC CAM 3 even if isMcSpeaking drops");
+});
+
+test("Part 6: Khoi Dong fast-reflex LLM tiering disables thinking & Ve Dich awaits per-seat blind intel", () => {
+  const kdTuan = resolveBotLlmTiering(0.65, "medium", { tier: "tuan", mood: "calm", round: "khoiDong" });
+  const kdCkn = resolveBotLlmTiering(0.95, "hard", { tier: "chung_ket_nam", mood: "clutch", round: "khoiDong" });
+  const vdCkn = resolveBotLlmTiering(0.95, "hard", { tier: "chung_ket_nam", mood: "clutch", round: "veDich" });
+
+  assert.equal(kdTuan.thinkingBudget, 0, "KD must use thinkingBudget=0 for fast reflex");
+  assert.equal(kdTuan.allowThoughtScratchpad, false, "KD must skip scratchpad for low latency");
+  assert.equal(kdCkn.thinkingBudget, 0, "Even CKN on KD must use thinkingBudget=0 to avoid 2-3s timeouts");
+  assert.ok(vdCkn.thinkingBudget > 0, "Ve Dich CKN should retain deep reasoning budget");
+
+  const botHookSrc = fs.readFileSync(
+    path.join(process.cwd(), "src/components/olympia/useOlympiaSandboxBots.ts"),
+    "utf8"
+  );
+  assert.ok(botHookSrc.includes("vd-prefetch:"), "Ve Dich must prefetch all seats as soon as question opens");
+  assert.ok(
+    botHookSrc.includes("fetchBotIntelForSeat({") && botHookSrc.includes("tier: ownerBot.tier"),
+    "Ve Dich owner must await fetchBotIntelForSeat with ownerBot.tier"
+  );
+  assert.ok(
+    botHookSrc.includes("missingStealers"),
+    "Ve Dich stealers must await missing seat intel instead of reading null cache synchronously"
+  );
+});

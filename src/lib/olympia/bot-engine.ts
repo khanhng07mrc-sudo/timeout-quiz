@@ -1290,6 +1290,14 @@ export interface MatchLookaheadAssessment {
   selfStillHasVeDichTurn: boolean;
   /** Fixed leader ceiling gap when rivals ahead have finished Về Đích (null if rivals still have turns) */
   fixedLeaderGap: number | null;
+  /** Lowest single-question point value available in the active ruleset's Về Đích (e.g., 10 in O13-O19, 20 in O20-O27) */
+  minQuestionPoints: number;
+  /** Highest single-question point value available in the active ruleset's Về Đích (e.g., 30) */
+  maxQuestionPoints: number;
+  /** Minimum total Về Đích package points possible in this ruleset */
+  minPackagePoints: number;
+  /** Maximum total Về Đích package points possible in this ruleset (excluding NSHV) */
+  maxPackagePoints: number;
 }
 
 /**
@@ -1304,6 +1312,25 @@ export function evaluateMatchLookahead(
   const composureNorm = clamp(profile.composure / 100, 0, 1);
   const strategicDepth = clamp(0.24 + knowledgeNorm * 0.46 + composureNorm * 0.30, 0.25, 1.0);
 
+  const rs = resolveEffectiveVeDichRules(ctx?.rulesetId ?? "O26", ctx?.o22Quarter ?? 1);
+  const minQuestionPoints = Math.min(...rs.pointOptions, 20);
+  const maxQuestionPoints = Math.max(...rs.pointOptions, 30);
+  const qsPerSeat = rs.questionsPerSeat;
+  const minPackagePoints =
+    rs.selectionMode === "presetPackages" && rs.presetPackages
+      ? (() => {
+          const keys = Object.keys(rs.presetPackages).sort((a, b) => Number(a) - Number(b));
+          return Number(keys[0] || minQuestionPoints * qsPerSeat);
+        })()
+      : minQuestionPoints * qsPerSeat;
+  const maxPackagePoints =
+    rs.selectionMode === "presetPackages" && rs.presetPackages
+      ? (() => {
+          const keys = Object.keys(rs.presetPackages).sort((a, b) => Number(a) - Number(b));
+          return Number(keys[keys.length - 1] || maxQuestionPoints * qsPerSeat);
+        })()
+      : maxQuestionPoints * qsPerSeat;
+
   if (!ctx || !ctx.standings || ctx.standings.length === 0) {
     const gap = Math.max(0, (ctx?.leaderScore ?? 0) - (ctx?.seatScore ?? 0));
     return {
@@ -1314,19 +1341,15 @@ export function evaluateMatchLookahead(
       canCoastSafely: false,
       selfStillHasVeDichTurn: ctx?.round !== "veDich" || (ctx?.remainingTurnsAfterMe ?? 1) > 0,
       fixedLeaderGap: gap > 0 ? gap : null,
+      minQuestionPoints,
+      maxQuestionPoints,
+      minPackagePoints,
+      maxPackagePoints,
     };
   }
 
-  const rs = resolveEffectiveVeDichRules(ctx.rulesetId ?? "O26", ctx.o22Quarter ?? 1);
-  const maxQ = Math.max(...rs.pointOptions, 30);
-  const qsPerSeat = rs.questionsPerSeat;
-  const typicalHighPkg =
-    rs.selectionMode === "presetPackages" && rs.presetPackages
-      ? (() => {
-          const keys = Object.keys(rs.presetPackages).sort((a, b) => Number(a) - Number(b));
-          return Number(keys[keys.length - 1] || 80);
-        })()
-      : maxQ * qsPerSeat;
+  const maxQ = maxQuestionPoints;
+  const typicalHighPkg = maxPackagePoints;
   const roundTailBonus =
     ctx.round === "khoiDong"
       ? 140
@@ -1392,6 +1415,10 @@ export function evaluateMatchLookahead(
     canCoastSafely,
     selfStillHasVeDichTurn,
     fixedLeaderGap,
+    minQuestionPoints,
+    maxQuestionPoints,
+    minPackagePoints,
+    maxPackagePoints,
   };
 }
 
@@ -6336,8 +6363,21 @@ export function chooseBotVeDichPackage(opts: {
     }
   }
 
-  if (scoreGap >= 65) {
+  // Ruleset-aware min/max point boundary tactics:
+  // If chasing a deficit exceeding the minimum package ceiling, automatically escalate to high-value questions!
+  const minPkgFloor = look?.minPackagePoints ?? low * count;
+  const maxPkgCeil = look?.maxPackagePoints ?? high * count;
+  if (scoreGap >= Math.max(65, maxPkgCeil - low)) {
     return Array.from({ length: count }, () => high);
+  }
+  if (scoreGap >= minPkgFloor && count >= 2 && low < high) {
+    // Minimum package cannot mathematically catch the leader -> blend in maxQuestionPoints!
+    const needExtra = scoreGap - minPkgFloor;
+    const highNeeded = Math.min(count, Math.max(1, Math.ceil(needExtra / Math.max(1, high - low))));
+    return [
+      ...Array.from({ length: count - highNeeded }, () => low),
+      ...Array.from({ length: highNeeded }, () => high),
+    ];
   }
   if (look?.canCoastSafely || (!unplayedThreatsAhead && leadOverRunnerUp >= 45)) {
     return Array.from({ length: count }, () => low);

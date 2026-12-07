@@ -375,7 +375,7 @@ export function filterVcnvMemoryWindow<T>(
 export function resolveBotLlmTiering(
   botLevel: number,
   complexity: QuestionDifficultyTier = "medium",
-  extra?: { tier?: string; mood?: string; isSkimmingRush?: boolean }
+  extra?: { tier?: string; mood?: string; isSkimmingRush?: boolean; round?: string }
 ): BotLlmTieringConfig {
   const L = Math.max(0.1, Math.min(1.0, Number.isFinite(botLevel) ? botLevel : 0.55));
   const isTilted = extra?.mood === "nervous" || extra?.mood === "shaken";
@@ -390,18 +390,26 @@ export function resolveBotLlmTiering(
   const isWeak = L < 0.45 || extra?.tier === "tap_su";
   const isStrong = L >= 0.8 || extra?.tier === "chung_ket_nam";
   const isComplex = complexity === "hard" || complexity === "extreme";
-  const selfVerify = (extra?.tier === "chung_ket_nam" || L >= 0.9) && !extra?.isSkimmingRush;
+  const isKhoiDongFast = extra?.round === "khoiDong";
+  const selfVerify =
+    (extra?.tier === "chung_ket_nam" || L >= 0.9) && !extra?.isSkimmingRush && !isKhoiDongFast;
 
-  const model = isWeak ? "gemini-2.5-flash-lite" : "gemini-2.5-flash";
+  const model =
+    isWeak || (isKhoiDongFast && !isComplex && !isStrong)
+      ? "gemini-2.5-flash-lite"
+      : "gemini-2.5-flash";
   const fallbackModel = "gemini-2.5-flash";
-  const allowThoughtScratchpad = (isStrong || (!isWeak && isComplex)) && !extra?.isSkimmingRush;
-  const baseThinkingBudget = isWeak ? 0 : isStrong ? 128 : 48;
-  const thinkingBudget = extra?.isSkimmingRush
-    ? 0
-    : isTilted
-    ? Math.floor(baseThinkingBudget * 0.5)
-    : baseThinkingBudget;
-  const maxOutputTokens = isWeak || extra?.isSkimmingRush ? 120 : isStrong ? 280 : 195;
+  const allowThoughtScratchpad =
+    (isStrong || (!isWeak && isComplex)) && !extra?.isSkimmingRush && !isKhoiDongFast;
+  const baseThinkingBudget = isKhoiDongFast ? 0 : isWeak ? 0 : isStrong ? 128 : 48;
+  const thinkingBudget =
+    extra?.isSkimmingRush || isKhoiDongFast
+      ? 0
+      : isTilted
+      ? Math.floor(baseThinkingBudget * 0.5)
+      : baseThinkingBudget;
+  const maxOutputTokens =
+    isKhoiDongFast ? 130 : isWeak || extra?.isSkimmingRush ? 120 : isStrong ? 280 : 195;
 
   return {
     botLevel: L,

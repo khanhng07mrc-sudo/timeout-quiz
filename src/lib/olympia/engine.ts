@@ -1125,7 +1125,15 @@ export class OlympiaGame {
         break;
       }
       case "vcnv": {
-        const v = qs.vcnv;
+        const vPool = qs.vcnvSets && qs.vcnvSets.length > 0 ? qs.vcnvSets : [qs.vcnv];
+        const v =
+          vPool.find(
+            (setItem) =>
+              !setItem.used &&
+              !(setItem.rows.length > 0 && setItem.rows.every((r) => Boolean(r.used)))
+          ) ??
+          vPool[0] ??
+          qs.vcnv;
         const rows = Array.from({ length: 4 }, (_, i) => {
           const ans = v.rows[i]?.answer ?? "";
           return {

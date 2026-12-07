@@ -31,6 +31,19 @@ export interface TangTocVideoPoolEntry {
   accentColor: string;
 }
 
+/**
+ * Computes the dynamic VTV3 answer-reveal window (strictly 1.0s – 3.0s at the end of a 30s/40s video)
+ * scaled by question duration (30s vs 40s) and answer length so viewers can read it comfortably without dragging.
+ */
+export function computeTangTocAnswerTailSec(durationSec: number, answer: string): number {
+  const len = String(answer ?? "").trim().length;
+  const isLongDuration = durationSec >= 38;
+  let tail = isLongDuration ? 2.1 : 1.5;
+  if (len > 26) tail += 0.85;
+  else if (len > 15) tail += 0.45;
+  return Number(Math.max(1.2, Math.min(3.0, tail)).toFixed(2));
+}
+
 export const TANG_TOC_VIDEO_POOL: TangTocVideoPoolEntry[] = [
   {
     id: "ttv_sample_alan_turing",
@@ -476,7 +489,12 @@ export function resolveTangTocDeckForRuleset(
     isO13To21Ruleset(rulesetId) && qs.tangTocO13 && qs.tangTocO13.length > 0
       ? qs.tangTocO13
       : qs.tangToc ?? [];
-  return source.slice(0, 4).map((q, idx) => resolveTangTocQuestionForRuleset(q, idx, rulesetId));
+  const unused = source.filter((q) => !q.used);
+  const picked =
+    unused.length >= 4
+      ? unused.slice(0, 4)
+      : [...unused, ...source.filter((q) => q.used)].slice(0, 4);
+  return picked.map((q, idx) => resolveTangTocQuestionForRuleset(q, idx, rulesetId));
 }
 
 export function videoPoolEntryToTangTocQuestion(

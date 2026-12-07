@@ -193,8 +193,8 @@ export function evaluateVeDichCameraState(
 
     if (verdict === "correct") {
       // Cut to contestant CAM 17 with scoreboard + applause (score commits at +1.0s);
-      // after >= 3.2s when MC TTS continues speaking (explanation/next Q/NSHV), cut back to CAM 3 (no graphics).
-      if (resultElapsed >= 3.2 && liveCue?.isMcSpeaking) {
+      // after >= 3.2s, cut decisively to MC CAM 3 and HOLD MC until the next question/phase (never ping-pong back to contestant).
+      if (resultElapsed >= 3.2) {
         return {
           camAngle: 3,
           transitionMode: "CUT",
@@ -212,8 +212,8 @@ export function evaluateVeDichCameraState(
 
     if (verdict === "stealCorrect" || verdict === "stealWrong") {
       // Cut to stealer's seat camera (with full scoreboard + delayed +/- score at +1.0s + applause if correct);
-      // once MC TTS continues speaking after >= 3.2s, cut back to MC CAM 3 (no graphics).
-      if (resultElapsed >= 3.2 && liveCue?.isMcSpeaking) {
+      // after >= 3.2s, cut decisively to MC CAM 3 and HOLD MC until the next question/phase (never ping-pong back).
+      if (resultElapsed >= 3.2) {
         return {
           camAngle: 3,
           transitionMode: "CUT",
@@ -239,7 +239,7 @@ export function evaluateVeDichCameraState(
     if (resultElapsed < reactionHoldSec) {
       const reactionCam =
         verdict === "noSteal"
-          ? 2
+          ? 10 // Keep exact all-podium camera (CAM 10) steady after 5s no-steal before cutting to MC
           : vd.steal?.buzzedSeat != null
           ? getCameraForSeat(vd.steal.buzzedSeat, activeCount)
           : 17;
@@ -247,7 +247,7 @@ export function evaluateVeDichCameraState(
         camAngle: reactionCam,
         transitionMode: "CUT",
         isOverlayHidden: false,
-        pushInProgress: 0.10,
+        pushInProgress: verdict === "noSteal" ? 0 : 0.10,
       };
     }
     return {

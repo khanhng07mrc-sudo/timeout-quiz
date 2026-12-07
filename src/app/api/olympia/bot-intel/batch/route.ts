@@ -183,6 +183,7 @@ export async function POST(req: NextRequest) {
           tier: botTier,
           mood,
           isSkimmingRush: r.isSkimmingRush,
+          round: r.round ? String(r.round) : undefined,
         });
         const perception = buildBotMemoryPerception({
           questionText: r.questionText,
@@ -204,10 +205,14 @@ export async function POST(req: NextRequest) {
           isStrongDomain: perception.isStrongDomain,
           isSkimmingRush: r.isSkimmingRush,
         });
+        const batchPassRule =
+          r.round === "veDich"
+            ? "Ở Về Đích, chủ động đưa ra đáp án tốt nhất nếu có suy luận (shouldPass: false); chỉ đặt candidateAnswer: null, shouldPass: true khi hoàn toàn không biết."
+            : "Ở Khởi Động, hãy trả lời ngay mọi câu kiến thức phổ thông nhận ra được (shouldPass: false, confidence >= 0.50); chỉ đặt candidateAnswer: null, shouldPass: true khi thực sự không biết câu khó.";
         const prompt = `${seatSystemLine}
-Mù đáp án tuyệt đối. Vòng: ${r.round || "chung"} | Loại thực thể bắt buộc: "${entityType}".
+Mù đáp án tuyệt đối. Vòng: ${r.round || "chung"} | Điểm: ${r.points ?? "?"} | Loại thực thể bắt buộc: "${entityType}".
 Câu hỏi: "${perception.perceivedText}"
-Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${entityType}","candidateAnswer":string|null,"wrongGuesses":string[],"confidence":number,"shouldPass":boolean}. Nếu không chắc hoặc thiếu dữ kiện, đặt candidateAnswer: null, shouldPass: true.`;
+Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${entityType}","candidateAnswer":string|null,"wrongGuesses":string[],"confidence":number,"shouldPass":boolean}. ${batchPassRule}`;
 
         try {
           const callGeminiModel = async (modelName: string) => {
@@ -224,7 +229,7 @@ Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${enti
             return fetch(endpoint, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              signal: AbortSignal.timeout(2600),
+              signal: AbortSignal.timeout(3400),
               body: JSON.stringify({
                 contents: [{ parts: [{ text: prompt }] }],
                 generationConfig: genConfig,

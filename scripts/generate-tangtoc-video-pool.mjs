@@ -1,14 +1,17 @@
-﻿// Renders TANG_TOC_VIDEO_POOL MP4s (30s / 40s clue body + 4.5s answer tail), 1280x720 @30fps.
+﻿// Renders TANG_TOC_VIDEO_POOL MP4s with VTV3 smooth motion graphics (crossfade, Ken Burns zoom,
+// animated glowing curved journey path, specular sweep, and dynamic 1.2s-3.0s answer reveal at video end), 1280x720 @30fps.
 // Usage: node --import tsx scripts/generate-tangtoc-video-pool.mjs [--only=id] [--dur=30|40] [--fps=30]
 import puppeteer from "puppeteer-core";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { TANG_TOC_VIDEO_POOL } from "../src/lib/olympia/tangtoc-video-pool.ts";
+import {
+  TANG_TOC_VIDEO_POOL,
+  computeTangTocAnswerTailSec,
+} from "../src/lib/olympia/tangtoc-video-pool.ts";
 
 const args = Object.fromEntries(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("=")));
 const FPS = Number(args.fps || 30);
-const TAIL = 4.5;
 const OUT = path.resolve("public/olympia/video_pool");
 fs.mkdirSync(OUT, { recursive: true });
 const edge = ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"].find((p) => fs.existsSync(p));
@@ -190,70 +193,140 @@ function drawVisualScene(kind,cx,cy,p,t,acc){
 
 window.renderFrame=function(t,E,D,TAIL){
   const acc=E.accentColor;
+  const clueDur=Math.max(5,D-TAIL);
+  const smoothstep=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+
+  // Continuous subtle Ken Burns global camera zoom & pan (1.0 -> 1.045) for broadcast fluidity
+  g.save();
+  const kbZoom=1+0.042*smoothstep(t/D);
+  const kbPanX=Math.sin(t*0.28)*14;
+  const kbPanY=Math.cos(t*0.22)*8;
+  g.translate(W/2+kbPanX,H/2+kbPanY);
+  g.scale(kbZoom,kbZoom);
+  g.translate(-W/2,-H/2);
   drawDynamicBackdrop(t,D,acc);
+  g.restore();
+
   const beats=D>=35 ? E.beats.slice(0,14) : E.beats.slice(0,11);
   const N=beats.length;
-  const reveal=t>=D;
+  const revealBlend=smoothstep((t-clueDur)/0.55);
 
-  // Clean Top Progress Bar ONLY (NO round title, NO topic tag header!)
+  // Clean Top Progress Bar with glowing leading tip
   const pr=Math.min(1,t/D);
   g.fillStyle='rgba(255,255,255,0.12)';g.fillRect(0,0,W,8);
-  g.fillStyle=acc;g.fillRect(0,0,W*pr,8);
+  const barGrad=g.createLinearGradient(0,0,W*pr,0);
+  barGrad.addColorStop(0,hexA(acc,0.7));barGrad.addColorStop(1,'#ffffff');
+  g.fillStyle=barGrad;g.fillRect(0,0,W*pr,8);
 
-  if(!reveal){
-    const slot=D/(N+0.45);
-    const cur=Math.min(N-1,Math.floor(t/slot));
-    const lt=t-cur*slot, p=ease(lt/0.45), pb=easeBack(lt/0.55);
+  if(revealBlend<0.99){
+    g.save();
+    g.globalAlpha=1-revealBlend;
+    const slot=clueDur/(N+0.25);
+    const cur=Math.min(N-1,Math.floor(Math.max(0,t)/slot));
+    const lt=t-cur*slot;
+    const xfade=smoothstep(lt/0.55);
+    const pb=easeBack(Math.min(1,lt/0.62));
 
-    // Top Question Prompt Only (strictly pure question text — zero headers/tags!)
+    // Top Question Prompt Only
     g.save();
     g.textAlign='left';g.font='bold 24px '+FONT;g.fillStyle='#e2e8f0';
     const qLines=wrap(E.q,W-190,'bold 24px '+FONT);
     qLines.slice(0,2).forEach((ln,li)=>g.fillText(ln,42,46+li*30));
     g.restore();
 
-    // Multi-Node Keyword Path Progress Indicator (10-12 or 13-15 nodes)
+    // Animated Glowing Curved Journey Path (đường đi động mềm mượt)
     const dotSpan=Math.min(900,(N-1)*58);
     const startDotX=42;
+    const nodePos=(i)=>[startDotX+i*(dotSpan/Math.max(1,N-1)), 122+Math.sin(i*0.95)*14];
+    g.save();
+    // Base faint curved track
+    g.strokeStyle='rgba(255,255,255,0.18)';g.lineWidth=3.5;g.beginPath();
     for(let i=0;i<N;i++){
-      const dx=startDotX+i*(dotSpan/Math.max(1,N-1));
-      const dy=120;
-      if(i<N-1){
-        g.strokeStyle=i<cur?hexA(acc,0.8):'rgba(255,255,255,0.22)';g.lineWidth=3;
-        g.beginPath();g.moveTo(dx,dy);g.lineTo(startDotX+(i+1)*(dotSpan/Math.max(1,N-1)),dy);g.stroke();
+      const [nx,ny]=nodePos(i);
+      if(i===0) g.moveTo(nx,ny);
+      else {
+        const [px,py]=nodePos(i-1);
+        g.bezierCurveTo((px+nx)/2,py,(px+nx)/2,ny,nx,ny);
       }
-      g.fillStyle=i<=cur?acc:'rgba(255,255,255,0.25)';
-      g.beginPath();g.arc(dx,dy,i===cur?10+2.5*Math.sin(t*7):6,0,7);g.fill();
+    }
+    g.stroke();
+    // Active luminous path segment up to continuous progress
+    const contIdx=Math.min(N-1,Math.max(0,(t/clueDur)*(N-1)));
+    const fullSegs=Math.floor(contIdx);
+    const segFrac=contIdx-fullSegs;
+    g.strokeStyle=acc;g.lineWidth=4.5;g.shadowColor=acc;g.shadowBlur=12;g.beginPath();
+    for(let i=0;i<=fullSegs;i++){
+      const [nx,ny]=nodePos(i);
+      if(i===0) g.moveTo(nx,ny);
+      else {
+        const [px,py]=nodePos(i-1);
+        g.bezierCurveTo((px+nx)/2,py,(px+nx)/2,ny,nx,ny);
+      }
+    }
+    let cometX=nodePos(fullSegs)[0], cometY=nodePos(fullSegs)[1];
+    if(fullSegs<N-1){
+      const [p0x,p0y]=nodePos(fullSegs),[p1x,p1y]=nodePos(fullSegs+1);
+      const u=segFrac,mu=1-u;
+      const mx=(p0x+p1x)/2;
+      cometX=mu*mu*mu*p0x+3*mu*mu*u*mx+3*mu*u*u*mx+u*u*u*p1x;
+      cometY=mu*mu*mu*p0y+3*mu*mu*u*p0y+3*mu*u*u*p1y+u*u*u*p1y;
+      g.lineTo(cometX,cometY);
+    }
+    g.stroke();g.shadowBlur=0;
+    // Nodes & glowing traveling comet
+    for(let i=0;i<N;i++){
+      const [dx,dy]=nodePos(i);
+      g.fillStyle=i<=cur?acc:'rgba(255,255,255,0.28)';
+      g.beginPath();g.arc(dx,dy,i===cur?10+2*Math.sin(t*6):5.5,0,7);g.fill();
+    }
+    g.fillStyle='#ffffff';g.shadowColor=acc;g.shadowBlur=16;
+    g.beginPath();g.arc(cometX,cometY,7.5,0,7);g.fill();
+    g.shadowBlur=0;g.restore();
+
+    // Outgoing Beat Smooth Crossfade (prevents harsh cuts between cards!)
+    if(cur>0 && xfade<1){
+      const prevB=beats[cur-1];
+      g.save();
+      g.globalAlpha=(1-xfade)*0.85*(1-revealBlend);
+      g.translate(42-xfade*65,205-xfade*18);
+      g.scale(1-xfade*0.04,1-xfade*0.04);
+      g.fillStyle=hexA('#081538',0.82);g.strokeStyle=hexA(acc,0.55);g.lineWidth=2.5;
+      g.beginPath();g.roundRect(0,0,710,270,26);g.fill();g.stroke();
+      g.font='bold 42px '+FONT;g.fillStyle='#ffffff';g.fillText(prevB.keyword,38,78);
+      g.restore();
     }
 
-    // Left Stack: Previous 2 recent keyword breadcrumbs + Current Active Kinetic Keyword Card
+    // Left Stack: Breadcrumbs + Active Kinetic Card with smooth Ken Burns micro-zoom & specular sweep
     for(let i=Math.max(0,cur-2);i<=cur;i++){
       const age=cur-i;
       const b=beats[i];
       g.save();
       if(age===0){
-        const slideX=-420*(1-p);
-        const yCard=205+Math.sin(t*2.4)*5;
-        g.globalAlpha=p;
+        const slideX=-140*(1-xfade);
+        const yCard=205+Math.sin(t*1.8)*4;
+        const cardZoom=1+0.025*smoothstep(lt/slot);
+        g.globalAlpha=xfade*(1-revealBlend);
         g.translate(42+slideX,yCard);
-        g.scale(0.88+0.12*pb,0.88+0.12*pb);
+        g.scale((0.92+0.08*pb)*cardZoom,(0.92+0.08*pb)*cardZoom);
         g.fillStyle=hexA('#081538',0.9);g.strokeStyle=hexA(acc,0.95);g.lineWidth=3.5;
         g.beginPath();g.roundRect(0,0,710,270,26);g.fill();g.stroke();
+        // Diagonal specular glass sweep across card
+        const sweepX=((lt/slot)*920)-180;
+        const sg=g.createLinearGradient(sweepX,0,sweepX+180,270);
+        sg.addColorStop(0,'rgba(255,255,255,0)');sg.addColorStop(0.5,'rgba(255,255,255,0.11)');sg.addColorStop(1,'rgba(255,255,255,0)');
+        g.fillStyle=sg;g.beginPath();g.roundRect(0,0,710,270,26);g.fill();
         g.fillStyle=acc;g.beginPath();g.roundRect(0,0,14,270,7);g.fill();
-        // Keyword pill
         g.font='bold 42px '+FONT;g.fillStyle='#ffffff';
-        const kwShown=b.keyword.slice(0,Math.max(2,Math.floor(b.keyword.length*Math.min(1,lt/0.45))));
-        g.fillText(kwShown,38,78);
-        // Detail lines
+        g.fillText(b.keyword,38,78);
         g.font='28px '+FONT;g.fillStyle='#dbe6ff';
         const dLines=wrap(b.detail,635,'28px '+FONT);
         dLines.slice(0,3).forEach((l,k)=>{
-          g.globalAlpha=p*ease((lt-0.12-k*0.1)/0.35);
+          g.globalAlpha=xfade*smoothstep((lt-0.12-k*0.09)/0.38)*(1-revealBlend);
           g.fillText(l,38,136+k*40);
         });
       } else {
         const py=age===1?505:578;
-        g.globalAlpha=age===1?0.78:0.46;
+        g.globalAlpha=(age===1?0.78:0.46)*(1-revealBlend);
         g.translate(42,py);
         g.fillStyle=hexA('#09193d',0.78);g.strokeStyle=hexA(acc,age===1?0.5:0.28);g.lineWidth=2;
         g.beginPath();g.roundRect(0,0,660,58,14);g.fill();g.stroke();
@@ -265,29 +338,42 @@ window.renderFrame=function(t,E,D,TAIL){
       g.restore();
     }
 
-    // Right Visual Stage: Dynamic animated scene matching active beat visual
-    const activeBeat=beats[cur];
-    drawVisualScene(activeBeat.visual||'orbit',1015,355,lt/0.55,t,acc);
+    // Right Visual Stage: Smooth Crossfade + Ken Burns Zoom (1.0 -> 1.12x) between visual scenes
+    const visZoom=1+0.11*smoothstep(lt/slot);
+    if(cur>0 && xfade<1){
+      g.save();g.translate(1015,355);g.scale(1.11,1.11);g.translate(-1015,-355);
+      drawVisualScene(beats[cur-1].visual||'orbit',1015,355,(1-xfade),t,acc);
+      g.restore();
+    }
+    g.save();g.translate(1015,355);g.scale(visZoom,visZoom);g.translate(-1015,-355);
+    drawVisualScene(beats[cur].visual||'orbit',1015,355,xfade,t,acc);
+    g.restore();
 
     // Bottom Right Live Countdown Clock
     const left=Math.max(0,D-t);
     g.textAlign='right';g.font='bold 60px '+FONT;g.fillStyle=left<=5?'#ff5470':'#ffffff';
     g.fillText(Math.ceil(left)+'s',W-42,668);
-  } else {
-    const rt=t-D,p=ease(rt/0.75);
-    g.fillStyle=hexA('#000000',0.58*p);g.fillRect(0,0,W,H);
-    for(let i=0;i<48;i++){
-      const a=i/48*6.283+rt*0.35,r=ease(rt/1.1)*(310+rnd(i)*170);
-      g.strokeStyle=hexA(acc,0.65*(1-Math.min(1,rt/3.2)));g.lineWidth=3;
-      g.beginPath();g.moveTo(640+Math.cos(a)*80,320+Math.sin(a)*80);g.lineTo(640+Math.cos(a)*r,320+Math.sin(a)*r*0.7);g.stroke();
+    g.restore();
+  }
+
+  // Smooth VTV Answer Reveal during the final 1.2s–3.0s of the video
+  if(revealBlend>0.01){
+    const rt=Math.max(0,t-clueDur);
+    g.save();
+    g.globalAlpha=revealBlend;
+    g.fillStyle=hexA('#03081a',0.72*revealBlend);g.fillRect(0,0,W,H);
+    for(let i=0;i<44;i++){
+      const a=i/44*6.283+rt*0.32,r=ease(rt/0.9)*(290+rnd(i)*160);
+      g.strokeStyle=hexA(acc,0.58*(1-Math.min(1,rt/Math.max(1.2,TAIL))));g.lineWidth=2.8;
+      g.beginPath();g.moveTo(640+Math.cos(a)*75,315+Math.sin(a)*75);g.lineTo(640+Math.cos(a)*r,315+Math.sin(a)*r*0.7);g.stroke();
     }
     g.textAlign='center';
-    g.save();g.translate(640,265);const s=easeBack(rt/0.8);g.scale(s,s);
-    g.font='bold 82px '+FONT;g.fillStyle='#fff';g.shadowColor=acc;g.shadowBlur=32;
-    const al=wrap(E.answer,1120,'bold 82px '+FONT);al.forEach((l,k)=>g.fillText(l,0,k*90));g.restore();g.shadowBlur=0;
+    g.save();g.translate(640,260);const s=0.86+0.14*easeBack(Math.min(1,rt/0.55));g.scale(s,s);
+    g.font='bold 78px '+FONT;g.fillStyle='#fff';g.shadowColor=acc;g.shadowBlur=28;
+    const al=wrap(E.answer,1120,'bold 78px '+FONT);al.forEach((l,k)=>g.fillText(l,0,k*86));g.restore();g.shadowBlur=0;
     g.font='25px '+FONT;g.fillStyle='#dbe6ff';const ex=wrap(E.explanation,1080,'25px '+FONT);
-    ex.slice(0,5).forEach((l,k)=>{g.globalAlpha=ease((rt-0.65-k*0.16)/0.45);g.fillText(l,640,425+k*38)});
-    g.globalAlpha=1;
+    ex.slice(0,4).forEach((l,k)=>{g.globalAlpha=revealBlend*smoothstep((rt-0.25-k*0.1)/0.38);g.fillText(l,640,420+k*36)});
+    g.restore();
   }
   g.textAlign='left';
 };
@@ -295,8 +381,8 @@ window.renderFrame=function(t,E,D,TAIL){
 
 async function renderOne(browser, E, D) {
   const file = path.join(OUT, `${E.id}_${D}s.mp4`);
-  const total = D + TAIL;
-  const frames = Math.round(total * FPS);
+  const tailSec = computeTangTocAnswerTailSec(D, E.answer);
+  const frames = Math.round(D * FPS);
   const page = await browser.newPage();
   await page.setViewport({ width: 1280, height: 720 });
   await page.setContent(PAGE);
@@ -305,13 +391,13 @@ async function renderOne(browser, E, D) {
   const entry = { id: E.id, accentColor: E.accentColor, q: E.q, answer: E.answer, explanation: E.explanation, clues: E.clues, beats: E.beats };
   for (let f = 0; f < frames; f++) {
     const t = f / FPS;
-    const b64 = await page.evaluate((t, e, D, T) => { window.renderFrame(t, e, D, T); return document.getElementById("c").toDataURL("image/jpeg", 0.92).split(",")[1]; }, t, entry, D, TAIL);
+    const b64 = await page.evaluate((t, e, D, T) => { window.renderFrame(t, e, D, T); return document.getElementById("c").toDataURL("image/jpeg", 0.92).split(",")[1]; }, t, entry, D, tailSec);
     if (!ff.stdin.write(Buffer.from(b64, "base64"))) await new Promise((r) => ff.stdin.once("drain", r));
   }
   ff.stdin.end();
   await done;
   await page.close();
-  console.log("done", path.basename(file), frames, "frames");
+  console.log("done", path.basename(file), `${D}s (answerTail=${tailSec}s)`, frames, "frames");
 }
 
 const browser = await puppeteer.launch({ executablePath: edge, headless: true, args: ["--no-sandbox"] });

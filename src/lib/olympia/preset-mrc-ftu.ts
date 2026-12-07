@@ -1,6 +1,7 @@
 ﻿import type { OlympiaQuestionSet, QA } from "./types";
 import { autoTagOlympiaSet } from "./ai-classifier";
 import { MRC_EXTRA_KD } from "./preset-extra-questions";
+import { applyMrc4MatchExpansion } from "./preset-mrc-ftu-4match";
 import { buildTangTocV2Decks } from "./tangtoc-bank-v2";
 const TT_V2_MRC = buildTangTocV2Decks("mrc_ftu");
 
@@ -269,6 +270,6 @@ const RAW_MRC_FTU_SET: OlympiaQuestionSet = {
 };
 
 export const MRC_FTU_QUESTION_SET: OlympiaQuestionSet = autoTagOlympiaSet(
-  withExtraKhoiDong(RAW_MRC_FTU_SET, MRC_EXTRA_KD),
+  applyMrc4MatchExpansion(withExtraKhoiDong(RAW_MRC_FTU_SET, MRC_EXTRA_KD)),
   true
 );

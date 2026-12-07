@@ -237,6 +237,7 @@ export async function POST(req: NextRequest) {
     tier: botTier,
     mood,
     isSkimmingRush: normalizedReq.isSkimmingRush,
+    round: normalizedReq.round ? String(normalizedReq.round) : undefined,
   });
   const perception = buildBotMemoryPerception({
     questionText,
@@ -274,6 +275,13 @@ export async function POST(req: NextRequest) {
     ? `1. Đây là câu hỏi mở/giải thích — "candidateAnswer" có thể diễn đạt tự nhiên trong 1-2 câu súc tích (tối đa ~25 từ) bằng lời của thí sinh (không cần trùng từng chữ với sách giáo khoa), khớp loại thực thể "${resolvedEntityType}".`
     : `1. "candidateAnswer" và mọi phần tử trong "wrongGuesses" PHẢI ngắn gọn (1-6 từ), khớp TUYỆT ĐỐI loại thực thể "${resolvedEntityType}". Không bao giờ trả lời sai loại (vd: hỏi vận động viên -> không trả môn thể thao hay thể thơ).`;
 
+  const passRule =
+    normalizedReq.round === "veDich"
+      ? `2. Ở vòng Về Đích, thí sinh nên chủ động suy luận và đưa ra phương án tốt nhất ("shouldPass": false) nếu có cơ sở kiến thức hoặc tính toán (kể cả khi tự tin trung bình 0.45–0.70); chỉ đặt "candidateAnswer": null, "shouldPass": true khi câu quá khó hoàn toàn trắng tay.`
+      : normalizedReq.round === "khoiDong"
+      ? `2. Ở vòng Khởi Động, thí sinh luôn trả lời ngay mọi câu kiến thức phổ thông/cơ bản nhận ra được ("shouldPass": false, "confidence" >= 0.50); chỉ đặt "candidateAnswer": null, "shouldPass": true (confidence <= 0.30) khi câu thực sự khó/nằm ngoài tầm kiến thức ${knowledge}/100.`
+      : `2. Hãy ưu tiên trả lời khi thí sinh có đủ kiến thức nhận diện câu hỏi ("shouldPass": false); chỉ đặt "candidateAnswer": null, "shouldPass": true, "confidence" <= 0.30 khi thực sự không biết hoặc câu vượt quá mức kiến thức ${knowledge}/100.`;
+
   const prompt = `${seatSystemLine}
 Phong cách: ${styleDesc} | Táo bạo ${boldness}/100 | Bản lĩnh ${composure}/100.
 Bạn hoàn toàn MÙ ĐÁP ÁN — không biết đáp án chính thức. Hãy suy luận độc lập theo đúng năng lực và trí nhớ thực tế của thí sinh này:
@@ -285,7 +293,7 @@ Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
 {${thoughtFieldRule}
   "tier": "trivial" | "easy" | "medium" | "hard" | "extreme",
   "entityType": "${resolvedEntityType}",
-  "candidateAnswer": "phương án trả lời ngắn gọn của thí sinh nếu nghĩ ra, hoặc null nếu không chắc/không biết",
+  "candidateAnswer": "phương án trả lời ngắn gọn của thí sinh nếu nghĩ ra, hoặc null nếu hoàn toàn không biết",
   "wrongGuesses": ["phương án nhầm lẫn hợp logic 1", "phương án nhầm lẫn hợp logic 2"],
   "confidence": 0.0,
   "shouldPass": false
@@ -293,7 +301,7 @@ Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
 
 Quy tắc:
 ${lengthRule}
-2. Nếu thí sinh (với mức kiến thức ${knowledge}/100 và câu hỏi khó) thực sự KHÔNG CHẮC hoặc KHÔNG NHỚ RA, hãy đặt "candidateAnswer": null, "shouldPass": true, "confidence" <= 0.35 thay vì bịa linh tinh.
+${passRule}
 ${reasoningInstruction}`;
 
   const callGeminiModel = async (modelName: string): Promise<Response> => {

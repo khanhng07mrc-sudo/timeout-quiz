@@ -1846,7 +1846,7 @@ export function useOlympiaSandboxBots(opts: {
                         domain,
                         isSkimmingRush: kdReading.isSkimmingRush,
                       }),
-                      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1350)),
+                      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2200)),
                     ]);
                     if (liveRes && !liveRes.fallback) {
                       resolvedIntel = liveRes;
@@ -1854,13 +1854,25 @@ export function useOlympiaSandboxBots(opts: {
                   } catch {
                     // ignore timeout
                   }
+                  if (!resolvedIntel) {
+                    resolvedIntel = getCachedBotIntel(
+                      cur.q,
+                      "khoiDong",
+                      undefined,
+                      bot.seatId,
+                      bot.playstyle,
+                      bot.tier
+                    );
+                  }
                 }
                 const stAfterFetch = liveStateRef.current;
                 if (!stAfterFetch?.khoiDong || stAfterFetch.khoiDong.phase !== "question" || stAfterFetch.khoiDong.qIdx !== kd.qIdx) {
                   return;
                 }
+                // Only use local bounded-memory fallback when LLM genuinely failed/timed out (resolvedIntel === null),
+                // NEVER override a real Gemini response (even if Gemini legitimately chose shouldPass: true).
                 const offlineSim =
-                  isBotLlmUnavailable() && !resolvedIntel?.candidateAnswer
+                  !resolvedIntel
                     ? computeOfflineNoKeyFallback({
                         bot,
                         mentalEval,
@@ -2114,10 +2126,14 @@ export function useOlympiaSandboxBots(opts: {
                     }
                   }
                   if (missingReqs.length > 0) {
+                    const initialUnlockWaitMs = kd.buzzUnlockAt
+                      ? Math.max(0, kd.buzzUnlockAt - Date.now())
+                      : 0;
+                    const batchRaceTimeoutMs = Math.max(2200, Math.min(3400, initialUnlockWaitMs + 550));
                     try {
                       await Promise.race([
                         fetchBotIntelBatchForSeats(missingReqs, { useBatchEndpoint: true }),
-                        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1550)),
+                        new Promise<null>((resolve) => setTimeout(() => resolve(null), batchRaceTimeoutMs)),
                       ]);
                     } catch {
                       // ignore timeout
@@ -2144,8 +2160,10 @@ export function useOlympiaSandboxBots(opts: {
                       bot.playstyle,
                       bot.tier
                     );
+                    // Only fallback when LLM genuinely timed out/unavailable (cachedBuzzIntel === null),
+                    // NEVER override an actual Gemini response.
                     const offlineSim =
-                      isBotLlmUnavailable() && !cachedBuzzIntel?.candidateAnswer
+                      !cachedBuzzIntel
                         ? computeOfflineNoKeyFallback({
                             bot,
                             mentalEval,
@@ -3814,78 +3832,168 @@ export function useOlympiaSandboxBots(opts: {
           }
         }
 
+        // Early parallel blind prefetch for ALL active seats (owner + stealers) as soon as Về Đích question opens
+        if (vd.current?.q?.q && !isBotLlmUnavailable()) {
+          const vdPrefetchKey = `vd-prefetch:${vd.turnIdx}:${vd.qIdx}`;
+          if (!executedKeysRef.current.has(vdPrefetchKey)) {
+            executedKeysRef.current.add(vdPrefetchKey);
+            const vdDomainAll = classifyQuestionDomain(getVisibleSubject(vd.current.q.subject), vd.current.q.q);
+            const vdPtsAll = vd.current.points;
+            const vdBatchReqs: BlindBotIntelRequest[] = [];
+            for (const b of activeProfiles) {
+              const already = getCachedBotIntel(vd.current.q.q, "veDich", vdPtsAll, b.seatId, b.playstyle, b.tier);
+              if (!already) {
+                const bm = evalMental(b, {
+                  isHopeStar: b.seatId === ownerSeat ? vd.hopeStarActive : false,
+                  isStealAttempt: b.seatId !== ownerSeat,
+                });
+                vdBatchReqs.push({
+                  questionText: vd.current.q.q,
+                  visibleSubject: getVisibleSubject(vd.current.q.subject) ?? undefined,
+                  subject: vd.current.q.subject,
+                  round: "veDich",
+                  points: vdPtsAll,
+                  seatId: b.seatId,
+                  tier: b.tier,
+                  playstyle: b.playstyle,
+                  knowledge: b.knowledge,
+                  boldness: b.boldness,
+                  composure: b.composure,
+                  mood: bm.mental.mood,
+                  domain: vdDomainAll,
+                });
+              }
+            }
+            if (vdBatchReqs.length > 0) {
+              void fetchBotIntelBatchForSeats(vdBatchReqs, { useBatchEndpoint: true });
+            }
+          }
+        }
+
         // Owner Bot answering during thinking timer (final answer in thinking window counts!)
         if (vd.phase === "thinking" && vd.current && vd.timer?.startedAt && ownerBot) {
           const key = `vd-ans:${vd.turnIdx}:${vd.qIdx}`;
           if (!executedKeysRef.current.has(key)) {
             executedKeysRef.current.add(key);
             const pts = vd.current.points;
-            prefetchBotIntel({
-              questionText: vd.current.q.q,
-              subject: vd.current.q.subject,
-              round: "veDich",
-              points: pts,
-              seatId: ownerBot.seatId,
-              playstyle: ownerBot.playstyle,
-            });
-            const cachedVdIntel = getCachedBotIntel(
-              vd.current.q.q,
-              "veDich",
-              pts,
-              ownerBot.seatId,
-              ownerBot.playstyle,
-              ownerBot.tier
-            );
+            const curVdQ = vd.current.q;
+            const vdFetchStartAt = Date.now();
             const mentalEval = evalMental(ownerBot, { isHopeStar: vd.hopeStarActive });
-            const domain = classifyQuestionDomain(getVisibleSubject(vd.current.q.subject), vd.current.q.q);
-            const vdDiff = estimateQuestionDifficulty({
-              questionText: vd.current.q.q,
-              round: "veDich",
-              points: pts,
-              overrideTier: cachedVdIntel?.tier,
-            });
-            const vdAnswer = vd.current.q.a;
-            const vdAccepted = (vd.current.q as { acceptedAnswers?: string[] }).acceptedAnswers;
-            const visibleVdSubject = getVisibleSubject(vd.current.q.subject);
-            const hasVdBlindCandidate = Boolean(
-              cachedVdIntel?.candidateAnswer && !cachedVdIntel.shouldPass
-            );
-            const prob = cachedVdIntel?.confidence ?? (hasVdBlindCandidate ? 0.65 : 0.25);
-            // 100% BLIND CONTESTANT ANSWER: NEVER reads vdAnswer (`cur.a`)!
-            const rawFinal = hasVdBlindCandidate
-              ? cachedVdIntel!.candidateAnswer!
-              : generateBlindContestantGuess({
-                  domain,
-                  mode: "oral",
-                  questionText: vd.current.q.q,
-                  visibleSubject: visibleVdSubject,
-                  pool,
-                  veDichOwnerMode: true,
-                  difficultyTier: vdDiff.tier,
-                  aiDistractors: cachedVdIntel?.wrongGuesses,
-                  forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
-                });
-            let isCorrect = isBlindAnswerCorrect(rawFinal, vdAnswer, vdAccepted);
-            const vdMatchTier = inferMatchTierFromBotTiers(activeProfiles.map((p) => p.tier));
-            const vdJudgePromise = judgeContestantAnswer({
-              questionText: vd.current.q.q,
-              officialAnswer: vdAnswer,
-              acceptedAnswers: vdAccepted,
-              contestantAnswer: rawFinal,
-              round: "veDich",
-              matchTier: vdMatchTier,
-              enableSemanticAi: true,
-            });
-            if (!isCorrect && rawFinal.trim()) {
-              recordUsedMatchGuess(rawFinal);
-              const ownerWrongKey = `${vd.turnIdx}:${vd.qIdx}`;
-              const prevWrong = vdOwnerWrongAnswersRef.current[ownerWrongKey] ?? [];
-              vdOwnerWrongAnswersRef.current[ownerWrongKey] = [...prevWrong, rawFinal.trim()];
-            }
-            const didReviseAloud = false;
-            const firstGuess = "";
+            const domain = classifyQuestionDomain(getVisibleSubject(curVdQ.subject), curVdQ.q);
+            const visibleVdSubject = getVisibleSubject(curVdQ.subject);
+            const vdAnswer = curVdQ.a;
+            const vdAccepted = (curVdQ as { acceptedAnswers?: string[] }).acceptedAnswers;
             const totalMs = vd.timer.totalMs || 15000;
             const speedNorm = ownerBot.speed / 100;
+
+            void (async () => {
+              let resolvedVdIntel: CachedBotIntel | null = getCachedBotIntel(
+                curVdQ.q,
+                "veDich",
+                pts,
+                ownerBot.seatId,
+                ownerBot.playstyle,
+                ownerBot.tier
+              );
+              if (!resolvedVdIntel && !isBotLlmUnavailable()) {
+                try {
+                  const liveVd = await Promise.race([
+                    fetchBotIntelForSeat({
+                      questionText: curVdQ.q,
+                      visibleSubject: visibleVdSubject ?? undefined,
+                      subject: curVdQ.subject,
+                      round: "veDich",
+                      points: pts,
+                      seatId: ownerBot.seatId,
+                      tier: ownerBot.tier,
+                      playstyle: ownerBot.playstyle,
+                      knowledge: ownerBot.knowledge,
+                      boldness: ownerBot.boldness,
+                      composure: ownerBot.composure,
+                      mood: mentalEval.mental.mood,
+                      domain,
+                    }),
+                    new Promise<null>((resolve) => setTimeout(() => resolve(null), 3200)),
+                  ]);
+                  if (liveVd && !liveVd.fallback) {
+                    resolvedVdIntel = liveVd;
+                  }
+                } catch {
+                  // ignore timeout
+                }
+                if (!resolvedVdIntel) {
+                  resolvedVdIntel = getCachedBotIntel(
+                    curVdQ.q,
+                    "veDich",
+                    pts,
+                    ownerBot.seatId,
+                    ownerBot.playstyle,
+                    ownerBot.tier
+                  );
+                }
+              }
+              const stAfterVdFetch = liveStateRef.current;
+              const vdAfterFetch = stAfterVdFetch?.veDich;
+              if (!vdAfterFetch || vdAfterFetch.phase !== "thinking" || vdAfterFetch.qIdx !== vd.qIdx) {
+                return;
+              }
+              const vdFetchElapsedMs = Date.now() - vdFetchStartAt;
+              const offlineVdSim = !resolvedVdIntel
+                ? computeOfflineNoKeyFallback({
+                    bot: ownerBot,
+                    mentalEval,
+                    domain,
+                    questionText: curVdQ.q,
+                    officialAnswer: vdAnswer,
+                    isO22: false,
+                  })
+                : null;
+              const vdDiff = estimateQuestionDifficulty({
+                questionText: curVdQ.q,
+                round: "veDich",
+                points: pts,
+                overrideTier: resolvedVdIntel?.tier,
+              });
+              const effectiveVdCand =
+                resolvedVdIntel?.candidateAnswer && !resolvedVdIntel.shouldPass
+                  ? resolvedVdIntel.candidateAnswer
+                  : offlineVdSim?.candidateAnswer ?? null;
+              const hasVdBlindCandidate = Boolean(effectiveVdCand);
+              const prob =
+                resolvedVdIntel?.confidence ?? offlineVdSim?.confidence ?? (hasVdBlindCandidate ? 0.65 : 0.25);
+              // 100% BLIND CONTESTANT ANSWER: NEVER reads vdAnswer (`cur.a`)!
+              const rawFinal = hasVdBlindCandidate
+                ? effectiveVdCand!
+                : generateBlindContestantGuess({
+                    domain,
+                    mode: "oral",
+                    questionText: curVdQ.q,
+                    visibleSubject: visibleVdSubject,
+                    pool,
+                    veDichOwnerMode: true,
+                    difficultyTier: vdDiff.tier,
+                    aiDistractors: resolvedVdIntel?.wrongGuesses,
+                    forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
+                  });
+              let isCorrect = isBlindAnswerCorrect(rawFinal, vdAnswer, vdAccepted);
+              const vdMatchTier = inferMatchTierFromBotTiers(activeProfiles.map((p) => p.tier));
+              const vdJudgePromise = judgeContestantAnswer({
+                questionText: curVdQ.q,
+                officialAnswer: vdAnswer,
+                acceptedAnswers: vdAccepted,
+                contestantAnswer: rawFinal,
+                round: "veDich",
+                matchTier: vdMatchTier,
+                enableSemanticAi: true,
+              });
+              if (!isCorrect && rawFinal.trim()) {
+                recordUsedMatchGuess(rawFinal);
+                const ownerWrongKey = `${vd.turnIdx}:${vd.qIdx}`;
+                const prevWrong = vdOwnerWrongAnswersRef.current[ownerWrongKey] ?? [];
+                vdOwnerWrongAnswersRef.current[ownerWrongKey] = [...prevWrong, rawFinal.trim()];
+              }
+              const didReviseAloud = false;
+              const firstGuess = "";
             const hasSkipLikePhrase = (txt: string) =>
               !txt.trim() || /(?:bỏ qua|nhường|quên|không nhớ|em chịu)/i.test(txt);
             const canTwoStepRevise =
@@ -4016,48 +4124,53 @@ export function useOlympiaSandboxBots(opts: {
 
             const scheduleFinalVdGrade = (spId: string, confidenceVal?: number) => {
               if (!autoJudgeRef.current) return;
+              const waitStartLocalMs = Date.now();
+              const commitGradeAfterTimer = () => {
+                const checkVd = liveStateRef.current?.veDich;
+                if (!checkVd || checkVd.phase !== "thinking" || checkVd.qIdx !== vd.qIdx) return;
+                // Wait strictly until server-side vd.timer has fully reached 0 (immune to client/server clock skew)
+                const timerStillRunning =
+                  checkVd.timer?.startedAt != null || (checkVd.timer?.remainingMs ?? 0) > 0;
+                const safetyCapMs = Math.max(12000, (checkVd.timer?.totalMs || totalMs || 15000) + 1800);
+                if (timerStillRunning && Date.now() - waitStartLocalMs < safetyCapMs) {
+                  schedule(commitGradeAfterTimer, 250);
+                  return;
+                }
+                const vdTtsEnabledNow = Boolean(liveStateRef.current?.ttsSettings?.enabled);
+                scheduleTtsAware(
+                  () => {
+                    void (async () => {
+                      const judgeRes = await vdJudgePromise;
+                      isCorrect = judgeRes.isCorrect;
+                      const finalVd = liveStateRef.current?.veDich;
+                      if (!finalVd || finalVd.phase !== "thinking" || finalVd.qIdx !== vd.qIdx) return;
+                      if (judgeRes.source === "ai_judge") {
+                        addLog(`⚖️ Ban Cố Vấn (${judgeRes.matchTier}): ${judgeRes.isCorrect ? "ĐÚNG" : "SAI"} — ${judgeRes.reason}`);
+                      }
+                      if (!judgeRes.isCorrect) {
+                        sendOlympiaAction("vd:wrong");
+                        return;
+                      }
+                      runVeDichPreVerdictDialogueAndGrade({
+                        verdict: "correct",
+                        actionType: "vd:correct",
+                        actorSeat: ownerSeat,
+                        mood: mentalEval.mental.mood,
+                        confidence: confidenceVal,
+                        isStillValid: (stCheck) =>
+                          Boolean(stCheck?.veDich && stCheck.veDich.phase === "thinking" && stCheck.veDich.qIdx === vd.qIdx),
+                      });
+                    })();
+                  },
+                  280,
+                  vdTtsEnabledNow,
+                  12000,
+                  450
+                );
+              };
               waitForContestantSpeechDone(
                 spId,
-                () => {
-                  const checkVd = liveStateRef.current?.veDich;
-                  if (!checkVd || checkVd.phase !== "thinking" || checkVd.qIdx !== vd.qIdx) return;
-                  const remainingTimerMs =
-                    checkVd.timer?.startedAt != null
-                      ? Math.max(0, checkVd.timer.remainingMs - (Date.now() - checkVd.timer.startedAt))
-                      : 0;
-                  const waitUntilEndMs = remainingTimerMs > 0 ? remainingTimerMs + 350 : 200;
-                  const vdTtsEnabledNow = Boolean(liveStateRef.current?.ttsSettings?.enabled);
-                  scheduleTtsAware(
-                    () => {
-                      void (async () => {
-                        const judgeRes = await vdJudgePromise;
-                        isCorrect = judgeRes.isCorrect;
-                        const finalVd = liveStateRef.current?.veDich;
-                        if (!finalVd || finalVd.phase !== "thinking" || finalVd.qIdx !== vd.qIdx) return;
-                        if (judgeRes.source === "ai_judge") {
-                          addLog(`⚖️ Ban Cố Vấn (${judgeRes.matchTier}): ${judgeRes.isCorrect ? "ĐÚNG" : "SAI"} — ${judgeRes.reason}`);
-                        }
-                        if (!judgeRes.isCorrect) {
-                          sendOlympiaAction("vd:wrong");
-                          return;
-                        }
-                        runVeDichPreVerdictDialogueAndGrade({
-                          verdict: "correct",
-                          actionType: "vd:correct",
-                          actorSeat: ownerSeat,
-                          mood: mentalEval.mental.mood,
-                          confidence: confidenceVal,
-                          isStillValid: (stCheck) =>
-                            Boolean(stCheck?.veDich && stCheck.veDich.phase === "thinking" && stCheck.veDich.qIdx === vd.qIdx),
-                        });
-                      })();
-                    },
-                    waitUntilEndMs,
-                    vdTtsEnabledNow,
-                    12000,
-                    450
-                  );
-                },
+                commitGradeAfterTimer,
                 280,
                 5500
               );
@@ -4156,7 +4269,7 @@ export function useOlympiaSandboxBots(opts: {
                 mentalEval,
                 isCorrect,
                 prob,
-                questionLength: vd.current.q.q?.length ?? 80,
+                questionLength: curVdQ.q?.length ?? 80,
                 round: "veDich",
                 maxBudgetMs: Math.max(2200, totalMs - 2000),
               });
@@ -4175,10 +4288,10 @@ export function useOlympiaSandboxBots(opts: {
                       round: "veDich",
                     });
               const speakDelayMs = Math.max(
-                1400,
+                450,
                 Math.min(
                   totalMs - 2200,
-                  Math.round(totalMs * (0.28 + (1 - speedNorm) * 0.34 + Math.random() * 0.14))
+                  Math.round(totalMs * (0.28 + (1 - speedNorm) * 0.34 + Math.random() * 0.14)) - vdFetchElapsedMs
                 )
               );
               scheduleTtsAware(
@@ -4225,6 +4338,7 @@ export function useOlympiaSandboxBots(opts: {
                 Math.max(4500, totalMs - 1500)
               );
             }
+            })();
           }
         }
 
@@ -4233,82 +4347,129 @@ export function useOlympiaSandboxBots(opts: {
           const domain = classifyQuestionDomain(getVisibleSubject(vd.current.q.subject), vd.current.q.q);
           const pts = vd.current.points;
           const vdAnswer = vd.current.q.a;
+          const curStealQ = vd.current.q;
           const diffDelta = pts <= 10 ? 0.08 : pts === 20 ? 0 : pts === 30 ? -0.1 : -0.15;
 
           if (vd.steal.buzzedSeat == null) {
             const key = `vd-steal-buzz:${vd.turnIdx}:${vd.qIdx}`;
             if (!executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
-              for (const bot of activeProfiles) {
-                if (bot.seatId === ownerSeat) continue;
-                const mentalEval = evalMental(bot, { isStealAttempt: true });
-                const isOpponentDominating = leaderScore - getSeatScore(bot.seatId) >= 50;
-                const cachedStealIntel = getCachedBotIntel(
-                  vd.current.q.q,
-                  "veDich",
-                  pts,
-                  bot.seatId,
-                  bot.playstyle,
-                  bot.tier
-                );
-                const decision = planBlindBotBuzzDecision({
-                  profile: bot,
-                  mentalEval,
-                  questionText: vd.current.q.q,
-                  domain,
-                  maxWindowMs: 4500,
-                  isSteal: true,
-                  questionPoints: pts,
-                  seatScore: getSeatScore(bot.seatId),
-                  opponents: buildOpponentsFor(
+              const stealEligible = activeProfiles.filter((b) => b.seatId !== ownerSeat);
+              void (async () => {
+                const missingStealers: BlindBotIntelRequest[] = [];
+                for (const b of stealEligible) {
+                  const already = getCachedBotIntel(curStealQ.q, "veDich", pts, b.seatId, b.playstyle, b.tier);
+                  if (!already && !isBotLlmUnavailable()) {
+                    const bm = evalMental(b, { isStealAttempt: true });
+                    missingStealers.push({
+                      questionText: curStealQ.q,
+                      visibleSubject: getVisibleSubject(curStealQ.subject) ?? undefined,
+                      subject: curStealQ.subject,
+                      round: "veDich",
+                      points: pts,
+                      seatId: b.seatId,
+                      tier: b.tier,
+                      playstyle: b.playstyle,
+                      knowledge: b.knowledge,
+                      boldness: b.boldness,
+                      composure: b.composure,
+                      mood: bm.mental.mood,
+                      domain,
+                    });
+                  }
+                }
+                if (missingStealers.length > 0) {
+                  try {
+                    await Promise.race([
+                      fetchBotIntelBatchForSeats(missingStealers, { useBatchEndpoint: true }),
+                      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1200)),
+                    ]);
+                  } catch {
+                    // ignore timeout
+                  }
+                }
+                const stStealNow = liveStateRef.current?.veDich;
+                if (!stStealNow || stStealNow.phase !== "stealing" || stStealNow.steal?.buzzedSeat != null) {
+                  return;
+                }
+                for (const bot of stealEligible) {
+                  const mentalEval = evalMental(bot, { isStealAttempt: true });
+                  const isOpponentDominating = leaderScore - getSeatScore(bot.seatId) >= 50;
+                  const cachedStealIntel = getCachedBotIntel(
+                    curStealQ.q,
+                    "veDich",
+                    pts,
                     bot.seatId,
-                    (sid) => sid !== ownerSeat
-                  ),
-                  isOpponentDominating,
-                  lookahead: buildMatchLookahead(bot.seatId),
-                  rulesetId: s.rulesetId,
-                  visibleSubject: getVisibleSubject(vd.current.q.subject),
-                  heardWrongAnswers: vdOwnerWrongAnswersRef.current[`${vd.turnIdx}:${vd.qIdx}`] ?? [],
-                  aiCandidateAnswer: cachedStealIntel?.candidateAnswer,
-                  aiDistractors: cachedStealIntel?.wrongGuesses,
-                  aiConfidence: cachedStealIntel?.confidence,
-                  aiShouldPass: cachedStealIntel?.shouldPass,
-                  pool,
-                });
-                if (!decision.shouldBuzz) continue;
-                intendedBuzzAnswersRef.current.set(`vd-steal-ans:${vd.turnIdx}:${vd.qIdx}:${bot.seatId}`, {
-                  spokenAnswer: decision.spokenAnswer,
-                  confidence: decision.confidence,
-                  buzzAt: Date.now(),
-                });
-                // Eager spam right as window opens ONLY when confident/bold & not still calculating;
-                // otherwise deliberate mid-window buzz (1–2 taps) once calculation/conviction settles!
-                const isCalcHeavy = /\d{2,}|[=+\-*/÷×%]|\btính\b|\btổng\b|\btích\b/i.test(vd.current.q.q);
-                const isEagerStealSpam =
-                  !isCalcHeavy && (decision.confidence >= 0.65 || bot.boldness >= 76);
-                const eagerStealStartMs = isEagerStealSpam
-                  ? Math.max(60, Math.min(460, Math.round(decision.delayMs * 0.28)))
-                  : Math.max(850, Math.min(3700, decision.delayMs + Math.round(Math.random() * 450)));
-                scheduleOrganicBuzzerSpam({
-                  startDelayMs: eagerStealStartMs,
-                  speed: bot.speed,
-                  mood: mentalEval.mental.mood,
-                  maxTaps: isEagerStealSpam ? 6 : 2,
-                  isStillOpen: () => {
-                    const latestVd = liveStateRef.current?.veDich;
-                    return Boolean(
-                      latestVd &&
-                        latestVd.phase === "stealing" &&
-                        latestVd.steal?.buzzedSeat == null
-                    );
-                  },
-                  onTap: () => {
-                    const rec = intendedBuzzAnswersRef.current.get(`vd-steal-ans:${vd.turnIdx}:${vd.qIdx}:${bot.seatId}`);
-                    if (rec) rec.buzzAt = Date.now();
-                    emitBot({ kind: "buzz", seatId: bot.seatId });
-                  },
-                });
-              }
+                    bot.playstyle,
+                    bot.tier
+                  );
+                  const offlineStealSim = !cachedStealIntel
+                    ? computeOfflineNoKeyFallback({
+                        bot,
+                        mentalEval,
+                        domain,
+                        questionText: curStealQ.q,
+                        officialAnswer: vdAnswer,
+                        isO22: false,
+                      })
+                    : null;
+                  const decision = planBlindBotBuzzDecision({
+                    profile: bot,
+                    mentalEval,
+                    questionText: curStealQ.q,
+                    domain,
+                    maxWindowMs: 4500,
+                    isSteal: true,
+                    questionPoints: pts,
+                    seatScore: getSeatScore(bot.seatId),
+                    opponents: buildOpponentsFor(
+                      bot.seatId,
+                      (sid) => sid !== ownerSeat
+                    ),
+                    isOpponentDominating,
+                    lookahead: buildMatchLookahead(bot.seatId),
+                    rulesetId: s.rulesetId,
+                    visibleSubject: getVisibleSubject(curStealQ.subject),
+                    heardWrongAnswers: vdOwnerWrongAnswersRef.current[`${vd.turnIdx}:${vd.qIdx}`] ?? [],
+                    aiCandidateAnswer: cachedStealIntel?.candidateAnswer ?? offlineStealSim?.candidateAnswer,
+                    aiDistractors: cachedStealIntel?.wrongGuesses,
+                    aiConfidence: cachedStealIntel?.confidence ?? offlineStealSim?.confidence,
+                    aiShouldPass: cachedStealIntel ? cachedStealIntel.shouldPass : offlineStealSim?.shouldPass,
+                    pool,
+                  });
+                  if (!decision.shouldBuzz) continue;
+                  intendedBuzzAnswersRef.current.set(`vd-steal-ans:${vd.turnIdx}:${vd.qIdx}:${bot.seatId}`, {
+                    spokenAnswer: decision.spokenAnswer,
+                    confidence: decision.confidence,
+                    buzzAt: Date.now(),
+                  });
+                  const isCalcHeavy = /\d{2,}|[=+\-*/÷×%]|\btính\b|\btổng\b|\btích\b/i.test(curStealQ.q);
+                  const isEagerStealSpam =
+                    !isCalcHeavy && (decision.confidence >= 0.65 || bot.boldness >= 76);
+                  const eagerStealStartMs = isEagerStealSpam
+                    ? Math.max(60, Math.min(460, Math.round(decision.delayMs * 0.28)))
+                    : Math.max(850, Math.min(3700, decision.delayMs + Math.round(Math.random() * 450)));
+                  scheduleOrganicBuzzerSpam({
+                    startDelayMs: eagerStealStartMs,
+                    speed: bot.speed,
+                    mood: mentalEval.mental.mood,
+                    maxTaps: isEagerStealSpam ? 6 : 2,
+                    isStillOpen: () => {
+                      const latestVd = liveStateRef.current?.veDich;
+                      return Boolean(
+                        latestVd &&
+                          latestVd.phase === "stealing" &&
+                          latestVd.steal?.buzzedSeat == null
+                      );
+                    },
+                    onTap: () => {
+                      const rec = intendedBuzzAnswersRef.current.get(`vd-steal-ans:${vd.turnIdx}:${vd.qIdx}:${bot.seatId}`);
+                      if (rec) rec.buzzAt = Date.now();
+                      emitBot({ kind: "buzz", seatId: bot.seatId });
+                    },
+                  });
+                }
+              })();
             }
           } else {
             const stealerBot = bySeat.get(vd.steal.buzzedSeat);
@@ -4365,7 +4526,7 @@ export function useOlympiaSandboxBots(opts: {
                 mentalEval,
                 isCorrect,
                 prob,
-                questionLength: vd.current.q.q?.length ?? 80,
+                questionLength: curStealQ.q?.length ?? 80,
                 round: "veDich",
                 maxBudgetMs: 2800,
               });

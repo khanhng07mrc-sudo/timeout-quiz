@@ -190,6 +190,18 @@ export interface VcnvRowDef {
   used?: boolean;
 }
 
+export interface VcnvSetDef {
+  id?: string;
+  title?: string;
+  mysteryImage?: string;
+  /** Optional 5 accurate visual descriptions matching pieces 1..5 (TL, TR, BR, BL, Center) */
+  pieceDescriptions?: string[];
+  answer: string;
+  rows: VcnvRowDef[];
+  centerQuestion?: QA;
+  used?: boolean;
+}
+
 export interface OlympiaQuestionSet {
   id?: string;
   name: string;
@@ -202,20 +214,10 @@ export interface OlympiaQuestionSet {
     solo: Record<string, QA[]>; // "1".."8"
     shared: QA[];
   };
-  vcnv: {
-    mysteryImage?: string;
-    /** Optional 5 accurate visual descriptions matching pieces 1..5 (TL, TR, BR, BL, Center) */
-    pieceDescriptions?: string[];
-    answer: string;
-    rows: VcnvRowDef[];
-    centerQuestion?: QA;
-  };
-  vcnvBackup?: {
-    mysteryImage?: string;
-    answer: string;
-    rows: VcnvRowDef[];
-    centerQuestion?: QA;
-  };
+  vcnv: VcnvSetDef;
+  /** Optional pool of multiple VCNV sets (e.g. 4 consecutive matches: 3 Weekly + 1 Monthly). Engine automatically selects the first unused set. */
+  vcnvSets?: VcnvSetDef[];
+  vcnvBackup?: VcnvSetDef;
   tangToc: TangTocQuestion[];
   /** Optional era-specific Tăng Tốc pack adhering to O13-O21 rules (Q1 IQ · Q2 Dữ kiện mở dần · Q3 Ảnh A-F · Q4 Video 30s) */
   tangTocO13?: TangTocQuestion[];

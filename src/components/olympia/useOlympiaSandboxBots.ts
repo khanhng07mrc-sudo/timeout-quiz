@@ -1846,7 +1846,7 @@ export function useOlympiaSandboxBots(opts: {
                         domain,
                         isSkimmingRush: kdReading.isSkimmingRush,
                       }),
-                      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2200)),
+                      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2800)),
                     ]);
                     if (liveRes && !liveRes.fallback) {
                       resolvedIntel = liveRes;
@@ -2129,7 +2129,7 @@ export function useOlympiaSandboxBots(opts: {
                     const initialUnlockWaitMs = kd.buzzUnlockAt
                       ? Math.max(0, kd.buzzUnlockAt - Date.now())
                       : 0;
-                    const batchRaceTimeoutMs = Math.max(2200, Math.min(3400, initialUnlockWaitMs + 550));
+                    const batchRaceTimeoutMs = Math.max(2800, Math.min(3800, initialUnlockWaitMs + 700));
                     try {
                       await Promise.race([
                         fetchBotIntelBatchForSeats(missingReqs, { useBatchEndpoint: true }),
@@ -3913,7 +3913,7 @@ export function useOlympiaSandboxBots(opts: {
                       mood: mentalEval.mental.mood,
                       domain,
                     }),
-                    new Promise<null>((resolve) => setTimeout(() => resolve(null), 3200)),
+                    new Promise<null>((resolve) => setTimeout(() => resolve(null), 4500)),
                   ]);
                   if (liveVd && !liveVd.fallback) {
                     resolvedVdIntel = liveVd;

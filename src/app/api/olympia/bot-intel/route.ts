@@ -318,7 +318,7 @@ ${reasoningInstruction}`;
     return fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(1800),
+      signal: AbortSignal.timeout(4800),
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig,

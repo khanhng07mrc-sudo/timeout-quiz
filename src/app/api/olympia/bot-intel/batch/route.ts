@@ -229,7 +229,7 @@ Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${enti
             return fetch(endpoint, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              signal: AbortSignal.timeout(3400),
+              signal: AbortSignal.timeout(4800),
               body: JSON.stringify({
                 contents: [{ parts: [{ text: prompt }] }],
                 generationConfig: genConfig,

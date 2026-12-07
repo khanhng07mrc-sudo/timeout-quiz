@@ -43,11 +43,12 @@ export async function POST(req: NextRequest) {
   }
 
   const resolvedApiKey = (process.env.GEMINI_API_KEY || "").trim();
-  if (!resolvedApiKey) {
+  const resolvedOpenAiKey = (process.env.OPENAI_API_KEY || "").trim();
+  if (!resolvedApiKey && !resolvedOpenAiKey) {
     return NextResponse.json(
       {
         isCorrect: false,
-        reason: "Không khớp chuỗi trực tiếp (chưa cấu hình GEMINI_API_KEY cho Ban Cố Vấn)",
+        reason: "Không khớp chuỗi trực tiếp (chưa cấu hình GEMINI_API_KEY / OPENAI_API_KEY)",
         matchTier,
         source: "fallback",
       } satisfies ClientJudgeResult,
@@ -72,33 +73,48 @@ Trả về DUY NHẤT 1 JSON object hợp lệ (không markdown):
 {"isCorrect": boolean, "reason": "giải thích siêu ngắn gọn 1 câu tiếng Việt (<= 18 từ)"}`;
 
   try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${resolvedApiKey}`;
-    const response = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(2200),
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature: 0.1,
-          maxOutputTokens: 110,
-          responseMimeType: "application/json",
-        },
-      }),
-    });
-    if (!response.ok) {
-      return NextResponse.json(
-        {
-          isCorrect: false,
-          reason: `Ban Cố Vấn fallback (HTTP ${response.status})`,
-          matchTier,
-          source: "fallback",
-        } satisfies ClientJudgeResult,
-        { status: 200 }
-      );
+    let rawText = "";
+    if (resolvedApiKey) {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${resolvedApiKey}`;
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(2200),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.1,
+            maxOutputTokens: 110,
+            responseMimeType: "application/json",
+          },
+        }),
+      });
+      if (response.ok) {
+        const data = await response.json();
+        rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      }
     }
-    const data = await response.json();
-    const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+    if (!rawText && resolvedOpenAiKey) {
+      const oaiRes = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${resolvedOpenAiKey}`,
+        },
+        signal: AbortSignal.timeout(2200),
+        body: JSON.stringify({
+          model: "gpt-4o-mini",
+          temperature: 0.1,
+          max_tokens: 110,
+          response_format: { type: "json_object" },
+          messages: [{ role: "user", content: prompt }],
+        }),
+      });
+      if (oaiRes.ok) {
+        const oaiData = await oaiRes.json();
+        rawText = oaiData?.choices?.[0]?.message?.content ?? "";
+      }
+    }
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       return NextResponse.json(

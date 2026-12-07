@@ -137,7 +137,8 @@ export async function POST(req: NextRequest) {
     }
 
     const resolvedApiKey = (process.env.GEMINI_API_KEY || "").trim();
-    if (!resolvedApiKey) {
+    const resolvedOpenAiKey = (process.env.OPENAI_API_KEY || "").trim();
+    if (!resolvedApiKey && !resolvedOpenAiKey) {
       const results: Record<string, BlindBotIntelResult> = {};
       for (const r of requests) {
         results[buildSeatIntelCacheKey(r)] = buildBlindBatchFallbackEntry(
@@ -231,16 +232,42 @@ Trả về JSON: {"tier":"trivial|easy|medium|hard|extreme","entityType":"${enti
             });
           };
 
-          let response = await callGeminiModel(tiering.model);
-          if (!response.ok && tiering.model !== tiering.fallbackModel) {
-            response = await callGeminiModel(tiering.fallbackModel);
+          let rawText = "";
+          if (resolvedApiKey) {
+            let response = await callGeminiModel(tiering.model);
+            if (!response.ok && tiering.model !== tiering.fallbackModel) {
+              response = await callGeminiModel(tiering.fallbackModel);
+            }
+            if (response.ok) {
+              const data = await response.json();
+              rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+            }
           }
-          if (!response.ok) {
-            results[key] = buildBlindBatchFallbackEntry(r, entityType, `http_${response.status}`);
+          if (!rawText && resolvedOpenAiKey) {
+            const oaiRes = await fetch("https://api.openai.com/v1/chat/completions", {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${resolvedOpenAiKey}`,
+              },
+              signal: AbortSignal.timeout(2600),
+              body: JSON.stringify({
+                model: "gpt-4o-mini",
+                temperature: Math.min(1.4, tiering.temperature),
+                max_tokens: tiering.maxOutputTokens,
+                response_format: { type: "json_object" },
+                messages: [{ role: "user", content: prompt }],
+              }),
+            });
+            if (oaiRes.ok) {
+              const oaiData = await oaiRes.json();
+              rawText = oaiData?.choices?.[0]?.message?.content ?? "";
+            }
+          }
+          if (!rawText) {
+            results[key] = buildBlindBatchFallbackEntry(r, entityType, "llm_unavailable");
             return;
           }
-          const data = await response.json();
-          const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
           const jsonMatch = rawText.match(/\{[\s\S]*\}/);
           if (!jsonMatch) {
             results[key] = buildBlindBatchFallbackEntry(r, entityType, "parse_error");

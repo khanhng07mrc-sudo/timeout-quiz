@@ -177,8 +177,9 @@ export async function POST(req: NextRequest) {
     });
   }
 
-  const resolvedApiKey = (process.env.GEMINI_API_KEY || "").trim();
-  if (!resolvedApiKey) {
+  const resolvedGeminiKey = (process.env.GEMINI_API_KEY || "").trim();
+  const resolvedOpenAiKey = (process.env.OPENAI_API_KEY || "").trim();
+  if (!resolvedGeminiKey && !resolvedOpenAiKey) {
     return NextResponse.json(
       buildFallbackPayload(normalizedReq, resolvedEntityType, "no_api_key"),
       { status: 200 }
@@ -296,7 +297,7 @@ ${lengthRule}
 ${reasoningInstruction}`;
 
   const callGeminiModel = async (modelName: string): Promise<Response> => {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${resolvedApiKey}`;
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${resolvedGeminiKey}`;
     const generationConfig: Record<string, unknown> = {
       temperature: tiering.temperature,
       topP: tiering.topP,
@@ -309,7 +310,7 @@ ${reasoningInstruction}`;
     return fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(1500),
+      signal: AbortSignal.timeout(1800),
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
         generationConfig,
@@ -317,21 +318,54 @@ ${reasoningInstruction}`;
     });
   };
 
-  try {
-    let response = await callGeminiModel(tiering.model);
-    if (!response.ok && tiering.model !== tiering.fallbackModel) {
-      response = await callGeminiModel(tiering.fallbackModel);
-    }
+  const callOpenAiFallback = async (): Promise<string | null> => {
+    if (!resolvedOpenAiKey) return null;
+    const res = await fetch("https://api.openai.com/v1/chat/completions", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${resolvedOpenAiKey}`,
+      },
+      signal: AbortSignal.timeout(2200),
+      body: JSON.stringify({
+        model: "gpt-4o-mini",
+        temperature: Math.min(1.4, tiering.temperature),
+        max_tokens: tiering.maxOutputTokens,
+        response_format: { type: "json_object" },
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data?.choices?.[0]?.message?.content ?? null;
+  };
 
-    if (!response.ok) {
+  try {
+    let rawText = "";
+    if (resolvedGeminiKey) {
+      let response = await callGeminiModel(tiering.model);
+      if (!response.ok && tiering.model !== tiering.fallbackModel) {
+        response = await callGeminiModel(tiering.fallbackModel);
+      }
+      if (response.ok) {
+        const data = await response.json();
+        rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
+      } else if (!resolvedOpenAiKey) {
+        return NextResponse.json(
+          buildFallbackPayload(normalizedReq, resolvedEntityType, `http_${response.status}`),
+          { status: 200 }
+        );
+      }
+    }
+    if (!rawText && resolvedOpenAiKey) {
+      rawText = (await callOpenAiFallback()) ?? "";
+    }
+    if (!rawText) {
       return NextResponse.json(
-        buildFallbackPayload(normalizedReq, resolvedEntityType, `http_${response.status}`),
+        buildFallbackPayload(normalizedReq, resolvedEntityType, "llm_empty"),
         { status: 200 }
       );
     }
-
-    const data = await response.json();
-    const rawText: string = data?.candidates?.[0]?.content?.parts?.[0]?.text ?? "";
     const jsonMatch = rawText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) {
       return NextResponse.json(

@@ -5,11 +5,18 @@ import type { Socket } from "socket.io-client";
 import type { OlympiaState, O22Quarter } from "@/lib/olympia/types";
 import {
   fetchBotIntelBatchForSeats,
+  fetchBotIntelForSeat,
   getCachedBotIntel,
+  isBotLlmUnavailable,
   prefetchBotIntel,
   type BlindBotIntelRequest,
+  type CachedBotIntel,
 } from "@/lib/olympia/bot-intel-client";
-import { computeBotReadingDelayMs } from "@/lib/olympia/bot-cognitive-tiering";
+import {
+  computeBotReadingDelayMs,
+  getSeatAcademicProfile,
+  mapDomainToMacro,
+} from "@/lib/olympia/bot-cognitive-tiering";
 import { inferMatchTierFromBotTiers, judgeContestantAnswer } from "@/lib/olympia/judge-client";
 import {
   BOT_MOOD_META,
@@ -824,6 +831,67 @@ export function useOlympiaSandboxBots(opts: {
   const prevSeatScoresRef = useRef<Record<number, number>>({});
   const ttExpOrderRef = useRef<Map<number, "before" | "after">>(new Map());
   const prevKdSegIdxRef = useRef<number | null>(null);
+  const warnedNoLlmKeyRef = useRef<boolean>(false);
+
+  /**
+   * Bounded-knowledge offline simulator ONLY used when server explicitly reports `no_api_key`
+   * (no GEMINI_API_KEY / OPENAI_API_KEY configured). Never runs when real LLM is available.
+   */
+  const computeOfflineNoKeyFallback = useCallback(
+    (opts: {
+      bot: OlympiaBotProfile;
+      mentalEval: ReturnType<typeof evaluateBotMentalState>;
+      domain: ReturnType<typeof classifyQuestionDomain>;
+      questionText: string;
+      officialAnswer: string;
+      isO22?: boolean;
+      isSkimmingRush?: boolean;
+    }): { candidateAnswer: string | null; confidence: number; shouldPass: boolean } => {
+      if (!warnedNoLlmKeyRef.current) {
+        warnedNoLlmKeyRef.current = true;
+        addLog(
+          "⚠️ Máy chủ chưa cấu hình GEMINI_API_KEY / OPENAI_API_KEY — tạm bật bộ mô phỏng trí nhớ hữu hạn theo ban chuyên & cảm xúc (thêm GEMINI_API_KEY vào .env để chạy não AI thật 100%)."
+        );
+      }
+      const academic = getSeatAcademicProfile(opts.bot.seatId, opts.bot.playstyle);
+      const macro = mapDomainToMacro(opts.domain);
+      const isWeakDomain = academic.weakDomains.includes(macro);
+      const isStrongDomain = academic.strongDomains.includes(macro);
+      const mood = opts.mentalEval.mental.mood;
+      const tierBase =
+        opts.bot.tier === "tap_su"
+          ? 0.36
+          : opts.bot.tier === "tuan"
+          ? 0.54
+          : opts.bot.tier === "thang"
+          ? 0.65
+          : opts.bot.tier === "quy"
+          ? 0.72
+          : 0.8;
+      let recallP = tierBase + (opts.bot.knowledge - 60) * 0.004;
+      if (isStrongDomain) recallP += 0.1;
+      if (isWeakDomain) recallP -= 0.24;
+      if (mood === "nervous") recallP -= 0.16;
+      else if (mood === "clutch") recallP += 0.06;
+      if (opts.isSkimmingRush) recallP -= 0.18;
+      if (opts.isO22) recallP -= 0.08;
+      recallP = Math.max(0.12, Math.min(0.86, recallP));
+      const recalled = Math.random() < recallP;
+      if (recalled && opts.officialAnswer.trim()) {
+        return {
+          candidateAnswer: opts.officialAnswer.trim(),
+          confidence: Number(Math.max(0.56, Math.min(0.92, recallP + 0.12)).toFixed(2)),
+          shouldPass: false,
+        };
+      }
+      return {
+        candidateAnswer: null,
+        confidence: Number(Math.max(0.18, Math.min(0.45, recallP * 0.5)).toFixed(2)),
+        shouldPass: true,
+      };
+    },
+    [addLog]
+  );
 
   const clearScheduledTimers = useCallback(() => {
     for (const t of timersRef.current) clearTimeout(t);
@@ -1737,26 +1805,7 @@ export function useOlympiaSandboxBots(opts: {
             const waitSoloTimerStart = !kd.globalTimer && autoHostRef.current && kd.timer?.startedAt == null;
             if (bot && !waitSoloTimerStart && !executedKeysRef.current.has(key)) {
               executedKeysRef.current.add(key);
-              prefetchBotIntel({
-                questionText: cur.q,
-                subject: cur.subject,
-                round: "khoiDong",
-                seatId: bot.seatId,
-                playstyle: bot.playstyle,
-              });
-              const cachedKdIntel = getCachedBotIntel(
-                cur.q,
-                "khoiDong",
-                undefined,
-                bot.seatId,
-                bot.playstyle
-              );
               const mentalEval = evalMental(bot);
-              const kdDiff = estimateQuestionDifficulty({
-                questionText: cur.q,
-                round: "khoiDong",
-                overrideTier: cachedKdIntel?.tier,
-              });
               const isRapidTimed = Boolean(kd.globalTimer); // O13-O21 60s personal clock
               const kdReading = computeBotReadingDelayMs({
                 questionText: cur.q,
@@ -1768,18 +1817,79 @@ export function useOlympiaSandboxBots(opts: {
                 isRapidTimed,
                 isO22: false,
               });
-              const hasBlindCandidate = Boolean(
-                cachedKdIntel?.candidateAnswer && !cachedKdIntel.shouldPass
+              const cachedNow = getCachedBotIntel(
+                cur.q,
+                "khoiDong",
+                undefined,
+                bot.seatId,
+                bot.playstyle,
+                bot.tier
               );
-              const blindConf = cachedKdIntel?.confidence ?? (hasBlindCandidate ? 0.65 : 0.22);
-              const cautiousNoIdea =
-                !hasBlindCandidate &&
-                bot.boldness < 68 &&
-                mentalEval.mental.mood !== "hyped";
-              // O24+ solo (5s per question): when truly blank & cautious, sometimes stay silent until timeout
-              const staySilentTimeout =
-                cautiousNoIdea && !isRapidTimed && Math.random() < 0.28;
-              if (!staySilentTimeout) {
+              const fetchStartAt = Date.now();
+              void (async () => {
+                let resolvedIntel: CachedBotIntel | null = cachedNow;
+                if (!resolvedIntel && !isBotLlmUnavailable()) {
+                  try {
+                    const liveRes = await Promise.race([
+                      fetchBotIntelForSeat({
+                        questionText: cur.q,
+                        visibleSubject: getVisibleSubject(cur.subject),
+                        subject: cur.subject,
+                        round: "khoiDong",
+                        seatId: bot.seatId,
+                        tier: bot.tier,
+                        playstyle: bot.playstyle,
+                        knowledge: bot.knowledge,
+                        boldness: bot.boldness,
+                        composure: bot.composure,
+                        mood: mentalEval.mental.mood,
+                        domain,
+                        isSkimmingRush: kdReading.isSkimmingRush,
+                      }),
+                      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1350)),
+                    ]);
+                    if (liveRes && !liveRes.fallback) {
+                      resolvedIntel = liveRes;
+                    }
+                  } catch {
+                    // ignore timeout
+                  }
+                }
+                const stAfterFetch = liveStateRef.current;
+                if (!stAfterFetch?.khoiDong || stAfterFetch.khoiDong.phase !== "question" || stAfterFetch.khoiDong.qIdx !== kd.qIdx) {
+                  return;
+                }
+                const offlineSim =
+                  isBotLlmUnavailable() && !resolvedIntel?.candidateAnswer
+                    ? computeOfflineNoKeyFallback({
+                        bot,
+                        mentalEval,
+                        domain,
+                        questionText: cur.q,
+                        officialAnswer: cur.a,
+                        isO22: false,
+                        isSkimmingRush: kdReading.isSkimmingRush,
+                      })
+                    : null;
+                const kdDiff = estimateQuestionDifficulty({
+                  questionText: cur.q,
+                  round: "khoiDong",
+                  overrideTier: resolvedIntel?.tier,
+                });
+                const effectiveCand =
+                  resolvedIntel?.candidateAnswer && !resolvedIntel.shouldPass
+                    ? resolvedIntel.candidateAnswer
+                    : offlineSim?.candidateAnswer ?? null;
+                const hasBlindCandidate = Boolean(effectiveCand);
+                const blindConf =
+                  resolvedIntel?.confidence ?? offlineSim?.confidence ?? (hasBlindCandidate ? 0.65 : 0.22);
+                const cautiousNoIdea =
+                  !hasBlindCandidate &&
+                  bot.boldness < 68 &&
+                  mentalEval.mental.mood !== "hyped";
+                const staySilentTimeout =
+                  cautiousNoIdea && !isRapidTimed && Math.random() < 0.28;
+                if (staySilentTimeout) return;
                 const remainingClockMs =
                   kd.globalTimer?.startedAt != null
                     ? Math.max(0, kd.globalTimer.remainingMs - (Date.now() - kd.globalTimer.startedAt))
@@ -1815,9 +1925,8 @@ export function useOlympiaSandboxBots(opts: {
                       : undefined,
                 });
                 const rulesetSkipRate = getRulesetSkipProbabilityFactor(s.rulesetId);
-                // 100% BLIND CONTESTANT ANSWER: NEVER reads cur.a from Host Console!
                 const rawSpoken = hasBlindCandidate
-                  ? cachedKdIntel!.candidateAnswer!
+                  ? effectiveCand!
                   : cautiousNoIdea || rapidPlan?.quickSkip
                   ? "Bỏ qua ạ!"
                   : generateBlindContestantGuess({
@@ -1828,7 +1937,7 @@ export function useOlympiaSandboxBots(opts: {
                       pool,
                       rulesetId: s.rulesetId,
                       difficultyTier: kdDiff.tier,
-                      aiDistractors: cachedKdIntel?.wrongGuesses,
+                      aiDistractors: resolvedIntel?.wrongGuesses,
                       skipChance: isRapidTimed ? Math.min(0.65, rulesetSkipRate) : rulesetSkipRate,
                       allowSkip: Math.random() < (isRapidTimed ? Math.max(0.3, rulesetSkipRate) : rulesetSkipRate * 1.4),
                       forbiddenAnswers: Array.from(usedMatchGuessesRef.current),
@@ -1843,8 +1952,9 @@ export function useOlympiaSandboxBots(opts: {
                   confidence: oralEval.confidence,
                   round: "khoiDong",
                 });
+                const elapsedFetchMs = Date.now() - fetchStartAt;
                 const timerRunningNow = !isRapidTimed && kd.timer?.startedAt != null;
-                const delayMs = isRapidTimed
+                const rawDelayMs = isRapidTimed
                   ? Math.max(420, Math.min(2600, kdReading.readingMs))
                   : Math.min(
                       Math.max(kdReading.readingMs, oralEval.onsetDelayMs),
@@ -1852,7 +1962,7 @@ export function useOlympiaSandboxBots(opts: {
                         ? Math.max(160, liveTimerRemMs - 750)
                         : 3500
                     );
-                // When O24+ 5s timer is ALREADY running, do NOT wait behind MC reading again or blow past 5s!
+                const delayMs = Math.max(120, rawDelayMs - elapsedFetchMs);
                 const shouldWaitMc = timerRunningNow
                   ? false
                   : rapidPlan
@@ -1878,10 +1988,7 @@ export function useOlympiaSandboxBots(opts: {
                     const latestState = liveStateRef.current;
                     const latestKd = latestState?.khoiDong;
                     if (!latestState || !latestKd || latestKd.phase !== "question" || latestKd.qIdx !== kd.qIdx) return;
-                    // Interrupt MC question reading immediately when contestant starts speaking!
                     smoothStopOlympiaTTS(15, 90, { onlySegments: ["question"] });
-                    // Capture whether contestant started answering BEFORE 60s expired;
-                    // if started AFTER 60s in O13-O21, default verdict to wrong (never award points).
                     const answeredBeforeTimeout = !isO13GlobalTimeUp(latestState);
                     const quickLocalMatch =
                       answeredBeforeTimeout &&
@@ -1924,7 +2031,6 @@ export function useOlympiaSandboxBots(opts: {
                       timestamp: Date.now(),
                     });
                     if (autoJudgeRef.current) {
-                      // Isolated Auto-Judge runs strictly AFTER contestant finishes speaking
                       waitForContestantSpeechDone(
                         spId,
                         () => {
@@ -1962,7 +2068,7 @@ export function useOlympiaSandboxBots(opts: {
                   5200,
                   isRapidTimed ? 120 : 280
                 );
-              }
+              })();
             }
           } else {
             // Shared / Turn Khởi Động
@@ -1970,87 +2076,147 @@ export function useOlympiaSandboxBots(opts: {
               const key = `kd-shared-buzz:${kd.segIdx}:${kd.qIdx}:${kd.buzzUnlockAt ?? 0}`;
               if (!executedKeysRef.current.has(key)) {
                 executedKeysRef.current.add(key);
-                const waitUntilUnlockMs = kd.buzzUnlockAt
-                  ? Math.max(0, kd.buzzUnlockAt - Date.now())
-                  : 0;
+                const eligibleBots = activeProfiles.filter((b) => !kd.lockedSeats?.includes(b.seatId));
+                const isO22Rapid = Boolean(kd.globalTimer);
+                const batchStartAt = Date.now();
+                void (async () => {
+                  // Fetch independent per-seat blind LLM reasoning IN PARALLEL during the 2s/5s buzzer lock
+                  const missingReqs: BlindBotIntelRequest[] = [];
+                  for (const b of eligibleBots) {
+                    const cached = getCachedBotIntel(cur.q, "khoiDong", undefined, b.seatId, b.playstyle, b.tier);
+                    if (!cached && !isBotLlmUnavailable()) {
+                      const bm = evalMental(b);
+                      const rp = computeBotReadingDelayMs({
+                        questionText: cur.q,
+                        speed: b.speed,
+                        boldness: b.boldness,
+                        composure: b.composure,
+                        playstyle: b.playstyle,
+                        mood: bm.mental.mood,
+                        isRapidTimed: true,
+                        isO22: isO22Rapid,
+                      });
+                      missingReqs.push({
+                        questionText: cur.q,
+                        visibleSubject: getVisibleSubject(cur.subject) ?? undefined,
+                        subject: cur.subject,
+                        round: "khoiDong",
+                        seatId: b.seatId,
+                        tier: b.tier,
+                        playstyle: b.playstyle,
+                        knowledge: b.knowledge,
+                        boldness: b.boldness,
+                        composure: b.composure,
+                        mood: bm.mental.mood,
+                        domain,
+                        isSkimmingRush: rp.isSkimmingRush,
+                      });
+                    }
+                  }
+                  if (missingReqs.length > 0) {
+                    try {
+                      await Promise.race([
+                        fetchBotIntelBatchForSeats(missingReqs, { useBatchEndpoint: true }),
+                        new Promise<null>((resolve) => setTimeout(() => resolve(null), 1550)),
+                      ]);
+                    } catch {
+                      // ignore timeout
+                    }
+                  }
+                  const stNow = liveStateRef.current;
+                  const kdNow = stNow?.khoiDong;
+                  if (!kdNow || kdNow.phase !== "question" || kdNow.qIdx !== kd.qIdx || kdNow.buzzedSeat != null) {
+                    return;
+                  }
+                  const waitUntilUnlockMs = kdNow.buzzUnlockAt
+                    ? Math.max(0, kdNow.buzzUnlockAt - Date.now())
+                    : 0;
+                  const fetchElapsedMs = Date.now() - batchStartAt;
 
-                for (const bot of activeProfiles) {
-                  if (kd.lockedSeats?.includes(bot.seatId)) continue;
-                  const mentalEval = evalMental(bot);
-                  const isOpponentDominating = leaderScore - getSeatScore(bot.seatId) >= 50;
-                  const cachedBuzzIntel = getCachedBotIntel(
-                    cur.q,
-                    "khoiDong",
-                    undefined,
-                    bot.seatId,
-                    bot.playstyle
-                  );
-                  const decision = planBlindBotBuzzDecision({
-                    profile: bot,
-                    mentalEval,
-                    questionText: cur.q,
-                    domain,
-                    maxWindowMs: 2800,
-                    questionPoints: 10,
-                    seatScore: getSeatScore(bot.seatId),
-                    opponents: buildOpponentsFor(
+                  for (const bot of eligibleBots) {
+                    const mentalEval = evalMental(bot);
+                    const isOpponentDominating = leaderScore - getSeatScore(bot.seatId) >= 50;
+                    const cachedBuzzIntel = getCachedBotIntel(
+                      cur.q,
+                      "khoiDong",
+                      undefined,
                       bot.seatId,
-                      (sid) => !kd.lockedSeats?.includes(sid)
-                    ),
-                    isOpponentDominating,
-                    lookahead: buildMatchLookahead(bot.seatId),
-                    rulesetId: s.rulesetId,
-                    visibleSubject: getVisibleSubject(cur.subject),
-                    aiCandidateAnswer: cachedBuzzIntel?.candidateAnswer,
-                    aiDistractors: cachedBuzzIntel?.wrongGuesses,
-                    aiConfidence: cachedBuzzIntel?.confidence,
-                    aiShouldPass: cachedBuzzIntel?.shouldPass,
-                    pool,
-                  });
-                  if (!decision.shouldBuzz) continue;
+                      bot.playstyle,
+                      bot.tier
+                    );
+                    const offlineSim =
+                      isBotLlmUnavailable() && !cachedBuzzIntel?.candidateAnswer
+                        ? computeOfflineNoKeyFallback({
+                            bot,
+                            mentalEval,
+                            domain,
+                            questionText: cur.q,
+                            officialAnswer: cur.a,
+                            isO22: isO22Rapid,
+                          })
+                        : null;
+                    const decision = planBlindBotBuzzDecision({
+                      profile: bot,
+                      mentalEval,
+                      questionText: cur.q,
+                      domain,
+                      maxWindowMs: 2800,
+                      questionPoints: 10,
+                      seatScore: getSeatScore(bot.seatId),
+                      opponents: buildOpponentsFor(
+                        bot.seatId,
+                        (sid) => !kd.lockedSeats?.includes(sid)
+                      ),
+                      isOpponentDominating,
+                      lookahead: buildMatchLookahead(bot.seatId),
+                      rulesetId: s.rulesetId,
+                      visibleSubject: getVisibleSubject(cur.subject),
+                      aiCandidateAnswer: cachedBuzzIntel?.candidateAnswer ?? offlineSim?.candidateAnswer,
+                      aiDistractors: cachedBuzzIntel?.wrongGuesses,
+                      aiConfidence: cachedBuzzIntel?.confidence ?? offlineSim?.confidence,
+                      aiShouldPass: cachedBuzzIntel ? cachedBuzzIntel.shouldPass : offlineSim?.shouldPass,
+                      pool,
+                    });
+                    if (!decision.shouldBuzz) continue;
 
-                  // Preserve exact blind deduced answer so buzzer never flips into "em chưa rõ"
-                  intendedBuzzAnswersRef.current.set(`kd-shared-ans:${kd.segIdx}:${kd.qIdx}:${bot.seatId}`, {
-                    spokenAnswer: decision.spokenAnswer,
-                    confidence: decision.confidence,
-                    buzzAt: Date.now(),
-                  });
+                    intendedBuzzAnswersRef.current.set(`kd-shared-ans:${kd.segIdx}:${kd.qIdx}:${bot.seatId}`, {
+                      spokenAnswer: decision.spokenAnswer,
+                      confidence: decision.confidence,
+                      buzzAt: Date.now(),
+                    });
 
-                  // Organic buzzer-spam vs. deliberate mid-window buzz:
-                  // - Only spam right before buzzUnlockAt if the bot ALREADY finished reading/calculating AND has high conviction (or high boldness)!
-                  // - If still calculating / lower confidence, wait naturally and press mid-window instead of spamming early.
-                  const isO22Rapid = Boolean(kd.globalTimer);
-                  const ttsBump = !isO22Rapid && ttsEnabled ? Math.round((1 - bot.speed / 100) * 350) : 0;
-                  const readReadyMs = decision.readingMs + ttsBump;
-                  const isEagerSpammer =
-                    waitUntilUnlockMs > 0 &&
-                    readReadyMs <= waitUntilUnlockMs + 180 &&
-                    (decision.confidence >= 0.62 || bot.boldness >= 75);
-                  const spamStartMs = isEagerSpammer
-                    ? Math.max(50, waitUntilUnlockMs - 340 + Math.round(Math.random() * 160))
-                    : Math.max(waitUntilUnlockMs + 180, decision.delayMs + ttsBump);
-                  scheduleOrganicBuzzerSpam({
-                    startDelayMs: spamStartMs,
-                    speed: bot.speed,
-                    mood: mentalEval.mental.mood,
-                    maxTaps: isEagerSpammer ? 7 : 2,
-                    isStillOpen: () => {
-                      const latestKd = liveStateRef.current?.khoiDong;
-                      return Boolean(
-                        latestKd &&
-                          latestKd.phase === "question" &&
-                          latestKd.qIdx === kd.qIdx &&
-                          latestKd.buzzedSeat == null
-                      );
-                    },
-                    onTap: () => {
-                      const recKey = `kd-shared-ans:${kd.segIdx}:${kd.qIdx}:${bot.seatId}`;
-                      const rec = intendedBuzzAnswersRef.current.get(recKey);
-                      if (rec) rec.buzzAt = Date.now();
-                      emitBot({ kind: "buzz", seatId: bot.seatId });
-                    },
-                  });
-                }
+                    const ttsBump = !isO22Rapid && ttsEnabled ? Math.round((1 - bot.speed / 100) * 350) : 0;
+                    const remReadMs = Math.max(0, decision.readingMs + ttsBump - fetchElapsedMs);
+                    const isEagerSpammer =
+                      waitUntilUnlockMs > 0 &&
+                      remReadMs <= waitUntilUnlockMs + 180 &&
+                      (decision.confidence >= 0.62 || bot.boldness >= 75);
+                    const spamStartMs = isEagerSpammer
+                      ? Math.max(50, waitUntilUnlockMs - 340 + Math.round(Math.random() * 160))
+                      : Math.max(waitUntilUnlockMs + 120, Math.max(80, decision.delayMs + ttsBump - fetchElapsedMs));
+                    scheduleOrganicBuzzerSpam({
+                      startDelayMs: spamStartMs,
+                      speed: bot.speed,
+                      mood: mentalEval.mental.mood,
+                      maxTaps: isEagerSpammer ? 7 : 2,
+                      isStillOpen: () => {
+                        const latestKd = liveStateRef.current?.khoiDong;
+                        return Boolean(
+                          latestKd &&
+                            latestKd.phase === "question" &&
+                            latestKd.qIdx === kd.qIdx &&
+                            latestKd.buzzedSeat == null
+                        );
+                      },
+                      onTap: () => {
+                        const recKey = `kd-shared-ans:${kd.segIdx}:${kd.qIdx}:${bot.seatId}`;
+                        const rec = intendedBuzzAnswersRef.current.get(recKey);
+                        if (rec) rec.buzzAt = Date.now();
+                        emitBot({ kind: "buzz", seatId: bot.seatId });
+                      },
+                    });
+                  }
+                })();
               }
             } else {
               const bot = bySeat.get(kd.buzzedSeat);
@@ -2069,7 +2235,8 @@ export function useOlympiaSandboxBots(opts: {
                   "khoiDong",
                   undefined,
                   bot.seatId,
-                  bot.playstyle
+                  bot.playstyle,
+                  bot.tier
                 );
                 const mentalEval = evalMental(bot);
                 const kdSharedDiff = estimateQuestionDifficulty({
@@ -3666,7 +3833,8 @@ export function useOlympiaSandboxBots(opts: {
               "veDich",
               pts,
               ownerBot.seatId,
-              ownerBot.playstyle
+              ownerBot.playstyle,
+              ownerBot.tier
             );
             const mentalEval = evalMental(ownerBot, { isHopeStar: vd.hopeStarActive });
             const domain = classifyQuestionDomain(getVisibleSubject(vd.current.q.subject), vd.current.q.q);
@@ -4080,7 +4248,8 @@ export function useOlympiaSandboxBots(opts: {
                   "veDich",
                   pts,
                   bot.seatId,
-                  bot.playstyle
+                  bot.playstyle,
+                  bot.tier
                 );
                 const decision = planBlindBotBuzzDecision({
                   profile: bot,
@@ -4154,7 +4323,8 @@ export function useOlympiaSandboxBots(opts: {
                 "veDich",
                 pts,
                 stealerBot.seatId,
-                stealerBot.playstyle
+                stealerBot.playstyle,
+                stealerBot.tier
               );
               const intendedSteal = intendedBuzzAnswersRef.current.get(key);
               const prob = intendedSteal?.confidence ?? cachedStealAns?.confidence ?? 0.52;
@@ -4409,7 +4579,8 @@ export function useOlympiaSandboxBots(opts: {
                   "cauHoiPhu",
                   undefined,
                   bot.seatId,
-                  bot.playstyle
+                  bot.playstyle,
+                  bot.tier
                 );
                 const decision = planBlindBotBuzzDecision({
                   profile: bot,
@@ -4478,7 +4649,8 @@ export function useOlympiaSandboxBots(opts: {
                 "cauHoiPhu",
                 undefined,
                 chpBot.seatId,
-                chpBot.playstyle
+                chpBot.playstyle,
+                chpBot.tier
               );
               const intendedChp = intendedBuzzAnswersRef.current.get(key);
               const prob = intendedChp?.confidence ?? cachedChpAns?.confidence ?? 0.55;

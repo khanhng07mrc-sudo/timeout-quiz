@@ -194,6 +194,10 @@ const inflightSeatRequests = new Map<string, Promise<BlindBotIntelResult>>();
 const batchInflight = new Set<string>();
 let geminiUnavailableOnServer = false;
 
+export function isBotLlmUnavailable(): boolean {
+  return geminiUnavailableOnServer;
+}
+
 export function resetBotIntelClientForTest(): void {
   analystCache.clear();
   seatDistractorCache.clear();
